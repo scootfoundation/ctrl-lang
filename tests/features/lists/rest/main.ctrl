@@ -1,0 +1,70 @@
+shell module main exports { main };
+
+// Taking the head off a list that nothing else holds changes it where it is.
+// One that something else still holds keeps its head.
+
+import { Process } from module system;
+
+type Job = Job(List<string>);
+
+words: (integer, List<string>) => List<string>
+words = (n, done) => {
+  if (length(done) >= n) { return done; }
+  return words(n, [...done, "w" + toString(length(done))]);
+};
+
+gathered: (List<string>, string) => string
+gathered = (list, done) => match list {
+  [] then done
+  [first, ...rest] then gathered(rest, done + first)
+};
+
+// the list is used again after its rest is taken
+kept: (List<string>) => string
+kept = (list) => match list {
+  [] then "-"
+  [first, ...rest] then first + " " + toString(length(rest)) + " " + toString(length(list))
+};
+
+// adds to the far end while taking from the near one
+queue: (List<integer>, integer, integer) => integer
+queue = (waiting, next, total) => match waiting {
+  [] then total
+  [first, ...rest] then
+    if (next < 500) then queue([...rest, next, next + 1], next + 2, total + first)
+    else queue(rest, next, total + first)
+};
+
+pairs: (List<integer>) => integer
+pairs = (list) => match list {
+  [] then 0
+  [a, ...others] then paired(a, others)
+};
+
+paired: (integer, List<integer>) => integer
+paired = (a, list) => match list {
+  [] then a
+  [b, ...others] then a * b + pairs(others)
+};
+
+say: (string) => void uses Process
+say = (text) => Process.print(text + "\n");
+
+main: () => void uses Process
+main = () => {
+  list = words(100, []);
+  say(gathered(list, ""));
+  say(gathered(words(70, []), ""));
+  say(kept(list) + " | " + kept(words(40, [])));
+  say(toString(length(list)) + " " + list[0] + " " + list[99]);
+  say(toString(queue([0], 1, 0)));
+  say(toString(pairs([1, 2, 3, 4, 5])));
+  job = Job(words(3, []));
+  match job {
+    Job([first, ...rest]) then say(first + " " + join(rest, ""))
+    Job([]) then say("none")
+  };
+  match job {
+    Job(all) then say(join(all, ""))
+  };
+};
