@@ -1,0 +1,32 @@
+shell module main exports { main };
+// Pausing a block and resuming it, with work left after each resume.
+
+import { Process } from module system;
+effect Gen { pause emit: (integer) => void; }
+produce: (integer) => void uses Gen
+produce = (n) => {
+  if (n == 0) { return; }
+  Gen.emit(n);
+  produce(n - 1);
+};
+consume: (() => void uses Gen) => integer
+consume = (action) => {
+  mutable total = 0;
+  try {
+    action();
+    return total;
+  } handle {
+    on Gen.emit do (v) => {
+      resume();
+      total = total + v;
+      return total;
+    };
+  }
+};
+rounds: (integer, integer) => integer
+rounds = (left, sum) => {
+  if (left == 0) { return sum; }
+  return rounds(left - 1, sum + consume(() => produce(5000)));
+};
+main: () => void uses Process
+main = () => Process.print(toString(rounds(200, 0)) + "\n");

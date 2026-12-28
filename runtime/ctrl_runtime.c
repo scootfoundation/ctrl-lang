@@ -220,9 +220,44 @@ value ctrl_object(value bytes, value boxed) { return VAL(allocate((size_t)bytes,
 #define MAX_ARGUMENTS 16
 #define CANCELLED 1   // what ctrl_unwinding holds while abandoned code unwinds
 
+// Switching stacks. `ucontext` also saves and restores the signal mask, which
+// takes a call to the kernel each time, so on x86-64 only the registers a call
+// preserves are saved. With shadow stacks that is not enough.
+#if defined(__x86_64__) && !(defined(__CET__) && (__CET__ & 2))
+#define OWN_SWITCH 1
+typedef void *context;         // the stack pointer of the code that is not running
+
+void ctrl_switch(context *from, context *to);
+void ctrl_trampoline(void);
+
+__asm__(
+    ".text\n"
+    ".p2align 4\n"
+    ".globl ctrl_switch\n"
+    "ctrl_switch:\n"
+    "  pushq %rbp\n  pushq %rbx\n  pushq %r12\n  pushq %r13\n  pushq %r14\n  pushq %r15\n"
+    "  subq $8, %rsp\n  stmxcsr (%rsp)\n  fnstcw 4(%rsp)\n"
+    "  movq %rsp, (%rdi)\n"
+    "  movq (%rsi), %rsp\n"
+    "  ldmxcsr (%rsp)\n  fldcw 4(%rsp)\n  addq $8, %rsp\n"
+    "  popq %r15\n  popq %r14\n  popq %r13\n  popq %r12\n  popq %rbx\n  popq %rbp\n"
+    "  ret\n"
+    // where a new stack starts: the fiber is in r12
+    ".globl ctrl_trampoline\n"
+    "ctrl_trampoline:\n"
+    "  movq %r12, %rdi\n"
+    "  call ctrl_enter\n"
+    "  ud2\n"
+);
+#else
+typedef ucontext_t context;
+
+static void ctrl_switch(context *from, context *to) { swapcontext(from, to); }
+#endif
+
 typedef struct fiber {
-    ucontext_t context;        // where the paused code is
-    ucontext_t back;           // where to go when it pauses or ends
+    context context_;          // where the paused code is
+    context back;              // where to go when it pauses or ends
     struct fiber *parent;      // the fiber that was running when it was entered
     struct fiber *leaf;        // the innermost fiber of the paused code
     char *stack;
@@ -247,12 +282,37 @@ __attribute__((weak)) void ctrl_fiber_start(value body, value self) {
     (void)self;
 }
 
-static void enter(unsigned high, unsigned low) {
-    fiber *f = (fiber *)(uintptr_t)(((uint64_t)high << 32) | low);
+__attribute__((used)) void ctrl_enter(fiber *f) {
     f->started = 1;
     ctrl_fiber_start(f->body, VAL(f));
     ctrl_stop("a paused block came back twice");
 }
+
+#ifdef OWN_SWITCH
+// lay the new stack out as `ctrl_switch` leaves one, returning to the trampoline
+static void prepare(fiber *f) {
+    uint64_t *top = (uint64_t *)(f->stack + STACK_SIZE);
+    uint64_t *sp = top - 10;
+    memset(sp, 0, 10 * sizeof *sp);
+    __asm__ volatile("stmxcsr (%0)\n fnstcw 4(%0)" : : "r"(sp) : "memory");
+    sp[4] = (uint64_t)(uintptr_t)f;                    // r12
+    sp[7] = (uint64_t)(uintptr_t)ctrl_trampoline;
+    f->context_ = sp;
+}
+#else
+static void enter(unsigned high, unsigned low) {
+    ctrl_enter((fiber *)(uintptr_t)(((uint64_t)high << 32) | low));
+}
+
+static void prepare(fiber *f) {
+    getcontext(&f->context_);
+    f->context_.uc_stack.ss_sp = f->stack;
+    f->context_.uc_stack.ss_size = STACK_SIZE;
+    f->context_.uc_link = NULL;
+    uint64_t address = (uint64_t)(uintptr_t)f;
+    makecontext(&f->context_, (void (*)(void))enter, 2, (unsigned)(address >> 32), (unsigned)address);
+}
+#endif
 
 value ctrl_fiber_new(void) {
     fiber *f = allocate(sizeof(fiber), STRING, FIBER_MARK);
@@ -274,12 +334,7 @@ value ctrl_fiber_load(value self, value body) {
         if (f->stack == MAP_FAILED) ctrl_stop("out of memory for a paused block");
         mprotect(f->stack, 4096, PROT_NONE);
     }
-    getcontext(&f->context);
-    f->context.uc_stack.ss_sp = f->stack;
-    f->context.uc_stack.ss_size = STACK_SIZE;
-    f->context.uc_link = NULL;
-    uint64_t address = (uint64_t)(uintptr_t)f;
-    makecontext(&f->context, (void (*)(void))enter, 2, (unsigned)(address >> 32), (unsigned)address);
+    prepare(f);
     f->leaf = f;
     f->waiting = 1;
     return 0;
@@ -301,7 +356,7 @@ static void go(fiber *f) {
     f->running = 1;
     f->parent = current;
     current = f->leaf;
-    swapcontext(&f->back, &f->leaf->context);
+    ctrl_switch(&f->back, &f->leaf->context_);
     current = f->parent;
     f->running = 0;
     if (f->done) free_stack(f);
@@ -338,7 +393,7 @@ value ctrl_fiber_suspend(value id, value operation) {
     f->suspensions++;
     f->waiting = 1;
     f->leaf = current;
-    swapcontext(&f->leaf->context, &f->back);
+    ctrl_switch(&f->leaf->context_, &f->back);
     return f->input;
 }
 
@@ -346,7 +401,8 @@ void ctrl_fiber_finish(value self, value result) {
     fiber *f = PTR(fiber, self);
     f->result = result;
     f->done = 1;
-    setcontext(&f->back);
+    context finished;          // never switched to again
+    ctrl_switch(&finished, &f->back);
 }
 
 // Nobody can resume the paused code any more: unwind it, releasing what it holds.
