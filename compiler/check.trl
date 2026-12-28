@@ -1368,6 +1368,7 @@ resumes = (value) => match value {
     TNegate(operand)          then resumes(operand)
     TLiteral(operand)         then resumes(operand)
     TConstruct(_, args)       then anyResumes(args)
+    TLetIn(bindings, result)  then valuesResume(bindings) || resumes(result)
     TInt(_) then false
     TNum(_) then false
     TStr(_) then false
@@ -1611,6 +1612,7 @@ spanOf = (tree) => match tree {
       TChoose(_, _, _) then None
       TConstructValue(_, _) then None
       TNullary(_) then None
+      TLetIn(_, _) then None
       TConstruct(_, _) then None
     };
   }

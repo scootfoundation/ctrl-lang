@@ -30,6 +30,7 @@ import {
   TResume, TResumeValue, TIs, TDecode, TEncode, JsonType, JInteger, JNumber, JBoolean, JString, JRange, JWhere,
   JList, JRecord, JsonField, TBuiltin, TDirect, TClosureCall, TPerform, TField, TIndex, TRecordValue, TListValue,
   TLambda, TMatch, TBinary, TNot, TChoose, TNegate, TLiteral, TConstructValue, TNullary, TConstruct,
+  TLetIn,
   TFieldValue, TItem, TStmt, TLet, TReturn, TIf, TExprStmt, TTry, TBlock, TElse, TNoElse, TElseIf,
   TElseBlock, TClause, TArm, TPattern, TPAny, TPName, TPNil, TPCons, TPCase, TBody, TExprBody,
   TBlockBody, typeOf
@@ -1309,6 +1310,7 @@ freeNode = (node, found) => match node {
   TNegate(operand)   then freeExpr(operand, found)
   TLiteral(operand)  then freeExpr(operand, found)
   TConstruct(_, args) then freeList(args, found)
+  TLetIn(bindings, result) then freeExpr(result, freeFields(bindings, found))
   TInt(_) then found
   TNum(_) then found
   TStr(_) then found
@@ -2387,6 +2389,30 @@ nodeCode = (context, line, found, node, tail) => match node {
   TConstructValue(tag, _) then caseValue(tag, boxedAll(context.rigid, paramsOf(Some(found))))
   TNullary(tag) then cell(`case.${tag}`, [number(tag)])
   TConstruct(tag, args) then construct(context, tag, args)
+  TLetIn(bindings, result) then letInCode(context, bindings, result)
+};
+
+// Names bound for the length of one expression. What `result` gives is its own
+// reference, so they can be let go once it is worked out.
+letInCode: (Context, List<TFieldValue>, TExpr) => string uses {Code, Out, Types, Abort}
+letInCode = (context, bindings, result) => {
+  depth = depthNow();
+  inside = boundNames(context, bindings, 0);
+  operand = expression(inside, result, false);
+  endScope(depth);
+  return operand;
+};
+
+boundNames: (Context, List<TFieldValue>, integer) => Context uses {Code, Out, Types, Abort}
+boundNames = (context, bindings, at) => {
+  if (at >= length(bindings)) { return context; }
+  return match bindings[at] {
+    TFieldValue(name, written) then {
+      operand = expression(context, written, false);
+      held = holdingIf(isObject(context, written), operand);
+      return boundNames(named(context, name, held), bindings, at + 1);
+    }
+  };
 };
 
 functionRef: (Context, string, List<Type>) => string uses {Out, Types, Abort}
