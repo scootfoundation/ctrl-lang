@@ -581,7 +581,7 @@ builtinNames = () => {
 // the functions of the standard modules that the compiler itself supplies
 intrinsicsOf: (string) => List<string>
 intrinsicsOf = (name) => {
-  if (name == "standard/list") { return ["length", "sum", "contains", "set"]; }
+  if (name == "standard/list") { return ["length", "sum", "contains", "set", "leafAt"]; }
   if (name == "standard/string") { return ["length", "byteAt", "slice", "join"]; }
   if (name == "standard/number") { return ["toString", "toNumber", "truncate"]; }
   if (name == "standard/map") { return ["emptyMap", "get", "set", "remove", "keys"]; }
@@ -592,6 +592,7 @@ intrinsicsOf = (name) => {
 // the standard module to import a name from, for the message when it is missing
 standardHome: (string) => Option<string>
 standardHome = (name) => {
+  if (name == "leafAt") { return None; }
   if (contains(["map", "filter", "fold", "all"], name)) { return Some("standard/list"); }
   if (contains(["find", "split", "replace", "startsWith", "endsWith", "trim", "toLower", "toUpper",
     "parseInteger"], name)) { return Some("standard/string"); }

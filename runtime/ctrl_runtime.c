@@ -746,6 +746,18 @@ value ctrl_list_get(value l, value index) {
     return held(item, items_boxed(PTR(list, l)));
 }
 
+// The leaf that holds the item at `index`, which is a list in its own right.
+value ctrl_list_leaf(value l, value index) {
+    list *n = PTR(list, l);
+    if (index < 0 || index >= size_of(n)) ctrl_stop("list index out of range");
+    while (n->height > 1) {
+        if (index < n->left->size) n = n->left;
+        else { index -= n->left->size; n = n->right; }
+    }
+    ctrl_dup(VAL(n));
+    return VAL(n);
+}
+
 static list *replaced(list *n, value index, value item, int boxed) {
     if (n->height == 1) {
         list *copy = new_leaf(n->size, boxed);

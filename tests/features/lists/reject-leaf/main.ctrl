@@ -1,0 +1,10 @@
+shell module main exports { main };
+
+// `leafAt` is for `standard/list` alone.
+
+import { length } from pure module standard/list;
+import { toString } from pure module standard/number;
+import { Process } from shell module standard/system;
+
+main: () => void uses Process
+main = () => Process.print(toString(length(leafAt([1], 0)))); // error: leafAt is not defined

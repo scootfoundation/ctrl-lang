@@ -1982,9 +1982,19 @@ builtin = (context, line, name, args, expected) => {
     table = mapOf(freshVar(keyNames), anyVar());
     return made(line, table, TBuiltin(name, [], table));
   }
+  if (name == "leafAt") { return leafAt(context, line, name, args); }
   if (name == "set") { return setIn(context, line, name, args, expected); }
   if (name == "get" || name == "remove" || name == "keys") { return mapRead(context, line, name, args); }
   return listScan(context, line, name, args);
+};
+
+// The items a list keeps together with the one at `index`, as a list, so that
+// `map` and its like search once for many items. `standard/list` does not
+// export it.
+leafAt: (Context, integer, string, List<Expr>) => Checked uses {Types, Abort, Store}
+leafAt = (context, line, name, args) => {
+  table = listOf(anyVar());
+  return fixed(context, line, name, args, [table, integerType], table);
 };
 
 mapOf: (Type, Type) => Type

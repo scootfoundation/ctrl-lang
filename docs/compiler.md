@@ -30,7 +30,7 @@ The type variables are an effect, `Types`, with one handler around both checking
 
 `./ctrl` builds programs with clang's `-O2`. A program with less than 1 MB of IR also has the runtime joined to it before it is optimized (`-mlink-bitcode-file`), so that reference counting and list reads are inlined. Larger programs, such as the compiler, have so many of these calls that inlining them makes clang take several times as long, so there the runtime is compiled beside them.
 
-A list is a balanced tree whose leaves hold up to 32 items side by side. A leaf notes where its items start, so that taking the head off need not move them.
+A list is a balanced tree whose leaves hold up to 32 items side by side. A leaf notes where its items start, so that taking the head off need not move them. `map`, `filter` and `fold` take a list a leaf at a time, with `leafAt`, which `standard/list` does not export, and `map` and `filter` append what they make from each leaf in one go. The tree is then searched once for each leaf and not once for each item.
 
 Whether each type parameter stands for effects, and which unions can hold a `once` value, are worked out once for a module or program. Working them out again at each use took time that grew exponentially with types that refer to each other.
 
