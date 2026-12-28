@@ -27,27 +27,65 @@ app.addEventListener('input', event => {
 });
 
 // Change what is on the page into what is wanted, keeping the elements that
-// stay, so that typing is not interrupted.
+// stay, so that typing is not interrupted. An element with `data-key` is matched
+// by its key, and everything else by its place among the rest.
+const keyOf = node => node.nodeType === Node.ELEMENT_NODE ? node.getAttribute('data-key') : null;
+
+// which of the nodes shown each wanted node takes over, if any
+function matched(old, fresh) {
+  const keyed = new Map(), rest = [];
+  for (const node of old) {
+    const key = keyOf(node);
+    if (key === null) rest.push(node);
+    else if (!keyed.has(key)) keyed.set(key, node);
+  }
+  let at = 0;
+  return fresh.map(next => {
+    const key = keyOf(next);
+    let now;
+    if (key === null) now = rest[at++];
+    else {
+      now = keyed.get(key);
+      keyed.delete(key);
+    }
+    return now && now.nodeName === next.nodeName ? now : null;
+  });
+}
+
 function update(shown, wanted) {
   const old = [...shown.childNodes], fresh = [...wanted.childNodes];
+  const kept = matched(old, fresh);
+  // what goes is removed first, so that what stays need not move to close a gap
+  const staying = new Set(kept);
+  for (const node of old) if (!staying.has(node)) node.remove();
   fresh.forEach((next, at) => {
-    const now = old[at];
-    if (!now) return void shown.append(next);
-    if (now.nodeName !== next.nodeName) return void now.replaceWith(next);
-    if (now.nodeType !== Node.ELEMENT_NODE) {
-      if (now.nodeValue !== next.nodeValue) now.nodeValue = next.nodeValue;
-      return;
-    }
-    for (const { name } of [...now.attributes]) {
-      if (!next.hasAttribute(name)) now.removeAttribute(name);
-    }
-    for (const { name, value } of next.attributes) {
-      if (now.getAttribute(name) !== value) now.setAttribute(name, value);
-      if (name === 'value' && now.value !== value) now.value = value;
-    }
-    update(now, next);
+    const now = kept[at];
+    const node = now ?? next;
+    if (shown.childNodes[at] !== node) shown.insertBefore(node, shown.childNodes[at] ?? null);
+    if (now) patch(now, next);
   });
-  old.slice(fresh.length).forEach(node => node.remove());
+}
+
+function patch(now, next) {
+  if (now.nodeType !== Node.ELEMENT_NODE) {
+    if (now.nodeValue !== next.nodeValue) now.nodeValue = next.nodeValue;
+    return;
+  }
+  for (const { name } of [...now.attributes]) {
+    if (!next.hasAttribute(name)) now.removeAttribute(name);
+  }
+  for (const { name, value } of next.attributes) {
+    if (now.getAttribute(name) !== value) now.setAttribute(name, value);
+    if (name === 'value' && now.value !== value) now.value = value;
+  }
+  update(now, next);
+}
+
+// moving an element takes the focus from it, so it is given back
+function change(wanted) {
+  const focused = document.activeElement;
+  update(app, wanted);
+  if (focused !== document.activeElement && app.contains(focused)) focused.focus({ preventScroll: true });
 }
 
 let memory;
@@ -66,7 +104,7 @@ const page = {
     }
     const wanted = document.createElement('template');
     wanted.innerHTML = text(at, length);
-    update(app, wanted.content);
+    change(wanted.content);
   },
   wait: new WebAssembly.Suspending(async () => {
     while (!events.length) await new Promise(resolve => { wake = resolve; });

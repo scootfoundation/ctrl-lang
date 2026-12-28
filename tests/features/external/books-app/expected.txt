@@ -1,15 +1,15 @@
-<p>Type to search.</p><h2>Reading list</h2><ul><li>Emma, Jane Austen <button data-click="0">Remove</button></li></ul>
+<p>Type to search.</p><h2>Reading list</h2><ul><li data-key="1">Emma, Jane Austen <button data-click="0">Remove</button></li></ul>
 fetch books.json for 0
-<p>Searching…</p><h2>Reading list</h2><ul><li>Emma, Jane Austen <button data-click="0">Remove</button></li></ul>
+<p>Searching…</p><h2>Reading list</h2><ul><li data-key="1">Emma, Jane Austen <button data-click="0">Remove</button></li></ul>
 fetch books.json for 1
-<p>Searching…</p><h2>Reading list</h2><ul><li>Emma, Jane Austen <button data-click="0">Remove</button></li></ul>
-<p>Searching…</p><h2>Reading list</h2><ul><li>Emma, Jane Austen <button data-click="0">Remove</button></li></ul>
-<ul><li>Dracula, Bram Stoker <button data-click="0">Save</button></li></ul><h2>Reading list</h2><ul><li>Emma, Jane Austen <button data-click="1">Remove</button></li></ul>
+<p>Searching…</p><h2>Reading list</h2><ul><li data-key="1">Emma, Jane Austen <button data-click="0">Remove</button></li></ul>
+<p>Searching…</p><h2>Reading list</h2><ul><li data-key="1">Emma, Jane Austen <button data-click="0">Remove</button></li></ul>
+<ul><li data-key="2">Dracula, Bram Stoker <button data-click="0">Save</button></li></ul><h2>Reading list</h2><ul><li data-key="1">Emma, Jane Austen <button data-click="1">Remove</button></li></ul>
 keep [{"author":"Jane Austen","id":1,"title":"Emma"},{"author":"Bram Stoker","id":2,"title":"Dracula"}]
-<ul><li>Dracula, Bram Stoker <button data-click="0">Save</button></li></ul><h2>Reading list</h2><ul><li>Emma, Jane Austen <button data-click="1">Remove</button></li><li>Dracula, Bram Stoker <button data-click="2">Remove</button></li></ul>
+<ul><li data-key="2">Dracula, Bram Stoker <button data-click="0">Save</button></li></ul><h2>Reading list</h2><ul><li data-key="1">Emma, Jane Austen <button data-click="1">Remove</button></li><li data-key="2">Dracula, Bram Stoker <button data-click="2">Remove</button></li></ul>
 fetch books.json for 2
-<p>Searching…</p><h2>Reading list</h2><ul><li>Emma, Jane Austen <button data-click="0">Remove</button></li><li>Dracula, Bram Stoker <button data-click="1">Remove</button></li></ul>
-<p>Searching…</p><h2>Reading list</h2><ul><li>Emma, Jane Austen <button data-click="0">Remove</button></li><li>Dracula, Bram Stoker <button data-click="1">Remove</button></li></ul>
-<p>The books could not be fetched.</p><h2>Reading list</h2><ul><li>Emma, Jane Austen <button data-click="0">Remove</button></li><li>Dracula, Bram Stoker <button data-click="1">Remove</button></li></ul>
+<p>Searching…</p><h2>Reading list</h2><ul><li data-key="1">Emma, Jane Austen <button data-click="0">Remove</button></li><li data-key="2">Dracula, Bram Stoker <button data-click="1">Remove</button></li></ul>
+<p>Searching…</p><h2>Reading list</h2><ul><li data-key="1">Emma, Jane Austen <button data-click="0">Remove</button></li><li data-key="2">Dracula, Bram Stoker <button data-click="1">Remove</button></li></ul>
+<p>The books could not be fetched.</p><h2>Reading list</h2><ul><li data-key="1">Emma, Jane Austen <button data-click="0">Remove</button></li><li data-key="2">Dracula, Bram Stoker <button data-click="1">Remove</button></li></ul>
 keep [{"author":"Jane Austen","id":1,"title":"Emma"}]
-<p>The books could not be fetched.</p><h2>Reading list</h2><ul><li>Emma, Jane Austen <button data-click="0">Remove</button></li></ul>
+<p>The books could not be fetched.</p><h2>Reading list</h2><ul><li data-key="1">Emma, Jane Austen <button data-click="0">Remove</button></li></ul>

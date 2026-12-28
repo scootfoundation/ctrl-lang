@@ -2,7 +2,7 @@ pure module web/html exports
   Html, Attribute, Screen,
   html, main, section, header, footer, nav, div, p, h1, h2, h3, ul, ol, li, span, button, a, input,
   text, wrap, screen,
-  class, id, placeholder, value, typeAttribute, disabled, checked, href, onClick, onInput;
+  key, class, id, placeholder, value, typeAttribute, disabled, checked, href, onClick, onInput;
 
 import map, fold, length, contains from pure module standard/list;
 import byteAt, slice, join, find, toLower, startsWith, trim from pure module standard/string;
@@ -82,6 +82,11 @@ input<Msg>: (List<Attribute<Msg>>) => Html<Msg>
 input = (attributes) => Element("input", attributes, []);
 
 // ---- attributes
+
+// Tells the items of a list apart, so that each keeps its own element when
+// others are added, removed or moved. No two in one list should share a key.
+key<Msg>: (string) => Attribute<Msg>
+key = (name) => Written("data-key", name);
 
 class<Msg>: (string) => Attribute<Msg>
 class = (names) => Written("class", names);
