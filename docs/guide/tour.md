@@ -6,6 +6,10 @@ Nine stops, each with a little program you can run and change. In the drawings, 
 
 A program starts at `main`. Values never change, and `|>` carries one through a row of functions. `uses Process` says that `main` reaches the outside world, here to print.
 
+Below, each number is a stem. `filter` stops some of them, `map` doubles the rest, and `sum` gathers them into one answer.
+
+<figure class="drawing" data-drawing="flow"></figure>
+
 <!-- vary: n > «5|10|0») -->
 ```typescript
 shell module main exports { main };
@@ -33,6 +37,8 @@ More in [Basics](basics.html).
 ## 2. Name every case
 
 A union is one of several cases, and `match` has to cover them all. Click the boxed `+ //` to comment out the last arm: the compiler will not let you forget a fruit.
+
+<figure class="drawing" data-drawing="match"></figure>
 
 <!-- vary: «|// »Quince then -->
 ```typescript
@@ -162,7 +168,12 @@ More on [effects](effects.html).
 
 `plan` asks how much rain there is, and cannot tell who is replying. A program can answer from a sensor, and a test can answer with whatever it wants to try. `plan` stays as it is.
 
-<!-- vary: forecast(«0|2|8») -->
+The two trellises below are the same code. Only the answer differs, and so does the pear.
+
+<figure class="drawing" data-drawing="gardeners"></figure>
+
+<!-- vary: forecast(«0|2|8») + -->
+<!-- vary: forecast(«9|1|3») + "\n" -->
 ```typescript
 shell module main exports { main };
 
@@ -183,11 +194,11 @@ forecast = (millimetres) => {
 };
 
 main: () => void uses Process
-main = () => Process.print(forecast(0) + "\n");
+main = () => Process.print(forecast(0) + " / " + forecast(9) + "\n");
 ```
 
 ```text
-prune the pear
+prune the pear / stay in
 ```
 
 More on [answering](effects.html#answering).
@@ -297,8 +308,8 @@ More on [modules](modules.html).
 
 ## 9. Out in the open
 
-All of this builds real programs. This game is written in Trellis and compiled to WebAssembly. Use the buttons, or click the game and use the arrow keys. Walking into a wall performs `Wall.bump`, and the handler leaves you where you were.
+Here it all is in one real program, written in Trellis and compiled to WebAssembly. The car desk is full: book the trip, and watch what stop 4 showed put to work, cancelling what it already holds. `trip` itself is three lines that know nothing about it. **Only plan it** is stop 5: the same code, with a handler that books nothing.
 
-<div class="demo" data-app="maze"></div>
+<div class="demo" data-app="booking"></div>
 
 That is the walk. Write something of your own in the [playground](playground.html), or [build Trellis](index.html#try-it) and grow it at home.

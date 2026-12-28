@@ -5,7 +5,9 @@ shell module main exports { main };
 
 import { Process } from shell module standard/system;
 import { Page } from shell module standard/browser;
-import { run } from shell module app;
+import { runWithRequests } from shell module web/app;
+import { start, update } from pure module search;
+import { view } from pure module view;
 import { slice, length } from pure module standard/string;
 
 main: () => void uses Process
@@ -13,17 +15,18 @@ main = () => {
   books = "[{\"id\": 1, \"title\": \"Emma\", \"author\": \"Jane Austen\"},"
     + "{\"id\": 2, \"title\": \"Dracula\", \"author\": \"Bram Stoker\"}]";
   mutable waiting = [
-    ["input", "search", "e"],
-    ["input", "search", "DRAC"],
-    ["reply", "e", books],
-    ["reply", "DRAC", books],
-    ["click", "save 2", ""],
-    ["input", "search", "x"],
-    ["failed", "x", ""],
-    ["click", "remove 2", ""]
+    ["input", "0", "e"],
+    ["input", "0", "DRAC"],
+    ["reply", "0", books],
+    ["reply", "1", books],
+    ["click", "0", ""],
+    ["input", "0", "x"],
+    ["reply", "1", books],
+    ["failed", "2", ""],
+    ["click", "1", ""]
   ];
   try {
-    run();
+    app();
   } handle {
     on Page.put do (html) => {
       Process.print(after(html, 0) + "\n");
@@ -47,10 +50,16 @@ main = () => {
   }
 };
 
+app: () => void uses Page
+app = () => {
+  first = start(Page.kept("list"));
+  runWithRequests({ state: first, requests: [] }, view, update);
+};
+
 // the page from just after the search box
 after: (string, integer) => string
 after = (html, at) => {
-  if (slice(html, at, at + 1) == ">" && at > 6 && slice(html, at - 7, at) == "search\"") {
+  if (slice(html, at, at + 1) == ">" && at > 13 && slice(html, at - 14, at) == "data-input=\"0\"") {
     return slice(html, at + 1, length(html) - 7);
   }
   return after(html, at + 1);

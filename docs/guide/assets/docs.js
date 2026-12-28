@@ -23,7 +23,7 @@ pages.prepend(canvas);
 let here = -1;
 const paint = plate(canvas, (c, wide, high) => {
   const foot = link => link.offsetTop + link.offsetHeight + 4;
-  const arms = [...pages.querySelectorAll('a:not(.section)')], top = foot(arms[0]);
+  const arms = [...pages.querySelectorAll('a:not(.section, .source)')], top = foot(arms[0]);
   post(c, 14, 0, high);
   arms.forEach((link, i) => {
     const y = foot(link), long = link === current ? 170 : 44;
@@ -36,6 +36,11 @@ const paint = plate(canvas, (c, wide, high) => {
   if (here >= 0) pear(c, 60, links[here].offsetTop + parseFloat(getComputedStyle(links[here]).paddingTop) - 7, 19);
   else if (current) pear(c, 208, foot(current) + 1, 24);
 });
+
+// the canvas is as tall as the window, so links can move without it changing size
+const moved = new ResizeObserver(paint);
+pages.querySelectorAll('a, .group').forEach(each => moved.observe(each));
+document.fonts.addEventListener('loadingdone', paint);
 
 const mark = () => {
   // the last heading to have passed the top, or the last of all at the end of the page

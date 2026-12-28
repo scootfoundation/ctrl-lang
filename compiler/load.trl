@@ -1,7 +1,8 @@
 shell module load exports { load };
 
 // Finding, parsing and ordering the modules of a program. Module `a/b` is the file `a/b.trl` under the source
-// folder. The built-in modules are in the compiler's library folder.
+// folder, or under one of the library folders that `library.paths` there names. The built-in modules are in the
+// compiler's library folder.
 
 import { Files } from shell module standard/system;
 import { Problem, Result, Ok, Err } from pure module errors;
@@ -9,17 +10,20 @@ import { parse } from pure module parser;
 import { Name, Import, Module } from pure module syntax;
 import { Abort } from shell module world;
 import { Pair } from shell module check;
-import { length, contains } from pure module standard/list;
-import { byteAt, slice, join, startsWith } from pure module standard/string;
+import { length, contains, map, filter } from pure module standard/list;
+import { byteAt, slice, join, startsWith, split, trim } from pure module standard/string;
 import { emptyMap, get, set } from pure module standard/map;
+
+type Source = Source(string, string);
 
 type Found: { done: Map<string, boolean>, order: List<Pair> };
 
-type Folders: { library: string, root: string };
+// `library` holds the built-in modules, `root` is the program, and `others` are the libraries it uses
+type Folders: { library: string, root: string, others: List<string> };
 
 load: (string, string) => List<Pair> uses {Files, Abort}
 load = (library, root) => {
-  folders = { library: library, root: root };
+  folders = { library: library, root: root, others: listed(root) };
   start = { done: emptyMap(), order: [] };
   found = visit(folders, "main", fileIn(root, "main"), 1, [], start);
   // the compiler calls this itself, in place of `map`
@@ -27,11 +31,22 @@ load = (library, root) => {
   return visit(folders, "standard/spread", fileIn(library, "standard/spread"), 1, [], found).order;
 };
 
+// each line of `library.paths` is a folder, from the program's own unless it starts with `/`
+listed: (string) => List<string> uses Files
+listed = (root) => match Files.read(pathIn(root, "library.paths")) {
+  None then []
+  Some(text) then map(filter(map(split(text, "\n"), (line) => trim(line)), (line) => line != ""),
+    (line) => if (startsWith(line, "/")) then line else pathIn(root, line))
+};
+
 fileIn: (string, string) => string
-fileIn = (folder, name) => {
+fileIn = (folder, name) => pathIn(folder, `${name}.trl`);
+
+pathIn: (string, string) => string
+pathIn = (folder, name) => {
   trimmed = withoutSlash(folder);
-  if (trimmed == "." || trimmed == "") { return `${name}.trl`; }
-  return `${trimmed}/${name}.trl`;
+  if (trimmed == "." || trimmed == "") { return name; }
+  return `${trimmed}/${name}`;
 };
 
 withoutSlash: (string) => string
@@ -53,12 +68,36 @@ visit = (folders, name, path, line, loading, found) => {
     Abort.abort(path, line, `import cycle: ${join([...loading, name], " -> ")}`);
   }
   if (isLoaded(found, name)) { return found; }
-  if (startsWith(name, "standard/")) { checkReserved(folders, name, path, line); }
-  source = fileIn(base(folders, name), name);
-  return match Files.read(source) {
-    None then Abort.abort(path, line, `no module ${name}`)
-    Some(text) then enter(folders, name, source, parse(checked(source, text)), loading, found)
+  if (startsWith(name, "standard/")) {
+    checkReserved(folders, name, path, line);
+    return visitIn(folders, [folders.library], name, path, line, loading, found);
+  }
+  return visitIn(folders, [folders.root, ...folders.others], name, path, line, loading, found);
+};
+
+// A module is in just one of the folders, so that which is meant never depends on their order.
+visitIn: (Folders, List<string>, string, string, integer, List<string>, Found) => Found uses {Files, Abort}
+visitIn = (folders, places, name, path, line, loading, found) =>
+  match holding(places, name) {
+    [] then Abort.abort(path, line, `no module ${name}`)
+    [first, ...rest] then match first {
+      Source(source, text) then match rest {
+        [] then enter(folders, name, source, parse(checked(source, text)), loading, found)
+        [second, ..._] then match second {
+          Source(other, _) then Abort.abort(path, line, `${name} is both ${source} and ${other}`)
+        }
+      }
+    }
   };
+
+// the files for a module, with what each holds
+holding: (List<string>, string) => List<Source> uses Files
+holding = (places, name) => match places {
+  [] then []
+  [first, ...rest] then match Files.read(fileIn(first, name)) {
+    None then holding(rest, name)
+    Some(text) then [Source(fileIn(first, name), text), ...holding(rest, name)]
+  }
 };
 
 // a program cannot have modules of its own under standard/
@@ -119,11 +158,6 @@ continues = (text, at, end) => {
   byte = byteAt(text, at);
   return byte >= 128 && byte <= 191 && continues(text, at + 1, end);
 };
-
-base: (Folders, string) => string
-base = (folders, name) =>
-  if (startsWith(name, "standard/")) then folders.library
-  else folders.root;
 
 enter: (Folders, string, string, Result<Module>, List<string>, Found) => Found uses {Files, Abort}
 enter = (folders, name, source, result, loading, found) => match result {

@@ -1,32 +1,8 @@
 shell module main exports { main };
 
-import { Page, show, next, Clicked, Changed, Received } from shell module standard/browser;
-import { Html, Text, Element, Attr, OnClick } from pure module standard/html;
-import { toString } from pure module standard/number;
+import { Page } from shell module standard/browser;
+import { run } from shell module web/app;
+import { counterStart, counterUpdate, counterView } from pure module counter;
 
 main: () => void uses Page
-main = () => { loop(0); };
-
-loop: (integer) => void uses Page
-loop = (count) => {
-  show(view(count));
-  changed = match next() {
-    Clicked(name) then step(count, name)
-    Changed(name, text) then count
-    Received(tag, reply) then count
-  };
-  return loop(changed);
-};
-
-step: (integer, string) => integer
-step = (count, name) => {
-  if (name == "add") { return count + 1; }
-  return 0;
-};
-
-view: (integer) => Html
-view = (count) => Element("div", [], [
-  Element("p", [], [Text("Clicked " + toString(count) + " times")]),
-  Element("button", [OnClick("add")], [Text("Add one")]),
-  Element("button", [OnClick("reset")], [Text("Reset")])
-]);
+main = () => { run(counterStart, counterView, counterUpdate); };

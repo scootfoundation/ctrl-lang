@@ -29,7 +29,7 @@
     <aside class="side">
     <a class="logo" href="index.html">{{ site.title }}</a>
     <nav class="pages" aria-label="Pages">
-      {% assign links = "index:Overview tour:Tour playground:Playground basics:Basics effects:Effects concurrency:Tasks modules:Modules web:Web_pages native:Native_code library:Standard_modules limits:What_is_missing" | split: " " %}
+      {% assign links = "index:Overview tour:Tour playground:Playground basics:Basics effects:Effects concurrency:Tasks modules:Modules web:Web_pages ui:Web_UI native:Native_code library:Standard_modules limits:What_is_missing" | split: " " %}
       {% for link in links %}
         {% if link == "basics:Basics" %}<span class="group">Reference</span>{% endif %}
         {% assign parts = link | split: ":" %}
@@ -37,8 +37,8 @@
         {% assign current = page.name | split: "." | first %}
         <a href="{{ file }}"{% if current == parts[0] %} aria-current="page"{% endif %}>{{ parts[1] | replace: "_", " " }}</a>
       {% endfor %}
+      <a class="source" href="https://github.com/scootfoundation/trellis-lang">GitHub</a>
     </nav>
-    <a class="source" href="https://github.com/scootfoundation/trellis-lang">GitHub</a>
     </aside>
     <main>
       {{ content }}

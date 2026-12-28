@@ -22,6 +22,8 @@ def run(modules, output, native):
     with tempfile.TemporaryDirectory() as folder:
         for name, source in modules.items():
             pathlib.Path(folder, name + ".trl").write_text(source)
+        # any example may use the libraries here
+        pathlib.Path(folder, "library.paths").write_text(f"{ROOT / 'libraries'}\n")
         for at, source in enumerate(native):
             pathlib.Path(folder, f"native{at}.c").write_text(source)
         program = str(pathlib.Path(folder, "program"))

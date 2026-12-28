@@ -61,6 +61,12 @@ function along(from, to, y, sway = 4, seed = 1) {
   return Array.from({ length: count + 1 }, (_, i) => [lerp(from, to, i / count), y + (i % 2 ? -1 : 1) * sway * (0.5 + next() * 0.5)]);
 }
 
+function again(figure, grow) {
+  const made = button('Grow it again', grow);
+  made.className = 'primary';
+  figure.append(element('div', { className: 'drawing-bar' }, made));
+}
+
 // ---- effects: a run of three functions, one operation at a time
 
 function run(figure, example) {
@@ -189,6 +195,124 @@ function run(figure, example) {
   };
 }
 
+// ---- values: a stem for each, carried through the functions of a pipeline
+
+function flow(figure, example) {
+  const canvas = canvasIn(figure, 'A stem for each number in the list. Those that do not pass filter stop at its post. map doubles the rest, which join and set one pear, their sum.', 330, 640);
+  const grow = growing(canvas, 2000, (c, wide, high, grown) => {
+    const text = example.textContent;
+    const values = text.match(/\[([\d, ]+)\] \|>/)[1].split(',').map(Number), over = Number(text.match(/n > (\d+)/)[1]);
+    const LEFT = 62, filter = wide * 0.36, map = wide * 0.62, join = wide * 0.82, mid = 184;
+    for (const [x, name] of [[filter, `filter n > ${over}`], [map, 'map(double)']]) {
+      post(c, x, 40, high - 8);
+      label(c, name, x, 22, { align: 'center' });
+    }
+    wire(c, join - 20, wide - 14, mid);
+    let sum = 0;
+    values.forEach((value, i) => {
+      const y = 82 + i * 68, passes = value > over;
+      label(c, String(value), LEFT - 18, y, { align: 'right' });
+      const end = passes ? map : filter - 26;
+      vine(along(LEFT, end, y, 4, 30 + i), { width: 4.5, taper: passes ? 0 : 0.7, size: 17, gap: 17, seed: 140 + i }).draw(c, part(0, passes ? 0.55 : 0.35, grown));
+      if (!passes) return;
+      sum += value * 2;
+      vine([[map, y], [map + 34, y], [lerp(map, join, 0.65), lerp(y, mid, 0.75)], [join, mid]], { width: 8, taper: 0.1, size: 19, gap: 18, seed: 150 + i })
+        .draw(c, part(0.55, 0.8, grown));
+      if (grown > 0.6) label(c, String(value * 2), map + 24, y - 22);
+    });
+    if (!sum) return;
+    vine(along(join, wide - 54, mid, 3, 12), { width: 9, seed: 160 }).draw(c, part(0.8, 0.9, grown));
+    pear(c, wide - 46, mid + 3, 40 * ease(part(0.88, 1, grown)));
+    if (grown > 0.94) label(c, String(sum), wide - 46, mid - 30, { align: 'center' });
+  });
+  again(figure, grow);
+  return grow;
+}
+
+// ---- match: a rail for each arm, and the value grows along its own
+
+function match(figure, example) {
+  const canvas = canvasIn(figure, 'A rail for each arm of match, one for Apple, Pear and Quince. A stem grows from fruit along the rail of the case it is, and sets a pear. Without an arm there is no rail, and the stem is drawn in red.', 290, 620);
+  const CASES = [['Apple(3)', 'Apple', '3 apples for pressing'], ['Pear(4)', 'Pear', '4 pears for the table'], ['Quince', 'Quince', 'quince for jam']];
+  let chosen = 1;
+  const grow = growing(canvas, 1100, (c, wide, high, grown) => {
+    const missing = /\/\/\s*Quince then/.test(example.textContent);
+    const ROOT_X = 76, LEFT = wide * 0.3, right = wide - 16, rails = [58, 148, 238];
+    label(c, 'fruit', ROOT_X - 14, 148, { name: true, align: 'right' });
+    CASES.forEach(([, name], i) => {
+      const y = rails[i], absent = missing && name === 'Quince';
+      label(c, absent ? 'no arm for Quince' : `${name} then`, LEFT + 8, y - 40, { ink: absent ? RED : INK });
+      if (absent) return;
+      wire(c, LEFT, right, y);
+      post(c, LEFT, y - 16, y + 16, 3);
+    });
+    const at = missing ? 2 : chosen, y = rails[at];
+    const climb = [[ROOT_X, 148], [lerp(ROOT_X, LEFT, 0.35), lerp(148, y, 0.15)], [lerp(ROOT_X, LEFT, 0.7), lerp(148, y, 0.85)], [LEFT, y]];
+    if (missing) {
+      vine(climb, { width: 7, seed: 171 }).draw(c, grown, RED);
+      return;
+    }
+    vine(climb, { width: 8, taper: 0.1, seed: 171 }).draw(c, part(0, 0.4, grown));
+    vine(along(LEFT, right - 70, y, 4, 172 + at), { width: 6.5, seed: 175 }).draw(c, part(0.4, 0.8, grown));
+    pear(c, right - 70, y + 3, 36 * ease(part(0.8, 1, grown)));
+    if (grown > 0.9) label(c, CASES[at][2], right - 98, y + 38, { align: 'right' });
+  });
+
+  const said = element('p', { className: 'drawing-said' });
+  said.setAttribute('aria-live', 'polite');
+  const choices = CASES.map(([text, name], i) => {
+    const made = button(text, () => { chosen = i; update(); mark(example, [`${name}${name === 'Quince' ? '' : '(count)'} then`]); grow(); });
+    made.className = 'step';
+    return made;
+  });
+  function update() {
+    const missing = /\/\/\s*Quince then/.test(example.textContent);
+    choices.forEach((each, i) => each.setAttribute('aria-pressed', i === chosen));
+    said.textContent = missing ? 'Does not compile: match does not cover Quince.' : `match takes the ${CASES[chosen][1]} arm.`;
+    said.classList.toggle('failed', missing);
+  }
+  figure.append(element('div', { className: 'drawing-bar' }, 'fruit is', ...choices), said);
+  update();
+  return () => {
+    update();
+    mark(example, []);
+    grow();
+  };
+}
+
+// ---- handlers: the same code twice, answered differently
+
+function gardeners(figure, example) {
+  const canvas = canvasIn(figure, 'Two identical trellises with rails for plan and forecast. On each, plan asks how much rain there is and forecast answers. The answers differ, so the pears say different things.', 270, 760);
+  const PLAN = 82, FORECAST = 196;
+  const grow = growing(canvas, 1500, (c, wide, high, grown) => {
+    const answers = [...example.textContent.matchAll(/forecast\((\d+)\)/g)].map(found => Number(found[1]));
+    label(c, 'plan', 70, PLAN, { name: true, align: 'right' });
+    label(c, 'forecast', 70, FORECAST, { name: true, align: 'right' });
+    const half = (wide - 82) / 2;
+    answers.forEach((millimetres, i) => {
+      const left = 82 + i * half, right = left + half - 26, ask = left + half * 0.3;
+      for (const y of [PLAN, FORECAST]) wire(c, left, right, y);
+      for (const x of [left, right]) post(c, x, 36, high - 30);
+      vine(along(left + 4, ask, PLAN, 3, 181), { width: 7.5, taper: 0.1, seed: 182 }).draw(c, part(0, 0.25, grown));
+      shoot([[ask + 6, PLAN], [ask + 36, PLAN + 30], [ask + 30, FORECAST - 38], [ask + 48, FORECAST]], 183).draw(c, part(0.3, 0.55, grown));
+      vine(along(ask, right - 46, PLAN, 3, 184), { width: 6, seed: 185 }).draw(c, part(0.6, 0.85, grown));
+      const answered = ease(part(0.55, 0.65, grown));
+      if (grown > 0.2 && answered < 0.5) blossom(c, ask, PLAN - 2, 13 * (1 - answered));
+      pear(c, ask - 12, PLAN + 4, 32 * answered);
+      if (grown > 0.2) label(c, 'Weather.rain()', ask, 22, { align: 'center' });
+      if (grown > 0.52) {
+        tie(c, ask + 48, FORECAST);
+        label(c, `resume(${millimetres})`, ask + 48, FORECAST + 36, { align: 'center' });
+      }
+      pear(c, right - 46, PLAN + 3, 40 * ease(part(0.85, 1, grown)));
+      if (grown > 0.93) label(c, millimetres > 2 ? 'stay in' : 'prune the pear', right - 24, PLAN + 62, { align: 'right' });
+    });
+  });
+  again(figure, grow);
+  return grow;
+}
+
 // ---- checked integers: what a product can reach, against a ruler
 
 function checked(figure, example) {
@@ -270,9 +394,7 @@ function tasks(figure, example) {
     pear(c, right - 60, BOTH + 3, 36 * ease(part(0.94, 1, grown)));
     if (grown > 0.95) label(c, '2', right - 34, BOTH + 34);
   });
-  const again = button('Grow it again', grow);
-  again.className = 'primary';
-  figure.append(element('div', { className: 'drawing-bar' }, again));
+  again(figure, grow);
   return grow;
 }
 
@@ -332,7 +454,7 @@ function modules(figure) {
   update();
 }
 
-const DRAWINGS = { run, checked, once, tasks, modules };
+const DRAWINGS = { flow, match, gardeners, run, checked, once, tasks, modules };
 
 await fonts;
 for (const figure of document.querySelectorAll('figure.drawing')) {

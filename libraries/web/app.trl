@@ -1,0 +1,92 @@
+shell module web/app exports { run, runWithRequests };
+
+// The loop that keeps the page showing the state.
+
+import { Page, next, Event, Clicked, Changed, Received } from shell module standard/browser;
+import { Html, Screen, screen } from pure module web/html;
+import { Request, Get, Keep, Next } from pure module web/request;
+import { length, fold } from pure module standard/list;
+import { join, parseInteger } from pure module standard/string;
+import { toString } from pure module standard/number;
+import { emptyMap, get, set, remove } from pure module standard/map;
+
+// what each request still out will make of its reply, and the number of the next
+type Waiting<Msg>: { next: integer, replies: Map<string, (Option<string>) => Msg> };
+
+// Shows `view(state)`, waits for an event, and goes round again with what
+// `update` makes of the event's message.
+run<S, Msg>: (S, (S) => Html<Msg>, (S, Msg) => S) => void uses Page
+run = (state, view, update) => {
+  runWithRequests({ state: state, requests: [] }, view, (before, message) => {
+    return { state: update(before, message), requests: [] };
+  });
+};
+
+// `run` for an app that fetches or keeps things
+runWithRequests<S, Msg>: (Next<S, Msg>, (S) => Html<Msg>, (S, Msg) => Next<S, Msg>) => void uses Page
+runWithRequests = (first, view, update) => {
+  waiting = fold(first.requests, { next: 0, replies: emptyMap() }, perform);
+  loop(first.state, waiting, view, update);
+};
+
+perform<Msg>: (Waiting<Msg>, Request<Msg>) => Waiting<Msg> uses Page
+perform = (waiting, request) => match request {
+  Get(address, made) then {
+    tag = toString(waiting.next);
+    Page.fetch(tag, address);
+    return { next: waiting.next + 1, replies: set(waiting.replies, tag, made) };
+  }
+  Keep(name, words) then {
+    Page.keep(name, words);
+    return waiting;
+  }
+};
+
+loop<S, Msg>: (S, Waiting<Msg>, (S) => Html<Msg>, (S, Msg) => Next<S, Msg>) => void uses Page
+loop = (state, waiting, view, update) => {
+  shown = screen(view(state));
+  Page.put(join(shown.html, ""));
+  event = next();
+  return match message(event, shown, waiting) {
+    Some(said) then {
+      after = update(state, said);
+      left = fold(after.requests, answered(waiting, event), perform);
+      return loop(after.state, left, view, update);
+    }
+    None then loop(state, waiting, view, update)
+  };
+};
+
+// the message an event stands for, if it stands for one
+message<Msg>: (Event, Screen<Msg>, Waiting<Msg>) => Option<Msg>
+message = (event, shown, waiting) => match event {
+  Clicked(number) then match place(number, length(shown.clicks)) {
+    Some(at) then Some(shown.clicks[at])
+    None then None
+  }
+  Changed(number, words) then match place(number, length(shown.inputs)) {
+    Some(at) then {
+      made = shown.inputs[at];
+      return Some(made(words));
+    }
+    None then None
+  }
+  Received(tag, reply) then match get(waiting.replies, tag) {
+    Some(made) then Some(made(reply))
+    None then None
+  }
+};
+
+// a request is answered once
+answered<Msg>: (Waiting<Msg>, Event) => Waiting<Msg>
+answered = (waiting, event) => match event {
+  Received(tag, _) then { ...waiting, replies: remove(waiting.replies, tag) }
+  _ then waiting
+};
+
+// the number the page gave back, if it is one the page was given
+place: (string, integer) => Option<integer>
+place = (number, count) => match parseInteger(number) {
+  Some(at) then if (at >= 0 && at < count) then Some(at) else None
+  None then None
+};

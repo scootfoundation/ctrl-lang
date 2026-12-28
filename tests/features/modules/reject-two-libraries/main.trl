@@ -1,0 +1,6 @@
+shell module main exports { main };
+
+import { word } from pure module words; // error: words is in both libraries
+
+main: () => void
+main = () => {};

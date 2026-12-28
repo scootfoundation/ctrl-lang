@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trellis booking</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair:ital@0;1&display=swap">
+<style>
+  :root { color-scheme: light; --paper: #f1f4ee; --ink: #18261d; --pear: #ecd976; }
+  body { font: 17px/1.4 Playfair, Georgia, serif; margin: 0; padding: 1rem; color: var(--ink); background: var(--paper); }
+  .desks, .keys { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; margin-bottom: 1rem; }
+  button { font: inherit; padding: 0.35rem 0.8rem; color: inherit; background: none; border: 1px solid var(--ink); cursor: pointer; }
+  button:hover { background: #efe3a0; }
+  /* a full desk is hatched, as an engraver would shade it */
+  .full { background: repeating-linear-gradient(135deg, transparent 0 4px, #18261d40 4px 5px); font-style: italic; }
+  .open { background: var(--pear); }
+  .primary { color: var(--paper); background: var(--ink); }
+  .primary:hover { background: #33483a; }
+  ol { max-width: 18rem; margin: 1.25rem auto; padding-left: 1.5rem; }
+  li { padding: 0.15rem 0; border-bottom: 1px solid #b4c0b5; }
+  #problem { color: #b92a19; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<div id="app">Loading…</div>
+<div id="problem"></div>
+<script type="module" src="./loader.js"></script>
+</body>
+</html>
