@@ -134,8 +134,11 @@ total = (price, quantity) => price * quantity;
 27
 ```
 
-## 3. Effects in types {#effects-in-types}
-A side effect is anything a function does besides returning a value. Each one is listed after `uses`, and every caller has to list it too, so none can be added without it showing. Only `trusted` modules may [call C](native.html) without listing it.
+## 3. Effects {#effects}
+A side effect is anything a function does besides returning a value. Trellis puts every one in the function's type, lets the caller decide how it is carried out, and says what that code may do with it. [Effects](effects.html)
+
+### In the type {#effects-in-types}
+Each effect is listed after `uses`, and every caller has to list it too, so none can be added without it showing. Only `trusted` modules may [call C](native.html) without listing it.
 
 <!-- note: «uses Process» main calls report, so it lists Process as well. -->
 
@@ -184,8 +187,8 @@ double = (n) => {
 };
 ```
 
-## 4. Effect handlers {#effect-handlers}
-An effect declares operations without saying what they do. The nearest `try` that handles the effect decides, and it must cover every operation. `resume` returns a value to where the operation was called. It can only be called once. A test can handle an effect with its own answers, and so produce any failure it needs. [Effects](effects.html)
+### Handlers {#effect-handlers}
+An effect declares operations without saying what they do. The nearest `try` that handles the effect decides, and it must cover every operation. `resume` returns a value to where the operation was called. It can only be called once. A test can handle an effect with its own answers, and so produce any failure it needs.
 
 <figure class="drawing" data-drawing="run"></figure>
 
@@ -252,7 +255,7 @@ work = () => {
 too big
 ```
 
-## 5. Kinds of effect {#kinds-of-effect}
+### Kinds {#kinds-of-effect}
 Each operation is one of four kinds, which says what the code handling it may do.
 
 | Kind | Meaning | `resume` |
@@ -262,7 +265,7 @@ Each operation is one of four kinds, which says what the code handling it may do
 | `pause` | Let others run first | Call, keep or drop |
 | `final` | Stop here | None |
 
-Dividing by zero stops a program. Here it is a `final` operation instead, so it is in the type and a caller has to handle it. [Effects](effects.html)
+Dividing by zero stops a program. Here it is a `final` operation instead, so it is in the type and a caller has to handle it.
 
 <!-- note: «split(0)» Nobody to split between. -->
 <!-- note: «resume(people)» Answers the query. -->
@@ -326,7 +329,7 @@ divide = (total, people) => {
 nobody to pay
 ```
 
-## 6. Module roles {#module-roles}
+## 4. Module roles {#module-roles}
 A program is split into modules, and the first line of each gives it a role. The role limits what the module can do, so you know that before reading any further.
 
 | Role | What goes in it | Can import |
@@ -350,7 +353,7 @@ main: () => void
 main = () => {};
 ```
 
-## 7. Tasks {#tasks}
+## 5. Tasks {#tasks}
 `spawn` runs a call on another core and `await` collects the result. A task’s effects are performed where it is awaited, so their order does not depend on timing. [Tasks](concurrency.html)
 
 <figure class="drawing" data-drawing="tasks"></figure>
@@ -412,7 +415,7 @@ a done
 2 lines
 ```
 
-## 8. Sharing out a list {#sharing-out-a-list}
+## 6. Sharing out a list {#sharing-out-a-list}
 `parallelMap` applies a function to each item of a list using every core, and keeps the order. `race` returns whichever task finishes first. That depends on timing, so it is an effect.
 
 <!-- note: «parallelMap([» Like map, spread across cores. -->
@@ -450,7 +453,7 @@ count = (n, taken) => {
 253
 ```
 
-## 9. A worked example {#a-worked-example}
+## 7. A worked example {#a-worked-example}
 {: .wide}
 Book a flight, a hotel and a car, or none of them. `main` is the only `shell` module: it starts the page with the [web UI library](ui.html). `screen` is `pure` and holds the page's state and drawing. `booking` is `pure`: it asks for what it needs through the `Desk` effect, spawns a task for each part, and handles the effect two ways, one that books and one that only plans.
 
