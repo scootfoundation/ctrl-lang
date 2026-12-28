@@ -1,0 +1,114 @@
+shell module main exports { main };
+
+import { Page, show, next, Clicked, Changed, Received } from shell module standard/browser;
+import { Html, Text, Element, Attr, OnClick } from pure module standard/html;
+import { contains, map, filter } from pure module standard/list;
+
+// The booking says what it needs. Whoever handles `Desk` decides what that does.
+effect Desk {
+  query full: (string) => boolean;
+  mutation book: (string) => void;
+  final giveUp: (string) => never;
+}
+
+type State: { full: List<string>, log: List<string> };
+
+// the whole booking, with nothing here about undoing it
+trip: () => void uses Desk
+trip = () => {
+  reserve("flight");
+  reserve("hotel");
+  reserve("car");
+};
+
+reserve: (string) => void uses Desk
+reserve = (what) => {
+  if (Desk.full(what)) { Desk.giveUp(what); }
+  Desk.book(what);
+};
+
+// books for real, and cancels what it holds if anything is full
+booked: (List<string>) => List<string>
+booked = (full) => {
+  mutable held = [];
+  mutable log = [];
+  try {
+    trip();
+    return [...log, "You are going away!"];
+  } handle {
+    on Desk.full do (what) => resume(contains(full, what));
+    on Desk.book do (what) => {
+      held = [what, ...held];
+      log = [...log, "Booked the " + what + "."];
+      return resume();
+    };
+    on Desk.giveUp do (what) => {
+      cancelled = map(held, (other) => "Cancelled the " + other + ".");
+      return [...log, "No " + what + " left.", ...cancelled, "Nothing to pay."];
+    };
+  }
+};
+
+// the same trip, with a handler that only says what it would do
+planned: () => List<string>
+planned = () => {
+  mutable log = [];
+  try {
+    trip();
+    return log;
+  } handle {
+    on Desk.full do (what) => resume(false);
+    on Desk.book do (what) => {
+      log = [...log, "Would book the " + what + "."];
+      return resume();
+    };
+    on Desk.giveUp do (what) => { return log; };
+  }
+};
+
+main: () => void uses Page
+main = () => { loop({ full: ["car"], log: [] }); };
+
+loop: (State) => void uses Page
+loop = (state) => {
+  show(view(state));
+  changed = match next() {
+    Clicked(name) then press(state, name)
+    Changed(name, text) then state
+    Received(tag, reply) then state
+  };
+  return loop(changed);
+};
+
+press: (State, string) => State
+press = (state, name) => {
+  if (name == "book") { return { ...state, log: booked(state.full) }; }
+  if (name == "plan") { return { ...state, log: planned() }; }
+  if (contains(state.full, name)) {
+    return { full: filter(state.full, (other) => other != name), log: [] };
+  }
+  return { full: [...state.full, name], log: [] };
+};
+
+view: (State) => Html
+view = (state) => Element("div", [], [
+  Element("div", [Attr("class", "desks")], [
+    desk(state, "flight"), desk(state, "hotel"), desk(state, "car")
+  ]),
+  Element("div", [Attr("class", "keys")], [
+    Element("button", [OnClick("book"), Attr("class", "primary")], [Text("Book the trip")]),
+    Element("button", [OnClick("plan")], [Text("Only plan it")])
+  ]),
+  Element("ol", [], map(state.log, line))
+]);
+
+desk: (State, string) => Html
+desk = (state, what) => {
+  full = contains(state.full, what);
+  return Element("button", [OnClick(what), Attr("class", if (full) then "full" else "open")], [
+    Text(what + ": " + (if (full) then "full" else "free"))
+  ]);
+};
+
+line: (string) => Html
+line = (words) => Element("li", [], [Text(words)]);
