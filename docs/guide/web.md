@@ -70,4 +70,6 @@ A page is plain data: `Text(words)`, or `Element(tag, attributes, children)`. An
 | `Page.keep(name, text)` | Keeps text in the browser |
 | `Page.kept(name)` | What was kept, or `None` |
 
+Submitting a form never loads another page. The [web UI library](ui.md) also reports forms, keys and checkboxes.
+
 Every operation is in the `Page` effect, so a test can handle it and drive the program with events of its own. `standard/html` and `standard/browser` come with Trellis.

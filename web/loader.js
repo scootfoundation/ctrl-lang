@@ -18,12 +18,31 @@ function happened(...parts) {
 app.addEventListener('click', event => {
   const target = event.target.closest('[data-click]');
   if (!target) return;
-  event.preventDefault();
+  // stopping the click would also stop a box from being ticked
+  if (!event.target.closest('input[type=checkbox], input[type=radio], label')) event.preventDefault();
   happened('click', target.dataset.click, '');
+});
+// the program's page stays, so a form never loads another
+app.addEventListener('submit', event => {
+  event.preventDefault();
+  const name = event.target.dataset.submit;
+  if (name !== undefined) happened('click', name, '');
 });
 app.addEventListener('input', event => {
   const name = event.target.dataset.input;
   if (name !== undefined) happened('input', name, event.target.value);
+});
+app.addEventListener('change', event => {
+  const name = event.target.dataset.check;
+  if (name !== undefined) happened('input', name, String(event.target.checked));
+});
+// Keys that type nothing have names longer than one character. What is typed
+// comes as `input`, and holding a modifier alone says nothing.
+const modifiers = ['Shift', 'Control', 'Alt', 'AltGraph', 'Meta', 'CapsLock', 'Dead', 'Process', 'Unidentified'];
+app.addEventListener('keydown', event => {
+  const target = event.target.closest('[data-keys]');
+  if (!target || event.isComposing || event.key.length === 1 || modifiers.includes(event.key)) return;
+  happened('input', target.dataset.keys, event.key);
 });
 
 // Change what is on the page into what is wanted, keeping the elements that
@@ -71,6 +90,9 @@ function patch(now, next) {
     if (now.nodeValue !== next.nodeValue) now.nodeValue = next.nodeValue;
     return;
   }
+  // a box whose ticking the program decides, or has decided
+  const ticked = now.nodeName === 'INPUT'
+    && (now.hasAttribute('checked') || next.hasAttribute('checked') || next.hasAttribute('data-check'));
   for (const { name } of [...now.attributes]) {
     if (!next.hasAttribute(name)) now.removeAttribute(name);
   }
@@ -78,6 +100,7 @@ function patch(now, next) {
     if (now.getAttribute(name) !== value) now.setAttribute(name, value);
     if (name === 'value' && now.value !== value) now.value = value;
   }
+  if (ticked) now.checked = next.hasAttribute('checked');
   update(now, next);
 }
 

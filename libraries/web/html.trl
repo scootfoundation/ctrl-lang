@@ -1,8 +1,8 @@
 pure module web/html exports
   Html, Attribute, Screen,
-  html, main, section, header, footer, nav, div, p, h1, h2, h3, ul, ol, li, span, button, a, input,
+  html, main, section, header, footer, nav, form, label, div, p, h1, h2, h3, ul, ol, li, span, button, a, input,
   text, wrap, screen,
-  key, class, id, placeholder, value, typeAttribute, disabled, checked, href, onClick, onInput;
+  key, class, id, placeholder, value, typeAttribute, disabled, checked, href, onClick, onInput, onSubmit, onKey, onCheck;
 
 import map, fold, length, contains from pure module standard/list;
 import byteAt, slice, join, find, toLower, startsWith, trim from pure module standard/string;
@@ -12,7 +12,7 @@ import toString from pure module standard/number;
 // Only this module can say which tags and attribute names there are.
 
 type Attribute<Msg> = Written(string, string) | Flag(string)
-  | OnClick(Msg) | OnInput((string) => Msg);
+  | OnClick(Msg) | OnSubmit(Msg) | OnInput((string) => Msg) | OnKey((string) => Msg) | OnCheck((boolean) => Msg);
 
 type Html<Msg> = Words(string) | Element(string, List<Attribute<Msg>>, List<Html<Msg>>);
 
@@ -43,6 +43,14 @@ footer = (attributes, children) => Element("footer", attributes, children);
 
 nav<Msg>: (List<Attribute<Msg>>, List<Html<Msg>>) => Html<Msg>
 nav = (attributes, children) => Element("nav", attributes, children);
+
+// pressing Enter in a box of a form submits it
+form<Msg>: (List<Attribute<Msg>>, List<Html<Msg>>) => Html<Msg>
+form = (attributes, children) => Element("form", attributes, children);
+
+// words that belong to the input inside it, so that a click on them is a click on it
+label<Msg>: (List<Attribute<Msg>>, List<Html<Msg>>) => Html<Msg>
+label = (attributes, children) => Element("label", attributes, children);
 
 div<Msg>: (List<Attribute<Msg>>, List<Html<Msg>>) => Html<Msg>
 div = (attributes, children) => Element("div", attributes, children);
@@ -122,6 +130,19 @@ onClick = (message) => OnClick(message);
 onInput<Msg>: ((string) => Msg) => Attribute<Msg>
 onInput = (made) => OnInput(made);
 
+// sent when a form is submitted; the browser does not load another page
+onSubmit<Msg>: (Msg) => Attribute<Msg>
+onSubmit = (message) => OnSubmit(message);
+
+// The message is made from the name of a key that types nothing, such as
+// "Enter", "Escape" or "ArrowUp". What is typed arrives through `onInput`.
+onKey<Msg>: ((string) => Msg) => Attribute<Msg>
+onKey = (made) => OnKey(made);
+
+// for a checkbox: the message is made from whether it is now ticked
+onCheck<Msg>: ((boolean) => Msg) => Attribute<Msg>
+onCheck = (made) => OnCheck(made);
+
 isSafe: (string) => boolean
 isSafe = (address) => {
   lower = toLower(trim(address));
@@ -155,7 +176,10 @@ wrapAttribute = (attribute, outer) => match attribute {
   Written(name, words) then Written(name, words)
   Flag(name) then Flag(name)
   OnClick(message) then OnClick(outer(message))
+  OnSubmit(message) then OnSubmit(outer(message))
   OnInput(made) then OnInput((words) => outer(made(words)))
+  OnKey(made) then OnKey((name) => outer(made(name)))
+  OnCheck(made) then OnCheck((isOn) => outer(made(isOn)))
 };
 
 // ---- showing
@@ -184,16 +208,31 @@ written<Msg>: (Screen<Msg>, Attribute<Msg>) => Screen<Msg>
 written = (done, attribute) => match attribute {
   Written(name, words) then put(done, " " + name + "=\"" + escape(words) + "\"")
   Flag(name) then if (name == "") then done else put(done, " " + name)
-  OnClick(message) then {
+  OnClick(message) then onMessage(done, "data-click", message)
+  OnSubmit(message) then onMessage(done, "data-submit", message)
+  OnInput(made) then onText(done, "data-input", made)
+  OnKey(made) then onText(done, "data-keys", made)
+  OnCheck(made) then onText(done, "data-check", (words) => made(words == "true"))
+};
+
+// an event that stands for one message, written as its number
+onMessage<Msg>: (Screen<Msg>, string, Msg) => Screen<Msg>
+onMessage = (done, name, message) => {
+  return {
     ...done,
-    html: [...done.html, " data-click=\"" + toString(length(done.clicks)) + "\""],
+    html: [...done.html, " " + name + "=\"" + toString(length(done.clicks)) + "\""],
     clicks: [...done.clicks, message]
-  }
-  OnInput(made) then {
+  };
+};
+
+// an event that brings words with it, which the message is made from
+onText<Msg>: (Screen<Msg>, string, (string) => Msg) => Screen<Msg>
+onText = (done, name, made) => {
+  return {
     ...done,
-    html: [...done.html, " data-input=\"" + toString(length(done.inputs)) + "\""],
+    html: [...done.html, " " + name + "=\"" + toString(length(done.inputs)) + "\""],
     inputs: [...done.inputs, made]
-  }
+  };
 };
 
 escape: (string) => string
