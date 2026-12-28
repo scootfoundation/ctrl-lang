@@ -3,6 +3,8 @@
 
 import { run, stop, watch } from './runner.js';
 import { whyNot } from './runnable.js';
+import { highlight } from './highlight.js';
+import { editor } from './editor.js';
 
 const runButtons = [];
 watch(running => { for (const button of runButtons) button.disabled = running; });
@@ -51,24 +53,19 @@ function addControls(modules) {
 
   const editButton = button('Edit', () => {
     editors = modules.map(({ name, block }) => {
-      const editor = element('textarea', {
-        className: 'ctrl-editor', value: originals[name + '.ctrl'].replace(/\n$/, ''), spellcheck: false,
-      });
-      editor.setAttribute('aria-label', name + '.ctrl');
-      editor.rows = editor.value.split('\n').length + 1;
-      editor.addEventListener('keydown', event => {
-        if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !runButton.disabled) start();
-      });
+      const source = originals[name + '.ctrl'].replace(/\n$/, '');
+      const made = editor(source, name + '.ctrl', () => { if (!runButton.disabled) start(); });
+      made.element.dataset.file = name + '.ctrl';
       block.hidden = true;
-      block.after(editor);
-      return editor;
+      block.after(made.element);
+      return made;
     });
     editButton.hidden = true;
     resetButton.hidden = false;
     editors[editors.length - 1].focus({ preventScroll: true });
   });
   const resetButton = button('Reset', () => {
-    for (const editor of editors) editor.remove();
+    for (const made of editors) made.element.remove();
     editors = undefined;
     for (const { block } of modules) block.hidden = false;
     output.hidden = true;
@@ -81,6 +78,13 @@ function addControls(modules) {
   const bar = element('div', { className: 'ctrl-bar' }, runButton, stopButton, editButton, resetButton, status);
   // after the last block, and so after its editor too
   last.after(bar, output);
+}
+
+// the theme's highlighter does not know ctrl
+for (const code of document.querySelectorAll('div.language-typescript code')) {
+  code.innerHTML = highlight(code.textContent);
+  const name = code.textContent.match(/^(?:pure|state|shell) module (\w+)/)?.[1];
+  if (name) code.closest('div.language-typescript').dataset.file = `${name}.ctrl`;
 }
 
 let modules = [];

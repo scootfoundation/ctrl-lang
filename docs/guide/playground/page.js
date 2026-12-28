@@ -1,7 +1,8 @@
 import { run as runProgram, stop as stopProgram, watch } from './runner.js';
+import { editor } from './editor.js';
 
-const source = document.getElementById('source');
 const output = document.getElementById('output');
+const panel = document.getElementById('result');
 const status = document.getElementById('status');
 const run = document.getElementById('run');
 const stop = document.getElementById('stop');
@@ -74,7 +75,9 @@ main = () => {
 
 for (const name of Object.keys(examples)) example.add(new Option(name));
 const saved = () => { try { return localStorage.getItem('ctrl-source'); } catch { return null; } };
-source.value = saved() ?? examples.Hello;
+const source = editor(saved() ?? examples.Hello, 'Source', () => { if (!run.disabled) start(); });
+source.element.dataset.file = 'main.ctrl';
+document.getElementById('editor').append(source.element);
 example.onchange = () => {
   if (examples[example.value]) source.value = examples[example.value];
 };
@@ -87,6 +90,7 @@ watch(running => {
 function start() {
   try { localStorage.setItem('ctrl-source', source.value); } catch { /* not kept */ }
   output.textContent = '';
+  panel.hidden = false;
   runProgram({ 'main.ctrl': source.value }, {
     status: text => { status.textContent = text; },
     output: text => { output.append(text); },
@@ -96,6 +100,3 @@ function start() {
 
 run.onclick = start;
 stop.onclick = stopProgram;
-source.addEventListener('keydown', event => {
-  if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !run.disabled) start();
-});
