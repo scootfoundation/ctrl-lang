@@ -1,5 +1,7 @@
 shell module main exports { main };
 
+import { toString } from module standard/number;
+
 effect Fail { final fail: () => never; }
 
 main: () => void

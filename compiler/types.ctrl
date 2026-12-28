@@ -49,6 +49,9 @@ shell module types exports {
 
 import { Type, Argument, Effects, EffectArgs, Field, VarState } from module shapes;
 import { union, without, shortName, sortedNames, within, both } from module util;
+import { length, contains, map, fold } from module standard/list;
+import { slice, join, split, startsWith } from module standard/string;
+import { emptyMap, get, set } from module standard/map;
 
 // the store of type variables and effect unknowns
 effect Types {

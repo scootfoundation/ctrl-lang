@@ -1,7 +1,10 @@
 // The same generic code with values that are objects and values that are not.
 shell module main exports { main };
 
-import { Process } from module system;
+import { Process } from module standard/system;
+import { sum, map } from module standard/list;
+import { join } from module standard/string;
+import { toString } from module standard/number;
 
 type Box<T> = Box(T) | Empty;
 

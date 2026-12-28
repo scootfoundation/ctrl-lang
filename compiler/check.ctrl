@@ -15,7 +15,7 @@ import {
 import {
   Abort, World, Scope, ValueInfo, CaseInfo, OperationInfo, EffectInfo,
   emptyWorld, declare, scopeOf, valueInfo, casesOf, caseInfo, effectInfo, lineOfExpr, isLambda,
-  kindsOf, resolveWritten
+  kindsOf, resolveWritten, standardHome
 } from module world;
 import {
   TExpr, TNode, TBody, TStmt, TBlock, TElse, TClause, TArm, TPattern, TFieldValue, TItem,
@@ -25,6 +25,9 @@ import {
 import { Shape, Sibling, useful, render } from module exhaust;
 import { ExportedType, checkImports, checkExports } from module roles;
 import { checkOnce } from module linear;
+import { length, contains, map, filter, fold, all } from module standard/list;
+import { byteAt, slice, join, split, startsWith } from module standard/string;
+import { emptyMap, get, keys, set } from module standard/map;
 
 type Definition = FunctionDefinition(List<string>, List<string>, TBody)
   | ConstantDefinition(TExpr);
@@ -628,6 +631,10 @@ isTest = (context, line, subject, written) => {
 // `decode<T>(text)` reads JSON, and gives `Valid` or `Invalid`
 decodeText: (Context, integer, TypeExpr, Expr) => Checked uses {Types, Abort, Store}
 decodeText = (context, line, written, text) => {
+  match get(scopeOf(context.world, context.home).visible.values, "decode") {
+    Some(_) then {}
+    None then { missing(context, line, "decode"); }
+  };
   target = resolveWritten(context.world, scopeOf(context.world, context.home), written);
   wanted = shapeOf(context, line, target);
   checked = expression(context, text, Some(stringType));
@@ -1705,12 +1712,6 @@ checkResumption = (context, line) => match context.resumption {
   Resumption(_, _, _) then {}
 };
 
-isBuiltin: (string) => boolean
-isBuiltin = (name) => contains([
-  "length", "byteAt", "slice", "join", "toString", "toNumber", "truncate", "emptyMap", "get",
-  "set", "remove", "keys", "sum", "contains", "encode"
-], name);
-
 isIntrinsic: (string) => boolean
 isIntrinsic = (id) => startsWith(id, "intrinsic.");
 
@@ -1726,10 +1727,13 @@ globalRef = (context, line, name) => match get(scopeOf(context.world, context.ho
     if (isIntrinsic(id)) { return Abort.abort(context.path, line, `${name} can only be called`); }
     return knownRef(context, line, valueInfo(context.world, id));
   }
-  None then {
-    if (isBuiltin(name)) { return Abort.abort(context.path, line, `${name} can only be called`); }
-    return Abort.abort(context.path, line, `${name} is not defined`);
-  }
+  None then missing(context, line, name)
+};
+
+missing: (Context, integer, string) => Checked uses Abort
+missing = (context, line, name) => match standardHome(name) {
+  Some(home) then Abort.abort(context.path, line, `${name} is not defined: import it from module ${home}`)
+  None then Abort.abort(context.path, line, `${name} is not defined`)
 };
 
 knownRef: (Context, integer, ValueInfo) => Checked uses {Types, Abort, Store}
@@ -1797,7 +1801,7 @@ namedCall = (context, line, function, name, args, expected) => {
     known = get(scopeOf(context.world, context.home).visible.values, name);
     match known {
       Some(id) then { if (isIntrinsic(id)) { return builtin(context, line, name, args, expected); } }
-      None then { if (isBuiltin(name)) { return builtin(context, line, name, args, expected); } }
+      None then {}
     };
   }
   return valueCall(context, line, function, name, args);

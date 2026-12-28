@@ -2,9 +2,10 @@ shell module app exports { run };
 
 // Connects the decisions to the page.
 
-import { Page, show, next, Event, Clicked, Changed, Received } from module browser;
+import { Page, show, next, Event, Clicked, Changed, Received } from module standard/browser;
 import { State, Next, Request, Find, Keep, start, typed, found, pressed } from module search;
 import { view } from module view;
+import { map } from module standard/list;
 
 run: () => void uses Page
 run = () => { loop(start(Page.kept("list"))); };

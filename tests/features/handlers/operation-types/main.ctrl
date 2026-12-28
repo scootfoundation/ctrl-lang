@@ -1,6 +1,9 @@
 shell module main exports { main };
 
-import { Process } from module system;
+import { Process } from module standard/system;
+import { length, sum } from module standard/list;
+import { join } from module standard/string;
+import { toString } from module standard/number;
 
 effect Pick {
   query second<T>: (T, T) => T;

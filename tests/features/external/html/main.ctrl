@@ -1,7 +1,7 @@
 shell module main exports { main };
 
-import { Process } from module system;
-import { Text, Element, Attr, OnClick, OnInput, render } from module html;
+import { Process } from module standard/system;
+import { Text, Element, Attr, OnClick, OnInput, render } from module standard/html;
 
 main: () => void uses Process
 main = () => {

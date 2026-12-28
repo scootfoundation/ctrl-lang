@@ -6,6 +6,8 @@ pure module search exports {
 // the new state and what has to be asked of the outside.
 
 import { Book, matching } from module books;
+import { length, filter } from module standard/list;
+import { encode, decode } from module standard/json;
 
 type Search = Blank | Waiting(string) | Shown(string, List<Book>) | Broken(string);
 type State: { search: Search, saved: List<Book> };

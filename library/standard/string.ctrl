@@ -1,52 +1,9 @@
-pure module prelude exports {
-  map, filter, fold, all, find, split, replace, startsWith, endsWith, trim, toLower, toUpper,
+pure module standard/string exports {
+  length, byteAt, slice, join, find, split, replace, startsWith, endsWith, trim, toLower, toUpper,
   parseInteger
 };
 
-// The list operations that take a function, and functions on text. Every
-// module can use them without
-// an import. They are written in ctrl so that effects pass through them.
-
-map<A, B, E>: (List<A>, A => B uses E) => List<B> uses E
-map = (list, f) => mapFrom(list, f, 0, []);
-
-filter<A, E>: (List<A>, A => boolean uses E) => List<A> uses E
-filter = (list, keep) => filterFrom(list, keep, 0, []);
-
-fold<A, B, E>: (List<A>, B, (B, A) => B uses E) => B uses E
-fold = (list, start, f) => foldFrom(list, start, f, 0);
-
-all<A, E>: (List<A>, A => boolean uses E) => boolean uses E
-all = (list, test) => allFrom(list, test, 0);
-
-mapFrom<A, B, E>: (List<A>, A => B uses E, integer, List<B>) => List<B> uses E
-mapFrom = (list, f, index, done) => {
-  if (index == length(list)) { return done; }
-  next = f(list[index]);
-  return mapFrom(list, f, index + 1, [...done, next]);
-};
-
-filterFrom<A, E>: (List<A>, A => boolean uses E, integer, List<A>) => List<A> uses E
-filterFrom = (list, keep, index, done) => {
-  if (index == length(list)) { return done; }
-  value = list[index];
-  if (keep(value)) { return filterFrom(list, keep, index + 1, [...done, value]); }
-  return filterFrom(list, keep, index + 1, done);
-};
-
-foldFrom<A, B, E>: (List<A>, B, (B, A) => B uses E, integer) => B uses E
-foldFrom = (list, sofar, f, index) => {
-  if (index == length(list)) { return sofar; }
-  next = f(sofar, list[index]);
-  return foldFrom(list, next, f, index + 1);
-};
-
-allFrom<A, E>: (List<A>, A => boolean uses E, integer) => boolean uses E
-allFrom = (list, test, index) => {
-  if (index == length(list)) { return true; }
-  if (!test(list[index])) { return false; }
-  return allFrom(list, test, index + 1);
-};
+// The functions on text. The compiler supplies the first four.
 
 // Text. Positions and lengths count bytes, and only the letters a to z have a
 // case.

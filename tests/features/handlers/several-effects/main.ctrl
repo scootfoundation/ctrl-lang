@@ -1,6 +1,9 @@
 shell module main exports { main };
 
-import { Process } from module system;
+import { Process } from module standard/system;
+import { map } from module standard/list;
+import { sum } from module standard/list;
+import { toString } from module standard/number;
 
 effect Fail { final fail: (string) => never; }
 effect Repair { query repair: (integer) => Option<integer>; }

@@ -1,6 +1,10 @@
 shell module main exports { main };
 
-import { Process } from module system;
+import { Process } from module standard/system;
+import { map } from module standard/list;
+import { join } from module standard/string;
+import { toString } from module standard/number;
+import { emptyMap, get, remove, keys, set } from module standard/map;
 
 main: () => void uses Process
 main = () => {

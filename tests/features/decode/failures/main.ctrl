@@ -1,7 +1,9 @@
 shell module main exports { main };
 
-import { Process } from module system;
+import { Process } from module standard/system;
 import { Book, Shelf } from module books;
+import { join } from module standard/string;
+import { decode } from module standard/json;
 
 main: () => void uses Process
 main = () => {

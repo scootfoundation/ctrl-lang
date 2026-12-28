@@ -1,6 +1,6 @@
 shell module main exports { main };
 
-import { Process } from module system;
+import { Process } from module standard/system;
 
 effect Ask { query ask: () => string; }
 

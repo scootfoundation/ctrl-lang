@@ -1,4 +1,6 @@
 shell module main exports { main };
 
+import { decode } from module standard/json;
+
 main: () => void
 main = () => { x = decode<integer>(1); };   // error: decode reads a string

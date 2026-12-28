@@ -1,5 +1,7 @@
 shell module main exports { main };
 
+import { length } from module standard/list;
+
 main: () => void
 main = () => {
   list = [1, "two"];   // error: expected integer

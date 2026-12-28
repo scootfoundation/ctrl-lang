@@ -1,5 +1,7 @@
 shell module main exports { main };
 
+import { split } from module standard/string;
+
 main: () => void
 main = () => {
   x = split(1, ",");   // error: expected string

@@ -14,6 +14,7 @@ import {
   Decl, TypeDecl, EffectDecl, ValueDecl, TypeBody, Cases, Alias, Refined, CaseDecl, Operation,
   Import, Module
 } from module syntax;
+import { length, contains } from module standard/list;
 
 // where the parser has got to
 effect Cursor {
@@ -195,11 +196,16 @@ imports = (done) => {
   line = Cursor.advance().line;
   names = nameList();
   expect("from");
+  role = importedRole();
   expect("module");
-  found = Import(line, names, moduleName());
+  found = Import(line, names, moduleName(), role);
   expect(";");
   return imports([...done, found]);
 };
+
+importedRole: () => string uses {Cursor, Fail}
+importedRole = () =>
+  if (contains(["pure", "state", "shell"], current().text)) then Cursor.advance().text else "";
 
 declarations: (List<Decl>) => List<Decl> uses {Cursor, Fail}
 declarations = (done) => {

@@ -1,7 +1,8 @@
 shell module main exports { main };
 
-import { Page, show, next, Clicked, Changed, Received } from module browser;
-import { Html, Text, Element, Attr, OnClick } from module html;
+import { Page, show, next, Clicked, Changed, Received } from module standard/browser;
+import { Html, Text, Element, Attr, OnClick } from module standard/html;
+import { toString } from module standard/number;
 
 main: () => void uses Page
 main = () => { loop(0); };

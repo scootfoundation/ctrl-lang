@@ -1,6 +1,8 @@
 shell module main exports { main };
 
-import { Process } from module system;
+import { Process } from module standard/system;
+import { length, map } from module standard/list;
+import { join, find, split, replace, startsWith, endsWith, trim, toLower, toUpper, parseInteger } from module standard/string;
 
 shown: (List<string>) => string
 shown = (parts) => `[${join(parts, "|")}]`;

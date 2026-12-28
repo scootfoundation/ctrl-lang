@@ -1,6 +1,7 @@
 shell module main exports { main };
 
-import { Process } from module system;
+import { Process } from module standard/system;
+import { encode, decode } from module standard/json;
 
 type Item: { name: string, count: integer, price: number, sold: boolean };
 type Shop: { items: List<Item>, open: boolean };

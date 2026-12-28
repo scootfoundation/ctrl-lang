@@ -1,6 +1,7 @@
 shell module main exports { main };
 
-import { Process } from module system;
+import { Process } from module standard/system;
+import { toString } from module standard/number;
 
 limit = 10;
 

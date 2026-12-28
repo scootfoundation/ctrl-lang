@@ -34,6 +34,9 @@ import {
   TElseBlock, TClause, TArm, TPattern, TPAny, TPName, TPNil, TPCons, TPCase, TBody, TExprBody,
   TBlockBody, typeOf
 } from module typed;
+import { length, contains, map, filter, fold } from module standard/list;
+import { byteAt, slice, join } from module standard/string;
+import { emptyMap, get, remove, keys, set } from module standard/map;
 
 // ---- the whole program
 
@@ -758,8 +761,8 @@ caseValue = (tag, flags) => {
 
 externalName: (string, string) => string
 externalName = (effectName, operation) => {
-  if (effectName == "system.Files" || effectName == "standard/system.Files") { return `ctrl_files_${operation}`; }
-  if (effectName == "browser.Page" || effectName == "standard/browser.Page") { return `ctrl_page_${operation}`; }
+  if (effectName == "standard/system.Files") { return `ctrl_files_${operation}`; }
+  if (effectName == "standard/browser.Page") { return `ctrl_page_${operation}`; }
   return `ctrl_process_${operation}`;
 };
 

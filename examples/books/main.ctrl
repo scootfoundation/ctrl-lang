@@ -1,6 +1,6 @@
 shell module main exports { main };
 
-import { Page } from module browser;
+import { Page } from module standard/browser;
 import { run } from module app;
 
 main: () => void uses Page

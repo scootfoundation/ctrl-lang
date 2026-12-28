@@ -1,5 +1,7 @@
 shell module main exports { main };
 
+import { toString } from module standard/number;
+
 main: () => void
 main = () => {
   point = { x: 1, y: 2 };

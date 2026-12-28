@@ -1,5 +1,7 @@
 shell module main exports { main };
 
+import { toString } from module standard/number;
+
 effect Ask { query ask: () => integer; }
 
 main: () => void uses Ask   // error: nothing handles Ask
