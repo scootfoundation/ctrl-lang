@@ -448,8 +448,7 @@ isLocal = (context, name) => match find(context, name) {
 
 bind: (Context, integer, string, Type, boolean) => Context uses Abort
 bind = (context, line, name, found, isMutable) => {
-  // a scope inside a scope has a group of its own
-  if (isLocal(context, name) && name != "group$") { Abort.abort(context.path, line, `${name} is already bound`); }
+  if (isLocal(context, name)) { Abort.abort(context.path, line, `${name} is already bound`); }
   local = { found: found, isMutable: isMutable, depth: context.depth };
   return { ...context, locals: set(context.locals, name, local) };
 };
@@ -1729,7 +1728,6 @@ globalRef = (context, line, name) => match get(scopeOf(context.world, context.ho
     return knownRef(context, line, valueInfo(context.world, id));
   }
   None then {
-    if (name == "group$") { return Abort.abort(context.path, line, "spawn can only be used inside a scope"); }
     return missing(context, line, name);
   }
 };
@@ -1956,8 +1954,8 @@ wantsArguments = (answer) => if (typeName(answer) == "void") then 0 else 1;
 
 builtinCount: (string) => integer
 builtinCount = (name) => {
-  if (name == "emptyMap" || name == "taskGroup") { return 0; }
-  if (contains(["taskClaim", "taskNext", "taskOpen", "taskResult", "taskStop"], name)) { return 1; }
+  if (name == "emptyMap" || name == "taskNone") { return 0; }
+  if (contains(["taskStart", "taskClaim", "taskNext", "taskResult", "taskFirst"], name)) { return 1; }
   if (contains(["length", "toString", "toNumber", "truncate", "keys", "sum", "encode"], name)) { return 1; }
   if (name == "slice" || name == "set") { return 3; }
   return 2;
@@ -2003,27 +2001,20 @@ leafAt = (context, line, name, args) => {
   return fixed(context, line, name, args, [table, integerType], table);
 };
 
-// What `standard/task` is written with. A group and a handle are objects of the
-// runtime. A handle has the type of the function its task runs, and a group that
-// of a function which does nothing.
+// What `standard/task` and `standard/race` are written with. A handle is an
+// object of the runtime, and has the type of the function its task runs.
 taskBuiltin: (Context, integer, string, List<Expr>) => Checked uses {Types, Abort, Store}
 taskBuiltin = (context, line, name, args) => {
-  group = TFun([], voidType, noEffects);
-  if (name == "taskGroup") { return made(line, group, TBuiltin(name, [], group)); }
+  if (name == "taskNone") {
+    none = anyVar();
+    return made(line, none, TBuiltin(name, [], none));
+  }
   first = expression(context, args[0], None);
   if (name == "taskStart") {
-    work = expression(context, args[1], None);
-    return made(line, work.found, TBuiltin(name, [first.tree, work.tree], givenBy(prune(work.found))));
+    result = givenBy(prune(first.found));
+    return made(line, first.found, TBuiltin(name, [first.tree], result));
   }
-  if (name == "taskKeep") {
-    finisher = expression(context, args[1], None);
-    return made(line, voidType, TBuiltin(name, [first.tree, finisher.tree], voidType));
-  }
-  if (name == "taskTake") {
-    body = expression(context, args[1], None);
-    taken = listOf(TFun([], voidType, effectsOf(prune(body.found))));
-    return made(line, taken, TBuiltin(name, [first.tree, body.tree], taken));
-  }
+  if (name == "taskFirst") { return made(line, integerType, TBuiltin(name, [first.tree], integerType)); }
   held = prune(first.found);
   found = taskType(name, held);
   return made(line, found, TBuiltin(name, [first.tree], found));
@@ -2033,9 +2024,7 @@ taskType: (string, Type) => Type
 taskType = (name, held) => {
   if (name == "taskClaim") { return listOf(held); }
   if (name == "taskNext") { return listOf(TFun([], voidType, effectsOf(held))); }
-  if (name == "taskResult") { return givenBy(held); }
-  if (name == "taskOpen") { return booleanType; }
-  return voidType;
+  return givenBy(held);
 };
 
 givenBy: (Type) => Type

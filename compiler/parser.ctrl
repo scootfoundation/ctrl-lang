@@ -546,19 +546,8 @@ clause = () => {
 
 // ---- tasks
 //
-// `scope` and `spawn` are words only where they are followed as here. They are
-// read as calls to functions of standard/task, under names a program cannot
-// write.
-
-opensScope: () => boolean uses Cursor
-opensScope = () => isWord(current(), "scope") && matches(Cursor.peek(1), "{");
-
-scopeExpression: () => Expr uses {Cursor, Fail}
-scopeExpression = () => {
-  line = Cursor.advance().line;
-  inside = Expr(line, LambdaExpr(["group$"], BlockBody(block())));
-  return Expr(line, CallExpr(Expr(line, VarRef("scope$")), [inside]));
-};
+// `spawn` is a word only before a name. It is read as a call to a function of
+// standard/task, under a name a program cannot write.
 
 opensSpawn: () => boolean uses Cursor
 opensSpawn = () => {
@@ -570,8 +559,7 @@ spawnExpression: () => Expr uses {Cursor, Fail}
 spawnExpression = () => {
   line = Cursor.advance().line;
   work = Expr(line, LambdaExpr([], ExprBody(unary())));
-  group = Expr(line, VarRef("group$"));
-  return Expr(line, CallExpr(Expr(line, VarRef("spawn$")), [group, work]));
+  return Expr(line, CallExpr(Expr(line, VarRef("spawn$")), [work]));
 };
 
 isWord: (Token, string) => boolean
@@ -587,28 +575,22 @@ withTasks = (tree, tokens) => match tree {
   }
 };
 
-// whether `scope {` or `spawn name` is written anywhere
+// whether `spawn name` is written anywhere
 hasTasks: (List<Token>, integer) => boolean
 hasTasks = (tokens, at) => {
   if (at + 1 >= length(tokens)) { return false; }
-  following = tokens[at + 1];
-  opened = isWord(tokens[at], "scope") && matches(following, "{") && startsValue(tokens[at - 1].text);
-  if (opened) { return true; }
-  if (isWord(tokens[at], "spawn") && (following.kind == "lower" || following.kind == "upper")) {
+  following = tokens[at + 1].kind;
+  if (isWord(tokens[at], "spawn") && (following == "lower" || following == "upper")) {
     return true;
   }
   return hasTasks(tokens, at + 1);
 };
-
-startsValue: (string) => boolean
-startsValue = (before) => contains(["=>", "=", "return", "then", "else", "{", ";", "}", "(", ","], before);
 
 // ---- expressions
 
 expression: () => Expr uses {Cursor, Fail}
 expression = () => {
   if (opensLambda()) { return lambda(); }
-  if (opensScope()) { return scopeExpression(); }
   if (next("match")) { return matchExpression(); }
   if (next("if")) { return choiceExpression(); }
   return pipe();

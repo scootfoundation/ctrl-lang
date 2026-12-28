@@ -183,8 +183,8 @@ runtimeNames = [
   "ctrl_process_print/1", "ctrl_process_exit/1", "ctrl_fiber_new/0", "ctrl_fiber_id/1",
   "ctrl_fiber_load/2", "ctrl_fiber_switch/3", "ctrl_fiber_result/1", "ctrl_fiber_operation/1",
   "ctrl_fiber_take/2", "ctrl_fiber_suspensions/1", "ctrl_fiber_arg/2", "ctrl_fiber_suspend/2",
-  "ctrl_group_new/0", "ctrl_group_keep/2", "ctrl_group_take/1", "ctrl_task_spawn/3",
-  "ctrl_task_claim/1", "ctrl_task_next/1", "ctrl_task_open/1", "ctrl_task_result/1",
+  "ctrl_task_spawn/2", "ctrl_task_claim/1", "ctrl_task_next/1", "ctrl_task_first/1",
+  "ctrl_task_none/0", "ctrl_task_result/1", "ctrl_concurrent_winner/1",
   "ctrl_task_cancel/1", "ctrl_task_own/1", "ctrl_task_owns/1", "ctrl_task_current/0",
   "ctrl_task_ask/1", "ctrl_task_answer/3"
 ];
@@ -793,6 +793,7 @@ externalName: (string, string) => string
 externalName = (effectName, operation) => {
   if (effectName == "standard/system.Files") { return `ctrl_files_${operation}`; }
   if (effectName == "standard/browser.Page") { return `ctrl_page_${operation}`; }
+  if (effectName == "standard/race.Concurrent") { return `ctrl_concurrent_${operation}`; }
   return `ctrl_process_${operation}`;
 };
 
@@ -2493,17 +2494,14 @@ builtinValue = (context, name, operands, about) => {
 
 taskValue: (Context, string, List<string>, Type) => string uses {Code, Types}
 taskValue = (context, name, operands, about) => {
-  if (name == "taskGroup") { return runtime("ctrl_group_new", []); }
   if (name == "taskStart") {
     return runtime("ctrl_task_spawn", [...operands, flagText(boxed(context.rigid, about))]);
   }
-  if (name == "taskKeep") { return runtime("ctrl_group_keep", operands); }
-  if (name == "taskTake") { return runtime("ctrl_group_take", [operands[0]]); }
   if (name == "taskClaim") { return runtime("ctrl_task_claim", operands); }
   if (name == "taskNext") { return runtime("ctrl_task_next", operands); }
-  if (name == "taskOpen") { return runtime("ctrl_task_open", operands); }
-  if (name == "taskResult") { return runtime("ctrl_task_result", operands); }
-  return runtime("ctrl_task_cancel", operands);
+  if (name == "taskFirst") { return runtime("ctrl_task_first", operands); }
+  if (name == "taskNone") { return runtime("ctrl_task_none", []); }
+  return runtime("ctrl_task_result", operands);
 };
 
 typeArgument: (Type, integer) => Type uses Types

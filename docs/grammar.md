@@ -23,7 +23,7 @@ These are reserved too, but belong to parts of the language outside the subset. 
 
 `using` `trusted`
 
-`scope` means something only before `{` where a value starts, and `spawn` only before a name. `pure`, `state` and `shell` mean something only before `module`, and `number`, `integer`, `boolean`, `string`, `void` and `never` only in a type. Elsewhere they are ordinary names.
+`spawn` means something only before a name. `pure`, `state` and `shell` mean something only before `module`, and `number`, `integer`, `boolean`, `string`, `void` and `never` only in a type. Elsewhere they are ordinary names.
 
 ## Modules
 
@@ -87,8 +87,7 @@ A `Try` can only be the last thing in a function's body. Its result, from the bl
 ## Expressions
 
 ```ebnf
-Expression   = Lambda | Match | Choice | Scope | Pipe ;
-Scope        = "scope" Block ;
+Expression   = Lambda | Match | Choice | Pipe ;
 Lambda       = LambdaParams "=>" ( FunctionBody | Expression ) ;
 LambdaParams = lowerName | "(" [ ParamName { "," ParamName } ] ")" ;
 ParamName    = [ "..." ] lowerName ;

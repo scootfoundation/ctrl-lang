@@ -19,14 +19,14 @@ step = (name) => {
 
 // a task inside a task performs what is handled outside both
 both: (string) => string uses {Log, Ask, Count}
-both = (name) => scope {
+both = (name) => {
   a = spawn step(name + "1");
   b = spawn step(name + "2");
   return await(a) + await(b);
 };
 
 all: () => string uses {Log, Ask, Count}
-all = () => scope {
+all = () => {
   x = spawn both("x");
   y = spawn both("y");
   z = spawn step("unawaited");
@@ -77,7 +77,7 @@ own = () => {
 };
 
 nested: () => string
-nested = () => scope {
+nested = () => {
   a = spawn own();
   return await(a);
 };

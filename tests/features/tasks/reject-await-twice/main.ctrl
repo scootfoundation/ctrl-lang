@@ -7,7 +7,7 @@ one: () => integer
 one = () => 1;
 
 twice: () => integer
-twice = () => scope {
+twice = () => {
   a = spawn one();
   return await(a) + await(a);   // error: a task is awaited once
 };

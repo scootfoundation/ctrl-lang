@@ -8,6 +8,4 @@ x1 starts
 x1 ends
 x2 starts
 x2 ends
-unawaited starts
-unawaited ends
 x13x24y11y22

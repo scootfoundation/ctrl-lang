@@ -7,7 +7,7 @@ made: () => (once () => integer)
 made = () => () => 1;
 
 kept: () => integer
-kept = () => scope {
+kept = () => {
   a = spawn made();   // error: a task cannot give back a value that runs once
   return 1;
 };

@@ -1,0 +1,41 @@
+shell module main exports { main };
+
+import { Process } from shell module standard/system;
+import { toString } from pure module standard/number;
+import { await, awaitAll, Task } from pure module standard/task;
+import { length, map } from pure module standard/list;
+import { join } from pure module standard/string;
+
+effect Log { mutation log: (string) => void; }
+
+busy: (integer, integer) => integer
+busy = (n, total) => if (n == 0) then total else busy(n - 1, (total + n) % 1000003);
+
+work: (integer) => integer uses Log
+work = (n) => {
+  value = busy(n, 0);
+  Log.log("did " + toString(n));
+  return value % 100;
+};
+
+// spawned one after another into a list
+started: (integer, List<Task<integer, Log>>) => List<Task<integer, Log>> uses Log
+started = (n, tasks) => {
+  if (n == 0) { return tasks; }
+  next = spawn work(n * 1000);
+  return started(n - 1, [...tasks, next]);
+};
+
+main: () => void uses Process
+main = () => {
+  try {
+    values = awaitAll(started(5, []));
+    Process.print(join(map(values, (v) => toString(v)), " ") + "\n");
+    Process.print(toString(length(awaitAll(started(0, [])))) + "\n");
+  } handle {
+    on Log.log do (text) => {
+      Process.print(text + "\n");
+      return resume();
+    };
+  }
+};

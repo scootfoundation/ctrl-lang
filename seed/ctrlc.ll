@@ -53,14 +53,13 @@ declare i64 @ctrl_fiber_take(i64, i64)
 declare i64 @ctrl_fiber_suspensions(i64)
 declare i64 @ctrl_fiber_arg(i64, i64)
 declare i64 @ctrl_fiber_suspend(i64, i64)
-declare i64 @ctrl_group_new()
-declare i64 @ctrl_group_keep(i64, i64)
-declare i64 @ctrl_group_take(i64)
-declare i64 @ctrl_task_spawn(i64, i64, i64)
+declare i64 @ctrl_task_spawn(i64, i64)
 declare i64 @ctrl_task_claim(i64)
 declare i64 @ctrl_task_next(i64)
-declare i64 @ctrl_task_open(i64)
+declare i64 @ctrl_task_first(i64)
+declare i64 @ctrl_task_none()
 declare i64 @ctrl_task_result(i64)
+declare i64 @ctrl_concurrent_winner(i64)
 declare i64 @ctrl_task_cancel(i64)
 declare i64 @ctrl_task_own(i64)
 declare i64 @ctrl_task_owns(i64)
@@ -201,637 +200,629 @@ declare { i64, i1 } @llvm.smul.with.overflow.i64(i64, i64)
 @"str.109" = private constant { i64, i64, i64, [8 x i8] } { i64 -1, i64 0, i64 7, [8 x i8] c"Integer\00" }
 @"str.110" = private constant { i64, i64, i64, [24 x i8] } { i64 -1, i64 0, i64 23, [24 x i8] c"expected a whole number\00" }
 @"str.111" = private constant { i64, i64, i64, [42 x i8] } { i64 -1, i64 0, i64 41, [42 x i8] c"a clause is written (arguments) => result\00" }
-@"str.112" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c"scope\00" }
-@"str.113" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"group$\00" }
-@"str.114" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"scope$\00" }
-@"str.115" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c"spawn\00" }
-@"str.116" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"spawn$\00" }
-@"str.117" = private constant { i64, i64, i64, [14 x i8] } { i64 -1, i64 0, i64 13, [14 x i8] c"standard/task\00" }
+@"str.112" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c"spawn\00" }
+@"str.113" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"spawn$\00" }
+@"str.114" = private constant { i64, i64, i64, [14 x i8] } { i64 -1, i64 0, i64 13, [14 x i8] c"standard/task\00" }
 @"parser.parameterName$cell" = private constant [3 x i64] [i64 -1, i64 0, i64 ptrtoint (ptr @"parser.parameterName$value" to i64)]
-@"str.118" = private constant { i64, i64, i64, [47 x i8] } { i64 -1, i64 0, i64 46, [47 x i8] c"an arm starts with a case, a list pattern or _\00" }
+@"str.115" = private constant { i64, i64, i64, [47 x i8] } { i64 -1, i64 0, i64 46, [47 x i8] c"an arm starts with a case, a list pattern or _\00" }
 @"parser.pattern$cell" = private constant [3 x i64] [i64 -1, i64 0, i64 ptrtoint (ptr @"parser.pattern$value" to i64)]
 @"case.3" = private constant [3 x i64] [i64 -1, i64 0, i64 3]
-@"str.119" = private constant { i64, i64, i64, [25 x i8] } { i64 -1, i64 0, i64 24, [25 x i8] c"comparisons do not chain\00" }
-@"str.120" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"decode\00" }
+@"str.116" = private constant { i64, i64, i64, [25 x i8] } { i64 -1, i64 0, i64 24, [25 x i8] c"comparisons do not chain\00" }
+@"str.117" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"decode\00" }
 @"case.5" = private constant [3 x i64] [i64 -1, i64 0, i64 5]
 @"parser.item$cell" = private constant [3 x i64] [i64 -1, i64 0, i64 ptrtoint (ptr @"parser.item$value" to i64)]
 @"parser.fieldValue$cell" = private constant [3 x i64] [i64 -1, i64 0, i64 ptrtoint (ptr @"parser.fieldValue$value" to i64)]
 @"util.sortedNames$lambda.7$cell" = private constant [3 x i64] [i64 -1, i64 0, i64 ptrtoint (ptr @"util.sortedNames$lambda.7" to i64)]
-@"str.121" = private constant { i64, i64, i64, [2 x i8] } { i64 -1, i64 0, i64 1, [2 x i8] c"s\00" }
-@"str.122" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"List\00" }
-@"str.123" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"range:\00" }
-@"str.124" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"where:\00" }
-@"str.125" = private constant { i64, i64, i64, [3 x i8] } { i64 -1, i64 0, i64 2, [3 x i8] c"{ \00" }
+@"str.118" = private constant { i64, i64, i64, [2 x i8] } { i64 -1, i64 0, i64 1, [2 x i8] c"s\00" }
+@"str.119" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"List\00" }
+@"str.120" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"range:\00" }
+@"str.121" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"where:\00" }
+@"str.122" = private constant { i64, i64, i64, [3 x i8] } { i64 -1, i64 0, i64 2, [3 x i8] c"{ \00" }
 @"types.showField$cell" = private constant [3 x i64] [i64 -1, i64 0, i64 ptrtoint (ptr @"types.showField$value" to i64)]
-@"str.126" = private constant { i64, i64, i64, [3 x i8] } { i64 -1, i64 0, i64 2, [3 x i8] c", \00" }
-@"str.127" = private constant { i64, i64, i64, [3 x i8] } { i64 -1, i64 0, i64 2, [3 x i8] c" }\00" }
+@"str.123" = private constant { i64, i64, i64, [3 x i8] } { i64 -1, i64 0, i64 2, [3 x i8] c", \00" }
+@"str.124" = private constant { i64, i64, i64, [3 x i8] } { i64 -1, i64 0, i64 2, [3 x i8] c" }\00" }
 @"types.show$cell" = private constant [3 x i64] [i64 -1, i64 0, i64 ptrtoint (ptr @"types.show$value" to i64)]
-@"str.128" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c") => \00" }
-@"str.129" = private constant { i64, i64, i64, [9 x i8] } { i64 -1, i64 0, i64 8, [9 x i8] c"Integer<\00" }
-@"str.130" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c"once \00" }
-@"str.131" = private constant { i64, i64, i64, [16 x i8] } { i64 -1, i64 0, i64 15, [16 x i8] c"an unknown type\00" }
-@"str.132" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c" or \00" }
-@"str.133" = private constant { i64, i64, i64, [3 x i8] } { i64 -1, i64 0, i64 2, [3 x i8] c": \00" }
-@"str.134" = private constant { i64, i64, i64, [8 x i8] } { i64 -1, i64 0, i64 7, [8 x i8] c" uses {\00" }
-@"str.135" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"None\00" }
-@"str.136" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"Option\00" }
-@"str.137" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"Some\00" }
-@"str.138" = private constant { i64, i64, i64, [2 x i8] } { i64 -1, i64 0, i64 1, [2 x i8] c"T\00" }
-@"str.139" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c"Valid\00" }
-@"str.140" = private constant { i64, i64, i64, [8 x i8] } { i64 -1, i64 0, i64 7, [8 x i8] c"Decoded\00" }
-@"str.141" = private constant { i64, i64, i64, [8 x i8] } { i64 -1, i64 0, i64 7, [8 x i8] c"Invalid\00" }
-@"str.142" = private constant { i64, i64, i64, [14 x i8] } { i64 -1, i64 0, i64 13, [14 x i8] c"no scope for \00" }
-@"str.143" = private constant { i64, i64, i64, [10 x i8] } { i64 -1, i64 0, i64 9, [10 x i8] c"no value \00" }
-@"str.144" = private constant { i64, i64, i64, [9 x i8] } { i64 -1, i64 0, i64 8, [9 x i8] c"no type \00" }
-@"str.145" = private constant { i64, i64, i64, [11 x i8] } { i64 -1, i64 0, i64 10, [11 x i8] c"no effect \00" }
-@"str.146" = private constant { i64, i64, i64, [9 x i8] } { i64 -1, i64 0, i64 8, [9 x i8] c"no case \00" }
-@"str.147" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c"Reply\00" }
-@"str.148" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c"Ack\00" }
-@"str.149" = private constant { i64, i64, i64, [8 x i8] } { i64 -1, i64 0, i64 7, [8 x i8] c"Pointer\00" }
-@"str.150" = private constant { i64, i64, i64, [10 x i8] } { i64 -1, i64 0, i64 9, [10 x i8] c"Reference\00" }
-@"str.151" = private constant { i64, i64, i64, [16 x i8] } { i64 -1, i64 0, i64 15, [16 x i8] c" is not defined\00" }
+@"str.125" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c") => \00" }
+@"str.126" = private constant { i64, i64, i64, [9 x i8] } { i64 -1, i64 0, i64 8, [9 x i8] c"Integer<\00" }
+@"str.127" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c"once \00" }
+@"str.128" = private constant { i64, i64, i64, [16 x i8] } { i64 -1, i64 0, i64 15, [16 x i8] c"an unknown type\00" }
+@"str.129" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c" or \00" }
+@"str.130" = private constant { i64, i64, i64, [3 x i8] } { i64 -1, i64 0, i64 2, [3 x i8] c": \00" }
+@"str.131" = private constant { i64, i64, i64, [8 x i8] } { i64 -1, i64 0, i64 7, [8 x i8] c" uses {\00" }
+@"str.132" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"None\00" }
+@"str.133" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"Option\00" }
+@"str.134" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"Some\00" }
+@"str.135" = private constant { i64, i64, i64, [2 x i8] } { i64 -1, i64 0, i64 1, [2 x i8] c"T\00" }
+@"str.136" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c"Valid\00" }
+@"str.137" = private constant { i64, i64, i64, [8 x i8] } { i64 -1, i64 0, i64 7, [8 x i8] c"Decoded\00" }
+@"str.138" = private constant { i64, i64, i64, [8 x i8] } { i64 -1, i64 0, i64 7, [8 x i8] c"Invalid\00" }
+@"str.139" = private constant { i64, i64, i64, [14 x i8] } { i64 -1, i64 0, i64 13, [14 x i8] c"no scope for \00" }
+@"str.140" = private constant { i64, i64, i64, [10 x i8] } { i64 -1, i64 0, i64 9, [10 x i8] c"no value \00" }
+@"str.141" = private constant { i64, i64, i64, [9 x i8] } { i64 -1, i64 0, i64 8, [9 x i8] c"no type \00" }
+@"str.142" = private constant { i64, i64, i64, [11 x i8] } { i64 -1, i64 0, i64 10, [11 x i8] c"no effect \00" }
+@"str.143" = private constant { i64, i64, i64, [9 x i8] } { i64 -1, i64 0, i64 8, [9 x i8] c"no case \00" }
+@"str.144" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c"Reply\00" }
+@"str.145" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c"Ack\00" }
+@"str.146" = private constant { i64, i64, i64, [8 x i8] } { i64 -1, i64 0, i64 7, [8 x i8] c"Pointer\00" }
+@"str.147" = private constant { i64, i64, i64, [10 x i8] } { i64 -1, i64 0, i64 9, [10 x i8] c"Reference\00" }
+@"str.148" = private constant { i64, i64, i64, [16 x i8] } { i64 -1, i64 0, i64 15, [16 x i8] c" is not defined\00" }
 @"world.effectCount$lambda.28$cell" = private constant [3 x i64] [i64 -1, i64 0, i64 ptrtoint (ptr @"world.effectCount$lambda.28" to i64)]
 @"world.useName$cell" = private constant [3 x i64] [i64 -1, i64 0, i64 ptrtoint (ptr @"world.useName$value" to i64)]
 @"world.fieldName$cell" = private constant [3 x i64] [i64 -1, i64 0, i64 ptrtoint (ptr @"world.fieldName$value" to i64)]
-@"str.152" = private constant { i64, i64, i64, [16 x i8] } { i64 -1, i64 0, i64 15, [16 x i8] c" is given twice\00" }
-@"str.153" = private constant { i64, i64, i64, [48 x i8] } { i64 -1, i64 0, i64 47, [48 x i8] c"only the last parameter can be written with ...\00" }
-@"str.154" = private constant { i64, i64, i64, [17 x i8] } { i64 -1, i64 0, i64 16, [17 x i8] c" is listed twice\00" }
-@"str.155" = private constant { i64, i64, i64, [16 x i8] } { i64 -1, i64 0, i64 15, [16 x i8] c" takes no types\00" }
-@"str.156" = private constant { i64, i64, i64, [8 x i8] } { i64 -1, i64 0, i64 7, [8 x i8] c" takes \00" }
-@"str.157" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c" type\00" }
-@"str.158" = private constant { i64, i64, i64, [39 x i8] } { i64 -1, i64 0, i64 38, [39 x i8] c"once is written before a function type\00" }
-@"str.159" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c"Map\00" }
-@"str.160" = private constant { i64, i64, i64, [32 x i8] } { i64 -1, i64 0, i64 31, [32 x i8] c" stands for effects, not a type\00" }
-@"str.161" = private constant { i64, i64, i64, [35 x i8] } { i64 -1, i64 0, i64 34, [35 x i8] c"map keys must be integer or string\00" }
-@"str.162" = private constant { i64, i64, i64, [20 x i8] } { i64 -1, i64 0, i64 19, [20 x i8] c"an effect goes here\00" }
-@"str.163" = private constant { i64, i64, i64, [18 x i8] } { i64 -1, i64 0, i64 17, [18 x i8] c" refers to itself\00" }
-@"str.164" = private constant { i64, i64, i64, [17 x i8] } { i64 -1, i64 0, i64 16, [17 x i8] c" is not an alias\00" }
-@"str.165" = private constant { i64, i64, i64, [45 x i8] } { i64 -1, i64 0, i64 44, [45 x i8] c"a type with a check takes no type parameters\00" }
-@"str.166" = private constant { i64, i64, i64, [22 x i8] } { i64 -1, i64 0, i64 21, [22 x i8] c"standard/task.started\00" }
-@"str.167" = private constant { i64, i64, i64, [21 x i8] } { i64 -1, i64 0, i64 20, [21 x i8] c"standard/task.scoped\00" }
+@"str.149" = private constant { i64, i64, i64, [16 x i8] } { i64 -1, i64 0, i64 15, [16 x i8] c" is given twice\00" }
+@"str.150" = private constant { i64, i64, i64, [48 x i8] } { i64 -1, i64 0, i64 47, [48 x i8] c"only the last parameter can be written with ...\00" }
+@"str.151" = private constant { i64, i64, i64, [17 x i8] } { i64 -1, i64 0, i64 16, [17 x i8] c" is listed twice\00" }
+@"str.152" = private constant { i64, i64, i64, [16 x i8] } { i64 -1, i64 0, i64 15, [16 x i8] c" takes no types\00" }
+@"str.153" = private constant { i64, i64, i64, [8 x i8] } { i64 -1, i64 0, i64 7, [8 x i8] c" takes \00" }
+@"str.154" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c" type\00" }
+@"str.155" = private constant { i64, i64, i64, [39 x i8] } { i64 -1, i64 0, i64 38, [39 x i8] c"once is written before a function type\00" }
+@"str.156" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c"Map\00" }
+@"str.157" = private constant { i64, i64, i64, [32 x i8] } { i64 -1, i64 0, i64 31, [32 x i8] c" stands for effects, not a type\00" }
+@"str.158" = private constant { i64, i64, i64, [35 x i8] } { i64 -1, i64 0, i64 34, [35 x i8] c"map keys must be integer or string\00" }
+@"str.159" = private constant { i64, i64, i64, [20 x i8] } { i64 -1, i64 0, i64 19, [20 x i8] c"an effect goes here\00" }
+@"str.160" = private constant { i64, i64, i64, [18 x i8] } { i64 -1, i64 0, i64 17, [18 x i8] c" refers to itself\00" }
+@"str.161" = private constant { i64, i64, i64, [17 x i8] } { i64 -1, i64 0, i64 16, [17 x i8] c" is not an alias\00" }
+@"str.162" = private constant { i64, i64, i64, [45 x i8] } { i64 -1, i64 0, i64 44, [45 x i8] c"a type with a check takes no type parameters\00" }
+@"str.163" = private constant { i64, i64, i64, [22 x i8] } { i64 -1, i64 0, i64 21, [22 x i8] c"standard/task.started\00" }
 @"world.intrinsic$cell" = private constant [3 x i64] [i64 -1, i64 0, i64 ptrtoint (ptr @"world.intrinsic$value" to i64)]
-@"str.168" = private constant { i64, i64, i64, [14 x i8] } { i64 -1, i64 0, i64 13, [14 x i8] c"standard/list\00" }
-@"str.169" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"length\00" }
-@"str.170" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c"sum\00" }
-@"str.171" = private constant { i64, i64, i64, [9 x i8] } { i64 -1, i64 0, i64 8, [9 x i8] c"contains\00" }
-@"str.172" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c"set\00" }
-@"str.173" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"leafAt\00" }
-@"str.174" = private constant { i64, i64, i64, [16 x i8] } { i64 -1, i64 0, i64 15, [16 x i8] c"standard/string\00" }
-@"str.175" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"byteAt\00" }
-@"str.176" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c"slice\00" }
-@"str.177" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"join\00" }
-@"str.178" = private constant { i64, i64, i64, [16 x i8] } { i64 -1, i64 0, i64 15, [16 x i8] c"standard/number\00" }
-@"str.179" = private constant { i64, i64, i64, [9 x i8] } { i64 -1, i64 0, i64 8, [9 x i8] c"toString\00" }
-@"str.180" = private constant { i64, i64, i64, [9 x i8] } { i64 -1, i64 0, i64 8, [9 x i8] c"toNumber\00" }
-@"str.181" = private constant { i64, i64, i64, [9 x i8] } { i64 -1, i64 0, i64 8, [9 x i8] c"truncate\00" }
-@"str.182" = private constant { i64, i64, i64, [13 x i8] } { i64 -1, i64 0, i64 12, [13 x i8] c"standard/map\00" }
-@"str.183" = private constant { i64, i64, i64, [9 x i8] } { i64 -1, i64 0, i64 8, [9 x i8] c"emptyMap\00" }
-@"str.184" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c"get\00" }
-@"str.185" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"remove\00" }
-@"str.186" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"keys\00" }
-@"str.187" = private constant { i64, i64, i64, [14 x i8] } { i64 -1, i64 0, i64 13, [14 x i8] c"standard/json\00" }
-@"str.188" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"encode\00" }
-@"str.189" = private constant { i64, i64, i64, [10 x i8] } { i64 -1, i64 0, i64 9, [10 x i8] c"taskGroup\00" }
-@"str.190" = private constant { i64, i64, i64, [10 x i8] } { i64 -1, i64 0, i64 9, [10 x i8] c"taskStart\00" }
-@"str.191" = private constant { i64, i64, i64, [9 x i8] } { i64 -1, i64 0, i64 8, [9 x i8] c"taskKeep\00" }
-@"str.192" = private constant { i64, i64, i64, [9 x i8] } { i64 -1, i64 0, i64 8, [9 x i8] c"taskTake\00" }
-@"str.193" = private constant { i64, i64, i64, [10 x i8] } { i64 -1, i64 0, i64 9, [10 x i8] c"taskClaim\00" }
-@"str.194" = private constant { i64, i64, i64, [9 x i8] } { i64 -1, i64 0, i64 8, [9 x i8] c"taskNext\00" }
-@"str.195" = private constant { i64, i64, i64, [9 x i8] } { i64 -1, i64 0, i64 8, [9 x i8] c"taskOpen\00" }
-@"str.196" = private constant { i64, i64, i64, [11 x i8] } { i64 -1, i64 0, i64 10, [11 x i8] c"taskResult\00" }
-@"str.197" = private constant { i64, i64, i64, [9 x i8] } { i64 -1, i64 0, i64 8, [9 x i8] c"taskStop\00" }
-@"str.198" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c"map\00" }
-@"str.199" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"filter\00" }
-@"str.200" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"fold\00" }
-@"str.201" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c"all\00" }
-@"str.202" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c"await\00" }
-@"str.203" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"cancel\00" }
-@"str.204" = private constant { i64, i64, i64, [12 x i8] } { i64 -1, i64 0, i64 11, [12 x i8] c"parallelMap\00" }
-@"str.205" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"find\00" }
-@"str.206" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c"split\00" }
-@"str.207" = private constant { i64, i64, i64, [8 x i8] } { i64 -1, i64 0, i64 7, [8 x i8] c"replace\00" }
-@"str.208" = private constant { i64, i64, i64, [11 x i8] } { i64 -1, i64 0, i64 10, [11 x i8] c"startsWith\00" }
-@"str.209" = private constant { i64, i64, i64, [9 x i8] } { i64 -1, i64 0, i64 8, [9 x i8] c"endsWith\00" }
-@"str.210" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"trim\00" }
-@"str.211" = private constant { i64, i64, i64, [8 x i8] } { i64 -1, i64 0, i64 7, [8 x i8] c"toLower\00" }
-@"str.212" = private constant { i64, i64, i64, [8 x i8] } { i64 -1, i64 0, i64 7, [8 x i8] c"toUpper\00" }
-@"str.213" = private constant { i64, i64, i64, [13 x i8] } { i64 -1, i64 0, i64 12, [13 x i8] c"parseInteger\00" }
-@"str.214" = private constant { i64, i64, i64, [11 x i8] } { i64 -1, i64 0, i64 10, [11 x i8] c"intrinsic.\00" }
-@"str.215" = private constant { i64, i64, i64, [8 x i8] } { i64 -1, i64 0, i64 7, [8 x i8] c"module \00" }
-@"str.216" = private constant { i64, i64, i64, [18 x i8] } { i64 -1, i64 0, i64 17, [18 x i8] c" does not export \00" }
-@"str.217" = private constant { i64, i64, i64, [20 x i8] } { i64 -1, i64 0, i64 19, [20 x i8] c" is already defined\00" }
-@"str.218" = private constant { i64, i64, i64, [8 x i8] } { i64 -1, i64 0, i64 7, [8 x i8] c"Unknown\00" }
-@"str.219" = private constant { i64, i64, i64, [13 x i8] } { i64 -1, i64 0, i64 12, [13 x i8] c" is reserved\00" }
-@"str.220" = private constant { i64, i64, i64, [16 x i8] } { i64 -1, i64 0, i64 15, [16 x i8] c"standard/system\00" }
-@"str.221" = private constant { i64, i64, i64, [17 x i8] } { i64 -1, i64 0, i64 16, [17 x i8] c"standard/browser\00" }
-@"str.222" = private constant { i64, i64, i64, [29 x i8] } { i64 -1, i64 0, i64 28, [29 x i8] c"the runtime does not supply \00" }
-@"str.223" = private constant { i64, i64, i64, [3 x i8] } { i64 -1, i64 0, i64 2, [3 x i8] c"a \00" }
-@"str.224" = private constant { i64, i64, i64, [41 x i8] } { i64 -1, i64 0, i64 40, [41 x i8] c" operation here takes no type parameters\00" }
-@"str.225" = private constant { i64, i64, i64, [2 x i8] } { i64 -1, i64 0, i64 1, [2 x i8] c"'\00" }
-@"str.226" = private constant { i64, i64, i64, [28 x i8] } { i64 -1, i64 0, i64 27, [28 x i8] c" is already a parameter of \00" }
-@"str.227" = private constant { i64, i64, i64, [39 x i8] } { i64 -1, i64 0, i64 38, [39 x i8] c"an operation does not say what it uses\00" }
-@"str.228" = private constant { i64, i64, i64, [30 x i8] } { i64 -1, i64 0, i64 29, [30 x i8] c"a final operation gives never\00" }
-@"str.229" = private constant { i64, i64, i64, [27 x i8] } { i64 -1, i64 0, i64 26, [27 x i8] c" operation gives an answer\00" }
-@"str.230" = private constant { i64, i64, i64, [19 x i8] } { i64 -1, i64 0, i64 18, [19 x i8] c" needs a type line\00" }
+@"str.164" = private constant { i64, i64, i64, [14 x i8] } { i64 -1, i64 0, i64 13, [14 x i8] c"standard/list\00" }
+@"str.165" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"length\00" }
+@"str.166" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c"sum\00" }
+@"str.167" = private constant { i64, i64, i64, [9 x i8] } { i64 -1, i64 0, i64 8, [9 x i8] c"contains\00" }
+@"str.168" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c"set\00" }
+@"str.169" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"leafAt\00" }
+@"str.170" = private constant { i64, i64, i64, [16 x i8] } { i64 -1, i64 0, i64 15, [16 x i8] c"standard/string\00" }
+@"str.171" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"byteAt\00" }
+@"str.172" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c"slice\00" }
+@"str.173" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"join\00" }
+@"str.174" = private constant { i64, i64, i64, [16 x i8] } { i64 -1, i64 0, i64 15, [16 x i8] c"standard/number\00" }
+@"str.175" = private constant { i64, i64, i64, [9 x i8] } { i64 -1, i64 0, i64 8, [9 x i8] c"toString\00" }
+@"str.176" = private constant { i64, i64, i64, [9 x i8] } { i64 -1, i64 0, i64 8, [9 x i8] c"toNumber\00" }
+@"str.177" = private constant { i64, i64, i64, [9 x i8] } { i64 -1, i64 0, i64 8, [9 x i8] c"truncate\00" }
+@"str.178" = private constant { i64, i64, i64, [13 x i8] } { i64 -1, i64 0, i64 12, [13 x i8] c"standard/map\00" }
+@"str.179" = private constant { i64, i64, i64, [9 x i8] } { i64 -1, i64 0, i64 8, [9 x i8] c"emptyMap\00" }
+@"str.180" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c"get\00" }
+@"str.181" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"remove\00" }
+@"str.182" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"keys\00" }
+@"str.183" = private constant { i64, i64, i64, [14 x i8] } { i64 -1, i64 0, i64 13, [14 x i8] c"standard/json\00" }
+@"str.184" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"encode\00" }
+@"str.185" = private constant { i64, i64, i64, [10 x i8] } { i64 -1, i64 0, i64 9, [10 x i8] c"taskStart\00" }
+@"str.186" = private constant { i64, i64, i64, [10 x i8] } { i64 -1, i64 0, i64 9, [10 x i8] c"taskClaim\00" }
+@"str.187" = private constant { i64, i64, i64, [9 x i8] } { i64 -1, i64 0, i64 8, [9 x i8] c"taskNext\00" }
+@"str.188" = private constant { i64, i64, i64, [11 x i8] } { i64 -1, i64 0, i64 10, [11 x i8] c"taskResult\00" }
+@"str.189" = private constant { i64, i64, i64, [14 x i8] } { i64 -1, i64 0, i64 13, [14 x i8] c"standard/race\00" }
+@"str.190" = private constant { i64, i64, i64, [10 x i8] } { i64 -1, i64 0, i64 9, [10 x i8] c"taskFirst\00" }
+@"str.191" = private constant { i64, i64, i64, [9 x i8] } { i64 -1, i64 0, i64 8, [9 x i8] c"taskNone\00" }
+@"str.192" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c"map\00" }
+@"str.193" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"filter\00" }
+@"str.194" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"fold\00" }
+@"str.195" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c"all\00" }
+@"str.196" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c"await\00" }
+@"str.197" = private constant { i64, i64, i64, [9 x i8] } { i64 -1, i64 0, i64 8, [9 x i8] c"awaitAll\00" }
+@"str.198" = private constant { i64, i64, i64, [12 x i8] } { i64 -1, i64 0, i64 11, [12 x i8] c"parallelMap\00" }
+@"str.199" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"race\00" }
+@"str.200" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"find\00" }
+@"str.201" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c"split\00" }
+@"str.202" = private constant { i64, i64, i64, [8 x i8] } { i64 -1, i64 0, i64 7, [8 x i8] c"replace\00" }
+@"str.203" = private constant { i64, i64, i64, [11 x i8] } { i64 -1, i64 0, i64 10, [11 x i8] c"startsWith\00" }
+@"str.204" = private constant { i64, i64, i64, [9 x i8] } { i64 -1, i64 0, i64 8, [9 x i8] c"endsWith\00" }
+@"str.205" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"trim\00" }
+@"str.206" = private constant { i64, i64, i64, [8 x i8] } { i64 -1, i64 0, i64 7, [8 x i8] c"toLower\00" }
+@"str.207" = private constant { i64, i64, i64, [8 x i8] } { i64 -1, i64 0, i64 7, [8 x i8] c"toUpper\00" }
+@"str.208" = private constant { i64, i64, i64, [13 x i8] } { i64 -1, i64 0, i64 12, [13 x i8] c"parseInteger\00" }
+@"str.209" = private constant { i64, i64, i64, [11 x i8] } { i64 -1, i64 0, i64 10, [11 x i8] c"intrinsic.\00" }
+@"str.210" = private constant { i64, i64, i64, [8 x i8] } { i64 -1, i64 0, i64 7, [8 x i8] c"module \00" }
+@"str.211" = private constant { i64, i64, i64, [18 x i8] } { i64 -1, i64 0, i64 17, [18 x i8] c" does not export \00" }
+@"str.212" = private constant { i64, i64, i64, [20 x i8] } { i64 -1, i64 0, i64 19, [20 x i8] c" is already defined\00" }
+@"str.213" = private constant { i64, i64, i64, [8 x i8] } { i64 -1, i64 0, i64 7, [8 x i8] c"Unknown\00" }
+@"str.214" = private constant { i64, i64, i64, [13 x i8] } { i64 -1, i64 0, i64 12, [13 x i8] c" is reserved\00" }
+@"str.215" = private constant { i64, i64, i64, [16 x i8] } { i64 -1, i64 0, i64 15, [16 x i8] c"standard/system\00" }
+@"str.216" = private constant { i64, i64, i64, [17 x i8] } { i64 -1, i64 0, i64 16, [17 x i8] c"standard/browser\00" }
+@"str.217" = private constant { i64, i64, i64, [29 x i8] } { i64 -1, i64 0, i64 28, [29 x i8] c"the runtime does not supply \00" }
+@"str.218" = private constant { i64, i64, i64, [3 x i8] } { i64 -1, i64 0, i64 2, [3 x i8] c"a \00" }
+@"str.219" = private constant { i64, i64, i64, [41 x i8] } { i64 -1, i64 0, i64 40, [41 x i8] c" operation here takes no type parameters\00" }
+@"str.220" = private constant { i64, i64, i64, [2 x i8] } { i64 -1, i64 0, i64 1, [2 x i8] c"'\00" }
+@"str.221" = private constant { i64, i64, i64, [28 x i8] } { i64 -1, i64 0, i64 27, [28 x i8] c" is already a parameter of \00" }
+@"str.222" = private constant { i64, i64, i64, [39 x i8] } { i64 -1, i64 0, i64 38, [39 x i8] c"an operation does not say what it uses\00" }
+@"str.223" = private constant { i64, i64, i64, [30 x i8] } { i64 -1, i64 0, i64 29, [30 x i8] c"a final operation gives never\00" }
+@"str.224" = private constant { i64, i64, i64, [27 x i8] } { i64 -1, i64 0, i64 26, [27 x i8] c" operation gives an answer\00" }
+@"str.225" = private constant { i64, i64, i64, [19 x i8] } { i64 -1, i64 0, i64 18, [19 x i8] c" needs a type line\00" }
 @"world.nameText$cell" = private constant [3 x i64] [i64 -1, i64 0, i64 ptrtoint (ptr @"world.nameText$value" to i64)]
 @"exhaust.usefulAny$lambda.65$cell" = private constant [3 x i64] [i64 -1, i64 0, i64 ptrtoint (ptr @"exhaust.usefulAny$lambda.65" to i64)]
-@"str.231" = private constant { i64, i64, i64, [3 x i8] } { i64 -1, i64 0, i64 2, [3 x i8] c"::\00" }
-@"str.232" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c", ...\00" }
+@"str.226" = private constant { i64, i64, i64, [3 x i8] } { i64 -1, i64 0, i64 2, [3 x i8] c"::\00" }
+@"str.227" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c", ...\00" }
 @"exhaust.render$cell" = private constant [3 x i64] [i64 -1, i64 0, i64 ptrtoint (ptr @"exhaust.render$value" to i64)]
-@"str.233" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c" is a \00" }
-@"str.234" = private constant { i64, i64, i64, [16 x i8] } { i64 -1, i64 0, i64 15, [16 x i8] c" module, not a \00" }
-@"str.235" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c" one\00" }
-@"str.236" = private constant { i64, i64, i64, [23 x i8] } { i64 -1, i64 0, i64 22, [23 x i8] c" module cannot import \00" }
-@"str.237" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c", a \00" }
-@"str.238" = private constant { i64, i64, i64, [8 x i8] } { i64 -1, i64 0, i64 7, [8 x i8] c" module\00" }
-@"str.239" = private constant { i64, i64, i64, [52 x i8] } { i64 -1, i64 0, i64 51, [52 x i8] c" is an effect, so only a shell module can export it\00" }
+@"str.228" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c" is a \00" }
+@"str.229" = private constant { i64, i64, i64, [16 x i8] } { i64 -1, i64 0, i64 15, [16 x i8] c" module, not a \00" }
+@"str.230" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c" one\00" }
+@"str.231" = private constant { i64, i64, i64, [23 x i8] } { i64 -1, i64 0, i64 22, [23 x i8] c" module cannot import \00" }
+@"str.232" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c", a \00" }
+@"str.233" = private constant { i64, i64, i64, [8 x i8] } { i64 -1, i64 0, i64 7, [8 x i8] c" module\00" }
+@"str.234" = private constant { i64, i64, i64, [52 x i8] } { i64 -1, i64 0, i64 51, [52 x i8] c" is an effect, so only a shell module can export it\00" }
 @"roles.writtenField$cell" = private constant [3 x i64] [i64 -1, i64 0, i64 ptrtoint (ptr @"roles.writtenField$value" to i64)]
-@"str.240" = private constant { i64, i64, i64, [22 x i8] } { i64 -1, i64 0, i64 21, [22 x i8] c" lets out the effect \00" }
-@"str.241" = private constant { i64, i64, i64, [42 x i8] } { i64 -1, i64 0, i64 41, [42 x i8] c", so it belongs in a shell module, not a \00" }
+@"str.235" = private constant { i64, i64, i64, [22 x i8] } { i64 -1, i64 0, i64 21, [22 x i8] c" lets out the effect \00" }
+@"str.236" = private constant { i64, i64, i64, [42 x i8] } { i64 -1, i64 0, i64 41, [42 x i8] c", so it belongs in a shell module, not a \00" }
 @"roles.fieldsOf$lambda.66$cell" = private constant [3 x i64] [i64 -1, i64 0, i64 ptrtoint (ptr @"roles.fieldsOf$lambda.66" to i64)]
 @"roles.fieldType$cell" = private constant [3 x i64] [i64 -1, i64 0, i64 ptrtoint (ptr @"roles.fieldType$value" to i64)]
-@"str.242" = private constant { i64, i64, i64, [54 x i8] } { i64 -1, i64 0, i64 53, [54 x i8] c" runs once, so a function inside cannot hold on to it\00" }
-@"str.243" = private constant { i64, i64, i64, [17 x i8] } { i64 -1, i64 0, i64 16, [17 x i8] c" is already used\00" }
+@"str.237" = private constant { i64, i64, i64, [54 x i8] } { i64 -1, i64 0, i64 53, [54 x i8] c" runs once, so a function inside cannot hold on to it\00" }
+@"str.238" = private constant { i64, i64, i64, [17 x i8] } { i64 -1, i64 0, i64 16, [17 x i8] c" is already used\00" }
 @"linear.letter$cell" = private constant [3 x i64] [i64 -1, i64 0, i64 ptrtoint (ptr @"linear.letter$value" to i64)]
-@"str.244" = private constant { i64, i64, i64, [70 x i8] } { i64 -1, i64 0, i64 69, [70 x i8] c" uses what it is given more than once, so it cannot take a once value\00" }
-@"str.245" = private constant { i64, i64, i64, [2 x i8] } { i64 -1, i64 0, i64 1, [2 x i8] c"1\00" }
-@"str.246" = private constant { i64, i64, i64, [2 x i8] } { i64 -1, i64 0, i64 1, [2 x i8] c"0\00" }
-@"str.247" = private constant { i64, i64, i64, [73 x i8] } { i64 -1, i64 0, i64 72, [73 x i8] c"spawn has to be written in the scope itself, not in a function inside it\00" }
-@"str.248" = private constant { i64, i64, i64, [47 x i8] } { i64 -1, i64 0, i64 46, [47 x i8] c"a task cannot give back a value that runs once\00" }
+@"str.239" = private constant { i64, i64, i64, [70 x i8] } { i64 -1, i64 0, i64 69, [70 x i8] c" uses what it is given more than once, so it cannot take a once value\00" }
+@"str.240" = private constant { i64, i64, i64, [2 x i8] } { i64 -1, i64 0, i64 1, [2 x i8] c"1\00" }
+@"str.241" = private constant { i64, i64, i64, [2 x i8] } { i64 -1, i64 0, i64 1, [2 x i8] c"0\00" }
+@"str.242" = private constant { i64, i64, i64, [47 x i8] } { i64 -1, i64 0, i64 46, [47 x i8] c"a task cannot give back a value that runs once\00" }
 @"linear.both$lambda.76$cell" = private constant [3 x i64] [i64 -1, i64 0, i64 ptrtoint (ptr @"linear.both$lambda.76" to i64)]
-@"str.249" = private constant { i64, i64, i64, [41 x i8] } { i64 -1, i64 0, i64 40, [41 x i8] c"a once value cannot be kept in a mutable\00" }
-@"str.250" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"main\00" }
-@"str.251" = private constant { i64, i64, i64, [20 x i8] } { i64 -1, i64 0, i64 19, [20 x i8] c"main is not defined\00" }
-@"str.252" = private constant { i64, i64, i64, [29 x i8] } { i64 -1, i64 0, i64 28, [29 x i8] c"main has the type () => void\00" }
-@"str.253" = private constant { i64, i64, i64, [17 x i8] } { i64 -1, i64 0, i64 16, [17 x i8] c"nothing handles \00" }
-@"str.254" = private constant { i64, i64, i64, [22 x i8] } { i64 -1, i64 0, i64 21, [22 x i8] c" is defined by itself\00" }
-@"str.255" = private constant { i64, i64, i64, [15 x i8] } { i64 -1, i64 0, i64 14, [15 x i8] c"not a function\00" }
-@"str.256" = private constant { i64, i64, i64, [19 x i8] } { i64 -1, i64 0, i64 18, [19 x i8] c"the type line has \00" }
-@"str.257" = private constant { i64, i64, i64, [12 x i8] } { i64 -1, i64 0, i64 11, [12 x i8] c" parameters\00" }
-@"str.258" = private constant { i64, i64, i64, [31 x i8] } { i64 -1, i64 0, i64 30, [31 x i8] c"nothing here says which types \00" }
-@"str.259" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c" has\00" }
-@"str.260" = private constant { i64, i64, i64, [29 x i8] } { i64 -1, i64 0, i64 28, [29 x i8] c"> is wanted, but here it is \00" }
-@"str.261" = private constant { i64, i64, i64, [28 x i8] } { i64 -1, i64 0, i64 27, [28 x i8] c" does not fit in an integer\00" }
-@"str.262" = private constant { i64, i64, i64, [20 x i8] } { i64 -1, i64 0, i64 19, [20 x i8] c"9223372036854775808\00" }
-@"str.263" = private constant { i64, i64, i64, [20 x i8] } { i64 -1, i64 0, i64 19, [20 x i8] c"9223372036854775807\00" }
-@"str.264" = private constant { i64, i64, i64, [18 x i8] } { i64 -1, i64 0, i64 17, [18 x i8] c" is already bound\00" }
-@"str.265" = private constant { i64, i64, i64, [23 x i8] } { i64 -1, i64 0, i64 22, [23 x i8] c" does not say it uses \00" }
-@"str.266" = private constant { i64, i64, i64, [30 x i8] } { i64 -1, i64 0, i64 29, [30 x i8] c"does not return on every path\00" }
-@"str.267" = private constant { i64, i64, i64, [29 x i8] } { i64 -1, i64 0, i64 28, [29 x i8] c"is needs a type with a check\00" }
-@"str.268" = private constant { i64, i64, i64, [22 x i8] } { i64 -1, i64 0, i64 21, [22 x i8] c"decode reads a string\00" }
-@"str.269" = private constant { i64, i64, i64, [18 x i8] } { i64 -1, i64 0, i64 17, [18 x i8] c"JSON cannot hold \00" }
-@"str.270" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c" yet\00" }
+@"str.243" = private constant { i64, i64, i64, [41 x i8] } { i64 -1, i64 0, i64 40, [41 x i8] c"a once value cannot be kept in a mutable\00" }
+@"str.244" = private constant { i64, i64, i64, [58 x i8] } { i64 -1, i64 0, i64 57, [58 x i8] c"nothing keeps this task, so it would be cancelled at once\00" }
+@"str.245" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"main\00" }
+@"str.246" = private constant { i64, i64, i64, [20 x i8] } { i64 -1, i64 0, i64 19, [20 x i8] c"main is not defined\00" }
+@"str.247" = private constant { i64, i64, i64, [29 x i8] } { i64 -1, i64 0, i64 28, [29 x i8] c"main has the type () => void\00" }
+@"str.248" = private constant { i64, i64, i64, [17 x i8] } { i64 -1, i64 0, i64 16, [17 x i8] c"nothing handles \00" }
+@"str.249" = private constant { i64, i64, i64, [22 x i8] } { i64 -1, i64 0, i64 21, [22 x i8] c" is defined by itself\00" }
+@"str.250" = private constant { i64, i64, i64, [15 x i8] } { i64 -1, i64 0, i64 14, [15 x i8] c"not a function\00" }
+@"str.251" = private constant { i64, i64, i64, [19 x i8] } { i64 -1, i64 0, i64 18, [19 x i8] c"the type line has \00" }
+@"str.252" = private constant { i64, i64, i64, [12 x i8] } { i64 -1, i64 0, i64 11, [12 x i8] c" parameters\00" }
+@"str.253" = private constant { i64, i64, i64, [31 x i8] } { i64 -1, i64 0, i64 30, [31 x i8] c"nothing here says which types \00" }
+@"str.254" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c" has\00" }
+@"str.255" = private constant { i64, i64, i64, [29 x i8] } { i64 -1, i64 0, i64 28, [29 x i8] c"> is wanted, but here it is \00" }
+@"str.256" = private constant { i64, i64, i64, [28 x i8] } { i64 -1, i64 0, i64 27, [28 x i8] c" does not fit in an integer\00" }
+@"str.257" = private constant { i64, i64, i64, [20 x i8] } { i64 -1, i64 0, i64 19, [20 x i8] c"9223372036854775808\00" }
+@"str.258" = private constant { i64, i64, i64, [20 x i8] } { i64 -1, i64 0, i64 19, [20 x i8] c"9223372036854775807\00" }
+@"str.259" = private constant { i64, i64, i64, [18 x i8] } { i64 -1, i64 0, i64 17, [18 x i8] c" is already bound\00" }
+@"str.260" = private constant { i64, i64, i64, [23 x i8] } { i64 -1, i64 0, i64 22, [23 x i8] c" does not say it uses \00" }
+@"str.261" = private constant { i64, i64, i64, [30 x i8] } { i64 -1, i64 0, i64 29, [30 x i8] c"does not return on every path\00" }
+@"str.262" = private constant { i64, i64, i64, [29 x i8] } { i64 -1, i64 0, i64 28, [29 x i8] c"is needs a type with a check\00" }
+@"str.263" = private constant { i64, i64, i64, [22 x i8] } { i64 -1, i64 0, i64 21, [22 x i8] c"decode reads a string\00" }
+@"str.264" = private constant { i64, i64, i64, [18 x i8] } { i64 -1, i64 0, i64 17, [18 x i8] c"JSON cannot hold \00" }
+@"str.265" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c" yet\00" }
 @"case.1" = private constant [3 x i64] [i64 -1, i64 0, i64 1]
 @"case.2" = private constant [3 x i64] [i64 -1, i64 0, i64 2]
 @"check.fieldType$cell" = private constant [3 x i64] [i64 -1, i64 0, i64 ptrtoint (ptr @"check.fieldType$value" to i64)]
-@"str.271" = private constant { i64, i64, i64, [11 x i8] } { i64 -1, i64 0, i64 10, [11 x i8] c"the check \00" }
-@"str.272" = private constant { i64, i64, i64, [15 x i8] } { i64 -1, i64 0, i64 14, [15 x i8] c" has to be a (\00" }
-@"str.273" = private constant { i64, i64, i64, [13 x i8] } { i64 -1, i64 0, i64 12, [13 x i8] c") => boolean\00" }
-@"str.274" = private constant { i64, i64, i64, [55 x i8] } { i64 -1, i64 0, i64 54, [55 x i8] c" can only be assigned by the function that declares it\00" }
-@"str.275" = private constant { i64, i64, i64, [19 x i8] } { i64 -1, i64 0, i64 18, [19 x i8] c" has no operation \00" }
-@"str.276" = private constant { i64, i64, i64, [22 x i8] } { i64 -1, i64 0, i64 21, [22 x i8] c" already has a clause\00" }
-@"str.277" = private constant { i64, i64, i64, [15 x i8] } { i64 -1, i64 0, i64 14, [15 x i8] c"no clause for \00" }
-@"str.278" = private constant { i64, i64, i64, [13 x i8] } { i64 -1, i64 0, i64 12, [13 x i8] c"not a clause\00" }
-@"str.279" = private constant { i64, i64, i64, [11 x i8] } { i64 -1, i64 0, i64 10, [11 x i8] c" arguments\00" }
-@"str.280" = private constant { i64, i64, i64, [70 x i8] } { i64 -1, i64 0, i64 69, [70 x i8] c"a clause for an operation with type parameters has to end by resuming\00" }
-@"str.281" = private constant { i64, i64, i64, [67 x i8] } { i64 -1, i64 0, i64 66, [67 x i8] c"a query or mutation clause must call or store resume on every path\00" }
-@"str.282" = private constant { i64, i64, i64, [39 x i8] } { i64 -1, i64 0, i64 38, [39 x i8] c"a clause that keeps resume cannot use \00" }
-@"str.283" = private constant { i64, i64, i64, [27 x i8] } { i64 -1, i64 0, i64 26, [27 x i8] c" unless the try block does\00" }
-@"str.284" = private constant { i64, i64, i64, [17 x i8] } { i64 -1, i64 0, i64 16, [17 x i8] c"not a final call\00" }
-@"str.285" = private constant { i64, i64, i64, [26 x i8] } { i64 -1, i64 0, i64 25, [26 x i8] c"; check the value with is\00" }
-@"str.286" = private constant { i64, i64, i64, [31 x i8] } { i64 -1, i64 0, i64 30, [31 x i8] c"expected a function that uses \00" }
-@"str.287" = private constant { i64, i64, i64, [8 x i8] } { i64 -1, i64 0, i64 7, [8 x i8] c"nothing\00" }
-@"str.288" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c"only \00" }
+@"str.266" = private constant { i64, i64, i64, [11 x i8] } { i64 -1, i64 0, i64 10, [11 x i8] c"the check \00" }
+@"str.267" = private constant { i64, i64, i64, [15 x i8] } { i64 -1, i64 0, i64 14, [15 x i8] c" has to be a (\00" }
+@"str.268" = private constant { i64, i64, i64, [13 x i8] } { i64 -1, i64 0, i64 12, [13 x i8] c") => boolean\00" }
+@"str.269" = private constant { i64, i64, i64, [55 x i8] } { i64 -1, i64 0, i64 54, [55 x i8] c" can only be assigned by the function that declares it\00" }
+@"str.270" = private constant { i64, i64, i64, [19 x i8] } { i64 -1, i64 0, i64 18, [19 x i8] c" has no operation \00" }
+@"str.271" = private constant { i64, i64, i64, [22 x i8] } { i64 -1, i64 0, i64 21, [22 x i8] c" already has a clause\00" }
+@"str.272" = private constant { i64, i64, i64, [15 x i8] } { i64 -1, i64 0, i64 14, [15 x i8] c"no clause for \00" }
+@"str.273" = private constant { i64, i64, i64, [13 x i8] } { i64 -1, i64 0, i64 12, [13 x i8] c"not a clause\00" }
+@"str.274" = private constant { i64, i64, i64, [11 x i8] } { i64 -1, i64 0, i64 10, [11 x i8] c" arguments\00" }
+@"str.275" = private constant { i64, i64, i64, [70 x i8] } { i64 -1, i64 0, i64 69, [70 x i8] c"a clause for an operation with type parameters has to end by resuming\00" }
+@"str.276" = private constant { i64, i64, i64, [67 x i8] } { i64 -1, i64 0, i64 66, [67 x i8] c"a query or mutation clause must call or store resume on every path\00" }
+@"str.277" = private constant { i64, i64, i64, [39 x i8] } { i64 -1, i64 0, i64 38, [39 x i8] c"a clause that keeps resume cannot use \00" }
+@"str.278" = private constant { i64, i64, i64, [27 x i8] } { i64 -1, i64 0, i64 26, [27 x i8] c" unless the try block does\00" }
+@"str.279" = private constant { i64, i64, i64, [17 x i8] } { i64 -1, i64 0, i64 16, [17 x i8] c"not a final call\00" }
+@"str.280" = private constant { i64, i64, i64, [26 x i8] } { i64 -1, i64 0, i64 25, [26 x i8] c"; check the value with is\00" }
+@"str.281" = private constant { i64, i64, i64, [31 x i8] } { i64 -1, i64 0, i64 30, [31 x i8] c"expected a function that uses \00" }
+@"str.282" = private constant { i64, i64, i64, [8 x i8] } { i64 -1, i64 0, i64 7, [8 x i8] c"nothing\00" }
+@"str.283" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c"only \00" }
 @"util.shortName$cell" = private constant [3 x i64] [i64 -1, i64 0, i64 ptrtoint (ptr @"util.shortName$value" to i64)]
-@"str.289" = private constant { i64, i64, i64, [41 x i8] } { i64 -1, i64 0, i64 40, [41 x i8] c"... here is only for a variadic function\00" }
-@"str.290" = private constant { i64, i64, i64, [45 x i8] } { i64 -1, i64 0, i64 44, [45 x i8] c"resume is only available in a handler clause\00" }
-@"str.291" = private constant { i64, i64, i64, [32 x i8] } { i64 -1, i64 0, i64 31, [32 x i8] c"a final operation has no resume\00" }
+@"str.284" = private constant { i64, i64, i64, [41 x i8] } { i64 -1, i64 0, i64 40, [41 x i8] c"... here is only for a variadic function\00" }
+@"str.285" = private constant { i64, i64, i64, [45 x i8] } { i64 -1, i64 0, i64 44, [45 x i8] c"resume is only available in a handler clause\00" }
+@"str.286" = private constant { i64, i64, i64, [32 x i8] } { i64 -1, i64 0, i64 31, [32 x i8] c"a final operation has no resume\00" }
 @"case.8" = private constant [3 x i64] [i64 -1, i64 0, i64 8]
-@"str.292" = private constant { i64, i64, i64, [20 x i8] } { i64 -1, i64 0, i64 19, [20 x i8] c" can only be called\00" }
-@"str.293" = private constant { i64, i64, i64, [38 x i8] } { i64 -1, i64 0, i64 37, [38 x i8] c"spawn can only be used inside a scope\00" }
-@"str.294" = private constant { i64, i64, i64, [40 x i8] } { i64 -1, i64 0, i64 39, [40 x i8] c" is not defined: import it from module \00" }
-@"str.295" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"this\00" }
-@"str.296" = private constant { i64, i64, i64, [43 x i8] } { i64 -1, i64 0, i64 42, [43 x i8] c"cannot tell the type of this function here\00" }
-@"str.297" = private constant { i64, i64, i64, [19 x i8] } { i64 -1, i64 0, i64 18, [19 x i8] c" is not a function\00" }
-@"str.298" = private constant { i64, i64, i64, [17 x i8] } { i64 -1, i64 0, i64 16, [17 x i8] c" takes at least \00" }
-@"str.299" = private constant { i64, i64, i64, [10 x i8] } { i64 -1, i64 0, i64 9, [10 x i8] c" argument\00" }
-@"str.300" = private constant { i64, i64, i64, [38 x i8] } { i64 -1, i64 0, i64 37, [38 x i8] c"... goes with a type written with ...\00" }
-@"str.301" = private constant { i64, i64, i64, [10 x i8] } { i64 -1, i64 0, i64 9, [10 x i8] c"write ...\00" }
-@"str.302" = private constant { i64, i64, i64, [23 x i8] } { i64 -1, i64 0, i64 22, [23 x i8] c" to collect the values\00" }
-@"str.303" = private constant { i64, i64, i64, [14 x i8] } { i64 -1, i64 0, i64 13, [14 x i8] c"this function\00" }
-@"str.304" = private constant { i64, i64, i64, [14 x i8] } { i64 -1, i64 0, i64 13, [14 x i8] c"resume takes \00" }
-@"str.305" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"task\00" }
-@"str.306" = private constant { i64, i64, i64, [32 x i8] } { i64 -1, i64 0, i64 31, [32 x i8] c"length needs a list or a string\00" }
-@"str.307" = private constant { i64, i64, i64, [31 x i8] } { i64 -1, i64 0, i64 30, [31 x i8] c"toString needs integer, number\00" }
-@"str.308" = private constant { i64, i64, i64, [49 x i8] } { i64 -1, i64 0, i64 48, [49 x i8] c"cannot tell whether set is given a list or a map\00" }
-@"str.309" = private constant { i64, i64, i64, [8 x i8] } { i64 -1, i64 0, i64 7, [8 x i8] c" needs \00" }
-@"str.310" = private constant { i64, i64, i64, [18 x i8] } { i64 -1, i64 0, i64 17, [18 x i8] c" values in a list\00" }
-@"str.311" = private constant { i64, i64, i64, [18 x i8] } { i64 -1, i64 0, i64 17, [18 x i8] c"integer or number\00" }
-@"str.312" = private constant { i64, i64, i64, [35 x i8] } { i64 -1, i64 0, i64 34, [35 x i8] c"integer, number, boolean or string\00" }
-@"str.313" = private constant { i64, i64, i64, [9 x i8] } { i64 -1, i64 0, i64 8, [9 x i8] c"Answered\00" }
-@"str.314" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c" value\00" }
-@"str.315" = private constant { i64, i64, i64, [41 x i8] } { i64 -1, i64 0, i64 40, [41 x i8] c"cannot tell the type of this record here\00" }
-@"str.316" = private constant { i64, i64, i64, [10 x i8] } { i64 -1, i64 0, i64 9, [10 x i8] c"no field \00" }
+@"str.287" = private constant { i64, i64, i64, [20 x i8] } { i64 -1, i64 0, i64 19, [20 x i8] c" can only be called\00" }
+@"str.288" = private constant { i64, i64, i64, [40 x i8] } { i64 -1, i64 0, i64 39, [40 x i8] c" is not defined: import it from module \00" }
+@"str.289" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"this\00" }
+@"str.290" = private constant { i64, i64, i64, [43 x i8] } { i64 -1, i64 0, i64 42, [43 x i8] c"cannot tell the type of this function here\00" }
+@"str.291" = private constant { i64, i64, i64, [19 x i8] } { i64 -1, i64 0, i64 18, [19 x i8] c" is not a function\00" }
+@"str.292" = private constant { i64, i64, i64, [17 x i8] } { i64 -1, i64 0, i64 16, [17 x i8] c" takes at least \00" }
+@"str.293" = private constant { i64, i64, i64, [10 x i8] } { i64 -1, i64 0, i64 9, [10 x i8] c" argument\00" }
+@"str.294" = private constant { i64, i64, i64, [38 x i8] } { i64 -1, i64 0, i64 37, [38 x i8] c"... goes with a type written with ...\00" }
+@"str.295" = private constant { i64, i64, i64, [10 x i8] } { i64 -1, i64 0, i64 9, [10 x i8] c"write ...\00" }
+@"str.296" = private constant { i64, i64, i64, [23 x i8] } { i64 -1, i64 0, i64 22, [23 x i8] c" to collect the values\00" }
+@"str.297" = private constant { i64, i64, i64, [14 x i8] } { i64 -1, i64 0, i64 13, [14 x i8] c"this function\00" }
+@"str.298" = private constant { i64, i64, i64, [14 x i8] } { i64 -1, i64 0, i64 13, [14 x i8] c"resume takes \00" }
+@"str.299" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"task\00" }
+@"str.300" = private constant { i64, i64, i64, [32 x i8] } { i64 -1, i64 0, i64 31, [32 x i8] c"length needs a list or a string\00" }
+@"str.301" = private constant { i64, i64, i64, [31 x i8] } { i64 -1, i64 0, i64 30, [31 x i8] c"toString needs integer, number\00" }
+@"str.302" = private constant { i64, i64, i64, [49 x i8] } { i64 -1, i64 0, i64 48, [49 x i8] c"cannot tell whether set is given a list or a map\00" }
+@"str.303" = private constant { i64, i64, i64, [8 x i8] } { i64 -1, i64 0, i64 7, [8 x i8] c" needs \00" }
+@"str.304" = private constant { i64, i64, i64, [18 x i8] } { i64 -1, i64 0, i64 17, [18 x i8] c" values in a list\00" }
+@"str.305" = private constant { i64, i64, i64, [18 x i8] } { i64 -1, i64 0, i64 17, [18 x i8] c"integer or number\00" }
+@"str.306" = private constant { i64, i64, i64, [35 x i8] } { i64 -1, i64 0, i64 34, [35 x i8] c"integer, number, boolean or string\00" }
+@"str.307" = private constant { i64, i64, i64, [9 x i8] } { i64 -1, i64 0, i64 8, [9 x i8] c"Answered\00" }
+@"str.308" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c" value\00" }
+@"str.309" = private constant { i64, i64, i64, [41 x i8] } { i64 -1, i64 0, i64 40, [41 x i8] c"cannot tell the type of this record here\00" }
+@"str.310" = private constant { i64, i64, i64, [10 x i8] } { i64 -1, i64 0, i64 9, [10 x i8] c"no field \00" }
 @"check.givenField$cell" = private constant [3 x i64] [i64 -1, i64 0, i64 ptrtoint (ptr @"check.givenField$value" to i64)]
 @"check.fieldNames$lambda.114$cell" = private constant [3 x i64] [i64 -1, i64 0, i64 ptrtoint (ptr @"check.fieldNames$lambda.114" to i64)]
-@"str.317" = private constant { i64, i64, i64, [37 x i8] } { i64 -1, i64 0, i64 36, [37 x i8] c"only a record can be copied with ...\00" }
-@"str.318" = private constant { i64, i64, i64, [15 x i8] } { i64 -1, i64 0, i64 14, [15 x i8] c"missing field \00" }
-@"str.319" = private constant { i64, i64, i64, [24 x i8] } { i64 -1, i64 0, i64 23, [24 x i8] c"expected a function of \00" }
-@"str.320" = private constant { i64, i64, i64, [57 x i8] } { i64 -1, i64 0, i64 56, [57 x i8] c"a template can show a string, integer, number or boolean\00" }
-@"str.321" = private constant { i64, i64, i64, [17 x i8] } { i64 -1, i64 0, i64 16, [17 x i8] c"- needs a number\00" }
-@"str.322" = private constant { i64, i64, i64, [14 x i8] } { i64 -1, i64 0, i64 13, [14 x i8] c"not covered: \00" }
-@"str.323" = private constant { i64, i64, i64, [23 x i8] } { i64 -1, i64 0, i64 22, [23 x i8] c"this arm can never run\00" }
-@"str.324" = private constant { i64, i64, i64, [3 x i8] } { i64 -1, i64 0, i64 2, [3 x i8] c"[]\00" }
-@"str.325" = private constant { i64, i64, i64, [13 x i8] } { i64 -1, i64 0, i64 12, [13 x i8] c", not a list\00" }
-@"str.326" = private constant { i64, i64, i64, [19 x i8] } { i64 -1, i64 0, i64 18, [19 x i8] c" is not a case of \00" }
+@"str.311" = private constant { i64, i64, i64, [37 x i8] } { i64 -1, i64 0, i64 36, [37 x i8] c"only a record can be copied with ...\00" }
+@"str.312" = private constant { i64, i64, i64, [15 x i8] } { i64 -1, i64 0, i64 14, [15 x i8] c"missing field \00" }
+@"str.313" = private constant { i64, i64, i64, [24 x i8] } { i64 -1, i64 0, i64 23, [24 x i8] c"expected a function of \00" }
+@"str.314" = private constant { i64, i64, i64, [57 x i8] } { i64 -1, i64 0, i64 56, [57 x i8] c"a template can show a string, integer, number or boolean\00" }
+@"str.315" = private constant { i64, i64, i64, [17 x i8] } { i64 -1, i64 0, i64 16, [17 x i8] c"- needs a number\00" }
+@"str.316" = private constant { i64, i64, i64, [14 x i8] } { i64 -1, i64 0, i64 13, [14 x i8] c"not covered: \00" }
+@"str.317" = private constant { i64, i64, i64, [23 x i8] } { i64 -1, i64 0, i64 22, [23 x i8] c"this arm can never run\00" }
+@"str.318" = private constant { i64, i64, i64, [3 x i8] } { i64 -1, i64 0, i64 2, [3 x i8] c"[]\00" }
+@"str.319" = private constant { i64, i64, i64, [13 x i8] } { i64 -1, i64 0, i64 12, [13 x i8] c", not a list\00" }
+@"str.320" = private constant { i64, i64, i64, [19 x i8] } { i64 -1, i64 0, i64 18, [19 x i8] c" is not a case of \00" }
 @"check.siblingOf$cell" = private constant [3 x i64] [i64 -1, i64 0, i64 ptrtoint (ptr @"check.siblingOf$value" to i64)]
-@"str.327" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c".ctrl\00" }
-@"str.328" = private constant { i64, i64, i64, [15 x i8] } { i64 -1, i64 0, i64 14, [15 x i8] c"import cycle: \00" }
-@"str.329" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c" -> \00" }
-@"str.330" = private constant { i64, i64, i64, [10 x i8] } { i64 -1, i64 0, i64 9, [10 x i8] c"standard/\00" }
-@"str.331" = private constant { i64, i64, i64, [11 x i8] } { i64 -1, i64 0, i64 10, [11 x i8] c"no module \00" }
-@"str.332" = private constant { i64, i64, i64, [52 x i8] } { i64 -1, i64 0, i64 51, [52 x i8] c" is reserved: standard/ is for the built-in modules\00" }
-@"str.333" = private constant { i64, i64, i64, [22 x i8] } { i64 -1, i64 0, i64 21, [22 x i8] c"the file is not UTF-8\00" }
-@"str.334" = private constant { i64, i64, i64, [29 x i8] } { i64 -1, i64 0, i64 28, [29 x i8] c"this module should be named \00" }
-@"str.335" = private constant { i64, i64, i64, [3 x i8] } { i64 -1, i64 0, i64 2, [3 x i8] c"@\22\00" }
-@"str.336" = private constant { i64, i64, i64, [15 x i8] } { i64 -1, i64 0, i64 14, [15 x i8] c"ptrtoint (ptr \00" }
-@"str.337" = private constant { i64, i64, i64, [9 x i8] } { i64 -1, i64 0, i64 8, [9 x i8] c" to i64)\00" }
-@"str.338" = private constant { i64, i64, i64, [39 x i8] } { i64 -1, i64 0, i64 38, [39 x i8] c"ptrtoint (ptr getelementptr (i64, ptr \00" }
-@"str.339" = private constant { i64, i64, i64, [17 x i8] } { i64 -1, i64 0, i64 16, [17 x i8] c", i64 2) to i64)\00" }
-@"str.340" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"i64 \00" }
+@"str.321" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c".ctrl\00" }
+@"str.322" = private constant { i64, i64, i64, [15 x i8] } { i64 -1, i64 0, i64 14, [15 x i8] c"import cycle: \00" }
+@"str.323" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c" -> \00" }
+@"str.324" = private constant { i64, i64, i64, [10 x i8] } { i64 -1, i64 0, i64 9, [10 x i8] c"standard/\00" }
+@"str.325" = private constant { i64, i64, i64, [11 x i8] } { i64 -1, i64 0, i64 10, [11 x i8] c"no module \00" }
+@"str.326" = private constant { i64, i64, i64, [52 x i8] } { i64 -1, i64 0, i64 51, [52 x i8] c" is reserved: standard/ is for the built-in modules\00" }
+@"str.327" = private constant { i64, i64, i64, [22 x i8] } { i64 -1, i64 0, i64 21, [22 x i8] c"the file is not UTF-8\00" }
+@"str.328" = private constant { i64, i64, i64, [29 x i8] } { i64 -1, i64 0, i64 28, [29 x i8] c"this module should be named \00" }
+@"str.329" = private constant { i64, i64, i64, [3 x i8] } { i64 -1, i64 0, i64 2, [3 x i8] c"@\22\00" }
+@"str.330" = private constant { i64, i64, i64, [15 x i8] } { i64 -1, i64 0, i64 14, [15 x i8] c"ptrtoint (ptr \00" }
+@"str.331" = private constant { i64, i64, i64, [9 x i8] } { i64 -1, i64 0, i64 8, [9 x i8] c" to i64)\00" }
+@"str.332" = private constant { i64, i64, i64, [39 x i8] } { i64 -1, i64 0, i64 38, [39 x i8] c"ptrtoint (ptr getelementptr (i64, ptr \00" }
+@"str.333" = private constant { i64, i64, i64, [17 x i8] } { i64 -1, i64 0, i64 16, [17 x i8] c", i64 2) to i64)\00" }
+@"str.334" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"i64 \00" }
 @"lower.typed$cell" = private constant [3 x i64] [i64 -1, i64 0, i64 ptrtoint (ptr @"lower.typed$value" to i64)]
-@"str.341" = private constant { i64, i64, i64, [14 x i8] } { i64 -1, i64 0, i64 13, [14 x i8] c"ctrl_object/2\00" }
-@"str.342" = private constant { i64, i64, i64, [22 x i8] } { i64 -1, i64 0, i64 21, [22 x i8] c"ctrl_object_reusing/3\00" }
-@"str.343" = private constant { i64, i64, i64, [13 x i8] } { i64 -1, i64 0, i64 12, [13 x i8] c"ctrl_reuse/1\00" }
-@"str.344" = private constant { i64, i64, i64, [16 x i8] } { i64 -1, i64 0, i64 15, [16 x i8] c"ctrl_unshared/2\00" }
-@"str.345" = private constant { i64, i64, i64, [14 x i8] } { i64 -1, i64 0, i64 13, [14 x i8] c"ctrl_decode/2\00" }
-@"str.346" = private constant { i64, i64, i64, [14 x i8] } { i64 -1, i64 0, i64 13, [14 x i8] c"ctrl_encode/2\00" }
-@"str.347" = private constant { i64, i64, i64, [21 x i8] } { i64 -1, i64 0, i64 20, [21 x i8] c"ctrl_string_length/1\00" }
-@"str.348" = private constant { i64, i64, i64, [22 x i8] } { i64 -1, i64 0, i64 21, [22 x i8] c"ctrl_string_byte_at/2\00" }
-@"str.349" = private constant { i64, i64, i64, [17 x i8] } { i64 -1, i64 0, i64 16, [17 x i8] c"ctrl_list_leaf/2\00" }
-@"str.350" = private constant { i64, i64, i64, [20 x i8] } { i64 -1, i64 0, i64 19, [20 x i8] c"ctrl_string_slice/3\00" }
-@"str.351" = private constant { i64, i64, i64, [21 x i8] } { i64 -1, i64 0, i64 20, [21 x i8] c"ctrl_string_concat/2\00" }
-@"str.352" = private constant { i64, i64, i64, [20 x i8] } { i64 -1, i64 0, i64 19, [20 x i8] c"ctrl_string_equal/2\00" }
-@"str.353" = private constant { i64, i64, i64, [19 x i8] } { i64 -1, i64 0, i64 18, [19 x i8] c"ctrl_string_join/2\00" }
-@"str.354" = private constant { i64, i64, i64, [25 x i8] } { i64 -1, i64 0, i64 24, [25 x i8] c"ctrl_integer_to_string/1\00" }
-@"str.355" = private constant { i64, i64, i64, [24 x i8] } { i64 -1, i64 0, i64 23, [24 x i8] c"ctrl_number_to_string/1\00" }
-@"str.356" = private constant { i64, i64, i64, [16 x i8] } { i64 -1, i64 0, i64 15, [16 x i8] c"ctrl_truncate/1\00" }
-@"str.357" = private constant { i64, i64, i64, [19 x i8] } { i64 -1, i64 0, i64 18, [19 x i8] c"ctrl_list_length/1\00" }
-@"str.358" = private constant { i64, i64, i64, [16 x i8] } { i64 -1, i64 0, i64 15, [16 x i8] c"ctrl_list_get/2\00" }
-@"str.359" = private constant { i64, i64, i64, [19 x i8] } { i64 -1, i64 0, i64 18, [19 x i8] c"ctrl_list_update/4\00" }
-@"str.360" = private constant { i64, i64, i64, [17 x i8] } { i64 -1, i64 0, i64 16, [17 x i8] c"ctrl_list_push/3\00" }
-@"str.361" = private constant { i64, i64, i64, [19 x i8] } { i64 -1, i64 0, i64 18, [19 x i8] c"ctrl_list_concat/2\00" }
-@"str.362" = private constant { i64, i64, i64, [25 x i8] } { i64 -1, i64 0, i64 24, [25 x i8] c"ctrl_list_concat_owned/2\00" }
-@"str.363" = private constant { i64, i64, i64, [23 x i8] } { i64 -1, i64 0, i64 22, [23 x i8] c"ctrl_list_push_owned/3\00" }
-@"str.364" = private constant { i64, i64, i64, [25 x i8] } { i64 -1, i64 0, i64 24, [25 x i8] c"ctrl_list_update_owned/4\00" }
-@"str.365" = private constant { i64, i64, i64, [24 x i8] } { i64 -1, i64 0, i64 23, [24 x i8] c"ctrl_map_insert_owned/5\00" }
-@"str.366" = private constant { i64, i64, i64, [21 x i8] } { i64 -1, i64 0, i64 20, [21 x i8] c"ctrl_string_append/2\00" }
-@"str.367" = private constant { i64, i64, i64, [17 x i8] } { i64 -1, i64 0, i64 16, [17 x i8] c"ctrl_list_tail/1\00" }
-@"str.368" = private constant { i64, i64, i64, [23 x i8] } { i64 -1, i64 0, i64 22, [23 x i8] c"ctrl_list_tail_owned/1\00" }
-@"str.369" = private constant { i64, i64, i64, [21 x i8] } { i64 -1, i64 0, i64 20, [21 x i8] c"ctrl_list_contains/3\00" }
-@"str.370" = private constant { i64, i64, i64, [24 x i8] } { i64 -1, i64 0, i64 23, [24 x i8] c"ctrl_list_sum_integer/1\00" }
-@"str.371" = private constant { i64, i64, i64, [23 x i8] } { i64 -1, i64 0, i64 22, [23 x i8] c"ctrl_list_sum_number/1\00" }
-@"str.372" = private constant { i64, i64, i64, [15 x i8] } { i64 -1, i64 0, i64 14, [15 x i8] c"ctrl_map_get/3\00" }
-@"str.373" = private constant { i64, i64, i64, [18 x i8] } { i64 -1, i64 0, i64 17, [18 x i8] c"ctrl_map_insert/5\00" }
-@"str.374" = private constant { i64, i64, i64, [18 x i8] } { i64 -1, i64 0, i64 17, [18 x i8] c"ctrl_map_remove/3\00" }
-@"str.375" = private constant { i64, i64, i64, [16 x i8] } { i64 -1, i64 0, i64 15, [16 x i8] c"ctrl_map_keys/1\00" }
-@"str.376" = private constant { i64, i64, i64, [18 x i8] } { i64 -1, i64 0, i64 17, [18 x i8] c"ctrl_files_read/1\00" }
-@"str.377" = private constant { i64, i64, i64, [19 x i8] } { i64 -1, i64 0, i64 18, [19 x i8] c"ctrl_files_write/2\00" }
-@"str.378" = private constant { i64, i64, i64, [25 x i8] } { i64 -1, i64 0, i64 24, [25 x i8] c"ctrl_process_arguments/0\00" }
-@"str.379" = private constant { i64, i64, i64, [16 x i8] } { i64 -1, i64 0, i64 15, [16 x i8] c"ctrl_page_put/1\00" }
-@"str.380" = private constant { i64, i64, i64, [17 x i8] } { i64 -1, i64 0, i64 16, [17 x i8] c"ctrl_page_wait/0\00" }
-@"str.381" = private constant { i64, i64, i64, [18 x i8] } { i64 -1, i64 0, i64 17, [18 x i8] c"ctrl_page_fetch/2\00" }
-@"str.382" = private constant { i64, i64, i64, [17 x i8] } { i64 -1, i64 0, i64 16, [17 x i8] c"ctrl_page_keep/2\00" }
-@"str.383" = private constant { i64, i64, i64, [17 x i8] } { i64 -1, i64 0, i64 16, [17 x i8] c"ctrl_page_kept/1\00" }
-@"str.384" = private constant { i64, i64, i64, [21 x i8] } { i64 -1, i64 0, i64 20, [21 x i8] c"ctrl_process_print/1\00" }
-@"str.385" = private constant { i64, i64, i64, [20 x i8] } { i64 -1, i64 0, i64 19, [20 x i8] c"ctrl_process_exit/1\00" }
-@"str.386" = private constant { i64, i64, i64, [17 x i8] } { i64 -1, i64 0, i64 16, [17 x i8] c"ctrl_fiber_new/0\00" }
-@"str.387" = private constant { i64, i64, i64, [16 x i8] } { i64 -1, i64 0, i64 15, [16 x i8] c"ctrl_fiber_id/1\00" }
-@"str.388" = private constant { i64, i64, i64, [18 x i8] } { i64 -1, i64 0, i64 17, [18 x i8] c"ctrl_fiber_load/2\00" }
-@"str.389" = private constant { i64, i64, i64, [20 x i8] } { i64 -1, i64 0, i64 19, [20 x i8] c"ctrl_fiber_switch/3\00" }
-@"str.390" = private constant { i64, i64, i64, [20 x i8] } { i64 -1, i64 0, i64 19, [20 x i8] c"ctrl_fiber_result/1\00" }
-@"str.391" = private constant { i64, i64, i64, [23 x i8] } { i64 -1, i64 0, i64 22, [23 x i8] c"ctrl_fiber_operation/1\00" }
-@"str.392" = private constant { i64, i64, i64, [18 x i8] } { i64 -1, i64 0, i64 17, [18 x i8] c"ctrl_fiber_take/2\00" }
-@"str.393" = private constant { i64, i64, i64, [25 x i8] } { i64 -1, i64 0, i64 24, [25 x i8] c"ctrl_fiber_suspensions/1\00" }
-@"str.394" = private constant { i64, i64, i64, [17 x i8] } { i64 -1, i64 0, i64 16, [17 x i8] c"ctrl_fiber_arg/2\00" }
-@"str.395" = private constant { i64, i64, i64, [21 x i8] } { i64 -1, i64 0, i64 20, [21 x i8] c"ctrl_fiber_suspend/2\00" }
-@"str.396" = private constant { i64, i64, i64, [17 x i8] } { i64 -1, i64 0, i64 16, [17 x i8] c"ctrl_group_new/0\00" }
-@"str.397" = private constant { i64, i64, i64, [18 x i8] } { i64 -1, i64 0, i64 17, [18 x i8] c"ctrl_group_keep/2\00" }
-@"str.398" = private constant { i64, i64, i64, [18 x i8] } { i64 -1, i64 0, i64 17, [18 x i8] c"ctrl_group_take/1\00" }
-@"str.399" = private constant { i64, i64, i64, [18 x i8] } { i64 -1, i64 0, i64 17, [18 x i8] c"ctrl_task_spawn/3\00" }
-@"str.400" = private constant { i64, i64, i64, [18 x i8] } { i64 -1, i64 0, i64 17, [18 x i8] c"ctrl_task_claim/1\00" }
-@"str.401" = private constant { i64, i64, i64, [17 x i8] } { i64 -1, i64 0, i64 16, [17 x i8] c"ctrl_task_next/1\00" }
-@"str.402" = private constant { i64, i64, i64, [17 x i8] } { i64 -1, i64 0, i64 16, [17 x i8] c"ctrl_task_open/1\00" }
-@"str.403" = private constant { i64, i64, i64, [19 x i8] } { i64 -1, i64 0, i64 18, [19 x i8] c"ctrl_task_result/1\00" }
-@"str.404" = private constant { i64, i64, i64, [19 x i8] } { i64 -1, i64 0, i64 18, [19 x i8] c"ctrl_task_cancel/1\00" }
-@"str.405" = private constant { i64, i64, i64, [16 x i8] } { i64 -1, i64 0, i64 15, [16 x i8] c"ctrl_task_own/1\00" }
-@"str.406" = private constant { i64, i64, i64, [17 x i8] } { i64 -1, i64 0, i64 16, [17 x i8] c"ctrl_task_owns/1\00" }
-@"str.407" = private constant { i64, i64, i64, [20 x i8] } { i64 -1, i64 0, i64 19, [20 x i8] c"ctrl_task_current/0\00" }
-@"str.408" = private constant { i64, i64, i64, [16 x i8] } { i64 -1, i64 0, i64 15, [16 x i8] c"ctrl_task_ask/1\00" }
-@"str.409" = private constant { i64, i64, i64, [19 x i8] } { i64 -1, i64 0, i64 18, [19 x i8] c"ctrl_task_answer/3\00" }
-@"str.410" = private constant { i64, i64, i64, [14 x i8] } { i64 -1, i64 0, i64 13, [14 x i8] c"declare i64 @\00" }
-@"str.411" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c"i64\00" }
-@"str.412" = private constant { i64, i64, i64, [27 x i8] } { i64 -1, i64 0, i64 26, [27 x i8] c"declare { i64, i1 } @llvm.\00" }
-@"str.413" = private constant { i64, i64, i64, [29 x i8] } { i64 -1, i64 0, i64 28, [29 x i8] c".with.overflow.i64(i64, i64)\00" }
+@"str.335" = private constant { i64, i64, i64, [14 x i8] } { i64 -1, i64 0, i64 13, [14 x i8] c"ctrl_object/2\00" }
+@"str.336" = private constant { i64, i64, i64, [22 x i8] } { i64 -1, i64 0, i64 21, [22 x i8] c"ctrl_object_reusing/3\00" }
+@"str.337" = private constant { i64, i64, i64, [13 x i8] } { i64 -1, i64 0, i64 12, [13 x i8] c"ctrl_reuse/1\00" }
+@"str.338" = private constant { i64, i64, i64, [16 x i8] } { i64 -1, i64 0, i64 15, [16 x i8] c"ctrl_unshared/2\00" }
+@"str.339" = private constant { i64, i64, i64, [14 x i8] } { i64 -1, i64 0, i64 13, [14 x i8] c"ctrl_decode/2\00" }
+@"str.340" = private constant { i64, i64, i64, [14 x i8] } { i64 -1, i64 0, i64 13, [14 x i8] c"ctrl_encode/2\00" }
+@"str.341" = private constant { i64, i64, i64, [21 x i8] } { i64 -1, i64 0, i64 20, [21 x i8] c"ctrl_string_length/1\00" }
+@"str.342" = private constant { i64, i64, i64, [22 x i8] } { i64 -1, i64 0, i64 21, [22 x i8] c"ctrl_string_byte_at/2\00" }
+@"str.343" = private constant { i64, i64, i64, [17 x i8] } { i64 -1, i64 0, i64 16, [17 x i8] c"ctrl_list_leaf/2\00" }
+@"str.344" = private constant { i64, i64, i64, [20 x i8] } { i64 -1, i64 0, i64 19, [20 x i8] c"ctrl_string_slice/3\00" }
+@"str.345" = private constant { i64, i64, i64, [21 x i8] } { i64 -1, i64 0, i64 20, [21 x i8] c"ctrl_string_concat/2\00" }
+@"str.346" = private constant { i64, i64, i64, [20 x i8] } { i64 -1, i64 0, i64 19, [20 x i8] c"ctrl_string_equal/2\00" }
+@"str.347" = private constant { i64, i64, i64, [19 x i8] } { i64 -1, i64 0, i64 18, [19 x i8] c"ctrl_string_join/2\00" }
+@"str.348" = private constant { i64, i64, i64, [25 x i8] } { i64 -1, i64 0, i64 24, [25 x i8] c"ctrl_integer_to_string/1\00" }
+@"str.349" = private constant { i64, i64, i64, [24 x i8] } { i64 -1, i64 0, i64 23, [24 x i8] c"ctrl_number_to_string/1\00" }
+@"str.350" = private constant { i64, i64, i64, [16 x i8] } { i64 -1, i64 0, i64 15, [16 x i8] c"ctrl_truncate/1\00" }
+@"str.351" = private constant { i64, i64, i64, [19 x i8] } { i64 -1, i64 0, i64 18, [19 x i8] c"ctrl_list_length/1\00" }
+@"str.352" = private constant { i64, i64, i64, [16 x i8] } { i64 -1, i64 0, i64 15, [16 x i8] c"ctrl_list_get/2\00" }
+@"str.353" = private constant { i64, i64, i64, [19 x i8] } { i64 -1, i64 0, i64 18, [19 x i8] c"ctrl_list_update/4\00" }
+@"str.354" = private constant { i64, i64, i64, [17 x i8] } { i64 -1, i64 0, i64 16, [17 x i8] c"ctrl_list_push/3\00" }
+@"str.355" = private constant { i64, i64, i64, [19 x i8] } { i64 -1, i64 0, i64 18, [19 x i8] c"ctrl_list_concat/2\00" }
+@"str.356" = private constant { i64, i64, i64, [25 x i8] } { i64 -1, i64 0, i64 24, [25 x i8] c"ctrl_list_concat_owned/2\00" }
+@"str.357" = private constant { i64, i64, i64, [23 x i8] } { i64 -1, i64 0, i64 22, [23 x i8] c"ctrl_list_push_owned/3\00" }
+@"str.358" = private constant { i64, i64, i64, [25 x i8] } { i64 -1, i64 0, i64 24, [25 x i8] c"ctrl_list_update_owned/4\00" }
+@"str.359" = private constant { i64, i64, i64, [24 x i8] } { i64 -1, i64 0, i64 23, [24 x i8] c"ctrl_map_insert_owned/5\00" }
+@"str.360" = private constant { i64, i64, i64, [21 x i8] } { i64 -1, i64 0, i64 20, [21 x i8] c"ctrl_string_append/2\00" }
+@"str.361" = private constant { i64, i64, i64, [17 x i8] } { i64 -1, i64 0, i64 16, [17 x i8] c"ctrl_list_tail/1\00" }
+@"str.362" = private constant { i64, i64, i64, [23 x i8] } { i64 -1, i64 0, i64 22, [23 x i8] c"ctrl_list_tail_owned/1\00" }
+@"str.363" = private constant { i64, i64, i64, [21 x i8] } { i64 -1, i64 0, i64 20, [21 x i8] c"ctrl_list_contains/3\00" }
+@"str.364" = private constant { i64, i64, i64, [24 x i8] } { i64 -1, i64 0, i64 23, [24 x i8] c"ctrl_list_sum_integer/1\00" }
+@"str.365" = private constant { i64, i64, i64, [23 x i8] } { i64 -1, i64 0, i64 22, [23 x i8] c"ctrl_list_sum_number/1\00" }
+@"str.366" = private constant { i64, i64, i64, [15 x i8] } { i64 -1, i64 0, i64 14, [15 x i8] c"ctrl_map_get/3\00" }
+@"str.367" = private constant { i64, i64, i64, [18 x i8] } { i64 -1, i64 0, i64 17, [18 x i8] c"ctrl_map_insert/5\00" }
+@"str.368" = private constant { i64, i64, i64, [18 x i8] } { i64 -1, i64 0, i64 17, [18 x i8] c"ctrl_map_remove/3\00" }
+@"str.369" = private constant { i64, i64, i64, [16 x i8] } { i64 -1, i64 0, i64 15, [16 x i8] c"ctrl_map_keys/1\00" }
+@"str.370" = private constant { i64, i64, i64, [18 x i8] } { i64 -1, i64 0, i64 17, [18 x i8] c"ctrl_files_read/1\00" }
+@"str.371" = private constant { i64, i64, i64, [19 x i8] } { i64 -1, i64 0, i64 18, [19 x i8] c"ctrl_files_write/2\00" }
+@"str.372" = private constant { i64, i64, i64, [25 x i8] } { i64 -1, i64 0, i64 24, [25 x i8] c"ctrl_process_arguments/0\00" }
+@"str.373" = private constant { i64, i64, i64, [16 x i8] } { i64 -1, i64 0, i64 15, [16 x i8] c"ctrl_page_put/1\00" }
+@"str.374" = private constant { i64, i64, i64, [17 x i8] } { i64 -1, i64 0, i64 16, [17 x i8] c"ctrl_page_wait/0\00" }
+@"str.375" = private constant { i64, i64, i64, [18 x i8] } { i64 -1, i64 0, i64 17, [18 x i8] c"ctrl_page_fetch/2\00" }
+@"str.376" = private constant { i64, i64, i64, [17 x i8] } { i64 -1, i64 0, i64 16, [17 x i8] c"ctrl_page_keep/2\00" }
+@"str.377" = private constant { i64, i64, i64, [17 x i8] } { i64 -1, i64 0, i64 16, [17 x i8] c"ctrl_page_kept/1\00" }
+@"str.378" = private constant { i64, i64, i64, [21 x i8] } { i64 -1, i64 0, i64 20, [21 x i8] c"ctrl_process_print/1\00" }
+@"str.379" = private constant { i64, i64, i64, [20 x i8] } { i64 -1, i64 0, i64 19, [20 x i8] c"ctrl_process_exit/1\00" }
+@"str.380" = private constant { i64, i64, i64, [17 x i8] } { i64 -1, i64 0, i64 16, [17 x i8] c"ctrl_fiber_new/0\00" }
+@"str.381" = private constant { i64, i64, i64, [16 x i8] } { i64 -1, i64 0, i64 15, [16 x i8] c"ctrl_fiber_id/1\00" }
+@"str.382" = private constant { i64, i64, i64, [18 x i8] } { i64 -1, i64 0, i64 17, [18 x i8] c"ctrl_fiber_load/2\00" }
+@"str.383" = private constant { i64, i64, i64, [20 x i8] } { i64 -1, i64 0, i64 19, [20 x i8] c"ctrl_fiber_switch/3\00" }
+@"str.384" = private constant { i64, i64, i64, [20 x i8] } { i64 -1, i64 0, i64 19, [20 x i8] c"ctrl_fiber_result/1\00" }
+@"str.385" = private constant { i64, i64, i64, [23 x i8] } { i64 -1, i64 0, i64 22, [23 x i8] c"ctrl_fiber_operation/1\00" }
+@"str.386" = private constant { i64, i64, i64, [18 x i8] } { i64 -1, i64 0, i64 17, [18 x i8] c"ctrl_fiber_take/2\00" }
+@"str.387" = private constant { i64, i64, i64, [25 x i8] } { i64 -1, i64 0, i64 24, [25 x i8] c"ctrl_fiber_suspensions/1\00" }
+@"str.388" = private constant { i64, i64, i64, [17 x i8] } { i64 -1, i64 0, i64 16, [17 x i8] c"ctrl_fiber_arg/2\00" }
+@"str.389" = private constant { i64, i64, i64, [21 x i8] } { i64 -1, i64 0, i64 20, [21 x i8] c"ctrl_fiber_suspend/2\00" }
+@"str.390" = private constant { i64, i64, i64, [18 x i8] } { i64 -1, i64 0, i64 17, [18 x i8] c"ctrl_task_spawn/2\00" }
+@"str.391" = private constant { i64, i64, i64, [18 x i8] } { i64 -1, i64 0, i64 17, [18 x i8] c"ctrl_task_claim/1\00" }
+@"str.392" = private constant { i64, i64, i64, [17 x i8] } { i64 -1, i64 0, i64 16, [17 x i8] c"ctrl_task_next/1\00" }
+@"str.393" = private constant { i64, i64, i64, [18 x i8] } { i64 -1, i64 0, i64 17, [18 x i8] c"ctrl_task_first/1\00" }
+@"str.394" = private constant { i64, i64, i64, [17 x i8] } { i64 -1, i64 0, i64 16, [17 x i8] c"ctrl_task_none/0\00" }
+@"str.395" = private constant { i64, i64, i64, [19 x i8] } { i64 -1, i64 0, i64 18, [19 x i8] c"ctrl_task_result/1\00" }
+@"str.396" = private constant { i64, i64, i64, [25 x i8] } { i64 -1, i64 0, i64 24, [25 x i8] c"ctrl_concurrent_winner/1\00" }
+@"str.397" = private constant { i64, i64, i64, [19 x i8] } { i64 -1, i64 0, i64 18, [19 x i8] c"ctrl_task_cancel/1\00" }
+@"str.398" = private constant { i64, i64, i64, [16 x i8] } { i64 -1, i64 0, i64 15, [16 x i8] c"ctrl_task_own/1\00" }
+@"str.399" = private constant { i64, i64, i64, [17 x i8] } { i64 -1, i64 0, i64 16, [17 x i8] c"ctrl_task_owns/1\00" }
+@"str.400" = private constant { i64, i64, i64, [20 x i8] } { i64 -1, i64 0, i64 19, [20 x i8] c"ctrl_task_current/0\00" }
+@"str.401" = private constant { i64, i64, i64, [16 x i8] } { i64 -1, i64 0, i64 15, [16 x i8] c"ctrl_task_ask/1\00" }
+@"str.402" = private constant { i64, i64, i64, [19 x i8] } { i64 -1, i64 0, i64 18, [19 x i8] c"ctrl_task_answer/3\00" }
+@"str.403" = private constant { i64, i64, i64, [14 x i8] } { i64 -1, i64 0, i64 13, [14 x i8] c"declare i64 @\00" }
+@"str.404" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c"i64\00" }
+@"str.405" = private constant { i64, i64, i64, [27 x i8] } { i64 -1, i64 0, i64 26, [27 x i8] c"declare { i64, i1 } @llvm.\00" }
+@"str.406" = private constant { i64, i64, i64, [29 x i8] } { i64 -1, i64 0, i64 28, [29 x i8] c".with.overflow.i64(i64, i64)\00" }
 @"lower.declarationOf$cell" = private constant [3 x i64] [i64 -1, i64 0, i64 ptrtoint (ptr @"lower.declarationOf$value" to i64)]
-@"str.414" = private constant { i64, i64, i64, [39 x i8] } { i64 -1, i64 0, i64 38, [39 x i8] c"declare void @ctrl_overflow() noreturn\00" }
-@"str.415" = private constant { i64, i64, i64, [45 x i8] } { i64 -1, i64 0, i64 44, [45 x i8] c"declare void @ctrl_divide_by_zero() noreturn\00" }
-@"str.416" = private constant { i64, i64, i64, [28 x i8] } { i64 -1, i64 0, i64 27, [28 x i8] c"declare void @ctrl_dup(i64)\00" }
-@"str.417" = private constant { i64, i64, i64, [29 x i8] } { i64 -1, i64 0, i64 28, [29 x i8] c"declare void @ctrl_drop(i64)\00" }
-@"str.418" = private constant { i64, i64, i64, [42 x i8] } { i64 -1, i64 0, i64 41, [42 x i8] c"declare void @ctrl_fiber_finish(i64, i64)\00" }
-@"str.419" = private constant { i64, i64, i64, [62 x i8] } { i64 -1, i64 0, i64 61, [62 x i8] c"@ctrl_unwinding = external thread_local(localexec) global i64\00" }
-@"str.420" = private constant { i64, i64, i64, [58 x i8] } { i64 -1, i64 0, i64 57, [58 x i8] c"@ctrl_value = external thread_local(localexec) global i64\00" }
-@"str.421" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"sadd\00" }
-@"str.422" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"ssub\00" }
-@"str.423" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"smul\00" }
+@"str.407" = private constant { i64, i64, i64, [39 x i8] } { i64 -1, i64 0, i64 38, [39 x i8] c"declare void @ctrl_overflow() noreturn\00" }
+@"str.408" = private constant { i64, i64, i64, [45 x i8] } { i64 -1, i64 0, i64 44, [45 x i8] c"declare void @ctrl_divide_by_zero() noreturn\00" }
+@"str.409" = private constant { i64, i64, i64, [28 x i8] } { i64 -1, i64 0, i64 27, [28 x i8] c"declare void @ctrl_dup(i64)\00" }
+@"str.410" = private constant { i64, i64, i64, [29 x i8] } { i64 -1, i64 0, i64 28, [29 x i8] c"declare void @ctrl_drop(i64)\00" }
+@"str.411" = private constant { i64, i64, i64, [42 x i8] } { i64 -1, i64 0, i64 41, [42 x i8] c"declare void @ctrl_fiber_finish(i64, i64)\00" }
+@"str.412" = private constant { i64, i64, i64, [62 x i8] } { i64 -1, i64 0, i64 61, [62 x i8] c"@ctrl_unwinding = external thread_local(localexec) global i64\00" }
+@"str.413" = private constant { i64, i64, i64, [58 x i8] } { i64 -1, i64 0, i64 57, [58 x i8] c"@ctrl_value = external thread_local(localexec) global i64\00" }
+@"str.414" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"sadd\00" }
+@"str.415" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"ssub\00" }
+@"str.416" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"smul\00" }
 @"lower.overflowDeclaration$cell" = private constant [3 x i64] [i64 -1, i64 0, i64 ptrtoint (ptr @"lower.overflowDeclaration$value" to i64)]
-@"str.424" = private constant { i64, i64, i64, [52 x i8] } { i64 -1, i64 0, i64 51, [52 x i8] c"define void @ctrl_entry() {\0A  %r = call tailcc i64 \00" }
-@"str.425" = private constant { i64, i64, i64, [16 x i8] } { i64 -1, i64 0, i64 15, [16 x i8] c")\0A  ret void\0A}\0A\00" }
-@"str.426" = private constant { i64, i64, i64, [54 x i8] } { i64 -1, i64 0, i64 53, [54 x i8] c"define void @ctrl_fiber_start(i64 %body, i64 %self) {\00" }
-@"str.427" = private constant { i64, i64, i64, [39 x i8] } { i64 -1, i64 0, i64 38, [39 x i8] c"  %closure = inttoptr i64 %body to ptr\00" }
-@"str.428" = private constant { i64, i64, i64, [33 x i8] } { i64 -1, i64 0, i64 32, [33 x i8] c"  %word = load i64, ptr %closure\00" }
-@"str.429" = private constant { i64, i64, i64, [36 x i8] } { i64 -1, i64 0, i64 35, [36 x i8] c"  %code = inttoptr i64 %word to ptr\00" }
-@"str.430" = private constant { i64, i64, i64, [45 x i8] } { i64 -1, i64 0, i64 44, [45 x i8] c"  %result = call tailcc i64 %code(i64 %body)\00" }
-@"str.431" = private constant { i64, i64, i64, [55 x i8] } { i64 -1, i64 0, i64 54, [55 x i8] c"  call void @ctrl_fiber_finish(i64 %self, i64 %result)\00" }
-@"str.432" = private constant { i64, i64, i64, [11 x i8] } { i64 -1, i64 0, i64 10, [11 x i8] c"  ret void\00" }
-@"str.433" = private constant { i64, i64, i64, [40 x i8] } { i64 -1, i64 0, i64 39, [40 x i8] c"define i64 @ctrl_task_call(i64 %body) {\00" }
-@"str.434" = private constant { i64, i64, i64, [18 x i8] } { i64 -1, i64 0, i64 17, [18 x i8] c"  ret i64 %result\00" }
+@"str.417" = private constant { i64, i64, i64, [52 x i8] } { i64 -1, i64 0, i64 51, [52 x i8] c"define void @ctrl_entry() {\0A  %r = call tailcc i64 \00" }
+@"str.418" = private constant { i64, i64, i64, [16 x i8] } { i64 -1, i64 0, i64 15, [16 x i8] c")\0A  ret void\0A}\0A\00" }
+@"str.419" = private constant { i64, i64, i64, [54 x i8] } { i64 -1, i64 0, i64 53, [54 x i8] c"define void @ctrl_fiber_start(i64 %body, i64 %self) {\00" }
+@"str.420" = private constant { i64, i64, i64, [39 x i8] } { i64 -1, i64 0, i64 38, [39 x i8] c"  %closure = inttoptr i64 %body to ptr\00" }
+@"str.421" = private constant { i64, i64, i64, [33 x i8] } { i64 -1, i64 0, i64 32, [33 x i8] c"  %word = load i64, ptr %closure\00" }
+@"str.422" = private constant { i64, i64, i64, [36 x i8] } { i64 -1, i64 0, i64 35, [36 x i8] c"  %code = inttoptr i64 %word to ptr\00" }
+@"str.423" = private constant { i64, i64, i64, [45 x i8] } { i64 -1, i64 0, i64 44, [45 x i8] c"  %result = call tailcc i64 %code(i64 %body)\00" }
+@"str.424" = private constant { i64, i64, i64, [55 x i8] } { i64 -1, i64 0, i64 54, [55 x i8] c"  call void @ctrl_fiber_finish(i64 %self, i64 %result)\00" }
+@"str.425" = private constant { i64, i64, i64, [11 x i8] } { i64 -1, i64 0, i64 10, [11 x i8] c"  ret void\00" }
+@"str.426" = private constant { i64, i64, i64, [40 x i8] } { i64 -1, i64 0, i64 39, [40 x i8] c"define i64 @ctrl_task_call(i64 %body) {\00" }
+@"str.427" = private constant { i64, i64, i64, [18 x i8] } { i64 -1, i64 0, i64 17, [18 x i8] c"  ret i64 %result\00" }
 @"lower.flagLetter$cell" = private constant [3 x i64] [i64 -1, i64 0, i64 ptrtoint (ptr @"lower.flagLetter$value" to i64)]
-@"str.435" = private constant { i64, i64, i64, [2 x i8] } { i64 -1, i64 0, i64 1, [2 x i8] c"o\00" }
-@"str.436" = private constant { i64, i64, i64, [2 x i8] } { i64 -1, i64 0, i64 1, [2 x i8] c"w\00" }
-@"str.437" = private constant { i64, i64, i64, [3 x i8] } { i64 -1, i64 0, i64 2, [3 x i8] c"ev\00" }
-@"str.438" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c"arg\00" }
-@"str.439" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c"entry\00" }
+@"str.428" = private constant { i64, i64, i64, [2 x i8] } { i64 -1, i64 0, i64 1, [2 x i8] c"o\00" }
+@"str.429" = private constant { i64, i64, i64, [2 x i8] } { i64 -1, i64 0, i64 1, [2 x i8] c"w\00" }
+@"str.430" = private constant { i64, i64, i64, [3 x i8] } { i64 -1, i64 0, i64 2, [3 x i8] c"ev\00" }
+@"str.431" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c"arg\00" }
+@"str.432" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c"entry\00" }
 @"lower.with$cell" = private constant [3 x i64] [i64 -1, i64 0, i64 ptrtoint (ptr @"lower.with$value" to i64)]
-@"str.440" = private constant { i64, i64, i64, [27 x i8] } { i64 -1, i64 0, i64 26, [27 x i8] c"  call void @ctrl_dup(i64 \00" }
-@"str.441" = private constant { i64, i64, i64, [20 x i8] } { i64 -1, i64 0, i64 19, [20 x i8] c"  store i64 0, ptr \00" }
-@"str.442" = private constant { i64, i64, i64, [3 x i8] } { i64 -1, i64 0, i64 2, [3 x i8] c"  \00" }
-@"str.443" = private constant { i64, i64, i64, [25 x i8] } { i64 -1, i64 0, i64 24, [25 x i8] c"call void @ctrl_dup(i64 \00" }
-@"str.444" = private constant { i64, i64, i64, [26 x i8] } { i64 -1, i64 0, i64 25, [26 x i8] c"call void @ctrl_drop(i64 \00" }
-@"str.445" = private constant { i64, i64, i64, [15 x i8] } { i64 -1, i64 0, i64 14, [15 x i8] c"load i64, ptr \00" }
-@"str.446" = private constant { i64, i64, i64, [14 x i8] } { i64 -1, i64 0, i64 13, [14 x i8] c"  unreachable\00" }
-@"str.447" = private constant { i64, i64, i64, [8 x i8] } { i64 -1, i64 0, i64 7, [8 x i8] c"unwind:\00" }
-@"str.448" = private constant { i64, i64, i64, [12 x i8] } { i64 -1, i64 0, i64 11, [12 x i8] c"  ret i64 0\00" }
-@"str.449" = private constant { i64, i64, i64, [28 x i8] } { i64 -1, i64 0, i64 27, [28 x i8] c"define internal tailcc i64 \00" }
-@"str.450" = private constant { i64, i64, i64, [12 x i8] } { i64 -1, i64 0, i64 11, [12 x i8] c") {\0Aentry:\0A\00" }
-@"str.451" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c"\0A}\0A\00" }
-@"str.452" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"str.\00" }
-@"str.453" = private constant { i64, i64, i64, [39 x i8] } { i64 -1, i64 0, i64 38, [39 x i8] c" = private constant { i64, i64, i64, [\00" }
-@"str.454" = private constant { i64, i64, i64, [31 x i8] } { i64 -1, i64 0, i64 30, [31 x i8] c" x i8] } { i64 -1, i64 0, i64 \00" }
-@"str.455" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c", [\00" }
-@"str.456" = private constant { i64, i64, i64, [10 x i8] } { i64 -1, i64 0, i64 9, [10 x i8] c" x i8] c\22\00" }
-@"str.457" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"\5C00\22 }\00" }
-@"str.458" = private constant { i64, i64, i64, [17 x i8] } { i64 -1, i64 0, i64 16, [17 x i8] c"0123456789ABCDEF\00" }
-@"str.459" = private constant { i64, i64, i64, [22 x i8] } { i64 -1, i64 0, i64 21, [22 x i8] c" = private constant [\00" }
-@"str.460" = private constant { i64, i64, i64, [10 x i8] } { i64 -1, i64 0, i64 9, [10 x i8] c" x i64] [\00" }
-@"str.461" = private constant { i64, i64, i64, [3 x i8] } { i64 -1, i64 0, i64 2, [3 x i8] c"-1\00" }
-@"str.462" = private constant { i64, i64, i64, [3 x i8] } { i64 -1, i64 0, i64 2, [3 x i8] c"%a\00" }
-@"str.463" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"$value\00" }
-@"str.464" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"%env\00" }
-@"str.465" = private constant { i64, i64, i64, [33 x i8] } { i64 -1, i64 0, i64 32, [33 x i8] c"  %r = musttail call tailcc i64 \00" }
-@"str.466" = private constant { i64, i64, i64, [13 x i8] } { i64 -1, i64 0, i64 12, [13 x i8] c"  ret i64 %r\00" }
-@"str.467" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c"$cell\00" }
-@"str.468" = private constant { i64, i64, i64, [3 x i8] } { i64 -1, i64 0, i64 2, [3 x i8] c"%f\00" }
-@"str.469" = private constant { i64, i64, i64, [35 x i8] } { i64 -1, i64 0, i64 34, [35 x i8] c" = getelementptr i64, ptr %p, i64 \00" }
-@"str.470" = private constant { i64, i64, i64, [13 x i8] } { i64 -1, i64 0, i64 12, [13 x i8] c"  store i64 \00" }
-@"str.471" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c", ptr \00" }
-@"str.472" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"case\00" }
-@"str.473" = private constant { i64, i64, i64, [3 x i8] } { i64 -1, i64 0, i64 2, [3 x i8] c"of\00" }
-@"str.474" = private constant { i64, i64, i64, [34 x i8] } { i64 -1, i64 0, i64 33, [34 x i8] c"  %v = call i64 @ctrl_object(i64 \00" }
-@"str.475" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c", i64 \00" }
-@"str.476" = private constant { i64, i64, i64, [30 x i8] } { i64 -1, i64 0, i64 29, [30 x i8] c"  %p = inttoptr i64 %v to ptr\00" }
-@"str.477" = private constant { i64, i64, i64, [9 x i8] } { i64 -1, i64 0, i64 8, [9 x i8] c", ptr %p\00" }
-@"str.478" = private constant { i64, i64, i64, [13 x i8] } { i64 -1, i64 0, i64 12, [13 x i8] c"  ret i64 %v\00" }
-@"str.479" = private constant { i64, i64, i64, [22 x i8] } { i64 -1, i64 0, i64 21, [22 x i8] c"standard/system.Files\00" }
-@"str.480" = private constant { i64, i64, i64, [12 x i8] } { i64 -1, i64 0, i64 11, [12 x i8] c"ctrl_files_\00" }
-@"str.481" = private constant { i64, i64, i64, [22 x i8] } { i64 -1, i64 0, i64 21, [22 x i8] c"standard/browser.Page\00" }
-@"str.482" = private constant { i64, i64, i64, [11 x i8] } { i64 -1, i64 0, i64 10, [11 x i8] c"ctrl_page_\00" }
-@"str.483" = private constant { i64, i64, i64, [14 x i8] } { i64 -1, i64 0, i64 13, [14 x i8] c"ctrl_process_\00" }
-@"str.484" = private constant { i64, i64, i64, [9 x i8] } { i64 -1, i64 0, i64 8, [9 x i8] c"$handler\00" }
-@"str.485" = private constant { i64, i64, i64, [9 x i8] } { i64 -1, i64 0, i64 8, [9 x i8] c"$guarded\00" }
-@"str.486" = private constant { i64, i64, i64, [9 x i8] } { i64 -1, i64 0, i64 8, [9 x i8] c"ctrl$op.\00" }
-@"str.487" = private constant { i64, i64, i64, [19 x i8] } { i64 -1, i64 0, i64 18, [19 x i8] c"define tailcc i64 \00" }
-@"str.488" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c") {\00" }
-@"str.489" = private constant { i64, i64, i64, [36 x i8] } { i64 -1, i64 0, i64 35, [36 x i8] c"  %block = inttoptr i64 %env to ptr\00" }
-@"str.490" = private constant { i64, i64, i64, [47 x i8] } { i64 -1, i64 0, i64 46, [47 x i8] c"  %note = getelementptr i64, ptr %block, i64 1\00" }
-@"str.491" = private constant { i64, i64, i64, [31 x i8] } { i64 -1, i64 0, i64 30, [31 x i8] c"  %token = load i64, ptr %note\00" }
-@"str.492" = private constant { i64, i64, i64, [48 x i8] } { i64 -1, i64 0, i64 47, [48 x i8] c"  %field = getelementptr i64, ptr %block, i64 2\00" }
-@"str.493" = private constant { i64, i64, i64, [29 x i8] } { i64 -1, i64 0, i64 28, [29 x i8] c"  %op = load i64, ptr %field\00" }
-@"str.494" = private constant { i64, i64, i64, [47 x i8] } { i64 -1, i64 0, i64 46, [47 x i8] c"  %owns = call i64 @ctrl_task_owns(i64 %token)\00" }
-@"str.495" = private constant { i64, i64, i64, [31 x i8] } { i64 -1, i64 0, i64 30, [31 x i8] c"  %here = icmp ne i64 %owns, 0\00" }
-@"str.496" = private constant { i64, i64, i64, [42 x i8] } { i64 -1, i64 0, i64 41, [42 x i8] c"  br i1 %here, label %direct, label %away\00" }
-@"str.497" = private constant { i64, i64, i64, [8 x i8] } { i64 -1, i64 0, i64 7, [8 x i8] c"direct:\00" }
-@"str.498" = private constant { i64, i64, i64, [31 x i8] } { i64 -1, i64 0, i64 30, [31 x i8] c"  call void @ctrl_dup(i64 %op)\00" }
-@"str.499" = private constant { i64, i64, i64, [33 x i8] } { i64 -1, i64 0, i64 32, [33 x i8] c"  call void @ctrl_drop(i64 %env)\00" }
-@"str.500" = private constant { i64, i64, i64, [37 x i8] } { i64 -1, i64 0, i64 36, [37 x i8] c"  %closure = inttoptr i64 %op to ptr\00" }
-@"str.501" = private constant { i64, i64, i64, [44 x i8] } { i64 -1, i64 0, i64 43, [44 x i8] c"  %result = musttail call tailcc i64 %code(\00" }
-@"str.502" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c"%op\00" }
-@"str.503" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c"away:\00" }
-@"str.504" = private constant { i64, i64, i64, [38 x i8] } { i64 -1, i64 0, i64 37, [38 x i8] c"  %thunk = call i64 @ctrl_object(i64 \00" }
-@"str.505" = private constant { i64, i64, i64, [38 x i8] } { i64 -1, i64 0, i64 37, [38 x i8] c"  %cells = inttoptr i64 %thunk to ptr\00" }
-@"str.506" = private constant { i64, i64, i64, [40 x i8] } { i64 -1, i64 0, i64 39, [40 x i8] c"  %task = call i64 @ctrl_task_current()\00" }
-@"str.507" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c".ask\00" }
-@"str.508" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c"%task\00" }
-@"str.509" = private constant { i64, i64, i64, [48 x i8] } { i64 -1, i64 0, i64 47, [48 x i8] c"  %answer = call i64 @ctrl_task_ask(i64 %thunk)\00" }
-@"str.510" = private constant { i64, i64, i64, [18 x i8] } { i64 -1, i64 0, i64 17, [18 x i8] c"  ret i64 %answer\00" }
-@"str.511" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c"  %at\00" }
-@"str.512" = private constant { i64, i64, i64, [39 x i8] } { i64 -1, i64 0, i64 38, [39 x i8] c" = getelementptr i64, ptr %cells, i64 \00" }
-@"str.513" = private constant { i64, i64, i64, [10 x i8] } { i64 -1, i64 0, i64 9, [10 x i8] c", ptr %at\00" }
-@"str.514" = private constant { i64, i64, i64, [15 x i8] } { i64 -1, i64 0, i64 14, [15 x i8] c"(i64 %thunk) {\00" }
-@"str.515" = private constant { i64, i64, i64, [32 x i8] } { i64 -1, i64 0, i64 31, [32 x i8] c"  call void @ctrl_dup(i64 %env)\00" }
-@"str.516" = private constant { i64, i64, i64, [35 x i8] } { i64 -1, i64 0, i64 34, [35 x i8] c"  call void @ctrl_drop(i64 %thunk)\00" }
-@"str.517" = private constant { i64, i64, i64, [29 x i8] } { i64 -1, i64 0, i64 28, [29 x i8] c"  %result = call tailcc i64 \00" }
-@"str.518" = private constant { i64, i64, i64, [40 x i8] } { i64 -1, i64 0, i64 39, [40 x i8] c"  %flag = load i64, ptr @ctrl_unwinding\00" }
-@"str.519" = private constant { i64, i64, i64, [36 x i8] } { i64 -1, i64 0, i64 35, [36 x i8] c"  %unwinding = icmp ne i64 %flag, 0\00" }
-@"str.520" = private constant { i64, i64, i64, [44 x i8] } { i64 -1, i64 0, i64 43, [44 x i8] c"  br i1 %unwinding, label %leave, label %on\00" }
-@"str.521" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c"on:\00" }
-@"str.522" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"leave:\00" }
-@"str.523" = private constant { i64, i64, i64, [40 x i8] } { i64 -1, i64 0, i64 39, [40 x i8] c"  call i64 @ctrl_task_cancel(i64 %task)\00" }
-@"str.524" = private constant { i64, i64, i64, [58 x i8] } { i64 -1, i64 0, i64 57, [58 x i8] c"  call i64 @ctrl_task_answer(i64 %task, i64 %result, i64 \00" }
-@"str.525" = private constant { i64, i64, i64, [40 x i8] } { i64 -1, i64 0, i64 39, [40 x i8] c"  store i64 %token, ptr @ctrl_unwinding\00" }
-@"str.526" = private constant { i64, i64, i64, [37 x i8] } { i64 -1, i64 0, i64 36, [37 x i8] c"  store i64 %result, ptr @ctrl_value\00" }
-@"str.527" = private constant { i64, i64, i64, [8 x i8] } { i64 -1, i64 0, i64 7, [8 x i8] c"  %from\00" }
-@"str.528" = private constant { i64, i64, i64, [23 x i8] } { i64 -1, i64 0, i64 22, [23 x i8] c" = load i64, ptr %from\00" }
-@"str.529" = private constant { i64, i64, i64, [10 x i8] } { i64 -1, i64 0, i64 9, [10 x i8] c"$external\00" }
-@"str.530" = private constant { i64, i64, i64, [18 x i8] } { i64 -1, i64 0, i64 17, [18 x i8] c"  %r = call i64 @\00" }
-@"str.531" = private constant { i64, i64, i64, [28 x i8] } { i64 -1, i64 0, i64 27, [28 x i8] c"  call void @ctrl_drop(i64 \00" }
-@"str.532" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c" = \00" }
-@"str.533" = private constant { i64, i64, i64, [11 x i8] } { i64 -1, i64 0, i64 10, [11 x i8] c"br label %\00" }
-@"str.534" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"br i1 \00" }
-@"str.535" = private constant { i64, i64, i64, [10 x i8] } { i64 -1, i64 0, i64 9, [10 x i8] c", label %\00" }
-@"str.536" = private constant { i64, i64, i64, [9 x i8] } { i64 -1, i64 0, i64 8, [9 x i8] c"ret i64 \00" }
-@"str.537" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"dead\00" }
-@"str.538" = private constant { i64, i64, i64, [11 x i8] } { i64 -1, i64 0, i64 10, [11 x i8] c"call i64 @\00" }
-@"str.539" = private constant { i64, i64, i64, [14 x i8] } { i64 -1, i64 0, i64 13, [14 x i8] c"inttoptr i64 \00" }
-@"str.540" = private constant { i64, i64, i64, [8 x i8] } { i64 -1, i64 0, i64 7, [8 x i8] c" to ptr\00" }
-@"str.541" = private constant { i64, i64, i64, [24 x i8] } { i64 -1, i64 0, i64 23, [24 x i8] c"getelementptr i64, ptr \00" }
-@"str.542" = private constant { i64, i64, i64, [11 x i8] } { i64 -1, i64 0, i64 10, [11 x i8] c"store i64 \00" }
-@"str.543" = private constant { i64, i64, i64, [12 x i8] } { i64 -1, i64 0, i64 11, [12 x i8] c"ctrl_object\00" }
-@"str.544" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"slot\00" }
-@"str.545" = private constant { i64, i64, i64, [14 x i8] } { i64 -1, i64 0, i64 13, [14 x i8] c" = alloca i64\00" }
-@"str.546" = private constant { i64, i64, i64, [30 x i8] } { i64 -1, i64 0, i64 29, [30 x i8] c"load i64, ptr @ctrl_unwinding\00" }
-@"str.547" = private constant { i64, i64, i64, [13 x i8] } { i64 -1, i64 0, i64 12, [13 x i8] c"icmp ne i64 \00" }
-@"str.548" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c", 0\00" }
-@"str.549" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c"carry\00" }
-@"str.550" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c"leave\00" }
-@"str.551" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"unwind\00" }
-@"str.552" = private constant { i64, i64, i64, [17 x i8] } { i64 -1, i64 0, i64 16, [17 x i8] c"br label %unwind\00" }
-@"str.553" = private constant { i64, i64, i64, [26 x i8] } { i64 -1, i64 0, i64 25, [26 x i8] c"musttail call tailcc i64 \00" }
-@"str.554" = private constant { i64, i64, i64, [17 x i8] } { i64 -1, i64 0, i64 16, [17 x i8] c"call tailcc i64 \00" }
+@"str.433" = private constant { i64, i64, i64, [27 x i8] } { i64 -1, i64 0, i64 26, [27 x i8] c"  call void @ctrl_dup(i64 \00" }
+@"str.434" = private constant { i64, i64, i64, [20 x i8] } { i64 -1, i64 0, i64 19, [20 x i8] c"  store i64 0, ptr \00" }
+@"str.435" = private constant { i64, i64, i64, [3 x i8] } { i64 -1, i64 0, i64 2, [3 x i8] c"  \00" }
+@"str.436" = private constant { i64, i64, i64, [25 x i8] } { i64 -1, i64 0, i64 24, [25 x i8] c"call void @ctrl_dup(i64 \00" }
+@"str.437" = private constant { i64, i64, i64, [26 x i8] } { i64 -1, i64 0, i64 25, [26 x i8] c"call void @ctrl_drop(i64 \00" }
+@"str.438" = private constant { i64, i64, i64, [15 x i8] } { i64 -1, i64 0, i64 14, [15 x i8] c"load i64, ptr \00" }
+@"str.439" = private constant { i64, i64, i64, [14 x i8] } { i64 -1, i64 0, i64 13, [14 x i8] c"  unreachable\00" }
+@"str.440" = private constant { i64, i64, i64, [8 x i8] } { i64 -1, i64 0, i64 7, [8 x i8] c"unwind:\00" }
+@"str.441" = private constant { i64, i64, i64, [12 x i8] } { i64 -1, i64 0, i64 11, [12 x i8] c"  ret i64 0\00" }
+@"str.442" = private constant { i64, i64, i64, [28 x i8] } { i64 -1, i64 0, i64 27, [28 x i8] c"define internal tailcc i64 \00" }
+@"str.443" = private constant { i64, i64, i64, [12 x i8] } { i64 -1, i64 0, i64 11, [12 x i8] c") {\0Aentry:\0A\00" }
+@"str.444" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c"\0A}\0A\00" }
+@"str.445" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"str.\00" }
+@"str.446" = private constant { i64, i64, i64, [39 x i8] } { i64 -1, i64 0, i64 38, [39 x i8] c" = private constant { i64, i64, i64, [\00" }
+@"str.447" = private constant { i64, i64, i64, [31 x i8] } { i64 -1, i64 0, i64 30, [31 x i8] c" x i8] } { i64 -1, i64 0, i64 \00" }
+@"str.448" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c", [\00" }
+@"str.449" = private constant { i64, i64, i64, [10 x i8] } { i64 -1, i64 0, i64 9, [10 x i8] c" x i8] c\22\00" }
+@"str.450" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"\5C00\22 }\00" }
+@"str.451" = private constant { i64, i64, i64, [17 x i8] } { i64 -1, i64 0, i64 16, [17 x i8] c"0123456789ABCDEF\00" }
+@"str.452" = private constant { i64, i64, i64, [22 x i8] } { i64 -1, i64 0, i64 21, [22 x i8] c" = private constant [\00" }
+@"str.453" = private constant { i64, i64, i64, [10 x i8] } { i64 -1, i64 0, i64 9, [10 x i8] c" x i64] [\00" }
+@"str.454" = private constant { i64, i64, i64, [3 x i8] } { i64 -1, i64 0, i64 2, [3 x i8] c"-1\00" }
+@"str.455" = private constant { i64, i64, i64, [3 x i8] } { i64 -1, i64 0, i64 2, [3 x i8] c"%a\00" }
+@"str.456" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"$value\00" }
+@"str.457" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"%env\00" }
+@"str.458" = private constant { i64, i64, i64, [33 x i8] } { i64 -1, i64 0, i64 32, [33 x i8] c"  %r = musttail call tailcc i64 \00" }
+@"str.459" = private constant { i64, i64, i64, [13 x i8] } { i64 -1, i64 0, i64 12, [13 x i8] c"  ret i64 %r\00" }
+@"str.460" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c"$cell\00" }
+@"str.461" = private constant { i64, i64, i64, [3 x i8] } { i64 -1, i64 0, i64 2, [3 x i8] c"%f\00" }
+@"str.462" = private constant { i64, i64, i64, [35 x i8] } { i64 -1, i64 0, i64 34, [35 x i8] c" = getelementptr i64, ptr %p, i64 \00" }
+@"str.463" = private constant { i64, i64, i64, [13 x i8] } { i64 -1, i64 0, i64 12, [13 x i8] c"  store i64 \00" }
+@"str.464" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c", ptr \00" }
+@"str.465" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"case\00" }
+@"str.466" = private constant { i64, i64, i64, [3 x i8] } { i64 -1, i64 0, i64 2, [3 x i8] c"of\00" }
+@"str.467" = private constant { i64, i64, i64, [34 x i8] } { i64 -1, i64 0, i64 33, [34 x i8] c"  %v = call i64 @ctrl_object(i64 \00" }
+@"str.468" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c", i64 \00" }
+@"str.469" = private constant { i64, i64, i64, [30 x i8] } { i64 -1, i64 0, i64 29, [30 x i8] c"  %p = inttoptr i64 %v to ptr\00" }
+@"str.470" = private constant { i64, i64, i64, [9 x i8] } { i64 -1, i64 0, i64 8, [9 x i8] c", ptr %p\00" }
+@"str.471" = private constant { i64, i64, i64, [13 x i8] } { i64 -1, i64 0, i64 12, [13 x i8] c"  ret i64 %v\00" }
+@"str.472" = private constant { i64, i64, i64, [22 x i8] } { i64 -1, i64 0, i64 21, [22 x i8] c"standard/system.Files\00" }
+@"str.473" = private constant { i64, i64, i64, [12 x i8] } { i64 -1, i64 0, i64 11, [12 x i8] c"ctrl_files_\00" }
+@"str.474" = private constant { i64, i64, i64, [22 x i8] } { i64 -1, i64 0, i64 21, [22 x i8] c"standard/browser.Page\00" }
+@"str.475" = private constant { i64, i64, i64, [11 x i8] } { i64 -1, i64 0, i64 10, [11 x i8] c"ctrl_page_\00" }
+@"str.476" = private constant { i64, i64, i64, [25 x i8] } { i64 -1, i64 0, i64 24, [25 x i8] c"standard/race.Concurrent\00" }
+@"str.477" = private constant { i64, i64, i64, [17 x i8] } { i64 -1, i64 0, i64 16, [17 x i8] c"ctrl_concurrent_\00" }
+@"str.478" = private constant { i64, i64, i64, [14 x i8] } { i64 -1, i64 0, i64 13, [14 x i8] c"ctrl_process_\00" }
+@"str.479" = private constant { i64, i64, i64, [9 x i8] } { i64 -1, i64 0, i64 8, [9 x i8] c"$handler\00" }
+@"str.480" = private constant { i64, i64, i64, [9 x i8] } { i64 -1, i64 0, i64 8, [9 x i8] c"$guarded\00" }
+@"str.481" = private constant { i64, i64, i64, [9 x i8] } { i64 -1, i64 0, i64 8, [9 x i8] c"ctrl$op.\00" }
+@"str.482" = private constant { i64, i64, i64, [19 x i8] } { i64 -1, i64 0, i64 18, [19 x i8] c"define tailcc i64 \00" }
+@"str.483" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c") {\00" }
+@"str.484" = private constant { i64, i64, i64, [36 x i8] } { i64 -1, i64 0, i64 35, [36 x i8] c"  %block = inttoptr i64 %env to ptr\00" }
+@"str.485" = private constant { i64, i64, i64, [47 x i8] } { i64 -1, i64 0, i64 46, [47 x i8] c"  %note = getelementptr i64, ptr %block, i64 1\00" }
+@"str.486" = private constant { i64, i64, i64, [31 x i8] } { i64 -1, i64 0, i64 30, [31 x i8] c"  %token = load i64, ptr %note\00" }
+@"str.487" = private constant { i64, i64, i64, [48 x i8] } { i64 -1, i64 0, i64 47, [48 x i8] c"  %field = getelementptr i64, ptr %block, i64 2\00" }
+@"str.488" = private constant { i64, i64, i64, [29 x i8] } { i64 -1, i64 0, i64 28, [29 x i8] c"  %op = load i64, ptr %field\00" }
+@"str.489" = private constant { i64, i64, i64, [47 x i8] } { i64 -1, i64 0, i64 46, [47 x i8] c"  %owns = call i64 @ctrl_task_owns(i64 %token)\00" }
+@"str.490" = private constant { i64, i64, i64, [31 x i8] } { i64 -1, i64 0, i64 30, [31 x i8] c"  %here = icmp ne i64 %owns, 0\00" }
+@"str.491" = private constant { i64, i64, i64, [42 x i8] } { i64 -1, i64 0, i64 41, [42 x i8] c"  br i1 %here, label %direct, label %away\00" }
+@"str.492" = private constant { i64, i64, i64, [8 x i8] } { i64 -1, i64 0, i64 7, [8 x i8] c"direct:\00" }
+@"str.493" = private constant { i64, i64, i64, [31 x i8] } { i64 -1, i64 0, i64 30, [31 x i8] c"  call void @ctrl_dup(i64 %op)\00" }
+@"str.494" = private constant { i64, i64, i64, [33 x i8] } { i64 -1, i64 0, i64 32, [33 x i8] c"  call void @ctrl_drop(i64 %env)\00" }
+@"str.495" = private constant { i64, i64, i64, [37 x i8] } { i64 -1, i64 0, i64 36, [37 x i8] c"  %closure = inttoptr i64 %op to ptr\00" }
+@"str.496" = private constant { i64, i64, i64, [44 x i8] } { i64 -1, i64 0, i64 43, [44 x i8] c"  %result = musttail call tailcc i64 %code(\00" }
+@"str.497" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c"%op\00" }
+@"str.498" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c"away:\00" }
+@"str.499" = private constant { i64, i64, i64, [38 x i8] } { i64 -1, i64 0, i64 37, [38 x i8] c"  %thunk = call i64 @ctrl_object(i64 \00" }
+@"str.500" = private constant { i64, i64, i64, [38 x i8] } { i64 -1, i64 0, i64 37, [38 x i8] c"  %cells = inttoptr i64 %thunk to ptr\00" }
+@"str.501" = private constant { i64, i64, i64, [40 x i8] } { i64 -1, i64 0, i64 39, [40 x i8] c"  %task = call i64 @ctrl_task_current()\00" }
+@"str.502" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c".ask\00" }
+@"str.503" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c"%task\00" }
+@"str.504" = private constant { i64, i64, i64, [48 x i8] } { i64 -1, i64 0, i64 47, [48 x i8] c"  %answer = call i64 @ctrl_task_ask(i64 %thunk)\00" }
+@"str.505" = private constant { i64, i64, i64, [18 x i8] } { i64 -1, i64 0, i64 17, [18 x i8] c"  ret i64 %answer\00" }
+@"str.506" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c"  %at\00" }
+@"str.507" = private constant { i64, i64, i64, [39 x i8] } { i64 -1, i64 0, i64 38, [39 x i8] c" = getelementptr i64, ptr %cells, i64 \00" }
+@"str.508" = private constant { i64, i64, i64, [10 x i8] } { i64 -1, i64 0, i64 9, [10 x i8] c", ptr %at\00" }
+@"str.509" = private constant { i64, i64, i64, [15 x i8] } { i64 -1, i64 0, i64 14, [15 x i8] c"(i64 %thunk) {\00" }
+@"str.510" = private constant { i64, i64, i64, [32 x i8] } { i64 -1, i64 0, i64 31, [32 x i8] c"  call void @ctrl_dup(i64 %env)\00" }
+@"str.511" = private constant { i64, i64, i64, [35 x i8] } { i64 -1, i64 0, i64 34, [35 x i8] c"  call void @ctrl_drop(i64 %thunk)\00" }
+@"str.512" = private constant { i64, i64, i64, [29 x i8] } { i64 -1, i64 0, i64 28, [29 x i8] c"  %result = call tailcc i64 \00" }
+@"str.513" = private constant { i64, i64, i64, [40 x i8] } { i64 -1, i64 0, i64 39, [40 x i8] c"  %flag = load i64, ptr @ctrl_unwinding\00" }
+@"str.514" = private constant { i64, i64, i64, [36 x i8] } { i64 -1, i64 0, i64 35, [36 x i8] c"  %unwinding = icmp ne i64 %flag, 0\00" }
+@"str.515" = private constant { i64, i64, i64, [44 x i8] } { i64 -1, i64 0, i64 43, [44 x i8] c"  br i1 %unwinding, label %leave, label %on\00" }
+@"str.516" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c"on:\00" }
+@"str.517" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"leave:\00" }
+@"str.518" = private constant { i64, i64, i64, [40 x i8] } { i64 -1, i64 0, i64 39, [40 x i8] c"  call i64 @ctrl_task_cancel(i64 %task)\00" }
+@"str.519" = private constant { i64, i64, i64, [58 x i8] } { i64 -1, i64 0, i64 57, [58 x i8] c"  call i64 @ctrl_task_answer(i64 %task, i64 %result, i64 \00" }
+@"str.520" = private constant { i64, i64, i64, [40 x i8] } { i64 -1, i64 0, i64 39, [40 x i8] c"  store i64 %token, ptr @ctrl_unwinding\00" }
+@"str.521" = private constant { i64, i64, i64, [37 x i8] } { i64 -1, i64 0, i64 36, [37 x i8] c"  store i64 %result, ptr @ctrl_value\00" }
+@"str.522" = private constant { i64, i64, i64, [8 x i8] } { i64 -1, i64 0, i64 7, [8 x i8] c"  %from\00" }
+@"str.523" = private constant { i64, i64, i64, [23 x i8] } { i64 -1, i64 0, i64 22, [23 x i8] c" = load i64, ptr %from\00" }
+@"str.524" = private constant { i64, i64, i64, [10 x i8] } { i64 -1, i64 0, i64 9, [10 x i8] c"$external\00" }
+@"str.525" = private constant { i64, i64, i64, [18 x i8] } { i64 -1, i64 0, i64 17, [18 x i8] c"  %r = call i64 @\00" }
+@"str.526" = private constant { i64, i64, i64, [28 x i8] } { i64 -1, i64 0, i64 27, [28 x i8] c"  call void @ctrl_drop(i64 \00" }
+@"str.527" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c" = \00" }
+@"str.528" = private constant { i64, i64, i64, [11 x i8] } { i64 -1, i64 0, i64 10, [11 x i8] c"br label %\00" }
+@"str.529" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"br i1 \00" }
+@"str.530" = private constant { i64, i64, i64, [10 x i8] } { i64 -1, i64 0, i64 9, [10 x i8] c", label %\00" }
+@"str.531" = private constant { i64, i64, i64, [9 x i8] } { i64 -1, i64 0, i64 8, [9 x i8] c"ret i64 \00" }
+@"str.532" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"dead\00" }
+@"str.533" = private constant { i64, i64, i64, [11 x i8] } { i64 -1, i64 0, i64 10, [11 x i8] c"call i64 @\00" }
+@"str.534" = private constant { i64, i64, i64, [14 x i8] } { i64 -1, i64 0, i64 13, [14 x i8] c"inttoptr i64 \00" }
+@"str.535" = private constant { i64, i64, i64, [8 x i8] } { i64 -1, i64 0, i64 7, [8 x i8] c" to ptr\00" }
+@"str.536" = private constant { i64, i64, i64, [24 x i8] } { i64 -1, i64 0, i64 23, [24 x i8] c"getelementptr i64, ptr \00" }
+@"str.537" = private constant { i64, i64, i64, [11 x i8] } { i64 -1, i64 0, i64 10, [11 x i8] c"store i64 \00" }
+@"str.538" = private constant { i64, i64, i64, [12 x i8] } { i64 -1, i64 0, i64 11, [12 x i8] c"ctrl_object\00" }
+@"str.539" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"slot\00" }
+@"str.540" = private constant { i64, i64, i64, [14 x i8] } { i64 -1, i64 0, i64 13, [14 x i8] c" = alloca i64\00" }
+@"str.541" = private constant { i64, i64, i64, [30 x i8] } { i64 -1, i64 0, i64 29, [30 x i8] c"load i64, ptr @ctrl_unwinding\00" }
+@"str.542" = private constant { i64, i64, i64, [13 x i8] } { i64 -1, i64 0, i64 12, [13 x i8] c"icmp ne i64 \00" }
+@"str.543" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c", 0\00" }
+@"str.544" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c"carry\00" }
+@"str.545" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c"leave\00" }
+@"str.546" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"unwind\00" }
+@"str.547" = private constant { i64, i64, i64, [17 x i8] } { i64 -1, i64 0, i64 16, [17 x i8] c"br label %unwind\00" }
+@"str.548" = private constant { i64, i64, i64, [26 x i8] } { i64 -1, i64 0, i64 25, [26 x i8] c"musttail call tailcc i64 \00" }
+@"str.549" = private constant { i64, i64, i64, [17 x i8] } { i64 -1, i64 0, i64 16, [17 x i8] c"call tailcc i64 \00" }
 @"lower.freeList$lambda.151$cell" = private constant [3 x i64] [i64 -1, i64 0, i64 ptrtoint (ptr @"lower.freeList$lambda.151" to i64)]
 @"lower.freeBlock$lambda.152$cell" = private constant [3 x i64] [i64 -1, i64 0, i64 ptrtoint (ptr @"lower.freeBlock$lambda.152" to i64)]
-@"str.555" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c"; use\00" }
+@"str.550" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c"; use\00" }
 @"lower.trues$lambda.153$cell" = private constant [3 x i64] [i64 -1, i64 0, i64 ptrtoint (ptr @"lower.trues$lambda.153" to i64)]
 @"lower.operandOf$cell" = private constant [3 x i64] [i64 -1, i64 0, i64 ptrtoint (ptr @"lower.operandOf$value" to i64)]
 @"lower.keptObject$cell" = private constant [3 x i64] [i64 -1, i64 0, i64 ptrtoint (ptr @"lower.keptObject$value" to i64)]
-@"str.556" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c"env\00" }
-@"str.557" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"adapt.\00" }
-@"str.558" = private constant { i64, i64, i64, [21 x i8] } { i64 -1, i64 0, i64 20, [21 x i8] c" is not handled here\00" }
+@"str.551" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c"env\00" }
+@"str.552" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"adapt.\00" }
+@"str.553" = private constant { i64, i64, i64, [21 x i8] } { i64 -1, i64 0, i64 20, [21 x i8] c" is not handled here\00" }
 @"lower.counted$lambda.162$cell" = private constant [3 x i64] [i64 -1, i64 0, i64 ptrtoint (ptr @"lower.counted$lambda.162" to i64)]
-@"str.559" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"done\00" }
-@"str.560" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"chosen\00" }
-@"str.561" = private constant { i64, i64, i64, [12 x i8] } { i64 -1, i64 0, i64 11, [12 x i8] c"unreachable\00" }
-@"str.562" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"clause\00" }
-@"str.563" = private constant { i64, i64, i64, [2 x i8] } { i64 -1, i64 0, i64 1, [2 x i8] c"8\00" }
-@"str.564" = private constant { i64, i64, i64, [14 x i8] } { i64 -1, i64 0, i64 13, [14 x i8] c"ctrl_task_own\00" }
-@"str.565" = private constant { i64, i64, i64, [8 x i8] } { i64 -1, i64 0, i64 7, [8 x i8] c"stopped\00" }
-@"str.566" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"normal\00" }
-@"str.567" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"caught\00" }
-@"str.568" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"onward\00" }
-@"str.569" = private constant { i64, i64, i64, [13 x i8] } { i64 -1, i64 0, i64 12, [13 x i8] c"icmp eq i64 \00" }
-@"str.570" = private constant { i64, i64, i64, [33 x i8] } { i64 -1, i64 0, i64 32, [33 x i8] c"store i64 0, ptr @ctrl_unwinding\00" }
-@"str.571" = private constant { i64, i64, i64, [26 x i8] } { i64 -1, i64 0, i64 25, [26 x i8] c"load i64, ptr @ctrl_value\00" }
-@"str.572" = private constant { i64, i64, i64, [15 x i8] } { i64 -1, i64 0, i64 14, [15 x i8] c"ctrl_fiber_new\00" }
-@"str.573" = private constant { i64, i64, i64, [14 x i8] } { i64 -1, i64 0, i64 13, [14 x i8] c"ctrl_fiber_id\00" }
-@"str.574" = private constant { i64, i64, i64, [16 x i8] } { i64 -1, i64 0, i64 15, [16 x i8] c"ctrl_fiber_load\00" }
-@"str.575" = private constant { i64, i64, i64, [8 x i8] } { i64 -1, i64 0, i64 7, [8 x i8] c"$drive.\00" }
-@"str.576" = private constant { i64, i64, i64, [8 x i8] } { i64 -1, i64 0, i64 7, [8 x i8] c".answer\00" }
-@"str.577" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c".none\00" }
-@"str.578" = private constant { i64, i64, i64, [8 x i8] } { i64 -1, i64 0, i64 7, [8 x i8] c"$pause.\00" }
-@"str.579" = private constant { i64, i64, i64, [48 x i8] } { i64 -1, i64 0, i64 47, [48 x i8] c"  %field = getelementptr i64, ptr %block, i64 1\00" }
-@"str.580" = private constant { i64, i64, i64, [29 x i8] } { i64 -1, i64 0, i64 28, [29 x i8] c"  %id = load i64, ptr %field\00" }
-@"str.581" = private constant { i64, i64, i64, [55 x i8] } { i64 -1, i64 0, i64 54, [55 x i8] c"  %answer = call i64 @ctrl_fiber_suspend(i64 %id, i64 \00" }
-@"str.582" = private constant { i64, i64, i64, [32 x i8] } { i64 -1, i64 0, i64 31, [32 x i8] c"  call i64 @ctrl_fiber_arg(i64 \00" }
-@"str.583" = private constant { i64, i64, i64, [18 x i8] } { i64 -1, i64 0, i64 17, [18 x i8] c"ctrl_fiber_switch\00" }
-@"str.584" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c"ended\00" }
-@"str.585" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"paused\00" }
-@"str.586" = private constant { i64, i64, i64, [21 x i8] } { i64 -1, i64 0, i64 20, [21 x i8] c"ctrl_fiber_operation\00" }
-@"str.587" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"answer\00" }
-@"str.588" = private constant { i64, i64, i64, [18 x i8] } { i64 -1, i64 0, i64 17, [18 x i8] c"ctrl_fiber_result\00" }
-@"str.589" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c"other\00" }
-@"str.590" = private constant { i64, i64, i64, [23 x i8] } { i64 -1, i64 0, i64 22, [23 x i8] c"ctrl_fiber_suspensions\00" }
-@"str.591" = private constant { i64, i64, i64, [16 x i8] } { i64 -1, i64 0, i64 15, [16 x i8] c"ctrl_fiber_take\00" }
-@"str.592" = private constant { i64, i64, i64, [16 x i8] } { i64 -1, i64 0, i64 15, [16 x i8] c"bitcast double \00" }
-@"str.593" = private constant { i64, i64, i64, [8 x i8] } { i64 -1, i64 0, i64 7, [8 x i8] c" to i64\00" }
-@"str.594" = private constant { i64, i64, i64, [3 x i8] } { i64 -1, i64 0, i64 2, [3 x i8] c".0\00" }
-@"str.595" = private constant { i64, i64, i64, [3 x i8] } { i64 -1, i64 0, i64 2, [3 x i8] c"()\00" }
-@"str.596" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c"case.\00" }
-@"str.597" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"lambda\00" }
-@"str.598" = private constant { i64, i64, i64, [14 x i8] } { i64 -1, i64 0, i64 13, [14 x i8] c"icmp sge i64 \00" }
-@"str.599" = private constant { i64, i64, i64, [14 x i8] } { i64 -1, i64 0, i64 13, [14 x i8] c"icmp sle i64 \00" }
-@"str.600" = private constant { i64, i64, i64, [8 x i8] } { i64 -1, i64 0, i64 7, [8 x i8] c"and i1 \00" }
-@"str.601" = private constant { i64, i64, i64, [9 x i8] } { i64 -1, i64 0, i64 8, [9 x i8] c"zext i1 \00" }
-@"str.602" = private constant { i64, i64, i64, [12 x i8] } { i64 -1, i64 0, i64 11, [12 x i8] c"ctrl_decode\00" }
-@"str.603" = private constant { i64, i64, i64, [12 x i8] } { i64 -1, i64 0, i64 11, [12 x i8] c"ctrl_encode\00" }
-@"str.604" = private constant { i64, i64, i64, [2 x i8] } { i64 -1, i64 0, i64 1, [2 x i8] c"2\00" }
-@"str.605" = private constant { i64, i64, i64, [2 x i8] } { i64 -1, i64 0, i64 1, [2 x i8] c"3\00" }
-@"str.606" = private constant { i64, i64, i64, [2 x i8] } { i64 -1, i64 0, i64 1, [2 x i8] c"4\00" }
-@"str.607" = private constant { i64, i64, i64, [2 x i8] } { i64 -1, i64 0, i64 1, [2 x i8] c"6\00" }
-@"str.608" = private constant { i64, i64, i64, [2 x i8] } { i64 -1, i64 0, i64 1, [2 x i8] c"7\00" }
-@"str.609" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"shape.\00" }
-@"str.610" = private constant { i64, i64, i64, [8 x i8] } { i64 -1, i64 0, i64 7, [8 x i8] c"$decode\00" }
-@"str.611" = private constant { i64, i64, i64, [12 x i8] } { i64 -1, i64 0, i64 11, [12 x i8] c"define i64 \00" }
-@"str.612" = private constant { i64, i64, i64, [11 x i8] } { i64 -1, i64 0, i64 10, [11 x i8] c"(i64 %x) {\00" }
-@"str.613" = private constant { i64, i64, i64, [24 x i8] } { i64 -1, i64 0, i64 23, [24 x i8] c"  %r = call tailcc i64 \00" }
-@"str.614" = private constant { i64, i64, i64, [9 x i8] } { i64 -1, i64 0, i64 8, [9 x i8] c"(i64 %x)\00" }
-@"str.615" = private constant { i64, i64, i64, [2 x i8] } { i64 -1, i64 0, i64 1, [2 x i8] c"5\00" }
-@"str.616" = private constant { i64, i64, i64, [30 x i8] } { i64 -1, i64 0, i64 29, [30 x i8] c"  call void @ctrl_dup(i64 %x)\00" }
-@"str.617" = private constant { i64, i64, i64, [22 x i8] } { i64 -1, i64 0, i64 21, [22 x i8] c", ptr @ctrl_unwinding\00" }
-@"str.618" = private constant { i64, i64, i64, [18 x i8] } { i64 -1, i64 0, i64 17, [18 x i8] c", ptr @ctrl_value\00" }
-@"str.619" = private constant { i64, i64, i64, [23 x i8] } { i64 -1, i64 0, i64 22, [23 x i8] c"ctrl_list_update_owned\00" }
-@"str.620" = private constant { i64, i64, i64, [22 x i8] } { i64 -1, i64 0, i64 21, [22 x i8] c"ctrl_map_insert_owned\00" }
-@"str.621" = private constant { i64, i64, i64, [20 x i8] } { i64 -1, i64 0, i64 19, [20 x i8] c"ctrl_string_byte_at\00" }
-@"str.622" = private constant { i64, i64, i64, [15 x i8] } { i64 -1, i64 0, i64 14, [15 x i8] c"ctrl_list_leaf\00" }
-@"str.623" = private constant { i64, i64, i64, [18 x i8] } { i64 -1, i64 0, i64 17, [18 x i8] c"ctrl_string_slice\00" }
-@"str.624" = private constant { i64, i64, i64, [17 x i8] } { i64 -1, i64 0, i64 16, [17 x i8] c"ctrl_string_join\00" }
-@"str.625" = private constant { i64, i64, i64, [14 x i8] } { i64 -1, i64 0, i64 13, [14 x i8] c"ctrl_truncate\00" }
-@"str.626" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c"ctrl_\00" }
-@"str.627" = private constant { i64, i64, i64, [8 x i8] } { i64 -1, i64 0, i64 7, [8 x i8] c"_length\00" }
-@"str.628" = private constant { i64, i64, i64, [11 x i8] } { i64 -1, i64 0, i64 10, [11 x i8] c"_to_string\00" }
-@"str.629" = private constant { i64, i64, i64, [12 x i8] } { i64 -1, i64 0, i64 11, [12 x i8] c"sitofp i64 \00" }
-@"str.630" = private constant { i64, i64, i64, [11 x i8] } { i64 -1, i64 0, i64 10, [11 x i8] c" to double\00" }
-@"str.631" = private constant { i64, i64, i64, [15 x i8] } { i64 -1, i64 0, i64 14, [15 x i8] c"ctrl_list_sum_\00" }
-@"str.632" = private constant { i64, i64, i64, [19 x i8] } { i64 -1, i64 0, i64 18, [19 x i8] c"ctrl_list_contains\00" }
-@"str.633" = private constant { i64, i64, i64, [14 x i8] } { i64 -1, i64 0, i64 13, [14 x i8] c"ctrl_map_keys\00" }
-@"str.634" = private constant { i64, i64, i64, [10 x i8] } { i64 -1, i64 0, i64 9, [10 x i8] c"ctrl_map_\00" }
-@"str.635" = private constant { i64, i64, i64, [15 x i8] } { i64 -1, i64 0, i64 14, [15 x i8] c"ctrl_group_new\00" }
-@"str.636" = private constant { i64, i64, i64, [16 x i8] } { i64 -1, i64 0, i64 15, [16 x i8] c"ctrl_task_spawn\00" }
-@"str.637" = private constant { i64, i64, i64, [16 x i8] } { i64 -1, i64 0, i64 15, [16 x i8] c"ctrl_group_keep\00" }
-@"str.638" = private constant { i64, i64, i64, [16 x i8] } { i64 -1, i64 0, i64 15, [16 x i8] c"ctrl_group_take\00" }
-@"str.639" = private constant { i64, i64, i64, [16 x i8] } { i64 -1, i64 0, i64 15, [16 x i8] c"ctrl_task_claim\00" }
-@"str.640" = private constant { i64, i64, i64, [15 x i8] } { i64 -1, i64 0, i64 14, [15 x i8] c"ctrl_task_next\00" }
-@"str.641" = private constant { i64, i64, i64, [15 x i8] } { i64 -1, i64 0, i64 14, [15 x i8] c"ctrl_task_open\00" }
-@"str.642" = private constant { i64, i64, i64, [17 x i8] } { i64 -1, i64 0, i64 16, [17 x i8] c"ctrl_task_result\00" }
-@"str.643" = private constant { i64, i64, i64, [17 x i8] } { i64 -1, i64 0, i64 16, [17 x i8] c"ctrl_task_cancel\00" }
-@"str.644" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"list\00" }
-@"str.645" = private constant { i64, i64, i64, [14 x i8] } { i64 -1, i64 0, i64 13, [14 x i8] c"ctrl_list_get\00" }
-@"str.646" = private constant { i64, i64, i64, [18 x i8] } { i64 -1, i64 0, i64 17, [18 x i8] c"store i64 0, ptr \00" }
-@"str.647" = private constant { i64, i64, i64, [20 x i8] } { i64 -1, i64 0, i64 19, [20 x i8] c"ctrl_object_reusing\00" }
-@"str.648" = private constant { i64, i64, i64, [14 x i8] } { i64 -1, i64 0, i64 13, [14 x i8] c"ctrl_unshared\00" }
-@"str.649" = private constant { i64, i64, i64, [23 x i8] } { i64 -1, i64 0, i64 22, [23 x i8] c"ctrl_list_concat_owned\00" }
-@"str.650" = private constant { i64, i64, i64, [21 x i8] } { i64 -1, i64 0, i64 20, [21 x i8] c"ctrl_list_push_owned\00" }
-@"str.651" = private constant { i64, i64, i64, [9 x i8] } { i64 -1, i64 0, i64 8, [9 x i8] c"xor i64 \00" }
-@"str.652" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c", 1\00" }
-@"str.653" = private constant { i64, i64, i64, [13 x i8] } { i64 -1, i64 0, i64 12, [13 x i8] c"fneg double \00" }
-@"str.654" = private constant { i64, i64, i64, [13 x i8] } { i64 -1, i64 0, i64 12, [13 x i8] c"bitcast i64 \00" }
-@"str.655" = private constant { i64, i64, i64, [24 x i8] } { i64 -1, i64 0, i64 23, [24 x i8] c"call { i64, i1 } @llvm.\00" }
-@"str.656" = private constant { i64, i64, i64, [24 x i8] } { i64 -1, i64 0, i64 23, [24 x i8] c".with.overflow.i64(i64 \00" }
-@"str.657" = private constant { i64, i64, i64, [26 x i8] } { i64 -1, i64 0, i64 25, [26 x i8] c"extractvalue { i64, i1 } \00" }
-@"str.658" = private constant { i64, i64, i64, [14 x i8] } { i64 -1, i64 0, i64 13, [14 x i8] c"ctrl_overflow\00" }
-@"str.659" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"stop\00" }
-@"str.660" = private constant { i64, i64, i64, [12 x i8] } { i64 -1, i64 0, i64 11, [12 x i8] c"call void @\00" }
-@"str.661" = private constant { i64, i64, i64, [19 x i8] } { i64 -1, i64 0, i64 18, [19 x i8] c"ctrl_string_append\00" }
-@"str.662" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"more\00" }
-@"str.663" = private constant { i64, i64, i64, [18 x i8] } { i64 -1, i64 0, i64 17, [18 x i8] c"ctrl_string_equal\00" }
-@"str.664" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c"oeq\00" }
-@"str.665" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c"une\00" }
-@"str.666" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c"olt\00" }
-@"str.667" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c"ole\00" }
-@"str.668" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c"ogt\00" }
-@"str.669" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c"oge\00" }
-@"str.670" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"fadd\00" }
-@"str.671" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"fsub\00" }
-@"str.672" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"fmul\00" }
-@"str.673" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"fdiv\00" }
-@"str.674" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c"fcmp \00" }
-@"str.675" = private constant { i64, i64, i64, [9 x i8] } { i64 -1, i64 0, i64 8, [9 x i8] c" double \00" }
-@"str.676" = private constant { i64, i64, i64, [3 x i8] } { i64 -1, i64 0, i64 2, [3 x i8] c"eq\00" }
-@"str.677" = private constant { i64, i64, i64, [3 x i8] } { i64 -1, i64 0, i64 2, [3 x i8] c"ne\00" }
-@"str.678" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c"slt\00" }
-@"str.679" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c"sle\00" }
-@"str.680" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c"sgt\00" }
-@"str.681" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c"sge\00" }
-@"str.682" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c"icmp \00" }
-@"str.683" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c" i64 \00" }
-@"str.684" = private constant { i64, i64, i64, [20 x i8] } { i64 -1, i64 0, i64 19, [20 x i8] c"ctrl_divide_by_zero\00" }
-@"str.685" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c", -1\00" }
-@"str.686" = private constant { i64, i64, i64, [23 x i8] } { i64 -1, i64 0, i64 22, [23 x i8] c", -9223372036854775808\00" }
-@"str.687" = private constant { i64, i64, i64, [10 x i8] } { i64 -1, i64 0, i64 9, [10 x i8] c"sdiv i64 \00" }
-@"str.688" = private constant { i64, i64, i64, [11 x i8] } { i64 -1, i64 0, i64 10, [11 x i8] c"select i1 \00" }
-@"str.689" = private constant { i64, i64, i64, [14 x i8] } { i64 -1, i64 0, i64 13, [14 x i8] c", i64 1, i64 \00" }
-@"str.690" = private constant { i64, i64, i64, [10 x i8] } { i64 -1, i64 0, i64 9, [10 x i8] c"srem i64 \00" }
-@"str.691" = private constant { i64, i64, i64, [8 x i8] } { i64 -1, i64 0, i64 7, [8 x i8] c"matched\00" }
-@"str.692" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c"arm\00" }
-@"str.693" = private constant { i64, i64, i64, [11 x i8] } { i64 -1, i64 0, i64 10, [11 x i8] c"ctrl_reuse\00" }
-@"str.694" = private constant { i64, i64, i64, [21 x i8] } { i64 -1, i64 0, i64 20, [21 x i8] c"ctrl_list_tail_owned\00" }
-@"str.695" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"fits\00" }
-@"str.696" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"misses\00" }
-@"str.697" = private constant { i64, i64, i64, [15 x i8] } { i64 -1, i64 0, i64 14, [15 x i8] c"ctrl_list_tail\00" }
-@"str.698" = private constant { i64, i64, i64, [66 x i8] } { i64 -1, i64 0, i64 65, [66 x i8] c"usage: ctrlc build <library folder> <source folder> <program.ll>\0A\00" }
-@"str.699" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c"build\00" }
-@"str.700" = private constant { i64, i64, i64, [14 x i8] } { i64 -1, i64 0, i64 13, [14 x i8] c"cannot write \00" }
-@"str.701" = private constant { i64, i64, i64, [20 x i8] } { i64 -1, i64 0, i64 19, [20 x i8] c"unexpected a string\00" }
-@"str.702" = private constant { i64, i64, i64, [12 x i8] } { i64 -1, i64 0, i64 11, [12 x i8] c"unexpected \00" }
+@"str.554" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"done\00" }
+@"str.555" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"chosen\00" }
+@"str.556" = private constant { i64, i64, i64, [12 x i8] } { i64 -1, i64 0, i64 11, [12 x i8] c"unreachable\00" }
+@"str.557" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"clause\00" }
+@"str.558" = private constant { i64, i64, i64, [2 x i8] } { i64 -1, i64 0, i64 1, [2 x i8] c"8\00" }
+@"str.559" = private constant { i64, i64, i64, [14 x i8] } { i64 -1, i64 0, i64 13, [14 x i8] c"ctrl_task_own\00" }
+@"str.560" = private constant { i64, i64, i64, [8 x i8] } { i64 -1, i64 0, i64 7, [8 x i8] c"stopped\00" }
+@"str.561" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"normal\00" }
+@"str.562" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"caught\00" }
+@"str.563" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"onward\00" }
+@"str.564" = private constant { i64, i64, i64, [13 x i8] } { i64 -1, i64 0, i64 12, [13 x i8] c"icmp eq i64 \00" }
+@"str.565" = private constant { i64, i64, i64, [33 x i8] } { i64 -1, i64 0, i64 32, [33 x i8] c"store i64 0, ptr @ctrl_unwinding\00" }
+@"str.566" = private constant { i64, i64, i64, [26 x i8] } { i64 -1, i64 0, i64 25, [26 x i8] c"load i64, ptr @ctrl_value\00" }
+@"str.567" = private constant { i64, i64, i64, [15 x i8] } { i64 -1, i64 0, i64 14, [15 x i8] c"ctrl_fiber_new\00" }
+@"str.568" = private constant { i64, i64, i64, [14 x i8] } { i64 -1, i64 0, i64 13, [14 x i8] c"ctrl_fiber_id\00" }
+@"str.569" = private constant { i64, i64, i64, [16 x i8] } { i64 -1, i64 0, i64 15, [16 x i8] c"ctrl_fiber_load\00" }
+@"str.570" = private constant { i64, i64, i64, [8 x i8] } { i64 -1, i64 0, i64 7, [8 x i8] c"$drive.\00" }
+@"str.571" = private constant { i64, i64, i64, [8 x i8] } { i64 -1, i64 0, i64 7, [8 x i8] c".answer\00" }
+@"str.572" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c".none\00" }
+@"str.573" = private constant { i64, i64, i64, [8 x i8] } { i64 -1, i64 0, i64 7, [8 x i8] c"$pause.\00" }
+@"str.574" = private constant { i64, i64, i64, [48 x i8] } { i64 -1, i64 0, i64 47, [48 x i8] c"  %field = getelementptr i64, ptr %block, i64 1\00" }
+@"str.575" = private constant { i64, i64, i64, [29 x i8] } { i64 -1, i64 0, i64 28, [29 x i8] c"  %id = load i64, ptr %field\00" }
+@"str.576" = private constant { i64, i64, i64, [55 x i8] } { i64 -1, i64 0, i64 54, [55 x i8] c"  %answer = call i64 @ctrl_fiber_suspend(i64 %id, i64 \00" }
+@"str.577" = private constant { i64, i64, i64, [32 x i8] } { i64 -1, i64 0, i64 31, [32 x i8] c"  call i64 @ctrl_fiber_arg(i64 \00" }
+@"str.578" = private constant { i64, i64, i64, [18 x i8] } { i64 -1, i64 0, i64 17, [18 x i8] c"ctrl_fiber_switch\00" }
+@"str.579" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c"ended\00" }
+@"str.580" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"paused\00" }
+@"str.581" = private constant { i64, i64, i64, [21 x i8] } { i64 -1, i64 0, i64 20, [21 x i8] c"ctrl_fiber_operation\00" }
+@"str.582" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"answer\00" }
+@"str.583" = private constant { i64, i64, i64, [18 x i8] } { i64 -1, i64 0, i64 17, [18 x i8] c"ctrl_fiber_result\00" }
+@"str.584" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c"other\00" }
+@"str.585" = private constant { i64, i64, i64, [23 x i8] } { i64 -1, i64 0, i64 22, [23 x i8] c"ctrl_fiber_suspensions\00" }
+@"str.586" = private constant { i64, i64, i64, [16 x i8] } { i64 -1, i64 0, i64 15, [16 x i8] c"ctrl_fiber_take\00" }
+@"str.587" = private constant { i64, i64, i64, [16 x i8] } { i64 -1, i64 0, i64 15, [16 x i8] c"bitcast double \00" }
+@"str.588" = private constant { i64, i64, i64, [8 x i8] } { i64 -1, i64 0, i64 7, [8 x i8] c" to i64\00" }
+@"str.589" = private constant { i64, i64, i64, [3 x i8] } { i64 -1, i64 0, i64 2, [3 x i8] c".0\00" }
+@"str.590" = private constant { i64, i64, i64, [3 x i8] } { i64 -1, i64 0, i64 2, [3 x i8] c"()\00" }
+@"str.591" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c"case.\00" }
+@"str.592" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"lambda\00" }
+@"str.593" = private constant { i64, i64, i64, [14 x i8] } { i64 -1, i64 0, i64 13, [14 x i8] c"icmp sge i64 \00" }
+@"str.594" = private constant { i64, i64, i64, [14 x i8] } { i64 -1, i64 0, i64 13, [14 x i8] c"icmp sle i64 \00" }
+@"str.595" = private constant { i64, i64, i64, [8 x i8] } { i64 -1, i64 0, i64 7, [8 x i8] c"and i1 \00" }
+@"str.596" = private constant { i64, i64, i64, [9 x i8] } { i64 -1, i64 0, i64 8, [9 x i8] c"zext i1 \00" }
+@"str.597" = private constant { i64, i64, i64, [12 x i8] } { i64 -1, i64 0, i64 11, [12 x i8] c"ctrl_decode\00" }
+@"str.598" = private constant { i64, i64, i64, [12 x i8] } { i64 -1, i64 0, i64 11, [12 x i8] c"ctrl_encode\00" }
+@"str.599" = private constant { i64, i64, i64, [2 x i8] } { i64 -1, i64 0, i64 1, [2 x i8] c"2\00" }
+@"str.600" = private constant { i64, i64, i64, [2 x i8] } { i64 -1, i64 0, i64 1, [2 x i8] c"3\00" }
+@"str.601" = private constant { i64, i64, i64, [2 x i8] } { i64 -1, i64 0, i64 1, [2 x i8] c"4\00" }
+@"str.602" = private constant { i64, i64, i64, [2 x i8] } { i64 -1, i64 0, i64 1, [2 x i8] c"6\00" }
+@"str.603" = private constant { i64, i64, i64, [2 x i8] } { i64 -1, i64 0, i64 1, [2 x i8] c"7\00" }
+@"str.604" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"shape.\00" }
+@"str.605" = private constant { i64, i64, i64, [8 x i8] } { i64 -1, i64 0, i64 7, [8 x i8] c"$decode\00" }
+@"str.606" = private constant { i64, i64, i64, [12 x i8] } { i64 -1, i64 0, i64 11, [12 x i8] c"define i64 \00" }
+@"str.607" = private constant { i64, i64, i64, [11 x i8] } { i64 -1, i64 0, i64 10, [11 x i8] c"(i64 %x) {\00" }
+@"str.608" = private constant { i64, i64, i64, [24 x i8] } { i64 -1, i64 0, i64 23, [24 x i8] c"  %r = call tailcc i64 \00" }
+@"str.609" = private constant { i64, i64, i64, [9 x i8] } { i64 -1, i64 0, i64 8, [9 x i8] c"(i64 %x)\00" }
+@"str.610" = private constant { i64, i64, i64, [2 x i8] } { i64 -1, i64 0, i64 1, [2 x i8] c"5\00" }
+@"str.611" = private constant { i64, i64, i64, [30 x i8] } { i64 -1, i64 0, i64 29, [30 x i8] c"  call void @ctrl_dup(i64 %x)\00" }
+@"str.612" = private constant { i64, i64, i64, [22 x i8] } { i64 -1, i64 0, i64 21, [22 x i8] c", ptr @ctrl_unwinding\00" }
+@"str.613" = private constant { i64, i64, i64, [18 x i8] } { i64 -1, i64 0, i64 17, [18 x i8] c", ptr @ctrl_value\00" }
+@"str.614" = private constant { i64, i64, i64, [23 x i8] } { i64 -1, i64 0, i64 22, [23 x i8] c"ctrl_list_update_owned\00" }
+@"str.615" = private constant { i64, i64, i64, [22 x i8] } { i64 -1, i64 0, i64 21, [22 x i8] c"ctrl_map_insert_owned\00" }
+@"str.616" = private constant { i64, i64, i64, [20 x i8] } { i64 -1, i64 0, i64 19, [20 x i8] c"ctrl_string_byte_at\00" }
+@"str.617" = private constant { i64, i64, i64, [15 x i8] } { i64 -1, i64 0, i64 14, [15 x i8] c"ctrl_list_leaf\00" }
+@"str.618" = private constant { i64, i64, i64, [18 x i8] } { i64 -1, i64 0, i64 17, [18 x i8] c"ctrl_string_slice\00" }
+@"str.619" = private constant { i64, i64, i64, [17 x i8] } { i64 -1, i64 0, i64 16, [17 x i8] c"ctrl_string_join\00" }
+@"str.620" = private constant { i64, i64, i64, [14 x i8] } { i64 -1, i64 0, i64 13, [14 x i8] c"ctrl_truncate\00" }
+@"str.621" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c"ctrl_\00" }
+@"str.622" = private constant { i64, i64, i64, [8 x i8] } { i64 -1, i64 0, i64 7, [8 x i8] c"_length\00" }
+@"str.623" = private constant { i64, i64, i64, [11 x i8] } { i64 -1, i64 0, i64 10, [11 x i8] c"_to_string\00" }
+@"str.624" = private constant { i64, i64, i64, [12 x i8] } { i64 -1, i64 0, i64 11, [12 x i8] c"sitofp i64 \00" }
+@"str.625" = private constant { i64, i64, i64, [11 x i8] } { i64 -1, i64 0, i64 10, [11 x i8] c" to double\00" }
+@"str.626" = private constant { i64, i64, i64, [15 x i8] } { i64 -1, i64 0, i64 14, [15 x i8] c"ctrl_list_sum_\00" }
+@"str.627" = private constant { i64, i64, i64, [19 x i8] } { i64 -1, i64 0, i64 18, [19 x i8] c"ctrl_list_contains\00" }
+@"str.628" = private constant { i64, i64, i64, [14 x i8] } { i64 -1, i64 0, i64 13, [14 x i8] c"ctrl_map_keys\00" }
+@"str.629" = private constant { i64, i64, i64, [10 x i8] } { i64 -1, i64 0, i64 9, [10 x i8] c"ctrl_map_\00" }
+@"str.630" = private constant { i64, i64, i64, [16 x i8] } { i64 -1, i64 0, i64 15, [16 x i8] c"ctrl_task_spawn\00" }
+@"str.631" = private constant { i64, i64, i64, [16 x i8] } { i64 -1, i64 0, i64 15, [16 x i8] c"ctrl_task_claim\00" }
+@"str.632" = private constant { i64, i64, i64, [15 x i8] } { i64 -1, i64 0, i64 14, [15 x i8] c"ctrl_task_next\00" }
+@"str.633" = private constant { i64, i64, i64, [16 x i8] } { i64 -1, i64 0, i64 15, [16 x i8] c"ctrl_task_first\00" }
+@"str.634" = private constant { i64, i64, i64, [15 x i8] } { i64 -1, i64 0, i64 14, [15 x i8] c"ctrl_task_none\00" }
+@"str.635" = private constant { i64, i64, i64, [17 x i8] } { i64 -1, i64 0, i64 16, [17 x i8] c"ctrl_task_result\00" }
+@"str.636" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"list\00" }
+@"str.637" = private constant { i64, i64, i64, [14 x i8] } { i64 -1, i64 0, i64 13, [14 x i8] c"ctrl_list_get\00" }
+@"str.638" = private constant { i64, i64, i64, [18 x i8] } { i64 -1, i64 0, i64 17, [18 x i8] c"store i64 0, ptr \00" }
+@"str.639" = private constant { i64, i64, i64, [20 x i8] } { i64 -1, i64 0, i64 19, [20 x i8] c"ctrl_object_reusing\00" }
+@"str.640" = private constant { i64, i64, i64, [14 x i8] } { i64 -1, i64 0, i64 13, [14 x i8] c"ctrl_unshared\00" }
+@"str.641" = private constant { i64, i64, i64, [23 x i8] } { i64 -1, i64 0, i64 22, [23 x i8] c"ctrl_list_concat_owned\00" }
+@"str.642" = private constant { i64, i64, i64, [21 x i8] } { i64 -1, i64 0, i64 20, [21 x i8] c"ctrl_list_push_owned\00" }
+@"str.643" = private constant { i64, i64, i64, [9 x i8] } { i64 -1, i64 0, i64 8, [9 x i8] c"xor i64 \00" }
+@"str.644" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c", 1\00" }
+@"str.645" = private constant { i64, i64, i64, [13 x i8] } { i64 -1, i64 0, i64 12, [13 x i8] c"fneg double \00" }
+@"str.646" = private constant { i64, i64, i64, [13 x i8] } { i64 -1, i64 0, i64 12, [13 x i8] c"bitcast i64 \00" }
+@"str.647" = private constant { i64, i64, i64, [24 x i8] } { i64 -1, i64 0, i64 23, [24 x i8] c"call { i64, i1 } @llvm.\00" }
+@"str.648" = private constant { i64, i64, i64, [24 x i8] } { i64 -1, i64 0, i64 23, [24 x i8] c".with.overflow.i64(i64 \00" }
+@"str.649" = private constant { i64, i64, i64, [26 x i8] } { i64 -1, i64 0, i64 25, [26 x i8] c"extractvalue { i64, i1 } \00" }
+@"str.650" = private constant { i64, i64, i64, [14 x i8] } { i64 -1, i64 0, i64 13, [14 x i8] c"ctrl_overflow\00" }
+@"str.651" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"stop\00" }
+@"str.652" = private constant { i64, i64, i64, [12 x i8] } { i64 -1, i64 0, i64 11, [12 x i8] c"call void @\00" }
+@"str.653" = private constant { i64, i64, i64, [19 x i8] } { i64 -1, i64 0, i64 18, [19 x i8] c"ctrl_string_append\00" }
+@"str.654" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"more\00" }
+@"str.655" = private constant { i64, i64, i64, [18 x i8] } { i64 -1, i64 0, i64 17, [18 x i8] c"ctrl_string_equal\00" }
+@"str.656" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c"oeq\00" }
+@"str.657" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c"une\00" }
+@"str.658" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c"olt\00" }
+@"str.659" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c"ole\00" }
+@"str.660" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c"ogt\00" }
+@"str.661" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c"oge\00" }
+@"str.662" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"fadd\00" }
+@"str.663" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"fsub\00" }
+@"str.664" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"fmul\00" }
+@"str.665" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"fdiv\00" }
+@"str.666" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c"fcmp \00" }
+@"str.667" = private constant { i64, i64, i64, [9 x i8] } { i64 -1, i64 0, i64 8, [9 x i8] c" double \00" }
+@"str.668" = private constant { i64, i64, i64, [3 x i8] } { i64 -1, i64 0, i64 2, [3 x i8] c"eq\00" }
+@"str.669" = private constant { i64, i64, i64, [3 x i8] } { i64 -1, i64 0, i64 2, [3 x i8] c"ne\00" }
+@"str.670" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c"slt\00" }
+@"str.671" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c"sle\00" }
+@"str.672" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c"sgt\00" }
+@"str.673" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c"sge\00" }
+@"str.674" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c"icmp \00" }
+@"str.675" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c" i64 \00" }
+@"str.676" = private constant { i64, i64, i64, [20 x i8] } { i64 -1, i64 0, i64 19, [20 x i8] c"ctrl_divide_by_zero\00" }
+@"str.677" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c", -1\00" }
+@"str.678" = private constant { i64, i64, i64, [23 x i8] } { i64 -1, i64 0, i64 22, [23 x i8] c", -9223372036854775808\00" }
+@"str.679" = private constant { i64, i64, i64, [10 x i8] } { i64 -1, i64 0, i64 9, [10 x i8] c"sdiv i64 \00" }
+@"str.680" = private constant { i64, i64, i64, [11 x i8] } { i64 -1, i64 0, i64 10, [11 x i8] c"select i1 \00" }
+@"str.681" = private constant { i64, i64, i64, [14 x i8] } { i64 -1, i64 0, i64 13, [14 x i8] c", i64 1, i64 \00" }
+@"str.682" = private constant { i64, i64, i64, [10 x i8] } { i64 -1, i64 0, i64 9, [10 x i8] c"srem i64 \00" }
+@"str.683" = private constant { i64, i64, i64, [8 x i8] } { i64 -1, i64 0, i64 7, [8 x i8] c"matched\00" }
+@"str.684" = private constant { i64, i64, i64, [4 x i8] } { i64 -1, i64 0, i64 3, [4 x i8] c"arm\00" }
+@"str.685" = private constant { i64, i64, i64, [11 x i8] } { i64 -1, i64 0, i64 10, [11 x i8] c"ctrl_reuse\00" }
+@"str.686" = private constant { i64, i64, i64, [21 x i8] } { i64 -1, i64 0, i64 20, [21 x i8] c"ctrl_list_tail_owned\00" }
+@"str.687" = private constant { i64, i64, i64, [5 x i8] } { i64 -1, i64 0, i64 4, [5 x i8] c"fits\00" }
+@"str.688" = private constant { i64, i64, i64, [7 x i8] } { i64 -1, i64 0, i64 6, [7 x i8] c"misses\00" }
+@"str.689" = private constant { i64, i64, i64, [15 x i8] } { i64 -1, i64 0, i64 14, [15 x i8] c"ctrl_list_tail\00" }
+@"str.690" = private constant { i64, i64, i64, [66 x i8] } { i64 -1, i64 0, i64 65, [66 x i8] c"usage: ctrlc build <library folder> <source folder> <program.ll>\0A\00" }
+@"str.691" = private constant { i64, i64, i64, [6 x i8] } { i64 -1, i64 0, i64 5, [6 x i8] c"build\00" }
+@"str.692" = private constant { i64, i64, i64, [14 x i8] } { i64 -1, i64 0, i64 13, [14 x i8] c"cannot write \00" }
+@"str.693" = private constant { i64, i64, i64, [20 x i8] } { i64 -1, i64 0, i64 19, [20 x i8] c"unexpected a string\00" }
+@"str.694" = private constant { i64, i64, i64, [12 x i8] } { i64 -1, i64 0, i64 11, [12 x i8] c"unexpected \00" }
 @"standard/system.Files.read$external$cell" = private constant [3 x i64] [i64 -1, i64 0, i64 ptrtoint (ptr @"standard/system.Files.read$external" to i64)]
 @"standard/system.Files.write$external$cell" = private constant [3 x i64] [i64 -1, i64 0, i64 ptrtoint (ptr @"standard/system.Files.write$external" to i64)]
 @"standard/system.Files$handler" = private constant [5 x i64] [i64 -1, i64 0, i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"standard/system.Files.read$external$cell", i64 2) to i64), i64 ptrtoint (ptr getelementptr (i64, ptr @"standard/system.Files.write$external$cell", i64 2) to i64)]
@@ -11311,166 +11302,6 @@ unwind:
   ret i64 0
 }
 
-define internal tailcc i64 @"parser.opensScope"(i64 %ev1) {
-entry:
-  %slot2 = alloca i64
-  call void @ctrl_dup(i64 %ev1)
-  %t3 = call tailcc i64 @"parser.current"(i64 %ev1)
-  %t4 = load i64, ptr @ctrl_unwinding
-  %t5 = icmp ne i64 %t4, 0
-  br i1 %t5, label %leave6, label %carry6
-leave6:
-  call void @ctrl_drop(i64 %ev1)
-  br label %unwind
-carry6:
-  %t7 = call tailcc i64 @"parser.isWord"(i64 %t3, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.112", i64 2) to i64))
-  store i64 %t7, ptr %slot2
-  %t9 = icmp ne i64 %t7, 0
-  br i1 %t9, label %more8, label %done8
-more8:
-  %t10 = inttoptr i64 %ev1 to ptr
-  %t11 = getelementptr i64, ptr %t10, i64 1
-  %t12 = load i64, ptr %t11
-  call void @ctrl_dup(i64 %t12)
-  %t13 = inttoptr i64 %t12 to ptr
-  %t14 = getelementptr i64, ptr %t13, i64 0
-  %t15 = load i64, ptr %t14
-  %t16 = inttoptr i64 %t15 to ptr
-  %t17 = call tailcc i64 %t16(i64 %t12, i64 1)
-  %t18 = load i64, ptr @ctrl_unwinding
-  %t19 = icmp ne i64 %t18, 0
-  br i1 %t19, label %leave20, label %carry20
-leave20:
-  call void @ctrl_drop(i64 %ev1)
-  br label %unwind
-carry20:
-  %t21 = call tailcc i64 @"parser.matches"(i64 %t17, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.66", i64 2) to i64))
-  store i64 %t21, ptr %slot2
-  br label %done8
-done8:
-  %t22 = load i64, ptr %slot2
-  call void @ctrl_drop(i64 %ev1)
-  ret i64 %t22
-unwind:
-  ret i64 0
-}
-
-define internal tailcc i64 @"parser.scopeExpression"(i64 %ev1, i64 %ev2) {
-entry:
-  %slot41 = alloca i64
-  %t3 = inttoptr i64 %ev1 to ptr
-  %t4 = getelementptr i64, ptr %t3, i64 2
-  %t5 = load i64, ptr %t4
-  call void @ctrl_dup(i64 %t5)
-  %t6 = inttoptr i64 %t5 to ptr
-  %t7 = getelementptr i64, ptr %t6, i64 0
-  %t8 = load i64, ptr %t7
-  %t9 = inttoptr i64 %t8 to ptr
-  %t10 = call tailcc i64 %t9(i64 %t5)
-  %t11 = load i64, ptr @ctrl_unwinding
-  %t12 = icmp ne i64 %t11, 0
-  br i1 %t12, label %leave13, label %carry13
-leave13:
-  call void @ctrl_drop(i64 %ev2)
-  call void @ctrl_drop(i64 %ev1)
-  br label %unwind
-carry13:
-  %t14 = inttoptr i64 %t10 to ptr
-  %t15 = getelementptr i64, ptr %t14, i64 1
-  %t16 = load i64, ptr %t15
-  call void @ctrl_drop(i64 %t10)
-  %t17 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.113", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.113", i64 2) to i64))
-  call void @ctrl_dup(i64 %ev1)
-  call void @ctrl_dup(i64 %ev2)
-  %t18 = call tailcc i64 @"parser.block"(i64 %ev1, i64 %ev2)
-  %t19 = load i64, ptr @ctrl_unwinding
-  %t20 = icmp ne i64 %t19, 0
-  br i1 %t20, label %leave21, label %carry21
-leave21:
-  call void @ctrl_drop(i64 %t17)
-  call void @ctrl_drop(i64 %ev2)
-  call void @ctrl_drop(i64 %ev1)
-  br label %unwind
-carry21:
-  %t22 = call i64 @ctrl_object(i64 16, i64 2)
-  %t23 = inttoptr i64 %t22 to ptr
-  %t24 = getelementptr i64, ptr %t23, i64 0
-  store i64 1, ptr %t24
-  %t25 = inttoptr i64 %t22 to ptr
-  %t26 = getelementptr i64, ptr %t25, i64 1
-  store i64 %t18, ptr %t26
-  %t27 = call i64 @ctrl_object(i64 24, i64 6)
-  %t28 = inttoptr i64 %t27 to ptr
-  %t29 = getelementptr i64, ptr %t28, i64 0
-  store i64 16, ptr %t29
-  %t30 = inttoptr i64 %t27 to ptr
-  %t31 = getelementptr i64, ptr %t30, i64 1
-  store i64 %t17, ptr %t31
-  %t32 = inttoptr i64 %t27 to ptr
-  %t33 = getelementptr i64, ptr %t32, i64 2
-  store i64 %t22, ptr %t33
-  %t34 = call i64 @ctrl_object(i64 24, i64 4)
-  %t35 = inttoptr i64 %t34 to ptr
-  %t36 = getelementptr i64, ptr %t35, i64 0
-  store i64 0, ptr %t36
-  %t37 = inttoptr i64 %t34 to ptr
-  %t38 = getelementptr i64, ptr %t37, i64 1
-  store i64 %t16, ptr %t38
-  %t39 = inttoptr i64 %t34 to ptr
-  %t40 = getelementptr i64, ptr %t39, i64 2
-  store i64 %t27, ptr %t40
-  store i64 %t34, ptr %slot41
-  %t42 = call i64 @ctrl_object(i64 16, i64 2)
-  %t43 = inttoptr i64 %t42 to ptr
-  %t44 = getelementptr i64, ptr %t43, i64 0
-  store i64 4, ptr %t44
-  %t45 = inttoptr i64 %t42 to ptr
-  %t46 = getelementptr i64, ptr %t45, i64 1
-  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.114", i64 2) to i64), ptr %t46
-  %t47 = call i64 @ctrl_object(i64 24, i64 4)
-  %t48 = inttoptr i64 %t47 to ptr
-  %t49 = getelementptr i64, ptr %t48, i64 0
-  store i64 0, ptr %t49
-  %t50 = inttoptr i64 %t47 to ptr
-  %t51 = getelementptr i64, ptr %t50, i64 1
-  store i64 %t16, ptr %t51
-  %t52 = inttoptr i64 %t47 to ptr
-  %t53 = getelementptr i64, ptr %t52, i64 2
-  store i64 %t42, ptr %t53
-  %t54 = load i64, ptr %slot41
-  store i64 0, ptr %slot41
-  %t55 = call i64 @ctrl_list_push_owned(i64 0, i64 %t54, i64 1)
-  call void @ctrl_drop(i64 %t54)
-  %t56 = call i64 @ctrl_object(i64 24, i64 6)
-  %t57 = inttoptr i64 %t56 to ptr
-  %t58 = getelementptr i64, ptr %t57, i64 0
-  store i64 11, ptr %t58
-  %t59 = inttoptr i64 %t56 to ptr
-  %t60 = getelementptr i64, ptr %t59, i64 1
-  store i64 %t47, ptr %t60
-  %t61 = inttoptr i64 %t56 to ptr
-  %t62 = getelementptr i64, ptr %t61, i64 2
-  store i64 %t55, ptr %t62
-  %t63 = call i64 @ctrl_object(i64 24, i64 4)
-  %t64 = inttoptr i64 %t63 to ptr
-  %t65 = getelementptr i64, ptr %t64, i64 0
-  store i64 0, ptr %t65
-  %t66 = inttoptr i64 %t63 to ptr
-  %t67 = getelementptr i64, ptr %t66, i64 1
-  store i64 %t16, ptr %t67
-  %t68 = inttoptr i64 %t63 to ptr
-  %t69 = getelementptr i64, ptr %t68, i64 2
-  store i64 %t56, ptr %t69
-  %t70 = load i64, ptr %slot41
-  call void @ctrl_drop(i64 %t70)
-  call void @ctrl_drop(i64 %ev2)
-  call void @ctrl_drop(i64 %ev1)
-  ret i64 %t63
-unwind:
-  ret i64 0
-}
-
 define internal tailcc i64 @"parser.opensSpawn"(i64 %ev1) {
 entry:
   %slot16 = alloca i64
@@ -11509,7 +11340,7 @@ leave21:
   call void @ctrl_drop(i64 %ev1)
   br label %unwind
 carry21:
-  %t23 = call tailcc i64 @"parser.isWord"(i64 %t18, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.115", i64 2) to i64))
+  %t23 = call tailcc i64 @"parser.isWord"(i64 %t18, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.112", i64 2) to i64))
   store i64 %t23, ptr %slot17
   %t25 = icmp ne i64 %t23, 0
   br i1 %t25, label %more24, label %done24
@@ -11547,7 +11378,6 @@ unwind:
 define internal tailcc i64 @"parser.spawnExpression"(i64 %ev1, i64 %ev2) {
 entry:
   %slot40 = alloca i64
-  %slot53 = alloca i64
   %t3 = inttoptr i64 %ev1 to ptr
   %t4 = getelementptr i64, ptr %t3, i64 2
   %t5 = load i64, ptr %t4
@@ -11625,59 +11455,35 @@ carry20:
   %t51 = inttoptr i64 %t46 to ptr
   %t52 = getelementptr i64, ptr %t51, i64 2
   store i64 %t41, ptr %t52
-  store i64 %t46, ptr %slot53
-  %t54 = call i64 @ctrl_object(i64 16, i64 2)
-  %t55 = inttoptr i64 %t54 to ptr
-  %t56 = getelementptr i64, ptr %t55, i64 0
-  store i64 4, ptr %t56
-  %t57 = inttoptr i64 %t54 to ptr
-  %t58 = getelementptr i64, ptr %t57, i64 1
-  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.116", i64 2) to i64), ptr %t58
-  %t59 = call i64 @ctrl_object(i64 24, i64 4)
-  %t60 = inttoptr i64 %t59 to ptr
-  %t61 = getelementptr i64, ptr %t60, i64 0
-  store i64 0, ptr %t61
-  %t62 = inttoptr i64 %t59 to ptr
-  %t63 = getelementptr i64, ptr %t62, i64 1
-  store i64 %t16, ptr %t63
-  %t64 = inttoptr i64 %t59 to ptr
-  %t65 = getelementptr i64, ptr %t64, i64 2
-  store i64 %t54, ptr %t65
-  %t66 = load i64, ptr %slot53
-  store i64 0, ptr %slot53
-  %t67 = call i64 @ctrl_list_push_owned(i64 0, i64 %t66, i64 1)
-  call void @ctrl_drop(i64 %t66)
-  %t68 = load i64, ptr %slot40
+  %t53 = load i64, ptr %slot40
   store i64 0, ptr %slot40
-  %t69 = call i64 @ctrl_list_push_owned(i64 %t67, i64 %t68, i64 1)
-  call void @ctrl_drop(i64 %t68)
-  %t70 = call i64 @ctrl_object(i64 24, i64 6)
-  %t71 = inttoptr i64 %t70 to ptr
-  %t72 = getelementptr i64, ptr %t71, i64 0
-  store i64 11, ptr %t72
-  %t73 = inttoptr i64 %t70 to ptr
-  %t74 = getelementptr i64, ptr %t73, i64 1
-  store i64 %t59, ptr %t74
-  %t75 = inttoptr i64 %t70 to ptr
-  %t76 = getelementptr i64, ptr %t75, i64 2
-  store i64 %t69, ptr %t76
-  %t77 = call i64 @ctrl_object(i64 24, i64 4)
-  %t78 = inttoptr i64 %t77 to ptr
-  %t79 = getelementptr i64, ptr %t78, i64 0
-  store i64 0, ptr %t79
-  %t80 = inttoptr i64 %t77 to ptr
-  %t81 = getelementptr i64, ptr %t80, i64 1
-  store i64 %t16, ptr %t81
-  %t82 = inttoptr i64 %t77 to ptr
-  %t83 = getelementptr i64, ptr %t82, i64 2
-  store i64 %t70, ptr %t83
-  %t84 = load i64, ptr %slot53
-  call void @ctrl_drop(i64 %t84)
-  %t85 = load i64, ptr %slot40
-  call void @ctrl_drop(i64 %t85)
+  %t54 = call i64 @ctrl_list_push_owned(i64 0, i64 %t53, i64 1)
+  call void @ctrl_drop(i64 %t53)
+  %t55 = call i64 @ctrl_object(i64 24, i64 6)
+  %t56 = inttoptr i64 %t55 to ptr
+  %t57 = getelementptr i64, ptr %t56, i64 0
+  store i64 11, ptr %t57
+  %t58 = inttoptr i64 %t55 to ptr
+  %t59 = getelementptr i64, ptr %t58, i64 1
+  store i64 %t46, ptr %t59
+  %t60 = inttoptr i64 %t55 to ptr
+  %t61 = getelementptr i64, ptr %t60, i64 2
+  store i64 %t54, ptr %t61
+  %t62 = call i64 @ctrl_object(i64 24, i64 4)
+  %t63 = inttoptr i64 %t62 to ptr
+  %t64 = getelementptr i64, ptr %t63, i64 0
+  store i64 0, ptr %t64
+  %t65 = inttoptr i64 %t62 to ptr
+  %t66 = getelementptr i64, ptr %t65, i64 1
+  store i64 %t16, ptr %t66
+  %t67 = inttoptr i64 %t62 to ptr
+  %t68 = getelementptr i64, ptr %t67, i64 2
+  store i64 %t55, ptr %t68
+  %t69 = load i64, ptr %slot40
+  call void @ctrl_drop(i64 %t69)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  ret i64 %t77
+  ret i64 %t62
 unwind:
   ret i64 0
 }
@@ -11818,7 +11624,7 @@ done39:
   store i64 0, ptr %t56
   %t57 = inttoptr i64 %t50 to ptr
   %t58 = getelementptr i64, ptr %t57, i64 3
-  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.117", i64 2) to i64), ptr %t58
+  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.114", i64 2) to i64), ptr %t58
   %t59 = inttoptr i64 %t50 to ptr
   %t60 = getelementptr i64, ptr %t59, i64 4
   store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.93", i64 2) to i64), ptr %t60
@@ -11889,11 +11695,9 @@ arm8:
 define internal tailcc i64 @"parser.hasTasks"(i64 %arg1, i64 %arg2) {
 entry:
   %slot3 = alloca i64
-  %slot21 = alloca i64
-  %slot22 = alloca i64
-  %slot23 = alloca i64
-  %slot49 = alloca i64
-  %slot55 = alloca i64
+  %slot24 = alloca i64
+  %slot25 = alloca i64
+  %slot31 = alloca i64
   store i64 %arg1, ptr %slot3
   %t4 = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %arg2, i64 1)
   %t5 = extractvalue { i64, i1 } %t4, 0
@@ -11930,162 +11734,70 @@ stop19:
 carry19:
   %t20 = call i64 @ctrl_list_get(i64 %t15, i64 %t17)
   call void @ctrl_drop(i64 %t15)
-  store i64 %t20, ptr %slot21
-  %t24 = load i64, ptr %slot3
-  call void @ctrl_dup(i64 %t24)
-  %t25 = call i64 @ctrl_list_get(i64 %t24, i64 %arg2)
-  call void @ctrl_drop(i64 %t24)
-  %t26 = call tailcc i64 @"parser.isWord"(i64 %t25, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.112", i64 2) to i64))
-  store i64 %t26, ptr %slot23
-  %t28 = icmp ne i64 %t26, 0
-  br i1 %t28, label %more27, label %done27
-more27:
-  %t29 = load i64, ptr %slot21
-  call void @ctrl_dup(i64 %t29)
-  %t30 = call tailcc i64 @"parser.matches"(i64 %t29, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.66", i64 2) to i64))
-  store i64 %t30, ptr %slot23
-  br label %done27
-done27:
-  %t31 = load i64, ptr %slot23
-  store i64 %t31, ptr %slot22
-  %t33 = icmp ne i64 %t31, 0
-  br i1 %t33, label %more32, label %done32
-more32:
-  %t34 = load i64, ptr %slot3
-  call void @ctrl_dup(i64 %t34)
-  %t35 = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 %arg2, i64 1)
-  %t36 = extractvalue { i64, i1 } %t35, 0
-  %t37 = extractvalue { i64, i1 } %t35, 1
-  br i1 %t37, label %stop38, label %carry38
-stop38:
-  call void @ctrl_overflow()
-  unreachable
-carry38:
-  %t39 = call i64 @ctrl_list_get(i64 %t34, i64 %t36)
-  call void @ctrl_drop(i64 %t34)
-  %t40 = inttoptr i64 %t39 to ptr
-  %t41 = getelementptr i64, ptr %t40, i64 2
-  %t42 = load i64, ptr %t41
-  call void @ctrl_dup(i64 %t42)
-  call void @ctrl_drop(i64 %t39)
-  %t43 = call tailcc i64 @"parser.startsValue"(i64 %t42)
-  store i64 %t43, ptr %slot22
-  br label %done32
-done32:
-  %t44 = load i64, ptr %slot22
-  %t45 = icmp ne i64 %t44, 0
-  br i1 %t45, label %then46, label %else46
-then46:
-  %t47 = load i64, ptr %slot21
-  call void @ctrl_drop(i64 %t47)
-  %t48 = load i64, ptr %slot3
-  call void @ctrl_drop(i64 %t48)
-  ret i64 1
-else46:
-  br label %done46
-done46:
-  %t50 = load i64, ptr %slot3
-  call void @ctrl_dup(i64 %t50)
-  %t51 = call i64 @ctrl_list_get(i64 %t50, i64 %arg2)
-  call void @ctrl_drop(i64 %t50)
-  %t52 = call tailcc i64 @"parser.isWord"(i64 %t51, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.115", i64 2) to i64))
-  store i64 %t52, ptr %slot49
-  %t54 = icmp ne i64 %t52, 0
-  br i1 %t54, label %more53, label %done53
-more53:
-  %t56 = load i64, ptr %slot21
-  call void @ctrl_dup(i64 %t56)
-  %t57 = inttoptr i64 %t56 to ptr
-  %t58 = getelementptr i64, ptr %t57, i64 0
-  %t59 = load i64, ptr %t58
-  call void @ctrl_dup(i64 %t59)
-  call void @ctrl_drop(i64 %t56)
-  %t60 = call i64 @ctrl_string_equal(i64 %t59, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.44", i64 2) to i64))
+  %t21 = inttoptr i64 %t20 to ptr
+  %t22 = getelementptr i64, ptr %t21, i64 0
+  %t23 = load i64, ptr %t22
+  call void @ctrl_dup(i64 %t23)
+  call void @ctrl_drop(i64 %t20)
+  store i64 %t23, ptr %slot24
+  %t26 = load i64, ptr %slot3
+  call void @ctrl_dup(i64 %t26)
+  %t27 = call i64 @ctrl_list_get(i64 %t26, i64 %arg2)
+  call void @ctrl_drop(i64 %t26)
+  %t28 = call tailcc i64 @"parser.isWord"(i64 %t27, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.112", i64 2) to i64))
+  store i64 %t28, ptr %slot25
+  %t30 = icmp ne i64 %t28, 0
+  br i1 %t30, label %more29, label %done29
+more29:
+  %t32 = load i64, ptr %slot24
+  call void @ctrl_dup(i64 %t32)
+  %t33 = call i64 @ctrl_string_equal(i64 %t32, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.44", i64 2) to i64))
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.44", i64 2) to i64))
-  call void @ctrl_drop(i64 %t59)
-  store i64 %t60, ptr %slot55
-  %t62 = icmp ne i64 %t60, 0
-  br i1 %t62, label %done61, label %more61
-more61:
-  %t63 = load i64, ptr %slot21
-  store i64 0, ptr %slot21
-  %t64 = inttoptr i64 %t63 to ptr
-  %t65 = getelementptr i64, ptr %t64, i64 0
-  %t66 = load i64, ptr %t65
-  call void @ctrl_dup(i64 %t66)
-  call void @ctrl_drop(i64 %t63)
-  %t67 = call i64 @ctrl_string_equal(i64 %t66, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.12", i64 2) to i64))
+  call void @ctrl_drop(i64 %t32)
+  store i64 %t33, ptr %slot31
+  %t35 = icmp ne i64 %t33, 0
+  br i1 %t35, label %done34, label %more34
+more34:
+  %t36 = load i64, ptr %slot24
+  store i64 0, ptr %slot24
+  %t37 = call i64 @ctrl_string_equal(i64 %t36, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.12", i64 2) to i64))
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.12", i64 2) to i64))
-  call void @ctrl_drop(i64 %t66)
-  store i64 %t67, ptr %slot55
-  br label %done61
-done61:
-  %t68 = load i64, ptr %slot55
-  store i64 %t68, ptr %slot49
-  br label %done53
-done53:
-  %t69 = load i64, ptr %slot49
-  %t70 = icmp ne i64 %t69, 0
-  br i1 %t70, label %then71, label %else71
-then71:
-  %t72 = load i64, ptr %slot21
-  call void @ctrl_drop(i64 %t72)
-  %t73 = load i64, ptr %slot3
-  call void @ctrl_drop(i64 %t73)
+  call void @ctrl_drop(i64 %t36)
+  store i64 %t37, ptr %slot31
+  br label %done34
+done34:
+  %t38 = load i64, ptr %slot31
+  store i64 %t38, ptr %slot25
+  br label %done29
+done29:
+  %t39 = load i64, ptr %slot25
+  %t40 = icmp ne i64 %t39, 0
+  br i1 %t40, label %then41, label %else41
+then41:
+  %t42 = load i64, ptr %slot24
+  call void @ctrl_drop(i64 %t42)
+  %t43 = load i64, ptr %slot3
+  call void @ctrl_drop(i64 %t43)
   ret i64 1
-else71:
-  br label %done71
-done71:
-  %t74 = load i64, ptr %slot3
+else41:
+  br label %done41
+done41:
+  %t44 = load i64, ptr %slot3
   store i64 0, ptr %slot3
-  %t75 = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %arg2, i64 1)
-  %t76 = extractvalue { i64, i1 } %t75, 0
-  %t77 = extractvalue { i64, i1 } %t75, 1
-  br i1 %t77, label %stop78, label %carry78
-stop78:
+  %t45 = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %arg2, i64 1)
+  %t46 = extractvalue { i64, i1 } %t45, 0
+  %t47 = extractvalue { i64, i1 } %t45, 1
+  br i1 %t47, label %stop48, label %carry48
+stop48:
   call void @ctrl_overflow()
   unreachable
-carry78:
-  %t79 = load i64, ptr %slot21
-  call void @ctrl_drop(i64 %t79)
-  %t80 = load i64, ptr %slot3
-  call void @ctrl_drop(i64 %t80)
-  %t81 = musttail call tailcc i64 @"parser.hasTasks"(i64 %t74, i64 %t76)
-  ret i64 %t81
-}
-
-define internal tailcc i64 @"parser.startsValue"(i64 %arg1) {
-entry:
-  %slot2 = alloca i64
-  store i64 %arg1, ptr %slot2
-  %t3 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.58", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.58", i64 2) to i64))
-  %t4 = call i64 @ctrl_list_push_owned(i64 %t3, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.78", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.78", i64 2) to i64))
-  %t5 = call i64 @ctrl_list_push_owned(i64 %t4, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.41", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.41", i64 2) to i64))
-  %t6 = call i64 @ctrl_list_push_owned(i64 %t5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.40", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.40", i64 2) to i64))
-  %t7 = call i64 @ctrl_list_push_owned(i64 %t6, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.38", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.38", i64 2) to i64))
-  %t8 = call i64 @ctrl_list_push_owned(i64 %t7, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.66", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.66", i64 2) to i64))
-  %t9 = call i64 @ctrl_list_push_owned(i64 %t8, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.75", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.75", i64 2) to i64))
-  %t10 = call i64 @ctrl_list_push_owned(i64 %t9, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.67", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.67", i64 2) to i64))
-  %t11 = call i64 @ctrl_list_push_owned(i64 %t10, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.68", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.68", i64 2) to i64))
-  %t12 = call i64 @ctrl_list_push_owned(i64 %t11, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.74", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.74", i64 2) to i64))
-  %t13 = load i64, ptr %slot2
-  store i64 0, ptr %slot2
-  %t14 = call i64 @ctrl_list_contains(i64 %t12, i64 %t13, i64 2)
-  call void @ctrl_drop(i64 %t13)
-  call void @ctrl_drop(i64 %t12)
-  %t15 = load i64, ptr %slot2
-  call void @ctrl_drop(i64 %t15)
-  ret i64 %t14
+carry48:
+  %t49 = load i64, ptr %slot24
+  call void @ctrl_drop(i64 %t49)
+  %t50 = load i64, ptr %slot3
+  call void @ctrl_drop(i64 %t50)
+  %t51 = musttail call tailcc i64 @"parser.hasTasks"(i64 %t44, i64 %t46)
+  ret i64 %t51
 }
 
 define internal tailcc i64 @"parser.expression"(i64 %ev1, i64 %ev2) {
@@ -12113,7 +11825,7 @@ else8:
   br label %done8
 done8:
   call void @ctrl_dup(i64 %ev1)
-  %t10 = call tailcc i64 @"parser.opensScope"(i64 %ev1)
+  %t10 = call tailcc i64 @"parser.next"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.39", i64 2) to i64))
   %t11 = load i64, ptr @ctrl_unwinding
   %t12 = icmp ne i64 %t11, 0
   br i1 %t12, label %leave13, label %carry13
@@ -12129,13 +11841,13 @@ then15:
   call void @ctrl_dup(i64 %ev2)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  %t16 = musttail call tailcc i64 @"parser.scopeExpression"(i64 %ev1, i64 %ev2)
+  %t16 = musttail call tailcc i64 @"parser.matchExpression"(i64 %ev1, i64 %ev2)
   ret i64 %t16
 else15:
   br label %done15
 done15:
   call void @ctrl_dup(i64 %ev1)
-  %t17 = call tailcc i64 @"parser.next"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.39", i64 2) to i64))
+  %t17 = call tailcc i64 @"parser.next"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.37", i64 2) to i64))
   %t18 = load i64, ptr @ctrl_unwinding
   %t19 = icmp ne i64 %t18, 0
   br i1 %t19, label %leave20, label %carry20
@@ -12151,39 +11863,17 @@ then22:
   call void @ctrl_dup(i64 %ev2)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  %t23 = musttail call tailcc i64 @"parser.matchExpression"(i64 %ev1, i64 %ev2)
+  %t23 = musttail call tailcc i64 @"parser.choiceExpression"(i64 %ev1, i64 %ev2)
   ret i64 %t23
 else22:
   br label %done22
 done22:
   call void @ctrl_dup(i64 %ev1)
-  %t24 = call tailcc i64 @"parser.next"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.37", i64 2) to i64))
-  %t25 = load i64, ptr @ctrl_unwinding
-  %t26 = icmp ne i64 %t25, 0
-  br i1 %t26, label %leave27, label %carry27
-leave27:
-  call void @ctrl_drop(i64 %ev2)
-  call void @ctrl_drop(i64 %ev1)
-  br label %unwind
-carry27:
-  %t28 = icmp ne i64 %t24, 0
-  br i1 %t28, label %then29, label %else29
-then29:
-  call void @ctrl_dup(i64 %ev1)
   call void @ctrl_dup(i64 %ev2)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  %t30 = musttail call tailcc i64 @"parser.choiceExpression"(i64 %ev1, i64 %ev2)
-  ret i64 %t30
-else29:
-  br label %done29
-done29:
-  call void @ctrl_dup(i64 %ev1)
-  call void @ctrl_dup(i64 %ev2)
-  call void @ctrl_drop(i64 %ev2)
-  call void @ctrl_drop(i64 %ev1)
-  %t31 = musttail call tailcc i64 @"parser.pipe"(i64 %ev1, i64 %ev2)
-  ret i64 %t31
+  %t24 = musttail call tailcc i64 @"parser.pipe"(i64 %ev1, i64 %ev2)
+  ret i64 %t24
 unwind:
   ret i64 0
 }
@@ -12889,7 +12579,7 @@ then36:
   call void @ctrl_dup(i64 %ev2)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  %t37 = musttail call tailcc i64 @"parser.failHere$o"(i64 %ev1, i64 %ev2, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.118", i64 2) to i64))
+  %t37 = musttail call tailcc i64 @"parser.failHere$o"(i64 %ev1, i64 %ev2, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.115", i64 2) to i64))
   ret i64 %t37
 else36:
   br label %done36
@@ -14412,7 +14102,7 @@ then132:
   call void @ctrl_drop(i64 %t136)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  %t137 = musttail call tailcc i64 @"parser.failHere$o"(i64 %ev1, i64 %ev2, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.119", i64 2) to i64))
+  %t137 = musttail call tailcc i64 @"parser.failHere$o"(i64 %ev1, i64 %ev2, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.116", i64 2) to i64))
   ret i64 %t137
 else132:
   br label %done132
@@ -15303,8 +14993,8 @@ carry83:
   %t89 = load i64, ptr %t88
   call void @ctrl_dup(i64 %t89)
   call void @ctrl_drop(i64 %t86)
-  %t90 = call i64 @ctrl_string_equal(i64 %t89, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.120", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.120", i64 2) to i64))
+  %t90 = call i64 @ctrl_string_equal(i64 %t89, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.117", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.117", i64 2) to i64))
   call void @ctrl_drop(i64 %t89)
   store i64 %t90, ptr %slot85
   %t92 = icmp ne i64 %t90, 0
@@ -16859,7 +16549,7 @@ entry:
 then5:
   ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.0", i64 2) to i64)
 else5:
-  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.121", i64 2) to i64)
+  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.118", i64 2) to i64)
 }
 
 define internal tailcc i64 @"util.number"(i64 %arg1) {
@@ -17090,7 +16780,7 @@ entry:
   store i64 1, ptr %t12
   %t13 = inttoptr i64 %t10 to ptr
   %t14 = getelementptr i64, ptr %t13, i64 1
-  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.122", i64 2) to i64), ptr %t14
+  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.119", i64 2) to i64), ptr %t14
   %t15 = inttoptr i64 %t10 to ptr
   %t16 = getelementptr i64, ptr %t15, i64 2
   store i64 %t9, ptr %t16
@@ -17760,7 +17450,7 @@ entry:
   store i64 %arg2, ptr %slot4
   %t5 = load i64, ptr %slot3
   store i64 0, ptr %slot3
-  %t6 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.123", i64 2) to i64), i64 %t5)
+  %t6 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.120", i64 2) to i64), i64 %t5)
   call void @ctrl_drop(i64 %t5)
   %t7 = call i64 @ctrl_string_append(i64 %t6, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.76", i64 2) to i64))
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.76", i64 2) to i64))
@@ -17814,7 +17504,7 @@ entry:
   store i64 %arg3, ptr %slot6
   %t7 = load i64, ptr %slot4
   store i64 0, ptr %slot4
-  %t8 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.124", i64 2) to i64), i64 %t7)
+  %t8 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.121", i64 2) to i64), i64 %t7)
   call void @ctrl_drop(i64 %t7)
   %t9 = call i64 @ctrl_string_append(i64 %t8, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.76", i64 2) to i64))
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.76", i64 2) to i64))
@@ -17933,7 +17623,7 @@ carry8:
   %t10 = load i64, ptr %slot3
   call void @ctrl_drop(i64 %t10)
   call void @ctrl_drop(i64 %ev1)
-  %t11 = musttail call tailcc i64 @"standard/string.startsWith"(i64 %t5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.123", i64 2) to i64))
+  %t11 = musttail call tailcc i64 @"standard/string.startsWith"(i64 %t5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.120", i64 2) to i64))
   ret i64 %t11
 unwind:
   ret i64 0
@@ -17974,7 +17664,7 @@ leave17:
   call void @ctrl_drop(i64 %ev1)
   br label %unwind
 carry17:
-  %t19 = call tailcc i64 @"standard/string.startsWith"(i64 %t14, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.124", i64 2) to i64))
+  %t19 = call tailcc i64 @"standard/string.startsWith"(i64 %t14, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.121", i64 2) to i64))
   store i64 %t19, ptr %slot4
   br label %done11
 done11:
@@ -23995,7 +23685,7 @@ fits99:
   %t117 = icmp ne i64 %t116, 0
   br i1 %t117, label %leave118, label %carry118
 leave118:
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.125", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.122", i64 2) to i64))
   %t119 = load i64, ptr %slot106
   call void @ctrl_drop(i64 %t119)
   %t120 = load i64, ptr %slot103
@@ -24009,13 +23699,13 @@ leave118:
   call void @ctrl_drop(i64 %ev1)
   br label %unwind
 carry118:
-  %t124 = call i64 @ctrl_string_join(i64 %t115, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.126", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.126", i64 2) to i64))
+  %t124 = call i64 @ctrl_string_join(i64 %t115, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.123", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.123", i64 2) to i64))
   call void @ctrl_drop(i64 %t115)
-  %t125 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.125", i64 2) to i64), i64 %t124)
+  %t125 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.122", i64 2) to i64), i64 %t124)
   call void @ctrl_drop(i64 %t124)
-  %t126 = call i64 @ctrl_string_append(i64 %t125, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.127", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.127", i64 2) to i64))
+  %t126 = call i64 @ctrl_string_append(i64 %t125, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.124", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.124", i64 2) to i64))
   %t127 = load i64, ptr %slot106
   call void @ctrl_drop(i64 %t127)
   %t128 = load i64, ptr %slot103
@@ -24090,13 +23780,13 @@ leave164:
   call void @ctrl_drop(i64 %ev1)
   br label %unwind
 carry164:
-  %t172 = call i64 @ctrl_string_join(i64 %t161, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.126", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.126", i64 2) to i64))
+  %t172 = call i64 @ctrl_string_join(i64 %t161, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.123", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.123", i64 2) to i64))
   call void @ctrl_drop(i64 %t161)
   %t173 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.68", i64 2) to i64), i64 %t172)
   call void @ctrl_drop(i64 %t172)
-  %t174 = call i64 @ctrl_string_append(i64 %t173, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.128", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.128", i64 2) to i64))
+  %t174 = call i64 @ctrl_string_append(i64 %t173, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.125", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.125", i64 2) to i64))
   %t175 = load i64, ptr %slot145
   store i64 0, ptr %slot145
   call void @ctrl_dup(i64 %ev1)
@@ -24249,7 +23939,7 @@ entry:
   store i64 %arg3, ptr %slot5
   %t6 = load i64, ptr %slot4
   call void @ctrl_dup(i64 %t6)
-  %t7 = call tailcc i64 @"standard/string.startsWith"(i64 %t6, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.123", i64 2) to i64))
+  %t7 = call tailcc i64 @"standard/string.startsWith"(i64 %t6, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.120", i64 2) to i64))
   %t8 = icmp ne i64 %t7, 0
   br i1 %t8, label %then9, label %else9
 then9:
@@ -24261,10 +23951,10 @@ then9:
   call void @ctrl_dup(i64 %t13)
   %t14 = call i64 @ctrl_list_get(i64 %t13, i64 0)
   call void @ctrl_drop(i64 %t13)
-  %t15 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.129", i64 2) to i64), i64 %t14)
+  %t15 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.126", i64 2) to i64), i64 %t14)
   call void @ctrl_drop(i64 %t14)
-  %t16 = call i64 @ctrl_string_append(i64 %t15, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.126", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.126", i64 2) to i64))
+  %t16 = call i64 @ctrl_string_append(i64 %t15, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.123", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.123", i64 2) to i64))
   %t17 = load i64, ptr %slot12
   store i64 0, ptr %slot12
   %t18 = call i64 @ctrl_list_get(i64 %t17, i64 1)
@@ -24286,7 +23976,7 @@ else9:
 done9:
   %t24 = load i64, ptr %slot4
   call void @ctrl_dup(i64 %t24)
-  %t25 = call tailcc i64 @"standard/string.startsWith"(i64 %t24, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.124", i64 2) to i64))
+  %t25 = call tailcc i64 @"standard/string.startsWith"(i64 %t24, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.121", i64 2) to i64))
   %t26 = icmp ne i64 %t25, 0
   br i1 %t26, label %then27, label %else27
 then27:
@@ -24380,7 +24070,7 @@ then59:
   %t71 = icmp ne i64 %t70, 0
   br i1 %t71, label %leave72, label %carry72
 leave72:
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.130", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.127", i64 2) to i64))
   %t73 = load i64, ptr %slot5
   call void @ctrl_drop(i64 %t73)
   %t74 = load i64, ptr %slot4
@@ -24391,7 +24081,7 @@ carry72:
   %t75 = call i64 @ctrl_string_join(i64 %t69, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.0", i64 2) to i64))
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.0", i64 2) to i64))
   call void @ctrl_drop(i64 %t69)
-  %t76 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.130", i64 2) to i64), i64 %t75)
+  %t76 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.127", i64 2) to i64), i64 %t75)
   call void @ctrl_drop(i64 %t75)
   %t77 = load i64, ptr %slot5
   call void @ctrl_drop(i64 %t77)
@@ -24449,7 +24139,7 @@ entry:
 then8:
   %t9 = load i64, ptr %slot2
   call void @ctrl_drop(i64 %t9)
-  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.131", i64 2) to i64)
+  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.128", i64 2) to i64)
 else8:
   br label %done8
 done8:
@@ -24469,8 +24159,8 @@ else13:
 done13:
   %t15 = load i64, ptr %slot2
   store i64 0, ptr %slot2
-  %t16 = call i64 @ctrl_string_join(i64 %t15, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.132", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.132", i64 2) to i64))
+  %t16 = call i64 @ctrl_string_join(i64 %t15, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.129", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.129", i64 2) to i64))
   call void @ctrl_drop(i64 %t15)
   %t17 = load i64, ptr %slot2
   call void @ctrl_drop(i64 %t17)
@@ -24644,8 +24334,8 @@ leave22:
   call void @ctrl_drop(i64 %ev1)
   br label %unwind
 carry22:
-  %t24 = call i64 @ctrl_string_join(i64 %t19, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.126", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.126", i64 2) to i64))
+  %t24 = call i64 @ctrl_string_join(i64 %t19, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.123", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.123", i64 2) to i64))
   call void @ctrl_drop(i64 %t19)
   %t25 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.72", i64 2) to i64), i64 %t24)
   call void @ctrl_drop(i64 %t24)
@@ -24686,8 +24376,8 @@ entry:
   store i64 %t17, ptr %slot18
   %t19 = load i64, ptr %slot11
   store i64 0, ptr %slot11
-  %t20 = call i64 @ctrl_string_append(i64 %t19, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.133", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.133", i64 2) to i64))
+  %t20 = call i64 @ctrl_string_append(i64 %t19, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.130", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.130", i64 2) to i64))
   %t21 = load i64, ptr %slot15
   store i64 0, ptr %slot15
   call void @ctrl_dup(i64 %ev1)
@@ -24835,10 +24525,10 @@ carry26:
   %t30 = load i64, ptr %slot29
   store i64 0, ptr %slot29
   %t31 = call tailcc i64 @"util.sortedNames"(i64 %t30)
-  %t32 = call i64 @ctrl_string_join(i64 %t31, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.126", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.126", i64 2) to i64))
+  %t32 = call i64 @ctrl_string_join(i64 %t31, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.123", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.123", i64 2) to i64))
   call void @ctrl_drop(i64 %t31)
-  %t33 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.134", i64 2) to i64), i64 %t32)
+  %t33 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.131", i64 2) to i64), i64 %t32)
   call void @ctrl_drop(i64 %t32)
   %t34 = call i64 @ctrl_string_append(i64 %t33, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.67", i64 2) to i64))
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.67", i64 2) to i64))
@@ -24939,10 +24629,10 @@ entry:
   store i64 0, ptr %t5
   %t6 = inttoptr i64 %t1 to ptr
   %t7 = getelementptr i64, ptr %t6, i64 2
-  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.135", i64 2) to i64), ptr %t7
+  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.132", i64 2) to i64), ptr %t7
   %t8 = inttoptr i64 %t1 to ptr
   %t9 = getelementptr i64, ptr %t8, i64 3
-  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.136", i64 2) to i64), ptr %t9
+  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.133", i64 2) to i64), ptr %t9
   %t10 = call i64 @ctrl_list_push_owned(i64 0, i64 %t1, i64 1)
   call void @ctrl_drop(i64 %t1)
   %t11 = call i64 @ctrl_object(i64 16, i64 2)
@@ -24951,7 +24641,7 @@ entry:
   store i64 2, ptr %t13
   %t14 = inttoptr i64 %t11 to ptr
   %t15 = getelementptr i64, ptr %t14, i64 1
-  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.138", i64 2) to i64), ptr %t15
+  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.135", i64 2) to i64), ptr %t15
   %t16 = call i64 @ctrl_list_push_owned(i64 0, i64 %t11, i64 1)
   call void @ctrl_drop(i64 %t11)
   %t17 = call i64 @ctrl_object(i64 32, i64 13)
@@ -24963,10 +24653,10 @@ entry:
   store i64 1, ptr %t21
   %t22 = inttoptr i64 %t17 to ptr
   %t23 = getelementptr i64, ptr %t22, i64 2
-  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.137", i64 2) to i64), ptr %t23
+  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.134", i64 2) to i64), ptr %t23
   %t24 = inttoptr i64 %t17 to ptr
   %t25 = getelementptr i64, ptr %t24, i64 3
-  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.136", i64 2) to i64), ptr %t25
+  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.133", i64 2) to i64), ptr %t25
   %t26 = call i64 @ctrl_list_push_owned(i64 %t10, i64 %t17, i64 1)
   call void @ctrl_drop(i64 %t17)
   ret i64 %t26
@@ -24980,7 +24670,7 @@ entry:
   store i64 2, ptr %t3
   %t4 = inttoptr i64 %t1 to ptr
   %t5 = getelementptr i64, ptr %t4, i64 1
-  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.138", i64 2) to i64), ptr %t5
+  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.135", i64 2) to i64), ptr %t5
   %t6 = call i64 @ctrl_list_push_owned(i64 0, i64 %t1, i64 1)
   call void @ctrl_drop(i64 %t1)
   %t7 = call i64 @ctrl_object(i64 32, i64 13)
@@ -24992,10 +24682,10 @@ entry:
   store i64 0, ptr %t11
   %t12 = inttoptr i64 %t7 to ptr
   %t13 = getelementptr i64, ptr %t12, i64 2
-  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.139", i64 2) to i64), ptr %t13
+  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.136", i64 2) to i64), ptr %t13
   %t14 = inttoptr i64 %t7 to ptr
   %t15 = getelementptr i64, ptr %t14, i64 3
-  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.140", i64 2) to i64), ptr %t15
+  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.137", i64 2) to i64), ptr %t15
   %t16 = call i64 @ctrl_list_push_owned(i64 0, i64 %t7, i64 1)
   call void @ctrl_drop(i64 %t7)
   %t17 = call i64 @ctrl_object(i64 24, i64 6)
@@ -25023,7 +24713,7 @@ entry:
   store i64 1, ptr %t32
   %t33 = inttoptr i64 %t30 to ptr
   %t34 = getelementptr i64, ptr %t33, i64 1
-  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.122", i64 2) to i64), ptr %t34
+  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.119", i64 2) to i64), ptr %t34
   %t35 = inttoptr i64 %t30 to ptr
   %t36 = getelementptr i64, ptr %t35, i64 2
   store i64 %t29, ptr %t36
@@ -25038,10 +24728,10 @@ entry:
   store i64 1, ptr %t42
   %t43 = inttoptr i64 %t38 to ptr
   %t44 = getelementptr i64, ptr %t43, i64 2
-  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.141", i64 2) to i64), ptr %t44
+  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.138", i64 2) to i64), ptr %t44
   %t45 = inttoptr i64 %t38 to ptr
   %t46 = getelementptr i64, ptr %t45, i64 3
-  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.140", i64 2) to i64), ptr %t46
+  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.137", i64 2) to i64), ptr %t46
   %t47 = call i64 @ctrl_list_push_owned(i64 %t16, i64 %t38, i64 1)
   call void @ctrl_drop(i64 %t38)
   ret i64 %t47
@@ -25050,13 +24740,13 @@ entry:
 define internal tailcc i64 @"world.emptyWorld"() {
 entry:
   %t1 = call tailcc i64 @"world.optionCases"()
-  %t2 = call i64 @ctrl_map_insert_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.136", i64 2) to i64), i64 %t1, i64 2, i64 3)
+  %t2 = call i64 @ctrl_map_insert_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.133", i64 2) to i64), i64 %t1, i64 2, i64 3)
   call void @ctrl_drop(i64 %t1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.136", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.133", i64 2) to i64))
   %t3 = call tailcc i64 @"world.decodedCases"()
-  %t4 = call i64 @ctrl_map_insert_owned(i64 %t2, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.140", i64 2) to i64), i64 %t3, i64 2, i64 3)
+  %t4 = call i64 @ctrl_map_insert_owned(i64 %t2, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.137", i64 2) to i64), i64 %t3, i64 2, i64 3)
   call void @ctrl_drop(i64 %t3)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.140", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.137", i64 2) to i64))
   %t5 = call i64 @ctrl_object(i64 56, i64 127)
   %t6 = inttoptr i64 %t5 to ptr
   %t7 = getelementptr i64, ptr %t6, i64 0
@@ -25144,7 +24834,7 @@ fits38:
   call void @ctrl_dup(i64 %t39)
   %t40 = load i64, ptr %slot5
   store i64 0, ptr %slot5
-  %t41 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.142", i64 2) to i64), i64 %t40)
+  %t41 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.139", i64 2) to i64), i64 %t40)
   call void @ctrl_drop(i64 %t40)
   %t42 = inttoptr i64 %ev1 to ptr
   %t43 = getelementptr i64, ptr %t42, i64 1
@@ -25258,7 +24948,7 @@ fits38:
   call void @ctrl_dup(i64 %t39)
   %t40 = load i64, ptr %slot5
   store i64 0, ptr %slot5
-  %t41 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.143", i64 2) to i64), i64 %t40)
+  %t41 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.140", i64 2) to i64), i64 %t40)
   call void @ctrl_drop(i64 %t40)
   %t42 = inttoptr i64 %ev1 to ptr
   %t43 = getelementptr i64, ptr %t42, i64 1
@@ -25372,7 +25062,7 @@ fits38:
   call void @ctrl_dup(i64 %t39)
   %t40 = load i64, ptr %slot5
   store i64 0, ptr %slot5
-  %t41 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.144", i64 2) to i64), i64 %t40)
+  %t41 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.141", i64 2) to i64), i64 %t40)
   call void @ctrl_drop(i64 %t40)
   %t42 = inttoptr i64 %ev1 to ptr
   %t43 = getelementptr i64, ptr %t42, i64 1
@@ -25486,7 +25176,7 @@ fits38:
   call void @ctrl_dup(i64 %t39)
   %t40 = load i64, ptr %slot5
   store i64 0, ptr %slot5
-  %t41 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.145", i64 2) to i64), i64 %t40)
+  %t41 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.142", i64 2) to i64), i64 %t40)
   call void @ctrl_drop(i64 %t40)
   %t42 = inttoptr i64 %ev1 to ptr
   %t43 = getelementptr i64, ptr %t42, i64 1
@@ -25701,7 +25391,7 @@ then27:
   %t35 = load i64, ptr %t34
   call void @ctrl_dup(i64 %t35)
   call void @ctrl_drop(i64 %t32)
-  %t36 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.146", i64 2) to i64), i64 %t35)
+  %t36 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.143", i64 2) to i64), i64 %t35)
   call void @ctrl_drop(i64 %t35)
   %t37 = inttoptr i64 %ev1 to ptr
   %t38 = getelementptr i64, ptr %t37, i64 1
@@ -25928,8 +25618,8 @@ arm20:
 fits45:
   %t47 = load i64, ptr %slot8
   call void @ctrl_dup(i64 %t47)
-  %t48 = call i64 @ctrl_string_equal(i64 %t47, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.136", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.136", i64 2) to i64))
+  %t48 = call i64 @ctrl_string_equal(i64 %t47, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.133", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.133", i64 2) to i64))
   call void @ctrl_drop(i64 %t47)
   store i64 %t48, ptr %slot46
   %t50 = icmp ne i64 %t48, 0
@@ -25937,8 +25627,8 @@ fits45:
 more49:
   %t51 = load i64, ptr %slot8
   call void @ctrl_dup(i64 %t51)
-  %t52 = call i64 @ctrl_string_equal(i64 %t51, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.140", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.140", i64 2) to i64))
+  %t52 = call i64 @ctrl_string_equal(i64 %t51, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.137", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.137", i64 2) to i64))
   call void @ctrl_drop(i64 %t51)
   store i64 %t52, ptr %slot46
   br label %done49
@@ -25962,14 +25652,14 @@ then55:
 else55:
   br label %done55
 done55:
-  %t61 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.147", i64 2) to i64), i64 1)
+  %t61 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.144", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.144", i64 2) to i64))
+  %t62 = call i64 @ctrl_list_push_owned(i64 %t61, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.145", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.145", i64 2) to i64))
+  %t63 = call i64 @ctrl_list_push_owned(i64 %t62, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.146", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.146", i64 2) to i64))
+  %t64 = call i64 @ctrl_list_push_owned(i64 %t63, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.147", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.147", i64 2) to i64))
-  %t62 = call i64 @ctrl_list_push_owned(i64 %t61, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.148", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.148", i64 2) to i64))
-  %t63 = call i64 @ctrl_list_push_owned(i64 %t62, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.149", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.149", i64 2) to i64))
-  %t64 = call i64 @ctrl_list_push_owned(i64 %t63, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.150", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.150", i64 2) to i64))
   %t65 = load i64, ptr %slot8
   call void @ctrl_dup(i64 %t65)
   %t66 = call i64 @ctrl_list_contains(i64 %t64, i64 %t65, i64 2)
@@ -26051,8 +25741,8 @@ done68:
   call void @ctrl_drop(i64 %t102)
   %t106 = load i64, ptr %slot8
   store i64 0, ptr %slot8
-  %t107 = call i64 @ctrl_string_append(i64 %t106, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.151", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.151", i64 2) to i64))
+  %t107 = call i64 @ctrl_string_append(i64 %t106, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.148", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.148", i64 2) to i64))
   %t108 = inttoptr i64 %ev1 to ptr
   %t109 = getelementptr i64, ptr %t108, i64 1
   %t110 = load i64, ptr %t109
@@ -26116,8 +25806,8 @@ entry:
   store i64 %arg1, ptr %slot2
   %t4 = load i64, ptr %slot2
   call void @ctrl_dup(i64 %t4)
-  %t5 = call i64 @ctrl_string_equal(i64 %t4, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.136", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.136", i64 2) to i64))
+  %t5 = call i64 @ctrl_string_equal(i64 %t4, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.133", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.133", i64 2) to i64))
   call void @ctrl_drop(i64 %t4)
   store i64 %t5, ptr %slot3
   %t7 = icmp ne i64 %t5, 0
@@ -26125,8 +25815,8 @@ entry:
 more6:
   %t8 = load i64, ptr %slot2
   store i64 0, ptr %slot2
-  %t9 = call i64 @ctrl_string_equal(i64 %t8, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.140", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.140", i64 2) to i64))
+  %t9 = call i64 @ctrl_string_equal(i64 %t8, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.137", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.137", i64 2) to i64))
   call void @ctrl_drop(i64 %t8)
   store i64 %t9, ptr %slot3
   br label %done6
@@ -26149,8 +25839,8 @@ entry:
   %t8 = icmp ne i64 %t7, 0
   br i1 %t8, label %then9, label %else9
 then9:
-  %t10 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.138", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.138", i64 2) to i64))
+  %t10 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.135", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.135", i64 2) to i64))
   %t11 = load i64, ptr %slot5
   call void @ctrl_drop(i64 %t11)
   %t12 = load i64, ptr %slot4
@@ -28647,8 +28337,8 @@ then23:
   call void @ctrl_drop(i64 %t24)
   %t28 = load i64, ptr %slot8
   store i64 0, ptr %slot8
-  %t29 = call i64 @ctrl_string_append(i64 %t28, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.152", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.152", i64 2) to i64))
+  %t29 = call i64 @ctrl_string_append(i64 %t28, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.149", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.149", i64 2) to i64))
   %t30 = inttoptr i64 %ev1 to ptr
   %t31 = getelementptr i64, ptr %t30, i64 1
   %t32 = load i64, ptr %t31
@@ -29084,7 +28774,7 @@ then43:
   %t52 = getelementptr i64, ptr %t51, i64 0
   %t53 = load i64, ptr %t52
   %t54 = inttoptr i64 %t53 to ptr
-  %t55 = call tailcc i64 %t54(i64 %t50, i64 %t47, i64 %t32, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.153", i64 2) to i64))
+  %t55 = call tailcc i64 %t54(i64 %t50, i64 %t47, i64 %t32, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.150", i64 2) to i64))
   %t56 = load i64, ptr @ctrl_unwinding
   %t57 = icmp ne i64 %t56, 0
   br i1 %t57, label %leave58, label %carry58
@@ -29318,8 +29008,8 @@ then72:
   call void @ctrl_drop(i64 %t73)
   %t77 = load i64, ptr %slot39
   store i64 0, ptr %slot39
-  %t78 = call i64 @ctrl_string_append(i64 %t77, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.154", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.154", i64 2) to i64))
+  %t78 = call i64 @ctrl_string_append(i64 %t77, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.151", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.151", i64 2) to i64))
   %t79 = inttoptr i64 %ev2 to ptr
   %t80 = getelementptr i64, ptr %t79, i64 1
   %t81 = load i64, ptr %t80
@@ -29621,8 +29311,8 @@ then57:
   call void @ctrl_drop(i64 %t58)
   %t62 = load i64, ptr %slot12
   store i64 0, ptr %slot12
-  %t63 = call i64 @ctrl_string_append(i64 %t62, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.155", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.155", i64 2) to i64))
+  %t63 = call i64 @ctrl_string_append(i64 %t62, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.152", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.152", i64 2) to i64))
   %t64 = inttoptr i64 %ev2 to ptr
   %t65 = getelementptr i64, ptr %t64, i64 1
   %t66 = load i64, ptr %t65
@@ -29883,8 +29573,8 @@ fits193:
   call void @ctrl_drop(i64 %t194)
   %t198 = load i64, ptr %slot12
   store i64 0, ptr %slot12
-  %t199 = call i64 @ctrl_string_append(i64 %t198, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.151", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.151", i64 2) to i64))
+  %t199 = call i64 @ctrl_string_append(i64 %t198, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.148", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.148", i64 2) to i64))
   %t200 = inttoptr i64 %ev2 to ptr
   %t201 = getelementptr i64, ptr %t200, i64 1
   %t202 = load i64, ptr %t201
@@ -30073,13 +29763,13 @@ then26:
   %t34 = load i64, ptr %t33
   call void @ctrl_dup(i64 %t34)
   call void @ctrl_drop(i64 %t31)
-  %t35 = call i64 @ctrl_string_append(i64 %t34, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.156", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.156", i64 2) to i64))
+  %t35 = call i64 @ctrl_string_append(i64 %t34, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.153", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.153", i64 2) to i64))
   %t36 = call i64 @ctrl_integer_to_string(i64 %t20)
   %t37 = call i64 @ctrl_string_append(i64 %t35, i64 %t36)
   call void @ctrl_drop(i64 %t36)
-  %t38 = call i64 @ctrl_string_append(i64 %t37, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.157", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.157", i64 2) to i64))
+  %t38 = call i64 @ctrl_string_append(i64 %t37, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.154", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.154", i64 2) to i64))
   %t39 = call tailcc i64 @"util.plural"(i64 %t20)
   %t40 = call i64 @ctrl_string_append(i64 %t38, i64 %t39)
   call void @ctrl_drop(i64 %t39)
@@ -30781,7 +30471,7 @@ then169:
   %t178 = getelementptr i64, ptr %t177, i64 0
   %t179 = load i64, ptr %t178
   %t180 = inttoptr i64 %t179 to ptr
-  %t181 = call tailcc i64 %t180(i64 %t176, i64 %t173, i64 %arg5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.158", i64 2) to i64))
+  %t181 = call tailcc i64 %t180(i64 %t176, i64 %t173, i64 %arg5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.155", i64 2) to i64))
   %t182 = load i64, ptr @ctrl_unwinding
   %t183 = icmp ne i64 %t182, 0
   br i1 %t183, label %leave184, label %carry184
@@ -30895,8 +30585,8 @@ then236:
   call void @ctrl_drop(i64 %t237)
   %t241 = load i64, ptr %slot12
   store i64 0, ptr %slot12
-  %t242 = call i64 @ctrl_string_append(i64 %t241, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.155", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.155", i64 2) to i64))
+  %t242 = call i64 @ctrl_string_append(i64 %t241, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.152", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.152", i64 2) to i64))
   %t243 = inttoptr i64 %ev2 to ptr
   %t244 = getelementptr i64, ptr %t243, i64 1
   %t245 = load i64, ptr %t244
@@ -31009,8 +30699,8 @@ matched217:
   call void @ctrl_drop(i64 %t296)
   %t298 = load i64, ptr %slot12
   call void @ctrl_dup(i64 %t298)
-  %t299 = call i64 @ctrl_string_equal(i64 %t298, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.122", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.122", i64 2) to i64))
+  %t299 = call i64 @ctrl_string_equal(i64 %t298, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.119", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.119", i64 2) to i64))
   call void @ctrl_drop(i64 %t298)
   store i64 %t299, ptr %slot297
   %t301 = icmp ne i64 %t299, 0
@@ -31018,8 +30708,8 @@ matched217:
 more300:
   %t302 = load i64, ptr %slot12
   call void @ctrl_dup(i64 %t302)
-  %t303 = call i64 @ctrl_string_equal(i64 %t302, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.159", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.159", i64 2) to i64))
+  %t303 = call i64 @ctrl_string_equal(i64 %t302, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.156", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.156", i64 2) to i64))
   call void @ctrl_drop(i64 %t302)
   store i64 %t303, ptr %slot297
   br label %done300
@@ -31138,13 +30828,13 @@ then353:
   call void @ctrl_drop(i64 %t354)
   %t358 = load i64, ptr %slot12
   store i64 0, ptr %slot12
-  %t359 = call i64 @ctrl_string_append(i64 %t358, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.156", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.156", i64 2) to i64))
+  %t359 = call i64 @ctrl_string_append(i64 %t358, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.153", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.153", i64 2) to i64))
   %t360 = call i64 @ctrl_integer_to_string(i64 %t347)
   %t361 = call i64 @ctrl_string_append(i64 %t359, i64 %t360)
   call void @ctrl_drop(i64 %t360)
-  %t362 = call i64 @ctrl_string_append(i64 %t361, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.157", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.157", i64 2) to i64))
+  %t362 = call i64 @ctrl_string_append(i64 %t361, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.154", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.154", i64 2) to i64))
   %t363 = call tailcc i64 @"util.plural"(i64 %t347)
   %t364 = call i64 @ctrl_string_append(i64 %t362, i64 %t363)
   call void @ctrl_drop(i64 %t363)
@@ -31575,8 +31265,8 @@ fits33:
   call void @ctrl_drop(i64 %t37)
   %t41 = load i64, ptr %slot7
   store i64 0, ptr %slot7
-  %t42 = call i64 @ctrl_string_append(i64 %t41, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.160", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.160", i64 2) to i64))
+  %t42 = call i64 @ctrl_string_append(i64 %t41, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.157", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.157", i64 2) to i64))
   %t43 = inttoptr i64 %ev1 to ptr
   %t44 = getelementptr i64, ptr %t43, i64 1
   %t45 = load i64, ptr %t44
@@ -31770,13 +31460,13 @@ then23:
   call void @ctrl_drop(i64 %t24)
   %t28 = load i64, ptr %slot12
   store i64 0, ptr %slot12
-  %t29 = call i64 @ctrl_string_append(i64 %t28, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.156", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.156", i64 2) to i64))
+  %t29 = call i64 @ctrl_string_append(i64 %t28, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.153", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.153", i64 2) to i64))
   %t30 = call i64 @ctrl_integer_to_string(i64 %t17)
   %t31 = call i64 @ctrl_string_append(i64 %t29, i64 %t30)
   call void @ctrl_drop(i64 %t30)
-  %t32 = call i64 @ctrl_string_append(i64 %t31, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.157", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.157", i64 2) to i64))
+  %t32 = call i64 @ctrl_string_append(i64 %t31, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.154", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.154", i64 2) to i64))
   %t33 = call tailcc i64 @"util.plural"(i64 %t17)
   %t34 = call i64 @ctrl_string_append(i64 %t32, i64 %t33)
   call void @ctrl_drop(i64 %t33)
@@ -31892,8 +31582,8 @@ carry85:
   store i64 %t82, ptr %slot92
   %t94 = load i64, ptr %slot12
   call void @ctrl_dup(i64 %t94)
-  %t95 = call i64 @ctrl_string_equal(i64 %t94, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.159", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.159", i64 2) to i64))
+  %t95 = call i64 @ctrl_string_equal(i64 %t94, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.156", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.156", i64 2) to i64))
   call void @ctrl_drop(i64 %t94)
   store i64 %t95, ptr %slot93
   %t97 = icmp ne i64 %t95, 0
@@ -31955,7 +31645,7 @@ then116:
   %t125 = getelementptr i64, ptr %t124, i64 0
   %t126 = load i64, ptr %t125
   %t127 = inttoptr i64 %t126 to ptr
-  %t128 = call tailcc i64 %t127(i64 %t123, i64 %t120, i64 %arg5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.161", i64 2) to i64))
+  %t128 = call tailcc i64 %t127(i64 %t123, i64 %t120, i64 %arg5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.158", i64 2) to i64))
   %t129 = load i64, ptr @ctrl_unwinding
   %t130 = icmp ne i64 %t129, 0
   br i1 %t130, label %leave131, label %carry131
@@ -32059,8 +31749,8 @@ entry:
   store i64 %arg1, ptr %slot2
   %t3 = load i64, ptr %slot2
   store i64 0, ptr %slot2
-  %t4 = call i64 @ctrl_string_equal(i64 %t3, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.122", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.122", i64 2) to i64))
+  %t4 = call i64 @ctrl_string_equal(i64 %t3, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.119", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.119", i64 2) to i64))
   call void @ctrl_drop(i64 %t3)
   %t5 = icmp ne i64 %t4, 0
   br i1 %t5, label %then6, label %else6
@@ -32710,7 +32400,7 @@ done91:
   %t216 = getelementptr i64, ptr %t215, i64 0
   %t217 = load i64, ptr %t216
   %t218 = inttoptr i64 %t217 to ptr
-  %t219 = call tailcc i64 %t218(i64 %t214, i64 %t211, i64 %t21, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.162", i64 2) to i64))
+  %t219 = call tailcc i64 %t218(i64 %t214, i64 %t211, i64 %t21, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.159", i64 2) to i64))
   %t220 = load i64, ptr @ctrl_unwinding
   %t221 = icmp ne i64 %t220, 0
   br i1 %t221, label %leave222, label %carry222
@@ -32805,7 +32495,7 @@ fits256:
   %t271 = getelementptr i64, ptr %t270, i64 0
   %t272 = load i64, ptr %t271
   %t273 = inttoptr i64 %t272 to ptr
-  %t274 = call tailcc i64 %t273(i64 %t269, i64 %t266, i64 %t259, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.162", i64 2) to i64))
+  %t274 = call tailcc i64 %t273(i64 %t269, i64 %t266, i64 %t259, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.159", i64 2) to i64))
   %t275 = load i64, ptr @ctrl_unwinding
   %t276 = icmp ne i64 %t275, 0
   br i1 %t276, label %leave277, label %carry277
@@ -32888,7 +32578,7 @@ fits305:
   %t320 = getelementptr i64, ptr %t319, i64 0
   %t321 = load i64, ptr %t320
   %t322 = inttoptr i64 %t321 to ptr
-  %t323 = call tailcc i64 %t322(i64 %t318, i64 %t315, i64 %t308, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.162", i64 2) to i64))
+  %t323 = call tailcc i64 %t322(i64 %t318, i64 %t315, i64 %t308, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.159", i64 2) to i64))
   %t324 = load i64, ptr @ctrl_unwinding
   %t325 = icmp ne i64 %t324, 0
   br i1 %t325, label %leave326, label %carry326
@@ -33150,8 +32840,8 @@ then32:
   %t44 = load i64, ptr %t43
   call void @ctrl_dup(i64 %t44)
   call void @ctrl_drop(i64 %t41)
-  %t45 = call i64 @ctrl_string_append(i64 %t44, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.163", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.163", i64 2) to i64))
+  %t45 = call i64 @ctrl_string_append(i64 %t44, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.160", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.160", i64 2) to i64))
   %t46 = inttoptr i64 %ev2 to ptr
   %t47 = getelementptr i64, ptr %t46, i64 1
   %t48 = load i64, ptr %t47
@@ -33305,8 +32995,8 @@ fits119:
   %t134 = load i64, ptr %t133
   call void @ctrl_dup(i64 %t134)
   call void @ctrl_drop(i64 %t131)
-  %t135 = call i64 @ctrl_string_append(i64 %t134, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.164", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.164", i64 2) to i64))
+  %t135 = call i64 @ctrl_string_append(i64 %t134, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.161", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.161", i64 2) to i64))
   %t136 = inttoptr i64 %ev2 to ptr
   %t137 = getelementptr i64, ptr %t136, i64 1
   %t138 = load i64, ptr %t137
@@ -33503,7 +33193,7 @@ then23:
   %t36 = getelementptr i64, ptr %t35, i64 0
   %t37 = load i64, ptr %t36
   %t38 = inttoptr i64 %t37 to ptr
-  %t39 = call tailcc i64 %t38(i64 %t34, i64 %t27, i64 %t31, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.165", i64 2) to i64))
+  %t39 = call tailcc i64 %t38(i64 %t34, i64 %t27, i64 %t31, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.162", i64 2) to i64))
   %t40 = load i64, ptr @ctrl_unwinding
   %t41 = icmp ne i64 %t40, 0
   br i1 %t41, label %leave42, label %carry42
@@ -34341,19 +34031,19 @@ entry:
   %slot31 = alloca i64
   %slot34 = alloca i64
   %slot36 = alloca i64
-  %slot43 = alloca i64
-  %slot48 = alloca i64
-  %slot77 = alloca i64
-  %slot107 = alloca i64
-  %slot141 = alloca i64
-  %slot170 = alloca i64
-  %slot180 = alloca i64
-  %slot210 = alloca i64
-  %slot248 = alloca i64
-  %slot284 = alloca i64
-  %slot349 = alloca i64
-  %slot380 = alloca i64
-  %slot387 = alloca i64
+  %slot42 = alloca i64
+  %slot47 = alloca i64
+  %slot76 = alloca i64
+  %slot106 = alloca i64
+  %slot140 = alloca i64
+  %slot169 = alloca i64
+  %slot179 = alloca i64
+  %slot209 = alloca i64
+  %slot247 = alloca i64
+  %slot283 = alloca i64
+  %slot348 = alloca i64
+  %slot379 = alloca i64
+  %slot386 = alloca i64
   store i64 %arg3, ptr %slot6
   store i64 %arg4, ptr %slot7
   store i64 %arg5, ptr %slot8
@@ -34396,723 +34086,720 @@ entry:
   %t40 = load i64, ptr %t39
   call void @ctrl_dup(i64 %t40)
   call void @ctrl_drop(i64 %t37)
-  %t41 = call i64 @ctrl_map_insert_owned(i64 %t40, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.114", i64 2) to i64), i64 ptrtoint (ptr getelementptr (i64, ptr @"str.167", i64 2) to i64), i64 2, i64 3)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.167", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.114", i64 2) to i64))
-  %t42 = call i64 @ctrl_map_insert_owned(i64 %t41, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.116", i64 2) to i64), i64 ptrtoint (ptr getelementptr (i64, ptr @"str.166", i64 2) to i64), i64 2, i64 3)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.166", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.116", i64 2) to i64))
-  store i64 %t42, ptr %slot43
-  %t44 = load i64, ptr %slot19
-  call void @ctrl_dup(i64 %t44)
-  %t45 = call tailcc i64 @"world.intrinsicsOf"(i64 %t44)
-  %t46 = load i64, ptr %slot43
-  store i64 0, ptr %slot43
-  %t47 = call tailcc i64 @"standard/list.fold$oo"(i64 %t45, i64 %t46, i64 ptrtoint (ptr getelementptr (i64, ptr @"world.intrinsic$cell", i64 2) to i64))
-  store i64 %t47, ptr %slot48
-  %t49 = load i64, ptr %slot19
-  call void @ctrl_dup(i64 %t49)
-  %t50 = load i64, ptr %slot8
+  %t41 = call i64 @ctrl_map_insert_owned(i64 %t40, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.113", i64 2) to i64), i64 ptrtoint (ptr getelementptr (i64, ptr @"str.163", i64 2) to i64), i64 2, i64 3)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.163", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.113", i64 2) to i64))
+  store i64 %t41, ptr %slot42
+  %t43 = load i64, ptr %slot19
+  call void @ctrl_dup(i64 %t43)
+  %t44 = call tailcc i64 @"world.intrinsicsOf"(i64 %t43)
+  %t45 = load i64, ptr %slot42
+  store i64 0, ptr %slot42
+  %t46 = call tailcc i64 @"standard/list.fold$oo"(i64 %t44, i64 %t45, i64 ptrtoint (ptr getelementptr (i64, ptr @"world.intrinsic$cell", i64 2) to i64))
+  store i64 %t46, ptr %slot47
+  %t48 = load i64, ptr %slot19
+  call void @ctrl_dup(i64 %t48)
+  %t49 = load i64, ptr %slot8
   store i64 0, ptr %slot8
-  %t51 = load i64, ptr %slot48
-  store i64 0, ptr %slot48
-  %t52 = load i64, ptr %slot36
+  %t50 = load i64, ptr %slot47
+  store i64 0, ptr %slot47
+  %t51 = load i64, ptr %slot36
   store i64 0, ptr %slot36
-  %t53 = call i64 @ctrl_unshared(i64 %t52, i64 8)
-  %t54 = inttoptr i64 %t53 to ptr
-  %t55 = getelementptr i64, ptr %t54, i64 3
-  store i64 %t51, ptr %t55
+  %t52 = call i64 @ctrl_unshared(i64 %t51, i64 8)
+  %t53 = inttoptr i64 %t52 to ptr
+  %t54 = getelementptr i64, ptr %t53, i64 3
+  store i64 %t50, ptr %t54
+  %t55 = call tailcc i64 @"world.noNames"()
   %t56 = call tailcc i64 @"world.noNames"()
-  %t57 = call tailcc i64 @"world.noNames"()
-  %t58 = call i64 @ctrl_object(i64 72, i64 507)
-  %t59 = inttoptr i64 %t58 to ptr
-  %t60 = getelementptr i64, ptr %t59, i64 0
-  store i64 %t57, ptr %t60
-  %t61 = inttoptr i64 %t58 to ptr
-  %t62 = getelementptr i64, ptr %t61, i64 1
-  store i64 %t49, ptr %t62
-  %t63 = inttoptr i64 %t58 to ptr
-  %t64 = getelementptr i64, ptr %t63, i64 2
-  store i64 %t15, ptr %t64
-  %t65 = inttoptr i64 %t58 to ptr
-  %t66 = getelementptr i64, ptr %t65, i64 3
-  store i64 %t56, ptr %t66
-  %t67 = inttoptr i64 %t58 to ptr
-  %t68 = getelementptr i64, ptr %t67, i64 4
-  store i64 0, ptr %t68
-  %t69 = inttoptr i64 %t58 to ptr
-  %t70 = getelementptr i64, ptr %t69, i64 5
-  store i64 0, ptr %t70
-  %t71 = inttoptr i64 %t58 to ptr
-  %t72 = getelementptr i64, ptr %t71, i64 6
-  store i64 0, ptr %t72
-  %t73 = inttoptr i64 %t58 to ptr
-  %t74 = getelementptr i64, ptr %t73, i64 7
-  store i64 %t50, ptr %t74
-  %t75 = inttoptr i64 %t58 to ptr
-  %t76 = getelementptr i64, ptr %t75, i64 8
-  store i64 %t53, ptr %t76
-  store i64 %t58, ptr %slot77
-  %t78 = load i64, ptr %slot27
+  %t57 = call i64 @ctrl_object(i64 72, i64 507)
+  %t58 = inttoptr i64 %t57 to ptr
+  %t59 = getelementptr i64, ptr %t58, i64 0
+  store i64 %t56, ptr %t59
+  %t60 = inttoptr i64 %t57 to ptr
+  %t61 = getelementptr i64, ptr %t60, i64 1
+  store i64 %t48, ptr %t61
+  %t62 = inttoptr i64 %t57 to ptr
+  %t63 = getelementptr i64, ptr %t62, i64 2
+  store i64 %t15, ptr %t63
+  %t64 = inttoptr i64 %t57 to ptr
+  %t65 = getelementptr i64, ptr %t64, i64 3
+  store i64 %t55, ptr %t65
+  %t66 = inttoptr i64 %t57 to ptr
+  %t67 = getelementptr i64, ptr %t66, i64 4
+  store i64 0, ptr %t67
+  %t68 = inttoptr i64 %t57 to ptr
+  %t69 = getelementptr i64, ptr %t68, i64 5
+  store i64 0, ptr %t69
+  %t70 = inttoptr i64 %t57 to ptr
+  %t71 = getelementptr i64, ptr %t70, i64 6
+  store i64 0, ptr %t71
+  %t72 = inttoptr i64 %t57 to ptr
+  %t73 = getelementptr i64, ptr %t72, i64 7
+  store i64 %t49, ptr %t73
+  %t74 = inttoptr i64 %t57 to ptr
+  %t75 = getelementptr i64, ptr %t74, i64 8
+  store i64 %t52, ptr %t75
+  store i64 %t57, ptr %slot76
+  %t77 = load i64, ptr %slot27
   store i64 0, ptr %slot27
-  %t79 = load i64, ptr %slot77
-  store i64 0, ptr %slot77
-  %t80 = load i64, ptr %slot6
-  call void @ctrl_dup(i64 %t80)
+  %t78 = load i64, ptr %slot76
+  store i64 0, ptr %slot76
+  %t79 = load i64, ptr %slot6
+  call void @ctrl_dup(i64 %t79)
   call void @ctrl_dup(i64 %ev1)
   call void @ctrl_dup(i64 %ev2)
-  %t81 = call i64 @ctrl_object(i64 32, i64 14)
-  %t82 = inttoptr i64 %t81 to ptr
-  %t83 = getelementptr i64, ptr %t82, i64 0
-  store i64 ptrtoint (ptr @"world.declare$lambda.41" to i64), ptr %t83
-  %t84 = inttoptr i64 %t81 to ptr
-  %t85 = getelementptr i64, ptr %t84, i64 1
-  store i64 %t80, ptr %t85
-  %t86 = inttoptr i64 %t81 to ptr
-  %t87 = getelementptr i64, ptr %t86, i64 2
-  store i64 %ev1, ptr %t87
-  %t88 = inttoptr i64 %t81 to ptr
-  %t89 = getelementptr i64, ptr %t88, i64 3
-  store i64 %ev2, ptr %t89
-  %t90 = call tailcc i64 @"standard/list.fold$oo"(i64 %t78, i64 %t79, i64 %t81)
-  %t91 = load i64, ptr @ctrl_unwinding
-  %t92 = icmp ne i64 %t91, 0
-  br i1 %t92, label %leave93, label %carry93
-leave93:
-  %t94 = load i64, ptr %slot77
+  %t80 = call i64 @ctrl_object(i64 32, i64 14)
+  %t81 = inttoptr i64 %t80 to ptr
+  %t82 = getelementptr i64, ptr %t81, i64 0
+  store i64 ptrtoint (ptr @"world.declare$lambda.41" to i64), ptr %t82
+  %t83 = inttoptr i64 %t80 to ptr
+  %t84 = getelementptr i64, ptr %t83, i64 1
+  store i64 %t79, ptr %t84
+  %t85 = inttoptr i64 %t80 to ptr
+  %t86 = getelementptr i64, ptr %t85, i64 2
+  store i64 %ev1, ptr %t86
+  %t87 = inttoptr i64 %t80 to ptr
+  %t88 = getelementptr i64, ptr %t87, i64 3
+  store i64 %ev2, ptr %t88
+  %t89 = call tailcc i64 @"standard/list.fold$oo"(i64 %t77, i64 %t78, i64 %t80)
+  %t90 = load i64, ptr @ctrl_unwinding
+  %t91 = icmp ne i64 %t90, 0
+  br i1 %t91, label %leave92, label %carry92
+leave92:
+  %t93 = load i64, ptr %slot76
+  call void @ctrl_drop(i64 %t93)
+  %t94 = load i64, ptr %slot47
   call void @ctrl_drop(i64 %t94)
-  %t95 = load i64, ptr %slot48
+  %t95 = load i64, ptr %slot42
   call void @ctrl_drop(i64 %t95)
-  %t96 = load i64, ptr %slot43
+  %t96 = load i64, ptr %slot36
   call void @ctrl_drop(i64 %t96)
-  %t97 = load i64, ptr %slot36
+  %t97 = load i64, ptr %slot34
   call void @ctrl_drop(i64 %t97)
-  %t98 = load i64, ptr %slot34
+  %t98 = load i64, ptr %slot31
   call void @ctrl_drop(i64 %t98)
-  %t99 = load i64, ptr %slot31
+  %t99 = load i64, ptr %slot27
   call void @ctrl_drop(i64 %t99)
-  %t100 = load i64, ptr %slot27
+  %t100 = load i64, ptr %slot23
   call void @ctrl_drop(i64 %t100)
-  %t101 = load i64, ptr %slot23
+  %t101 = load i64, ptr %slot19
   call void @ctrl_drop(i64 %t101)
-  %t102 = load i64, ptr %slot19
+  %t102 = load i64, ptr %slot10
   call void @ctrl_drop(i64 %t102)
-  %t103 = load i64, ptr %slot10
+  %t103 = load i64, ptr %slot8
   call void @ctrl_drop(i64 %t103)
-  %t104 = load i64, ptr %slot8
+  %t104 = load i64, ptr %slot7
   call void @ctrl_drop(i64 %t104)
-  %t105 = load i64, ptr %slot7
+  %t105 = load i64, ptr %slot6
   call void @ctrl_drop(i64 %t105)
-  %t106 = load i64, ptr %slot6
-  call void @ctrl_drop(i64 %t106)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
   br label %unwind
-carry93:
-  store i64 %t90, ptr %slot107
-  %t108 = load i64, ptr %slot31
-  call void @ctrl_dup(i64 %t108)
-  %t109 = load i64, ptr %slot6
+carry92:
+  store i64 %t89, ptr %slot106
+  %t107 = load i64, ptr %slot31
+  call void @ctrl_dup(i64 %t107)
+  %t108 = load i64, ptr %slot6
   store i64 0, ptr %slot6
-  %t110 = load i64, ptr %slot107
-  store i64 0, ptr %slot107
-  %t111 = call i64 @ctrl_object(i64 16, i64 3)
-  %t112 = inttoptr i64 %t111 to ptr
-  %t113 = getelementptr i64, ptr %t112, i64 0
-  store i64 %t110, ptr %t113
-  %t114 = inttoptr i64 %t111 to ptr
-  %t115 = getelementptr i64, ptr %t114, i64 1
-  store i64 %t109, ptr %t115
+  %t109 = load i64, ptr %slot106
+  store i64 0, ptr %slot106
+  %t110 = call i64 @ctrl_object(i64 16, i64 3)
+  %t111 = inttoptr i64 %t110 to ptr
+  %t112 = getelementptr i64, ptr %t111, i64 0
+  store i64 %t109, ptr %t112
+  %t113 = inttoptr i64 %t110 to ptr
+  %t114 = getelementptr i64, ptr %t113, i64 1
+  store i64 %t108, ptr %t114
   call void @ctrl_dup(i64 %ev1)
   call void @ctrl_dup(i64 %ev2)
-  %t116 = call i64 @ctrl_object(i64 24, i64 6)
-  %t117 = inttoptr i64 %t116 to ptr
-  %t118 = getelementptr i64, ptr %t117, i64 0
-  store i64 ptrtoint (ptr @"world.declare$lambda.42" to i64), ptr %t118
-  %t119 = inttoptr i64 %t116 to ptr
-  %t120 = getelementptr i64, ptr %t119, i64 1
-  store i64 %ev1, ptr %t120
-  %t121 = inttoptr i64 %t116 to ptr
-  %t122 = getelementptr i64, ptr %t121, i64 2
-  store i64 %ev2, ptr %t122
-  %t123 = call tailcc i64 @"standard/list.fold$oo"(i64 %t108, i64 %t111, i64 %t116)
-  %t124 = load i64, ptr @ctrl_unwinding
-  %t125 = icmp ne i64 %t124, 0
-  br i1 %t125, label %leave126, label %carry126
-leave126:
-  %t127 = load i64, ptr %slot107
+  %t115 = call i64 @ctrl_object(i64 24, i64 6)
+  %t116 = inttoptr i64 %t115 to ptr
+  %t117 = getelementptr i64, ptr %t116, i64 0
+  store i64 ptrtoint (ptr @"world.declare$lambda.42" to i64), ptr %t117
+  %t118 = inttoptr i64 %t115 to ptr
+  %t119 = getelementptr i64, ptr %t118, i64 1
+  store i64 %ev1, ptr %t119
+  %t120 = inttoptr i64 %t115 to ptr
+  %t121 = getelementptr i64, ptr %t120, i64 2
+  store i64 %ev2, ptr %t121
+  %t122 = call tailcc i64 @"standard/list.fold$oo"(i64 %t107, i64 %t110, i64 %t115)
+  %t123 = load i64, ptr @ctrl_unwinding
+  %t124 = icmp ne i64 %t123, 0
+  br i1 %t124, label %leave125, label %carry125
+leave125:
+  %t126 = load i64, ptr %slot106
+  call void @ctrl_drop(i64 %t126)
+  %t127 = load i64, ptr %slot76
   call void @ctrl_drop(i64 %t127)
-  %t128 = load i64, ptr %slot77
+  %t128 = load i64, ptr %slot47
   call void @ctrl_drop(i64 %t128)
-  %t129 = load i64, ptr %slot48
+  %t129 = load i64, ptr %slot42
   call void @ctrl_drop(i64 %t129)
-  %t130 = load i64, ptr %slot43
+  %t130 = load i64, ptr %slot36
   call void @ctrl_drop(i64 %t130)
-  %t131 = load i64, ptr %slot36
+  %t131 = load i64, ptr %slot34
   call void @ctrl_drop(i64 %t131)
-  %t132 = load i64, ptr %slot34
+  %t132 = load i64, ptr %slot31
   call void @ctrl_drop(i64 %t132)
-  %t133 = load i64, ptr %slot31
+  %t133 = load i64, ptr %slot27
   call void @ctrl_drop(i64 %t133)
-  %t134 = load i64, ptr %slot27
+  %t134 = load i64, ptr %slot23
   call void @ctrl_drop(i64 %t134)
-  %t135 = load i64, ptr %slot23
+  %t135 = load i64, ptr %slot19
   call void @ctrl_drop(i64 %t135)
-  %t136 = load i64, ptr %slot19
+  %t136 = load i64, ptr %slot10
   call void @ctrl_drop(i64 %t136)
-  %t137 = load i64, ptr %slot10
+  %t137 = load i64, ptr %slot8
   call void @ctrl_drop(i64 %t137)
-  %t138 = load i64, ptr %slot8
+  %t138 = load i64, ptr %slot7
   call void @ctrl_drop(i64 %t138)
-  %t139 = load i64, ptr %slot7
+  %t139 = load i64, ptr %slot6
   call void @ctrl_drop(i64 %t139)
-  %t140 = load i64, ptr %slot6
-  call void @ctrl_drop(i64 %t140)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
   br label %unwind
-carry126:
-  store i64 %t123, ptr %slot141
-  %t142 = load i64, ptr %slot31
-  call void @ctrl_dup(i64 %t142)
-  %t143 = load i64, ptr %slot141
-  store i64 0, ptr %slot141
+carry125:
+  store i64 %t122, ptr %slot140
+  %t141 = load i64, ptr %slot31
+  call void @ctrl_dup(i64 %t141)
+  %t142 = load i64, ptr %slot140
+  store i64 0, ptr %slot140
   call void @ctrl_dup(i64 %ev1)
   call void @ctrl_dup(i64 %ev2)
-  %t144 = call i64 @ctrl_object(i64 24, i64 6)
-  %t145 = inttoptr i64 %t144 to ptr
-  %t146 = getelementptr i64, ptr %t145, i64 0
-  store i64 ptrtoint (ptr @"world.declare$lambda.43" to i64), ptr %t146
-  %t147 = inttoptr i64 %t144 to ptr
-  %t148 = getelementptr i64, ptr %t147, i64 1
-  store i64 %ev1, ptr %t148
-  %t149 = inttoptr i64 %t144 to ptr
-  %t150 = getelementptr i64, ptr %t149, i64 2
-  store i64 %ev2, ptr %t150
-  %t151 = call tailcc i64 @"standard/list.fold$oo"(i64 %t142, i64 %t143, i64 %t144)
-  %t152 = load i64, ptr @ctrl_unwinding
-  %t153 = icmp ne i64 %t152, 0
-  br i1 %t153, label %leave154, label %carry154
-leave154:
-  %t155 = load i64, ptr %slot141
+  %t143 = call i64 @ctrl_object(i64 24, i64 6)
+  %t144 = inttoptr i64 %t143 to ptr
+  %t145 = getelementptr i64, ptr %t144, i64 0
+  store i64 ptrtoint (ptr @"world.declare$lambda.43" to i64), ptr %t145
+  %t146 = inttoptr i64 %t143 to ptr
+  %t147 = getelementptr i64, ptr %t146, i64 1
+  store i64 %ev1, ptr %t147
+  %t148 = inttoptr i64 %t143 to ptr
+  %t149 = getelementptr i64, ptr %t148, i64 2
+  store i64 %ev2, ptr %t149
+  %t150 = call tailcc i64 @"standard/list.fold$oo"(i64 %t141, i64 %t142, i64 %t143)
+  %t151 = load i64, ptr @ctrl_unwinding
+  %t152 = icmp ne i64 %t151, 0
+  br i1 %t152, label %leave153, label %carry153
+leave153:
+  %t154 = load i64, ptr %slot140
+  call void @ctrl_drop(i64 %t154)
+  %t155 = load i64, ptr %slot106
   call void @ctrl_drop(i64 %t155)
-  %t156 = load i64, ptr %slot107
+  %t156 = load i64, ptr %slot76
   call void @ctrl_drop(i64 %t156)
-  %t157 = load i64, ptr %slot77
+  %t157 = load i64, ptr %slot47
   call void @ctrl_drop(i64 %t157)
-  %t158 = load i64, ptr %slot48
+  %t158 = load i64, ptr %slot42
   call void @ctrl_drop(i64 %t158)
-  %t159 = load i64, ptr %slot43
+  %t159 = load i64, ptr %slot36
   call void @ctrl_drop(i64 %t159)
-  %t160 = load i64, ptr %slot36
+  %t160 = load i64, ptr %slot34
   call void @ctrl_drop(i64 %t160)
-  %t161 = load i64, ptr %slot34
+  %t161 = load i64, ptr %slot31
   call void @ctrl_drop(i64 %t161)
-  %t162 = load i64, ptr %slot31
+  %t162 = load i64, ptr %slot27
   call void @ctrl_drop(i64 %t162)
-  %t163 = load i64, ptr %slot27
+  %t163 = load i64, ptr %slot23
   call void @ctrl_drop(i64 %t163)
-  %t164 = load i64, ptr %slot23
+  %t164 = load i64, ptr %slot19
   call void @ctrl_drop(i64 %t164)
-  %t165 = load i64, ptr %slot19
+  %t165 = load i64, ptr %slot10
   call void @ctrl_drop(i64 %t165)
-  %t166 = load i64, ptr %slot10
+  %t166 = load i64, ptr %slot8
   call void @ctrl_drop(i64 %t166)
-  %t167 = load i64, ptr %slot8
+  %t167 = load i64, ptr %slot7
   call void @ctrl_drop(i64 %t167)
-  %t168 = load i64, ptr %slot7
+  %t168 = load i64, ptr %slot6
   call void @ctrl_drop(i64 %t168)
-  %t169 = load i64, ptr %slot6
-  call void @ctrl_drop(i64 %t169)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
   br label %unwind
-carry154:
-  store i64 %t151, ptr %slot170
-  %t171 = load i64, ptr %slot170
-  call void @ctrl_dup(i64 %t171)
-  %t172 = inttoptr i64 %t171 to ptr
-  %t173 = getelementptr i64, ptr %t172, i64 1
-  %t174 = load i64, ptr %t173
+carry153:
+  store i64 %t150, ptr %slot169
+  %t170 = load i64, ptr %slot169
+  call void @ctrl_dup(i64 %t170)
+  %t171 = inttoptr i64 %t170 to ptr
+  %t172 = getelementptr i64, ptr %t171, i64 1
+  %t173 = load i64, ptr %t172
+  call void @ctrl_dup(i64 %t173)
+  call void @ctrl_drop(i64 %t170)
+  %t174 = load i64, ptr %slot169
   call void @ctrl_dup(i64 %t174)
-  call void @ctrl_drop(i64 %t171)
-  %t175 = load i64, ptr %slot170
-  call void @ctrl_dup(i64 %t175)
-  %t176 = inttoptr i64 %t175 to ptr
-  %t177 = getelementptr i64, ptr %t176, i64 0
-  %t178 = load i64, ptr %t177
-  call void @ctrl_dup(i64 %t178)
-  call void @ctrl_drop(i64 %t175)
-  %t179 = call tailcc i64 @"world.store"(i64 %t174, i64 %t178)
-  store i64 %t179, ptr %slot180
-  %t181 = load i64, ptr %slot180
-  store i64 0, ptr %slot180
-  %t182 = load i64, ptr %slot170
-  call void @ctrl_dup(i64 %t182)
-  %t183 = inttoptr i64 %t182 to ptr
-  %t184 = getelementptr i64, ptr %t183, i64 0
-  %t185 = load i64, ptr %t184
-  call void @ctrl_dup(i64 %t185)
-  call void @ctrl_drop(i64 %t182)
-  %t186 = inttoptr i64 %t185 to ptr
-  %t187 = getelementptr i64, ptr %t186, i64 5
-  %t188 = load i64, ptr %t187
-  call void @ctrl_dup(i64 %t188)
-  call void @ctrl_drop(i64 %t185)
+  %t175 = inttoptr i64 %t174 to ptr
+  %t176 = getelementptr i64, ptr %t175, i64 0
+  %t177 = load i64, ptr %t176
+  call void @ctrl_dup(i64 %t177)
+  call void @ctrl_drop(i64 %t174)
+  %t178 = call tailcc i64 @"world.store"(i64 %t173, i64 %t177)
+  store i64 %t178, ptr %slot179
+  %t180 = load i64, ptr %slot179
+  store i64 0, ptr %slot179
+  %t181 = load i64, ptr %slot169
+  call void @ctrl_dup(i64 %t181)
+  %t182 = inttoptr i64 %t181 to ptr
+  %t183 = getelementptr i64, ptr %t182, i64 0
+  %t184 = load i64, ptr %t183
+  call void @ctrl_dup(i64 %t184)
+  call void @ctrl_drop(i64 %t181)
+  %t185 = inttoptr i64 %t184 to ptr
+  %t186 = getelementptr i64, ptr %t185, i64 5
+  %t187 = load i64, ptr %t186
+  call void @ctrl_dup(i64 %t187)
+  call void @ctrl_drop(i64 %t184)
   call void @ctrl_dup(i64 %ev2)
-  %t189 = call tailcc i64 @"world.withKinds"(i64 %ev2, i64 %t181, i64 %t188)
-  %t190 = load i64, ptr @ctrl_unwinding
-  %t191 = icmp ne i64 %t190, 0
-  br i1 %t191, label %leave192, label %carry192
-leave192:
-  %t193 = load i64, ptr %slot180
+  %t188 = call tailcc i64 @"world.withKinds"(i64 %ev2, i64 %t180, i64 %t187)
+  %t189 = load i64, ptr @ctrl_unwinding
+  %t190 = icmp ne i64 %t189, 0
+  br i1 %t190, label %leave191, label %carry191
+leave191:
+  %t192 = load i64, ptr %slot179
+  call void @ctrl_drop(i64 %t192)
+  %t193 = load i64, ptr %slot169
   call void @ctrl_drop(i64 %t193)
-  %t194 = load i64, ptr %slot170
+  %t194 = load i64, ptr %slot140
   call void @ctrl_drop(i64 %t194)
-  %t195 = load i64, ptr %slot141
+  %t195 = load i64, ptr %slot106
   call void @ctrl_drop(i64 %t195)
-  %t196 = load i64, ptr %slot107
+  %t196 = load i64, ptr %slot76
   call void @ctrl_drop(i64 %t196)
-  %t197 = load i64, ptr %slot77
+  %t197 = load i64, ptr %slot47
   call void @ctrl_drop(i64 %t197)
-  %t198 = load i64, ptr %slot48
+  %t198 = load i64, ptr %slot42
   call void @ctrl_drop(i64 %t198)
-  %t199 = load i64, ptr %slot43
+  %t199 = load i64, ptr %slot36
   call void @ctrl_drop(i64 %t199)
-  %t200 = load i64, ptr %slot36
+  %t200 = load i64, ptr %slot34
   call void @ctrl_drop(i64 %t200)
-  %t201 = load i64, ptr %slot34
+  %t201 = load i64, ptr %slot31
   call void @ctrl_drop(i64 %t201)
-  %t202 = load i64, ptr %slot31
+  %t202 = load i64, ptr %slot27
   call void @ctrl_drop(i64 %t202)
-  %t203 = load i64, ptr %slot27
+  %t203 = load i64, ptr %slot23
   call void @ctrl_drop(i64 %t203)
-  %t204 = load i64, ptr %slot23
+  %t204 = load i64, ptr %slot19
   call void @ctrl_drop(i64 %t204)
-  %t205 = load i64, ptr %slot19
+  %t205 = load i64, ptr %slot10
   call void @ctrl_drop(i64 %t205)
-  %t206 = load i64, ptr %slot10
+  %t206 = load i64, ptr %slot8
   call void @ctrl_drop(i64 %t206)
-  %t207 = load i64, ptr %slot8
+  %t207 = load i64, ptr %slot7
   call void @ctrl_drop(i64 %t207)
-  %t208 = load i64, ptr %slot7
+  %t208 = load i64, ptr %slot6
   call void @ctrl_drop(i64 %t208)
-  %t209 = load i64, ptr %slot6
-  call void @ctrl_drop(i64 %t209)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
   br label %unwind
-carry192:
-  store i64 %t189, ptr %slot210
-  %t211 = load i64, ptr %slot170
-  call void @ctrl_dup(i64 %t211)
-  %t212 = inttoptr i64 %t211 to ptr
-  %t213 = getelementptr i64, ptr %t212, i64 0
-  %t214 = load i64, ptr %t213
-  call void @ctrl_dup(i64 %t214)
-  call void @ctrl_drop(i64 %t211)
-  %t215 = inttoptr i64 %t214 to ptr
-  %t216 = getelementptr i64, ptr %t215, i64 5
-  %t217 = load i64, ptr %t216
-  call void @ctrl_dup(i64 %t217)
-  call void @ctrl_drop(i64 %t214)
-  %t218 = load i64, ptr %slot210
-  store i64 0, ptr %slot210
+carry191:
+  store i64 %t188, ptr %slot209
+  %t210 = load i64, ptr %slot169
+  call void @ctrl_dup(i64 %t210)
+  %t211 = inttoptr i64 %t210 to ptr
+  %t212 = getelementptr i64, ptr %t211, i64 0
+  %t213 = load i64, ptr %t212
+  call void @ctrl_dup(i64 %t213)
+  call void @ctrl_drop(i64 %t210)
+  %t214 = inttoptr i64 %t213 to ptr
+  %t215 = getelementptr i64, ptr %t214, i64 5
+  %t216 = load i64, ptr %t215
+  call void @ctrl_dup(i64 %t216)
+  call void @ctrl_drop(i64 %t213)
+  %t217 = load i64, ptr %slot209
+  store i64 0, ptr %slot209
   call void @ctrl_dup(i64 %ev1)
   call void @ctrl_dup(i64 %ev2)
-  %t219 = call i64 @ctrl_object(i64 24, i64 6)
-  %t220 = inttoptr i64 %t219 to ptr
-  %t221 = getelementptr i64, ptr %t220, i64 0
-  store i64 ptrtoint (ptr @"world.declare$lambda.44" to i64), ptr %t221
-  %t222 = inttoptr i64 %t219 to ptr
-  %t223 = getelementptr i64, ptr %t222, i64 1
-  store i64 %ev1, ptr %t223
-  %t224 = inttoptr i64 %t219 to ptr
-  %t225 = getelementptr i64, ptr %t224, i64 2
-  store i64 %ev2, ptr %t225
-  %t226 = call tailcc i64 @"standard/list.fold$oo"(i64 %t217, i64 %t218, i64 %t219)
-  %t227 = load i64, ptr @ctrl_unwinding
-  %t228 = icmp ne i64 %t227, 0
-  br i1 %t228, label %leave229, label %carry229
-leave229:
-  %t230 = load i64, ptr %slot210
+  %t218 = call i64 @ctrl_object(i64 24, i64 6)
+  %t219 = inttoptr i64 %t218 to ptr
+  %t220 = getelementptr i64, ptr %t219, i64 0
+  store i64 ptrtoint (ptr @"world.declare$lambda.44" to i64), ptr %t220
+  %t221 = inttoptr i64 %t218 to ptr
+  %t222 = getelementptr i64, ptr %t221, i64 1
+  store i64 %ev1, ptr %t222
+  %t223 = inttoptr i64 %t218 to ptr
+  %t224 = getelementptr i64, ptr %t223, i64 2
+  store i64 %ev2, ptr %t224
+  %t225 = call tailcc i64 @"standard/list.fold$oo"(i64 %t216, i64 %t217, i64 %t218)
+  %t226 = load i64, ptr @ctrl_unwinding
+  %t227 = icmp ne i64 %t226, 0
+  br i1 %t227, label %leave228, label %carry228
+leave228:
+  %t229 = load i64, ptr %slot209
+  call void @ctrl_drop(i64 %t229)
+  %t230 = load i64, ptr %slot179
   call void @ctrl_drop(i64 %t230)
-  %t231 = load i64, ptr %slot180
+  %t231 = load i64, ptr %slot169
   call void @ctrl_drop(i64 %t231)
-  %t232 = load i64, ptr %slot170
+  %t232 = load i64, ptr %slot140
   call void @ctrl_drop(i64 %t232)
-  %t233 = load i64, ptr %slot141
+  %t233 = load i64, ptr %slot106
   call void @ctrl_drop(i64 %t233)
-  %t234 = load i64, ptr %slot107
+  %t234 = load i64, ptr %slot76
   call void @ctrl_drop(i64 %t234)
-  %t235 = load i64, ptr %slot77
+  %t235 = load i64, ptr %slot47
   call void @ctrl_drop(i64 %t235)
-  %t236 = load i64, ptr %slot48
+  %t236 = load i64, ptr %slot42
   call void @ctrl_drop(i64 %t236)
-  %t237 = load i64, ptr %slot43
+  %t237 = load i64, ptr %slot36
   call void @ctrl_drop(i64 %t237)
-  %t238 = load i64, ptr %slot36
+  %t238 = load i64, ptr %slot34
   call void @ctrl_drop(i64 %t238)
-  %t239 = load i64, ptr %slot34
+  %t239 = load i64, ptr %slot31
   call void @ctrl_drop(i64 %t239)
-  %t240 = load i64, ptr %slot31
+  %t240 = load i64, ptr %slot27
   call void @ctrl_drop(i64 %t240)
-  %t241 = load i64, ptr %slot27
+  %t241 = load i64, ptr %slot23
   call void @ctrl_drop(i64 %t241)
-  %t242 = load i64, ptr %slot23
+  %t242 = load i64, ptr %slot19
   call void @ctrl_drop(i64 %t242)
-  %t243 = load i64, ptr %slot19
+  %t243 = load i64, ptr %slot10
   call void @ctrl_drop(i64 %t243)
-  %t244 = load i64, ptr %slot10
+  %t244 = load i64, ptr %slot8
   call void @ctrl_drop(i64 %t244)
-  %t245 = load i64, ptr %slot8
+  %t245 = load i64, ptr %slot7
   call void @ctrl_drop(i64 %t245)
-  %t246 = load i64, ptr %slot7
+  %t246 = load i64, ptr %slot6
   call void @ctrl_drop(i64 %t246)
-  %t247 = load i64, ptr %slot6
-  call void @ctrl_drop(i64 %t247)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
   br label %unwind
-carry229:
-  store i64 %t226, ptr %slot248
-  %t249 = load i64, ptr %slot31
-  call void @ctrl_dup(i64 %t249)
-  %t250 = load i64, ptr %slot248
-  store i64 0, ptr %slot248
-  %t251 = load i64, ptr %slot170
-  store i64 0, ptr %slot170
+carry228:
+  store i64 %t225, ptr %slot247
+  %t248 = load i64, ptr %slot31
+  call void @ctrl_dup(i64 %t248)
+  %t249 = load i64, ptr %slot247
+  store i64 0, ptr %slot247
+  %t250 = load i64, ptr %slot169
+  store i64 0, ptr %slot169
   call void @ctrl_dup(i64 %ev1)
   call void @ctrl_dup(i64 %ev2)
-  %t252 = call i64 @ctrl_object(i64 32, i64 14)
-  %t253 = inttoptr i64 %t252 to ptr
-  %t254 = getelementptr i64, ptr %t253, i64 0
-  store i64 ptrtoint (ptr @"world.declare$lambda.45" to i64), ptr %t254
-  %t255 = inttoptr i64 %t252 to ptr
-  %t256 = getelementptr i64, ptr %t255, i64 1
-  store i64 %t251, ptr %t256
-  %t257 = inttoptr i64 %t252 to ptr
-  %t258 = getelementptr i64, ptr %t257, i64 2
-  store i64 %ev1, ptr %t258
-  %t259 = inttoptr i64 %t252 to ptr
-  %t260 = getelementptr i64, ptr %t259, i64 3
-  store i64 %ev2, ptr %t260
-  %t261 = call tailcc i64 @"standard/list.fold$oo"(i64 %t249, i64 %t250, i64 %t252)
-  %t262 = load i64, ptr @ctrl_unwinding
-  %t263 = icmp ne i64 %t262, 0
-  br i1 %t263, label %leave264, label %carry264
-leave264:
-  %t265 = load i64, ptr %slot248
+  %t251 = call i64 @ctrl_object(i64 32, i64 14)
+  %t252 = inttoptr i64 %t251 to ptr
+  %t253 = getelementptr i64, ptr %t252, i64 0
+  store i64 ptrtoint (ptr @"world.declare$lambda.45" to i64), ptr %t253
+  %t254 = inttoptr i64 %t251 to ptr
+  %t255 = getelementptr i64, ptr %t254, i64 1
+  store i64 %t250, ptr %t255
+  %t256 = inttoptr i64 %t251 to ptr
+  %t257 = getelementptr i64, ptr %t256, i64 2
+  store i64 %ev1, ptr %t257
+  %t258 = inttoptr i64 %t251 to ptr
+  %t259 = getelementptr i64, ptr %t258, i64 3
+  store i64 %ev2, ptr %t259
+  %t260 = call tailcc i64 @"standard/list.fold$oo"(i64 %t248, i64 %t249, i64 %t251)
+  %t261 = load i64, ptr @ctrl_unwinding
+  %t262 = icmp ne i64 %t261, 0
+  br i1 %t262, label %leave263, label %carry263
+leave263:
+  %t264 = load i64, ptr %slot247
+  call void @ctrl_drop(i64 %t264)
+  %t265 = load i64, ptr %slot209
   call void @ctrl_drop(i64 %t265)
-  %t266 = load i64, ptr %slot210
+  %t266 = load i64, ptr %slot179
   call void @ctrl_drop(i64 %t266)
-  %t267 = load i64, ptr %slot180
+  %t267 = load i64, ptr %slot169
   call void @ctrl_drop(i64 %t267)
-  %t268 = load i64, ptr %slot170
+  %t268 = load i64, ptr %slot140
   call void @ctrl_drop(i64 %t268)
-  %t269 = load i64, ptr %slot141
+  %t269 = load i64, ptr %slot106
   call void @ctrl_drop(i64 %t269)
-  %t270 = load i64, ptr %slot107
+  %t270 = load i64, ptr %slot76
   call void @ctrl_drop(i64 %t270)
-  %t271 = load i64, ptr %slot77
+  %t271 = load i64, ptr %slot47
   call void @ctrl_drop(i64 %t271)
-  %t272 = load i64, ptr %slot48
+  %t272 = load i64, ptr %slot42
   call void @ctrl_drop(i64 %t272)
-  %t273 = load i64, ptr %slot43
+  %t273 = load i64, ptr %slot36
   call void @ctrl_drop(i64 %t273)
-  %t274 = load i64, ptr %slot36
+  %t274 = load i64, ptr %slot34
   call void @ctrl_drop(i64 %t274)
-  %t275 = load i64, ptr %slot34
+  %t275 = load i64, ptr %slot31
   call void @ctrl_drop(i64 %t275)
-  %t276 = load i64, ptr %slot31
+  %t276 = load i64, ptr %slot27
   call void @ctrl_drop(i64 %t276)
-  %t277 = load i64, ptr %slot27
+  %t277 = load i64, ptr %slot23
   call void @ctrl_drop(i64 %t277)
-  %t278 = load i64, ptr %slot23
+  %t278 = load i64, ptr %slot19
   call void @ctrl_drop(i64 %t278)
-  %t279 = load i64, ptr %slot19
+  %t279 = load i64, ptr %slot10
   call void @ctrl_drop(i64 %t279)
-  %t280 = load i64, ptr %slot10
+  %t280 = load i64, ptr %slot8
   call void @ctrl_drop(i64 %t280)
-  %t281 = load i64, ptr %slot8
+  %t281 = load i64, ptr %slot7
   call void @ctrl_drop(i64 %t281)
-  %t282 = load i64, ptr %slot7
+  %t282 = load i64, ptr %slot6
   call void @ctrl_drop(i64 %t282)
-  %t283 = load i64, ptr %slot6
-  call void @ctrl_drop(i64 %t283)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
   br label %unwind
-carry264:
-  store i64 %t261, ptr %slot284
-  %t285 = load i64, ptr %slot31
+carry263:
+  store i64 %t260, ptr %slot283
+  %t284 = load i64, ptr %slot31
   store i64 0, ptr %slot31
-  %t286 = load i64, ptr %slot284
-  call void @ctrl_dup(i64 %t286)
-  %t287 = load i64, ptr %slot284
-  store i64 0, ptr %slot284
-  %t288 = load i64, ptr %slot19
-  call void @ctrl_dup(i64 %t288)
+  %t285 = load i64, ptr %slot283
+  call void @ctrl_dup(i64 %t285)
+  %t286 = load i64, ptr %slot283
+  store i64 0, ptr %slot283
+  %t287 = load i64, ptr %slot19
+  call void @ctrl_dup(i64 %t287)
   call void @ctrl_dup(i64 %ev2)
-  %t289 = call tailcc i64 @"world.scopeOf"(i64 %ev2, i64 %t287, i64 %t288)
-  %t290 = load i64, ptr @ctrl_unwinding
-  %t291 = icmp ne i64 %t290, 0
-  br i1 %t291, label %leave292, label %carry292
-leave292:
-  call void @ctrl_drop(i64 %t286)
+  %t288 = call tailcc i64 @"world.scopeOf"(i64 %ev2, i64 %t286, i64 %t287)
+  %t289 = load i64, ptr @ctrl_unwinding
+  %t290 = icmp ne i64 %t289, 0
+  br i1 %t290, label %leave291, label %carry291
+leave291:
   call void @ctrl_drop(i64 %t285)
-  %t293 = load i64, ptr %slot284
+  call void @ctrl_drop(i64 %t284)
+  %t292 = load i64, ptr %slot283
+  call void @ctrl_drop(i64 %t292)
+  %t293 = load i64, ptr %slot247
   call void @ctrl_drop(i64 %t293)
-  %t294 = load i64, ptr %slot248
+  %t294 = load i64, ptr %slot209
   call void @ctrl_drop(i64 %t294)
-  %t295 = load i64, ptr %slot210
+  %t295 = load i64, ptr %slot179
   call void @ctrl_drop(i64 %t295)
-  %t296 = load i64, ptr %slot180
+  %t296 = load i64, ptr %slot169
   call void @ctrl_drop(i64 %t296)
-  %t297 = load i64, ptr %slot170
+  %t297 = load i64, ptr %slot140
   call void @ctrl_drop(i64 %t297)
-  %t298 = load i64, ptr %slot141
+  %t298 = load i64, ptr %slot106
   call void @ctrl_drop(i64 %t298)
-  %t299 = load i64, ptr %slot107
+  %t299 = load i64, ptr %slot76
   call void @ctrl_drop(i64 %t299)
-  %t300 = load i64, ptr %slot77
+  %t300 = load i64, ptr %slot47
   call void @ctrl_drop(i64 %t300)
-  %t301 = load i64, ptr %slot48
+  %t301 = load i64, ptr %slot42
   call void @ctrl_drop(i64 %t301)
-  %t302 = load i64, ptr %slot43
+  %t302 = load i64, ptr %slot36
   call void @ctrl_drop(i64 %t302)
-  %t303 = load i64, ptr %slot36
+  %t303 = load i64, ptr %slot34
   call void @ctrl_drop(i64 %t303)
-  %t304 = load i64, ptr %slot34
+  %t304 = load i64, ptr %slot31
   call void @ctrl_drop(i64 %t304)
-  %t305 = load i64, ptr %slot31
+  %t305 = load i64, ptr %slot27
   call void @ctrl_drop(i64 %t305)
-  %t306 = load i64, ptr %slot27
+  %t306 = load i64, ptr %slot23
   call void @ctrl_drop(i64 %t306)
-  %t307 = load i64, ptr %slot23
+  %t307 = load i64, ptr %slot19
   call void @ctrl_drop(i64 %t307)
-  %t308 = load i64, ptr %slot19
+  %t308 = load i64, ptr %slot10
   call void @ctrl_drop(i64 %t308)
-  %t309 = load i64, ptr %slot10
+  %t309 = load i64, ptr %slot8
   call void @ctrl_drop(i64 %t309)
-  %t310 = load i64, ptr %slot8
+  %t310 = load i64, ptr %slot7
   call void @ctrl_drop(i64 %t310)
-  %t311 = load i64, ptr %slot7
+  %t311 = load i64, ptr %slot6
   call void @ctrl_drop(i64 %t311)
-  %t312 = load i64, ptr %slot6
-  call void @ctrl_drop(i64 %t312)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
   br label %unwind
-carry292:
-  %t313 = call i64 @ctrl_object(i64 16, i64 3)
-  %t314 = inttoptr i64 %t313 to ptr
-  %t315 = getelementptr i64, ptr %t314, i64 0
-  store i64 %t289, ptr %t315
-  %t316 = inttoptr i64 %t313 to ptr
-  %t317 = getelementptr i64, ptr %t316, i64 1
-  store i64 %t286, ptr %t317
+carry291:
+  %t312 = call i64 @ctrl_object(i64 16, i64 3)
+  %t313 = inttoptr i64 %t312 to ptr
+  %t314 = getelementptr i64, ptr %t313, i64 0
+  store i64 %t288, ptr %t314
+  %t315 = inttoptr i64 %t312 to ptr
+  %t316 = getelementptr i64, ptr %t315, i64 1
+  store i64 %t285, ptr %t316
   call void @ctrl_dup(i64 %ev1)
   call void @ctrl_dup(i64 %ev2)
-  %t318 = call i64 @ctrl_object(i64 24, i64 6)
-  %t319 = inttoptr i64 %t318 to ptr
-  %t320 = getelementptr i64, ptr %t319, i64 0
-  store i64 ptrtoint (ptr @"world.declare$lambda.46" to i64), ptr %t320
-  %t321 = inttoptr i64 %t318 to ptr
-  %t322 = getelementptr i64, ptr %t321, i64 1
-  store i64 %ev1, ptr %t322
-  %t323 = inttoptr i64 %t318 to ptr
-  %t324 = getelementptr i64, ptr %t323, i64 2
-  store i64 %ev2, ptr %t324
-  %t325 = call tailcc i64 @"standard/list.fold$oo"(i64 %t285, i64 %t313, i64 %t318)
-  %t326 = load i64, ptr @ctrl_unwinding
-  %t327 = icmp ne i64 %t326, 0
-  br i1 %t327, label %leave328, label %carry328
-leave328:
-  %t329 = load i64, ptr %slot284
+  %t317 = call i64 @ctrl_object(i64 24, i64 6)
+  %t318 = inttoptr i64 %t317 to ptr
+  %t319 = getelementptr i64, ptr %t318, i64 0
+  store i64 ptrtoint (ptr @"world.declare$lambda.46" to i64), ptr %t319
+  %t320 = inttoptr i64 %t317 to ptr
+  %t321 = getelementptr i64, ptr %t320, i64 1
+  store i64 %ev1, ptr %t321
+  %t322 = inttoptr i64 %t317 to ptr
+  %t323 = getelementptr i64, ptr %t322, i64 2
+  store i64 %ev2, ptr %t323
+  %t324 = call tailcc i64 @"standard/list.fold$oo"(i64 %t284, i64 %t312, i64 %t317)
+  %t325 = load i64, ptr @ctrl_unwinding
+  %t326 = icmp ne i64 %t325, 0
+  br i1 %t326, label %leave327, label %carry327
+leave327:
+  %t328 = load i64, ptr %slot283
+  call void @ctrl_drop(i64 %t328)
+  %t329 = load i64, ptr %slot247
   call void @ctrl_drop(i64 %t329)
-  %t330 = load i64, ptr %slot248
+  %t330 = load i64, ptr %slot209
   call void @ctrl_drop(i64 %t330)
-  %t331 = load i64, ptr %slot210
+  %t331 = load i64, ptr %slot179
   call void @ctrl_drop(i64 %t331)
-  %t332 = load i64, ptr %slot180
+  %t332 = load i64, ptr %slot169
   call void @ctrl_drop(i64 %t332)
-  %t333 = load i64, ptr %slot170
+  %t333 = load i64, ptr %slot140
   call void @ctrl_drop(i64 %t333)
-  %t334 = load i64, ptr %slot141
+  %t334 = load i64, ptr %slot106
   call void @ctrl_drop(i64 %t334)
-  %t335 = load i64, ptr %slot107
+  %t335 = load i64, ptr %slot76
   call void @ctrl_drop(i64 %t335)
-  %t336 = load i64, ptr %slot77
+  %t336 = load i64, ptr %slot47
   call void @ctrl_drop(i64 %t336)
-  %t337 = load i64, ptr %slot48
+  %t337 = load i64, ptr %slot42
   call void @ctrl_drop(i64 %t337)
-  %t338 = load i64, ptr %slot43
+  %t338 = load i64, ptr %slot36
   call void @ctrl_drop(i64 %t338)
-  %t339 = load i64, ptr %slot36
+  %t339 = load i64, ptr %slot34
   call void @ctrl_drop(i64 %t339)
-  %t340 = load i64, ptr %slot34
+  %t340 = load i64, ptr %slot31
   call void @ctrl_drop(i64 %t340)
-  %t341 = load i64, ptr %slot31
+  %t341 = load i64, ptr %slot27
   call void @ctrl_drop(i64 %t341)
-  %t342 = load i64, ptr %slot27
+  %t342 = load i64, ptr %slot23
   call void @ctrl_drop(i64 %t342)
-  %t343 = load i64, ptr %slot23
+  %t343 = load i64, ptr %slot19
   call void @ctrl_drop(i64 %t343)
-  %t344 = load i64, ptr %slot19
+  %t344 = load i64, ptr %slot10
   call void @ctrl_drop(i64 %t344)
-  %t345 = load i64, ptr %slot10
+  %t345 = load i64, ptr %slot8
   call void @ctrl_drop(i64 %t345)
-  %t346 = load i64, ptr %slot8
+  %t346 = load i64, ptr %slot7
   call void @ctrl_drop(i64 %t346)
-  %t347 = load i64, ptr %slot7
+  %t347 = load i64, ptr %slot6
   call void @ctrl_drop(i64 %t347)
-  %t348 = load i64, ptr %slot6
-  call void @ctrl_drop(i64 %t348)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
   br label %unwind
-carry328:
-  store i64 %t325, ptr %slot349
-  %t350 = load i64, ptr %slot349
-  call void @ctrl_dup(i64 %t350)
-  %t351 = inttoptr i64 %t350 to ptr
-  %t352 = getelementptr i64, ptr %t351, i64 0
-  %t353 = load i64, ptr %t352
-  call void @ctrl_dup(i64 %t353)
-  call void @ctrl_drop(i64 %t350)
-  %t354 = load i64, ptr %slot23
+carry327:
+  store i64 %t324, ptr %slot348
+  %t349 = load i64, ptr %slot348
+  call void @ctrl_dup(i64 %t349)
+  %t350 = inttoptr i64 %t349 to ptr
+  %t351 = getelementptr i64, ptr %t350, i64 0
+  %t352 = load i64, ptr %t351
+  call void @ctrl_dup(i64 %t352)
+  call void @ctrl_drop(i64 %t349)
+  %t353 = load i64, ptr %slot23
   store i64 0, ptr %slot23
   call void @ctrl_dup(i64 %ev2)
-  %t355 = call tailcc i64 @"world.exportNames"(i64 %ev2, i64 %t353, i64 %t354)
-  %t356 = load i64, ptr @ctrl_unwinding
-  %t357 = icmp ne i64 %t356, 0
-  br i1 %t357, label %leave358, label %carry358
-leave358:
-  %t359 = load i64, ptr %slot349
+  %t354 = call tailcc i64 @"world.exportNames"(i64 %ev2, i64 %t352, i64 %t353)
+  %t355 = load i64, ptr @ctrl_unwinding
+  %t356 = icmp ne i64 %t355, 0
+  br i1 %t356, label %leave357, label %carry357
+leave357:
+  %t358 = load i64, ptr %slot348
+  call void @ctrl_drop(i64 %t358)
+  %t359 = load i64, ptr %slot283
   call void @ctrl_drop(i64 %t359)
-  %t360 = load i64, ptr %slot284
+  %t360 = load i64, ptr %slot247
   call void @ctrl_drop(i64 %t360)
-  %t361 = load i64, ptr %slot248
+  %t361 = load i64, ptr %slot209
   call void @ctrl_drop(i64 %t361)
-  %t362 = load i64, ptr %slot210
+  %t362 = load i64, ptr %slot179
   call void @ctrl_drop(i64 %t362)
-  %t363 = load i64, ptr %slot180
+  %t363 = load i64, ptr %slot169
   call void @ctrl_drop(i64 %t363)
-  %t364 = load i64, ptr %slot170
+  %t364 = load i64, ptr %slot140
   call void @ctrl_drop(i64 %t364)
-  %t365 = load i64, ptr %slot141
+  %t365 = load i64, ptr %slot106
   call void @ctrl_drop(i64 %t365)
-  %t366 = load i64, ptr %slot107
+  %t366 = load i64, ptr %slot76
   call void @ctrl_drop(i64 %t366)
-  %t367 = load i64, ptr %slot77
+  %t367 = load i64, ptr %slot47
   call void @ctrl_drop(i64 %t367)
-  %t368 = load i64, ptr %slot48
+  %t368 = load i64, ptr %slot42
   call void @ctrl_drop(i64 %t368)
-  %t369 = load i64, ptr %slot43
+  %t369 = load i64, ptr %slot36
   call void @ctrl_drop(i64 %t369)
-  %t370 = load i64, ptr %slot36
+  %t370 = load i64, ptr %slot34
   call void @ctrl_drop(i64 %t370)
-  %t371 = load i64, ptr %slot34
+  %t371 = load i64, ptr %slot31
   call void @ctrl_drop(i64 %t371)
-  %t372 = load i64, ptr %slot31
+  %t372 = load i64, ptr %slot27
   call void @ctrl_drop(i64 %t372)
-  %t373 = load i64, ptr %slot27
+  %t373 = load i64, ptr %slot23
   call void @ctrl_drop(i64 %t373)
-  %t374 = load i64, ptr %slot23
+  %t374 = load i64, ptr %slot19
   call void @ctrl_drop(i64 %t374)
-  %t375 = load i64, ptr %slot19
+  %t375 = load i64, ptr %slot10
   call void @ctrl_drop(i64 %t375)
-  %t376 = load i64, ptr %slot10
+  %t376 = load i64, ptr %slot8
   call void @ctrl_drop(i64 %t376)
-  %t377 = load i64, ptr %slot8
+  %t377 = load i64, ptr %slot7
   call void @ctrl_drop(i64 %t377)
-  %t378 = load i64, ptr %slot7
+  %t378 = load i64, ptr %slot6
   call void @ctrl_drop(i64 %t378)
-  %t379 = load i64, ptr %slot6
-  call void @ctrl_drop(i64 %t379)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
   br label %unwind
-carry358:
-  store i64 %t355, ptr %slot380
-  %t381 = load i64, ptr %slot349
-  store i64 0, ptr %slot349
-  %t382 = inttoptr i64 %t381 to ptr
-  %t383 = getelementptr i64, ptr %t382, i64 1
-  %t384 = load i64, ptr %t383
-  call void @ctrl_dup(i64 %t384)
-  call void @ctrl_drop(i64 %t381)
-  %t385 = load i64, ptr %slot380
-  store i64 0, ptr %slot380
-  %t386 = call tailcc i64 @"world.store"(i64 %t384, i64 %t385)
-  store i64 %t386, ptr %slot387
-  %t388 = load i64, ptr %slot387
-  call void @ctrl_dup(i64 %t388)
-  %t389 = inttoptr i64 %t388 to ptr
-  %t390 = getelementptr i64, ptr %t389, i64 3
-  %t391 = load i64, ptr %t390
-  call void @ctrl_dup(i64 %t391)
-  call void @ctrl_drop(i64 %t388)
-  %t392 = load i64, ptr %slot19
+carry357:
+  store i64 %t354, ptr %slot379
+  %t380 = load i64, ptr %slot348
+  store i64 0, ptr %slot348
+  %t381 = inttoptr i64 %t380 to ptr
+  %t382 = getelementptr i64, ptr %t381, i64 1
+  %t383 = load i64, ptr %t382
+  call void @ctrl_dup(i64 %t383)
+  call void @ctrl_drop(i64 %t380)
+  %t384 = load i64, ptr %slot379
+  store i64 0, ptr %slot379
+  %t385 = call tailcc i64 @"world.store"(i64 %t383, i64 %t384)
+  store i64 %t385, ptr %slot386
+  %t387 = load i64, ptr %slot386
+  call void @ctrl_dup(i64 %t387)
+  %t388 = inttoptr i64 %t387 to ptr
+  %t389 = getelementptr i64, ptr %t388, i64 3
+  %t390 = load i64, ptr %t389
+  call void @ctrl_dup(i64 %t390)
+  call void @ctrl_drop(i64 %t387)
+  %t391 = load i64, ptr %slot19
   store i64 0, ptr %slot19
-  %t393 = call i64 @ctrl_list_push_owned(i64 %t391, i64 %t392, i64 1)
-  call void @ctrl_drop(i64 %t392)
-  %t394 = load i64, ptr %slot387
-  store i64 0, ptr %slot387
-  %t395 = call i64 @ctrl_unshared(i64 %t394, i64 8)
-  %t396 = inttoptr i64 %t395 to ptr
-  %t397 = getelementptr i64, ptr %t396, i64 3
-  store i64 %t393, ptr %t397
-  %t398 = load i64, ptr %slot387
+  %t392 = call i64 @ctrl_list_push_owned(i64 %t390, i64 %t391, i64 1)
+  call void @ctrl_drop(i64 %t391)
+  %t393 = load i64, ptr %slot386
+  store i64 0, ptr %slot386
+  %t394 = call i64 @ctrl_unshared(i64 %t393, i64 8)
+  %t395 = inttoptr i64 %t394 to ptr
+  %t396 = getelementptr i64, ptr %t395, i64 3
+  store i64 %t392, ptr %t396
+  %t397 = load i64, ptr %slot386
+  call void @ctrl_drop(i64 %t397)
+  %t398 = load i64, ptr %slot379
   call void @ctrl_drop(i64 %t398)
-  %t399 = load i64, ptr %slot380
+  %t399 = load i64, ptr %slot348
   call void @ctrl_drop(i64 %t399)
-  %t400 = load i64, ptr %slot349
+  %t400 = load i64, ptr %slot283
   call void @ctrl_drop(i64 %t400)
-  %t401 = load i64, ptr %slot284
+  %t401 = load i64, ptr %slot247
   call void @ctrl_drop(i64 %t401)
-  %t402 = load i64, ptr %slot248
+  %t402 = load i64, ptr %slot209
   call void @ctrl_drop(i64 %t402)
-  %t403 = load i64, ptr %slot210
+  %t403 = load i64, ptr %slot179
   call void @ctrl_drop(i64 %t403)
-  %t404 = load i64, ptr %slot180
+  %t404 = load i64, ptr %slot169
   call void @ctrl_drop(i64 %t404)
-  %t405 = load i64, ptr %slot170
+  %t405 = load i64, ptr %slot140
   call void @ctrl_drop(i64 %t405)
-  %t406 = load i64, ptr %slot141
+  %t406 = load i64, ptr %slot106
   call void @ctrl_drop(i64 %t406)
-  %t407 = load i64, ptr %slot107
+  %t407 = load i64, ptr %slot76
   call void @ctrl_drop(i64 %t407)
-  %t408 = load i64, ptr %slot77
+  %t408 = load i64, ptr %slot47
   call void @ctrl_drop(i64 %t408)
-  %t409 = load i64, ptr %slot48
+  %t409 = load i64, ptr %slot42
   call void @ctrl_drop(i64 %t409)
-  %t410 = load i64, ptr %slot43
+  %t410 = load i64, ptr %slot36
   call void @ctrl_drop(i64 %t410)
-  %t411 = load i64, ptr %slot36
+  %t411 = load i64, ptr %slot34
   call void @ctrl_drop(i64 %t411)
-  %t412 = load i64, ptr %slot34
+  %t412 = load i64, ptr %slot31
   call void @ctrl_drop(i64 %t412)
-  %t413 = load i64, ptr %slot31
+  %t413 = load i64, ptr %slot27
   call void @ctrl_drop(i64 %t413)
-  %t414 = load i64, ptr %slot27
+  %t414 = load i64, ptr %slot23
   call void @ctrl_drop(i64 %t414)
-  %t415 = load i64, ptr %slot23
+  %t415 = load i64, ptr %slot19
   call void @ctrl_drop(i64 %t415)
-  %t416 = load i64, ptr %slot19
+  %t416 = load i64, ptr %slot10
   call void @ctrl_drop(i64 %t416)
-  %t417 = load i64, ptr %slot10
+  %t417 = load i64, ptr %slot8
   call void @ctrl_drop(i64 %t417)
-  %t418 = load i64, ptr %slot8
+  %t418 = load i64, ptr %slot7
   call void @ctrl_drop(i64 %t418)
-  %t419 = load i64, ptr %slot7
+  %t419 = load i64, ptr %slot6
   call void @ctrl_drop(i64 %t419)
-  %t420 = load i64, ptr %slot6
-  call void @ctrl_drop(i64 %t420)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  ret i64 %t395
+  ret i64 %t394
 arm12:
   unreachable
 unwind:
@@ -35164,46 +34851,46 @@ entry:
   %t1 = call i64 @ctrl_object(i64 16, i64 3)
   %t2 = inttoptr i64 %t1 to ptr
   %t3 = getelementptr i64, ptr %t2, i64 0
-  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.135", i64 2) to i64), ptr %t3
+  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.132", i64 2) to i64), ptr %t3
   %t4 = inttoptr i64 %t1 to ptr
   %t5 = getelementptr i64, ptr %t4, i64 1
-  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.136", i64 2) to i64), ptr %t5
-  %t6 = call i64 @ctrl_map_insert_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.135", i64 2) to i64), i64 %t1, i64 2, i64 3)
+  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.133", i64 2) to i64), ptr %t5
+  %t6 = call i64 @ctrl_map_insert_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.132", i64 2) to i64), i64 %t1, i64 2, i64 3)
   call void @ctrl_drop(i64 %t1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.135", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.132", i64 2) to i64))
   %t7 = call i64 @ctrl_object(i64 16, i64 3)
   %t8 = inttoptr i64 %t7 to ptr
   %t9 = getelementptr i64, ptr %t8, i64 0
-  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.137", i64 2) to i64), ptr %t9
+  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.134", i64 2) to i64), ptr %t9
   %t10 = inttoptr i64 %t7 to ptr
   %t11 = getelementptr i64, ptr %t10, i64 1
-  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.136", i64 2) to i64), ptr %t11
-  %t12 = call i64 @ctrl_map_insert_owned(i64 %t6, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.137", i64 2) to i64), i64 %t7, i64 2, i64 3)
+  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.133", i64 2) to i64), ptr %t11
+  %t12 = call i64 @ctrl_map_insert_owned(i64 %t6, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.134", i64 2) to i64), i64 %t7, i64 2, i64 3)
   call void @ctrl_drop(i64 %t7)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.137", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.134", i64 2) to i64))
   store i64 %t12, ptr %slot13
   %t14 = load i64, ptr %slot13
   store i64 0, ptr %slot13
   %t15 = call i64 @ctrl_object(i64 16, i64 3)
   %t16 = inttoptr i64 %t15 to ptr
   %t17 = getelementptr i64, ptr %t16, i64 0
-  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.139", i64 2) to i64), ptr %t17
+  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.136", i64 2) to i64), ptr %t17
   %t18 = inttoptr i64 %t15 to ptr
   %t19 = getelementptr i64, ptr %t18, i64 1
-  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.140", i64 2) to i64), ptr %t19
-  %t20 = call i64 @ctrl_map_insert_owned(i64 %t14, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.139", i64 2) to i64), i64 %t15, i64 2, i64 3)
+  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.137", i64 2) to i64), ptr %t19
+  %t20 = call i64 @ctrl_map_insert_owned(i64 %t14, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.136", i64 2) to i64), i64 %t15, i64 2, i64 3)
   call void @ctrl_drop(i64 %t15)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.139", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.136", i64 2) to i64))
   %t21 = call i64 @ctrl_object(i64 16, i64 3)
   %t22 = inttoptr i64 %t21 to ptr
   %t23 = getelementptr i64, ptr %t22, i64 0
-  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.141", i64 2) to i64), ptr %t23
+  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.138", i64 2) to i64), ptr %t23
   %t24 = inttoptr i64 %t21 to ptr
   %t25 = getelementptr i64, ptr %t24, i64 1
-  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.140", i64 2) to i64), ptr %t25
-  %t26 = call i64 @ctrl_map_insert_owned(i64 %t20, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.141", i64 2) to i64), i64 %t21, i64 2, i64 3)
+  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.137", i64 2) to i64), ptr %t25
+  %t26 = call i64 @ctrl_map_insert_owned(i64 %t20, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.138", i64 2) to i64), i64 %t21, i64 2, i64 3)
   call void @ctrl_drop(i64 %t21)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.141", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.138", i64 2) to i64))
   store i64 %t26, ptr %slot27
   %t28 = call tailcc i64 @"world.noNames"()
   %t29 = load i64, ptr %slot27
@@ -35225,22 +34912,22 @@ entry:
   store i64 %arg1, ptr %slot2
   %t3 = load i64, ptr %slot2
   call void @ctrl_dup(i64 %t3)
-  %t4 = call i64 @ctrl_string_equal(i64 %t3, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.168", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.168", i64 2) to i64))
+  %t4 = call i64 @ctrl_string_equal(i64 %t3, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.164", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.164", i64 2) to i64))
   call void @ctrl_drop(i64 %t3)
   %t5 = icmp ne i64 %t4, 0
   br i1 %t5, label %then6, label %else6
 then6:
-  %t7 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.169", i64 2) to i64), i64 1)
+  %t7 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.165", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.165", i64 2) to i64))
+  %t8 = call i64 @ctrl_list_push_owned(i64 %t7, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.166", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.166", i64 2) to i64))
+  %t9 = call i64 @ctrl_list_push_owned(i64 %t8, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.167", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.167", i64 2) to i64))
+  %t10 = call i64 @ctrl_list_push_owned(i64 %t9, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.168", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.168", i64 2) to i64))
+  %t11 = call i64 @ctrl_list_push_owned(i64 %t10, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.169", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.169", i64 2) to i64))
-  %t8 = call i64 @ctrl_list_push_owned(i64 %t7, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.170", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.170", i64 2) to i64))
-  %t9 = call i64 @ctrl_list_push_owned(i64 %t8, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.171", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.171", i64 2) to i64))
-  %t10 = call i64 @ctrl_list_push_owned(i64 %t9, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.172", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.172", i64 2) to i64))
-  %t11 = call i64 @ctrl_list_push_owned(i64 %t10, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.173", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.173", i64 2) to i64))
   %t12 = load i64, ptr %slot2
   call void @ctrl_drop(i64 %t12)
   ret i64 %t11
@@ -35249,20 +34936,20 @@ else6:
 done6:
   %t13 = load i64, ptr %slot2
   call void @ctrl_dup(i64 %t13)
-  %t14 = call i64 @ctrl_string_equal(i64 %t13, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.174", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.174", i64 2) to i64))
+  %t14 = call i64 @ctrl_string_equal(i64 %t13, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.170", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.170", i64 2) to i64))
   call void @ctrl_drop(i64 %t13)
   %t15 = icmp ne i64 %t14, 0
   br i1 %t15, label %then16, label %else16
 then16:
-  %t17 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.169", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.169", i64 2) to i64))
-  %t18 = call i64 @ctrl_list_push_owned(i64 %t17, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.175", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.175", i64 2) to i64))
-  %t19 = call i64 @ctrl_list_push_owned(i64 %t18, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.176", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.176", i64 2) to i64))
-  %t20 = call i64 @ctrl_list_push_owned(i64 %t19, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.177", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.177", i64 2) to i64))
+  %t17 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.165", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.165", i64 2) to i64))
+  %t18 = call i64 @ctrl_list_push_owned(i64 %t17, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.171", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.171", i64 2) to i64))
+  %t19 = call i64 @ctrl_list_push_owned(i64 %t18, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.172", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.172", i64 2) to i64))
+  %t20 = call i64 @ctrl_list_push_owned(i64 %t19, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.173", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.173", i64 2) to i64))
   %t21 = load i64, ptr %slot2
   call void @ctrl_drop(i64 %t21)
   ret i64 %t20
@@ -35271,18 +34958,18 @@ else16:
 done16:
   %t22 = load i64, ptr %slot2
   call void @ctrl_dup(i64 %t22)
-  %t23 = call i64 @ctrl_string_equal(i64 %t22, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.178", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.178", i64 2) to i64))
+  %t23 = call i64 @ctrl_string_equal(i64 %t22, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.174", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.174", i64 2) to i64))
   call void @ctrl_drop(i64 %t22)
   %t24 = icmp ne i64 %t23, 0
   br i1 %t24, label %then25, label %else25
 then25:
-  %t26 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.179", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.179", i64 2) to i64))
-  %t27 = call i64 @ctrl_list_push_owned(i64 %t26, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.180", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.180", i64 2) to i64))
-  %t28 = call i64 @ctrl_list_push_owned(i64 %t27, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.181", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.181", i64 2) to i64))
+  %t26 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.175", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.175", i64 2) to i64))
+  %t27 = call i64 @ctrl_list_push_owned(i64 %t26, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.176", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.176", i64 2) to i64))
+  %t28 = call i64 @ctrl_list_push_owned(i64 %t27, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.177", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.177", i64 2) to i64))
   %t29 = load i64, ptr %slot2
   call void @ctrl_drop(i64 %t29)
   ret i64 %t28
@@ -35291,22 +34978,22 @@ else25:
 done25:
   %t30 = load i64, ptr %slot2
   call void @ctrl_dup(i64 %t30)
-  %t31 = call i64 @ctrl_string_equal(i64 %t30, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.182", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.182", i64 2) to i64))
+  %t31 = call i64 @ctrl_string_equal(i64 %t30, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.178", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.178", i64 2) to i64))
   call void @ctrl_drop(i64 %t30)
   %t32 = icmp ne i64 %t31, 0
   br i1 %t32, label %then33, label %else33
 then33:
-  %t34 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.183", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.183", i64 2) to i64))
-  %t35 = call i64 @ctrl_list_push_owned(i64 %t34, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.184", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.184", i64 2) to i64))
-  %t36 = call i64 @ctrl_list_push_owned(i64 %t35, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.172", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.172", i64 2) to i64))
-  %t37 = call i64 @ctrl_list_push_owned(i64 %t36, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.185", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.185", i64 2) to i64))
-  %t38 = call i64 @ctrl_list_push_owned(i64 %t37, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.186", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.186", i64 2) to i64))
+  %t34 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.179", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.179", i64 2) to i64))
+  %t35 = call i64 @ctrl_list_push_owned(i64 %t34, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.180", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.180", i64 2) to i64))
+  %t36 = call i64 @ctrl_list_push_owned(i64 %t35, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.168", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.168", i64 2) to i64))
+  %t37 = call i64 @ctrl_list_push_owned(i64 %t36, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.181", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.181", i64 2) to i64))
+  %t38 = call i64 @ctrl_list_push_owned(i64 %t37, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.182", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.182", i64 2) to i64))
   %t39 = load i64, ptr %slot2
   call void @ctrl_drop(i64 %t39)
   ret i64 %t38
@@ -35315,16 +35002,16 @@ else33:
 done33:
   %t40 = load i64, ptr %slot2
   call void @ctrl_dup(i64 %t40)
-  %t41 = call i64 @ctrl_string_equal(i64 %t40, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.187", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.187", i64 2) to i64))
+  %t41 = call i64 @ctrl_string_equal(i64 %t40, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.183", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.183", i64 2) to i64))
   call void @ctrl_drop(i64 %t40)
   %t42 = icmp ne i64 %t41, 0
   br i1 %t42, label %then43, label %else43
 then43:
-  %t44 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.188", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.188", i64 2) to i64))
-  %t45 = call i64 @ctrl_list_push_owned(i64 %t44, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.120", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.120", i64 2) to i64))
+  %t44 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.184", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.184", i64 2) to i64))
+  %t45 = call i64 @ctrl_list_push_owned(i64 %t44, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.117", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.117", i64 2) to i64))
   %t46 = load i64, ptr %slot2
   call void @ctrl_drop(i64 %t46)
   ret i64 %t45
@@ -35332,39 +35019,49 @@ else43:
   br label %done43
 done43:
   %t47 = load i64, ptr %slot2
-  store i64 0, ptr %slot2
-  %t48 = call i64 @ctrl_string_equal(i64 %t47, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.117", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.117", i64 2) to i64))
+  call void @ctrl_dup(i64 %t47)
+  %t48 = call i64 @ctrl_string_equal(i64 %t47, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.114", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.114", i64 2) to i64))
   call void @ctrl_drop(i64 %t47)
   %t49 = icmp ne i64 %t48, 0
   br i1 %t49, label %then50, label %else50
 then50:
-  %t51 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.189", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.189", i64 2) to i64))
-  %t52 = call i64 @ctrl_list_push_owned(i64 %t51, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.190", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.190", i64 2) to i64))
-  %t53 = call i64 @ctrl_list_push_owned(i64 %t52, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.191", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.191", i64 2) to i64))
-  %t54 = call i64 @ctrl_list_push_owned(i64 %t53, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.192", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.192", i64 2) to i64))
-  %t55 = call i64 @ctrl_list_push_owned(i64 %t54, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.193", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.193", i64 2) to i64))
-  %t56 = call i64 @ctrl_list_push_owned(i64 %t55, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.194", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.194", i64 2) to i64))
-  %t57 = call i64 @ctrl_list_push_owned(i64 %t56, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.195", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.195", i64 2) to i64))
-  %t58 = call i64 @ctrl_list_push_owned(i64 %t57, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.196", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.196", i64 2) to i64))
-  %t59 = call i64 @ctrl_list_push_owned(i64 %t58, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.197", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.197", i64 2) to i64))
-  %t60 = load i64, ptr %slot2
-  call void @ctrl_drop(i64 %t60)
-  ret i64 %t59
+  %t51 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.185", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.185", i64 2) to i64))
+  %t52 = call i64 @ctrl_list_push_owned(i64 %t51, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.186", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.186", i64 2) to i64))
+  %t53 = call i64 @ctrl_list_push_owned(i64 %t52, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.187", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.187", i64 2) to i64))
+  %t54 = call i64 @ctrl_list_push_owned(i64 %t53, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.188", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.188", i64 2) to i64))
+  %t55 = load i64, ptr %slot2
+  call void @ctrl_drop(i64 %t55)
+  ret i64 %t54
 else50:
   br label %done50
 done50:
-  %t61 = load i64, ptr %slot2
-  call void @ctrl_drop(i64 %t61)
+  %t56 = load i64, ptr %slot2
+  store i64 0, ptr %slot2
+  %t57 = call i64 @ctrl_string_equal(i64 %t56, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.189", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.189", i64 2) to i64))
+  call void @ctrl_drop(i64 %t56)
+  %t58 = icmp ne i64 %t57, 0
+  br i1 %t58, label %then59, label %else59
+then59:
+  %t60 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.190", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.190", i64 2) to i64))
+  %t61 = call i64 @ctrl_list_push_owned(i64 %t60, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.187", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.187", i64 2) to i64))
+  %t62 = call i64 @ctrl_list_push_owned(i64 %t61, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.191", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.191", i64 2) to i64))
+  %t63 = load i64, ptr %slot2
+  call void @ctrl_drop(i64 %t63)
+  ret i64 %t62
+else59:
+  br label %done59
+done59:
+  %t64 = load i64, ptr %slot2
+  call void @ctrl_drop(i64 %t64)
   ret i64 0
 }
 
@@ -35397,13 +35094,13 @@ entry:
 define internal tailcc i64 @"world.standardHome"(i64 %arg1) {
 entry:
   %slot2 = alloca i64
-  %slot59 = alloca i64
-  %slot68 = alloca i64
+  %slot69 = alloca i64
+  %slot78 = alloca i64
   store i64 %arg1, ptr %slot2
   %t3 = load i64, ptr %slot2
   call void @ctrl_dup(i64 %t3)
-  %t4 = call i64 @ctrl_string_equal(i64 %t3, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.173", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.173", i64 2) to i64))
+  %t4 = call i64 @ctrl_string_equal(i64 %t3, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.169", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.169", i64 2) to i64))
   call void @ctrl_drop(i64 %t3)
   %t5 = icmp ne i64 %t4, 0
   br i1 %t5, label %then6, label %else6
@@ -35414,14 +35111,14 @@ then6:
 else6:
   br label %done6
 done6:
-  %t8 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.198", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.198", i64 2) to i64))
-  %t9 = call i64 @ctrl_list_push_owned(i64 %t8, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.199", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.199", i64 2) to i64))
-  %t10 = call i64 @ctrl_list_push_owned(i64 %t9, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.200", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.200", i64 2) to i64))
-  %t11 = call i64 @ctrl_list_push_owned(i64 %t10, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.201", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.201", i64 2) to i64))
+  %t8 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.192", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.192", i64 2) to i64))
+  %t9 = call i64 @ctrl_list_push_owned(i64 %t8, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.193", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.193", i64 2) to i64))
+  %t10 = call i64 @ctrl_list_push_owned(i64 %t9, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.194", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.194", i64 2) to i64))
+  %t11 = call i64 @ctrl_list_push_owned(i64 %t10, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.195", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.195", i64 2) to i64))
   %t12 = load i64, ptr %slot2
   call void @ctrl_dup(i64 %t12)
   %t13 = call i64 @ctrl_list_contains(i64 %t11, i64 %t12, i64 2)
@@ -35436,19 +35133,19 @@ then15:
   store i64 1, ptr %t18
   %t19 = inttoptr i64 %t16 to ptr
   %t20 = getelementptr i64, ptr %t19, i64 1
-  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.168", i64 2) to i64), ptr %t20
+  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.164", i64 2) to i64), ptr %t20
   %t21 = load i64, ptr %slot2
   call void @ctrl_drop(i64 %t21)
   ret i64 %t16
 else15:
   br label %done15
 done15:
-  %t22 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.202", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.202", i64 2) to i64))
-  %t23 = call i64 @ctrl_list_push_owned(i64 %t22, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.203", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.203", i64 2) to i64))
-  %t24 = call i64 @ctrl_list_push_owned(i64 %t23, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.204", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.204", i64 2) to i64))
+  %t22 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.196", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.196", i64 2) to i64))
+  %t23 = call i64 @ctrl_list_push_owned(i64 %t22, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.197", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.197", i64 2) to i64))
+  %t24 = call i64 @ctrl_list_push_owned(i64 %t23, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.198", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.198", i64 2) to i64))
   %t25 = load i64, ptr %slot2
   call void @ctrl_dup(i64 %t25)
   %t26 = call i64 @ctrl_list_contains(i64 %t24, i64 %t25, i64 2)
@@ -35463,111 +35160,132 @@ then28:
   store i64 1, ptr %t31
   %t32 = inttoptr i64 %t29 to ptr
   %t33 = getelementptr i64, ptr %t32, i64 1
-  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.117", i64 2) to i64), ptr %t33
+  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.114", i64 2) to i64), ptr %t33
   %t34 = load i64, ptr %slot2
   call void @ctrl_drop(i64 %t34)
   ret i64 %t29
 else28:
   br label %done28
 done28:
-  %t35 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.205", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.205", i64 2) to i64))
-  %t36 = call i64 @ctrl_list_push_owned(i64 %t35, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.206", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.206", i64 2) to i64))
-  %t37 = call i64 @ctrl_list_push_owned(i64 %t36, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.207", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.207", i64 2) to i64))
-  %t38 = call i64 @ctrl_list_push_owned(i64 %t37, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.208", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.208", i64 2) to i64))
-  %t39 = call i64 @ctrl_list_push_owned(i64 %t38, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.209", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.209", i64 2) to i64))
-  %t40 = call i64 @ctrl_list_push_owned(i64 %t39, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.210", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.210", i64 2) to i64))
-  %t41 = call i64 @ctrl_list_push_owned(i64 %t40, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.211", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.211", i64 2) to i64))
-  %t42 = call i64 @ctrl_list_push_owned(i64 %t41, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.212", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.212", i64 2) to i64))
-  %t43 = call i64 @ctrl_list_push_owned(i64 %t42, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.213", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.213", i64 2) to i64))
+  %t35 = load i64, ptr %slot2
+  call void @ctrl_dup(i64 %t35)
+  %t36 = call i64 @ctrl_string_equal(i64 %t35, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.199", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.199", i64 2) to i64))
+  call void @ctrl_drop(i64 %t35)
+  %t37 = icmp ne i64 %t36, 0
+  br i1 %t37, label %then38, label %else38
+then38:
+  %t39 = call i64 @ctrl_object(i64 16, i64 2)
+  %t40 = inttoptr i64 %t39 to ptr
+  %t41 = getelementptr i64, ptr %t40, i64 0
+  store i64 1, ptr %t41
+  %t42 = inttoptr i64 %t39 to ptr
+  %t43 = getelementptr i64, ptr %t42, i64 1
+  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.189", i64 2) to i64), ptr %t43
   %t44 = load i64, ptr %slot2
-  call void @ctrl_dup(i64 %t44)
-  %t45 = call i64 @ctrl_list_contains(i64 %t43, i64 %t44, i64 2)
   call void @ctrl_drop(i64 %t44)
-  call void @ctrl_drop(i64 %t43)
-  %t46 = icmp ne i64 %t45, 0
-  br i1 %t46, label %then47, label %else47
-then47:
-  %t48 = call i64 @ctrl_object(i64 16, i64 2)
-  %t49 = inttoptr i64 %t48 to ptr
-  %t50 = getelementptr i64, ptr %t49, i64 0
-  store i64 1, ptr %t50
-  %t51 = inttoptr i64 %t48 to ptr
-  %t52 = getelementptr i64, ptr %t51, i64 1
-  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.174", i64 2) to i64), ptr %t52
-  %t53 = load i64, ptr %slot2
+  ret i64 %t39
+else38:
+  br label %done38
+done38:
+  %t45 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.200", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.200", i64 2) to i64))
+  %t46 = call i64 @ctrl_list_push_owned(i64 %t45, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.201", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.201", i64 2) to i64))
+  %t47 = call i64 @ctrl_list_push_owned(i64 %t46, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.202", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.202", i64 2) to i64))
+  %t48 = call i64 @ctrl_list_push_owned(i64 %t47, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.203", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.203", i64 2) to i64))
+  %t49 = call i64 @ctrl_list_push_owned(i64 %t48, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.204", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.204", i64 2) to i64))
+  %t50 = call i64 @ctrl_list_push_owned(i64 %t49, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.205", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.205", i64 2) to i64))
+  %t51 = call i64 @ctrl_list_push_owned(i64 %t50, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.206", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.206", i64 2) to i64))
+  %t52 = call i64 @ctrl_list_push_owned(i64 %t51, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.207", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.207", i64 2) to i64))
+  %t53 = call i64 @ctrl_list_push_owned(i64 %t52, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.208", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.208", i64 2) to i64))
+  %t54 = load i64, ptr %slot2
+  call void @ctrl_dup(i64 %t54)
+  %t55 = call i64 @ctrl_list_contains(i64 %t53, i64 %t54, i64 2)
+  call void @ctrl_drop(i64 %t54)
   call void @ctrl_drop(i64 %t53)
-  ret i64 %t48
-else47:
-  br label %done47
-done47:
-  %t54 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.168", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.168", i64 2) to i64))
-  %t55 = call i64 @ctrl_list_push_owned(i64 %t54, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.174", i64 2) to i64), i64 1)
+  %t56 = icmp ne i64 %t55, 0
+  br i1 %t56, label %then57, label %else57
+then57:
+  %t58 = call i64 @ctrl_object(i64 16, i64 2)
+  %t59 = inttoptr i64 %t58 to ptr
+  %t60 = getelementptr i64, ptr %t59, i64 0
+  store i64 1, ptr %t60
+  %t61 = inttoptr i64 %t58 to ptr
+  %t62 = getelementptr i64, ptr %t61, i64 1
+  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.170", i64 2) to i64), ptr %t62
+  %t63 = load i64, ptr %slot2
+  call void @ctrl_drop(i64 %t63)
+  ret i64 %t58
+else57:
+  br label %done57
+done57:
+  %t64 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.164", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.164", i64 2) to i64))
+  %t65 = call i64 @ctrl_list_push_owned(i64 %t64, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.170", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.170", i64 2) to i64))
+  %t66 = call i64 @ctrl_list_push_owned(i64 %t65, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.174", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.174", i64 2) to i64))
-  %t56 = call i64 @ctrl_list_push_owned(i64 %t55, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.178", i64 2) to i64), i64 1)
+  %t67 = call i64 @ctrl_list_push_owned(i64 %t66, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.178", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.178", i64 2) to i64))
-  %t57 = call i64 @ctrl_list_push_owned(i64 %t56, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.182", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.182", i64 2) to i64))
-  %t58 = call i64 @ctrl_list_push_owned(i64 %t57, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.187", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.187", i64 2) to i64))
-  store i64 %t58, ptr %slot59
-  %t60 = load i64, ptr %slot59
-  store i64 0, ptr %slot59
-  %t61 = load i64, ptr %slot2
+  %t68 = call i64 @ctrl_list_push_owned(i64 %t67, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.183", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.183", i64 2) to i64))
+  store i64 %t68, ptr %slot69
+  %t70 = load i64, ptr %slot69
+  store i64 0, ptr %slot69
+  %t71 = load i64, ptr %slot2
   store i64 0, ptr %slot2
-  %t62 = call i64 @ctrl_object(i64 16, i64 2)
-  %t63 = inttoptr i64 %t62 to ptr
-  %t64 = getelementptr i64, ptr %t63, i64 0
-  store i64 ptrtoint (ptr @"world.standardHome$lambda.47" to i64), ptr %t64
-  %t65 = inttoptr i64 %t62 to ptr
-  %t66 = getelementptr i64, ptr %t65, i64 1
-  store i64 %t61, ptr %t66
-  %t67 = call tailcc i64 @"standard/list.filter$o"(i64 %t60, i64 %t62)
-  store i64 %t67, ptr %slot68
-  %t69 = load i64, ptr %slot68
-  call void @ctrl_dup(i64 %t69)
-  %t70 = call i64 @ctrl_list_length(i64 %t69)
-  call void @ctrl_drop(i64 %t69)
-  %t71 = icmp eq i64 %t70, 0
-  %t72 = zext i1 %t71 to i64
-  %t73 = icmp ne i64 %t72, 0
-  br i1 %t73, label %then74, label %else74
-then74:
-  %t75 = load i64, ptr %slot68
-  call void @ctrl_drop(i64 %t75)
-  %t76 = load i64, ptr %slot59
-  call void @ctrl_drop(i64 %t76)
-  %t77 = load i64, ptr %slot2
-  call void @ctrl_drop(i64 %t77)
-  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"case.0", i64 2) to i64)
-else74:
-  %t78 = load i64, ptr %slot68
-  store i64 0, ptr %slot68
-  %t79 = call i64 @ctrl_list_get(i64 %t78, i64 0)
-  call void @ctrl_drop(i64 %t78)
-  %t80 = call i64 @ctrl_object(i64 16, i64 2)
-  %t81 = inttoptr i64 %t80 to ptr
-  %t82 = getelementptr i64, ptr %t81, i64 0
-  store i64 1, ptr %t82
-  %t83 = inttoptr i64 %t80 to ptr
-  %t84 = getelementptr i64, ptr %t83, i64 1
-  store i64 %t79, ptr %t84
-  %t85 = load i64, ptr %slot68
+  %t72 = call i64 @ctrl_object(i64 16, i64 2)
+  %t73 = inttoptr i64 %t72 to ptr
+  %t74 = getelementptr i64, ptr %t73, i64 0
+  store i64 ptrtoint (ptr @"world.standardHome$lambda.47" to i64), ptr %t74
+  %t75 = inttoptr i64 %t72 to ptr
+  %t76 = getelementptr i64, ptr %t75, i64 1
+  store i64 %t71, ptr %t76
+  %t77 = call tailcc i64 @"standard/list.filter$o"(i64 %t70, i64 %t72)
+  store i64 %t77, ptr %slot78
+  %t79 = load i64, ptr %slot78
+  call void @ctrl_dup(i64 %t79)
+  %t80 = call i64 @ctrl_list_length(i64 %t79)
+  call void @ctrl_drop(i64 %t79)
+  %t81 = icmp eq i64 %t80, 0
+  %t82 = zext i1 %t81 to i64
+  %t83 = icmp ne i64 %t82, 0
+  br i1 %t83, label %then84, label %else84
+then84:
+  %t85 = load i64, ptr %slot78
   call void @ctrl_drop(i64 %t85)
-  %t86 = load i64, ptr %slot59
+  %t86 = load i64, ptr %slot69
   call void @ctrl_drop(i64 %t86)
   %t87 = load i64, ptr %slot2
   call void @ctrl_drop(i64 %t87)
-  ret i64 %t80
+  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"case.0", i64 2) to i64)
+else84:
+  %t88 = load i64, ptr %slot78
+  store i64 0, ptr %slot78
+  %t89 = call i64 @ctrl_list_get(i64 %t88, i64 0)
+  call void @ctrl_drop(i64 %t88)
+  %t90 = call i64 @ctrl_object(i64 16, i64 2)
+  %t91 = inttoptr i64 %t90 to ptr
+  %t92 = getelementptr i64, ptr %t91, i64 0
+  store i64 1, ptr %t92
+  %t93 = inttoptr i64 %t90 to ptr
+  %t94 = getelementptr i64, ptr %t93, i64 1
+  store i64 %t89, ptr %t94
+  %t95 = load i64, ptr %slot78
+  call void @ctrl_drop(i64 %t95)
+  %t96 = load i64, ptr %slot69
+  call void @ctrl_drop(i64 %t96)
+  %t97 = load i64, ptr %slot2
+  call void @ctrl_drop(i64 %t97)
+  ret i64 %t90
 }
 
 define internal tailcc i64 @"world.intrinsic"(i64 %arg1, i64 %arg2) {
@@ -35582,7 +35300,7 @@ entry:
   call void @ctrl_dup(i64 %t6)
   %t7 = load i64, ptr %slot4
   store i64 0, ptr %slot4
-  %t8 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.214", i64 2) to i64), i64 %t7)
+  %t8 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.209", i64 2) to i64), i64 %t7)
   call void @ctrl_drop(i64 %t7)
   %t9 = call i64 @ctrl_map_insert_owned(i64 %t5, i64 %t6, i64 %t8, i64 2, i64 3)
   call void @ctrl_drop(i64 %t8)
@@ -36016,10 +35734,10 @@ then126:
   call void @ctrl_drop(i64 %t127)
   %t131 = load i64, ptr %slot10
   store i64 0, ptr %slot10
-  %t132 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.215", i64 2) to i64), i64 %t131)
+  %t132 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.210", i64 2) to i64), i64 %t131)
   call void @ctrl_drop(i64 %t131)
-  %t133 = call i64 @ctrl_string_append(i64 %t132, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.216", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.216", i64 2) to i64))
+  %t133 = call i64 @ctrl_string_append(i64 %t132, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.211", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.211", i64 2) to i64))
   %t134 = load i64, ptr %slot22
   store i64 0, ptr %slot22
   %t135 = call i64 @ctrl_string_append(i64 %t133, i64 %t134)
@@ -36600,8 +36318,8 @@ then14:
   call void @ctrl_drop(i64 %t18)
   %t22 = load i64, ptr %slot8
   store i64 0, ptr %slot8
-  %t23 = call i64 @ctrl_string_append(i64 %t22, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.217", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.217", i64 2) to i64))
+  %t23 = call i64 @ctrl_string_append(i64 %t22, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.212", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.212", i64 2) to i64))
   %t24 = inttoptr i64 %ev1 to ptr
   %t25 = getelementptr i64, ptr %t24, i64 1
   %t26 = load i64, ptr %t25
@@ -36803,22 +36521,22 @@ entry:
   call void @ctrl_dup(i64 %t14)
   call void @ctrl_drop(i64 %t11)
   store i64 %t14, ptr %slot15
-  %t16 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.122", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.122", i64 2) to i64))
-  %t17 = call i64 @ctrl_list_push_owned(i64 %t16, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.159", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.159", i64 2) to i64))
-  %t18 = call i64 @ctrl_list_push_owned(i64 %t17, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.136", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.136", i64 2) to i64))
-  %t19 = call i64 @ctrl_list_push_owned(i64 %t18, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.147", i64 2) to i64), i64 1)
+  %t16 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.119", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.119", i64 2) to i64))
+  %t17 = call i64 @ctrl_list_push_owned(i64 %t16, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.156", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.156", i64 2) to i64))
+  %t18 = call i64 @ctrl_list_push_owned(i64 %t17, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.133", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.133", i64 2) to i64))
+  %t19 = call i64 @ctrl_list_push_owned(i64 %t18, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.144", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.144", i64 2) to i64))
+  %t20 = call i64 @ctrl_list_push_owned(i64 %t19, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.145", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.145", i64 2) to i64))
+  %t21 = call i64 @ctrl_list_push_owned(i64 %t20, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.137", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.137", i64 2) to i64))
+  %t22 = call i64 @ctrl_list_push_owned(i64 %t21, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.146", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.146", i64 2) to i64))
+  %t23 = call i64 @ctrl_list_push_owned(i64 %t22, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.147", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.147", i64 2) to i64))
-  %t20 = call i64 @ctrl_list_push_owned(i64 %t19, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.148", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.148", i64 2) to i64))
-  %t21 = call i64 @ctrl_list_push_owned(i64 %t20, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.140", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.140", i64 2) to i64))
-  %t22 = call i64 @ctrl_list_push_owned(i64 %t21, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.149", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.149", i64 2) to i64))
-  %t23 = call i64 @ctrl_list_push_owned(i64 %t22, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.150", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.150", i64 2) to i64))
   %t24 = load i64, ptr %slot8
   call void @ctrl_dup(i64 %t24)
   %t25 = call i64 @ctrl_list_contains(i64 %t23, i64 %t24, i64 2)
@@ -36836,8 +36554,8 @@ then27:
   call void @ctrl_drop(i64 %t28)
   %t32 = load i64, ptr %slot8
   store i64 0, ptr %slot8
-  %t33 = call i64 @ctrl_string_append(i64 %t32, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.217", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.217", i64 2) to i64))
+  %t33 = call i64 @ctrl_string_append(i64 %t32, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.212", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.212", i64 2) to i64))
   %t34 = inttoptr i64 %ev1 to ptr
   %t35 = getelementptr i64, ptr %t34, i64 1
   %t36 = load i64, ptr %t35
@@ -37402,8 +37120,8 @@ entry:
   store i64 %t13, ptr %slot14
   %t15 = load i64, ptr %slot9
   call void @ctrl_dup(i64 %t15)
-  %t16 = call i64 @ctrl_string_equal(i64 %t15, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.218", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.218", i64 2) to i64))
+  %t16 = call i64 @ctrl_string_equal(i64 %t15, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.213", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.213", i64 2) to i64))
   call void @ctrl_drop(i64 %t15)
   %t17 = icmp ne i64 %t16, 0
   br i1 %t17, label %then18, label %else18
@@ -37417,8 +37135,8 @@ then18:
   call void @ctrl_drop(i64 %t19)
   %t23 = load i64, ptr %slot9
   store i64 0, ptr %slot9
-  %t24 = call i64 @ctrl_string_append(i64 %t23, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.219", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.219", i64 2) to i64))
+  %t24 = call i64 @ctrl_string_append(i64 %t23, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.214", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.214", i64 2) to i64))
   %t25 = inttoptr i64 %ev1 to ptr
   %t26 = getelementptr i64, ptr %t25, i64 1
   %t27 = load i64, ptr %t26
@@ -37463,14 +37181,14 @@ dead47:
 else18:
   br label %done18
 done18:
-  %t48 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.137", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.137", i64 2) to i64))
-  %t49 = call i64 @ctrl_list_push_owned(i64 %t48, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.135", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.135", i64 2) to i64))
-  %t50 = call i64 @ctrl_list_push_owned(i64 %t49, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.139", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.139", i64 2) to i64))
-  %t51 = call i64 @ctrl_list_push_owned(i64 %t50, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.141", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.141", i64 2) to i64))
+  %t48 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.134", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.134", i64 2) to i64))
+  %t49 = call i64 @ctrl_list_push_owned(i64 %t48, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.132", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.132", i64 2) to i64))
+  %t50 = call i64 @ctrl_list_push_owned(i64 %t49, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.136", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.136", i64 2) to i64))
+  %t51 = call i64 @ctrl_list_push_owned(i64 %t50, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.138", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.138", i64 2) to i64))
   %t52 = load i64, ptr %slot9
   call void @ctrl_dup(i64 %t52)
   %t53 = call i64 @ctrl_list_contains(i64 %t51, i64 %t52, i64 2)
@@ -37836,12 +37554,11 @@ entry:
   %slot9 = alloca i64
   %slot14 = alloca i64
   %slot22 = alloca i64
-  %slot23 = alloca i64
-  %slot24 = alloca i64
-  %slot119 = alloca i64
-  %slot137 = alloca i64
-  %slot155 = alloca i64
-  %slot173 = alloca i64
+  %slot31 = alloca i64
+  %slot112 = alloca i64
+  %slot130 = alloca i64
+  %slot148 = alloca i64
+  %slot166 = alloca i64
   store i64 %arg2, ptr %slot7
   store i64 %arg4, ptr %slot8
   store i64 %arg5, ptr %slot9
@@ -37867,331 +37584,318 @@ entry:
   %t21 = call i64 @ctrl_string_append(i64 %t19, i64 %t20)
   call void @ctrl_drop(i64 %t20)
   store i64 %t21, ptr %slot22
-  store i64 %arg6, ptr %slot24
-  %t26 = icmp ne i64 %arg6, 0
-  br i1 %t26, label %more25, label %done25
-more25:
-  %t27 = load i64, ptr %slot14
-  call void @ctrl_dup(i64 %t27)
-  %t28 = inttoptr i64 %t27 to ptr
-  %t29 = getelementptr i64, ptr %t28, i64 1
-  %t30 = load i64, ptr %t29
-  call void @ctrl_dup(i64 %t30)
-  call void @ctrl_drop(i64 %t27)
-  %t31 = call i64 @ctrl_string_equal(i64 %t30, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.220", i64 2) to i64))
-  %t32 = xor i64 %t31, 1
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.220", i64 2) to i64))
-  call void @ctrl_drop(i64 %t30)
-  store i64 %t32, ptr %slot24
-  br label %done25
-done25:
-  %t33 = load i64, ptr %slot24
-  store i64 %t33, ptr %slot23
-  %t35 = icmp ne i64 %t33, 0
-  br i1 %t35, label %more34, label %done34
-more34:
-  %t36 = load i64, ptr %slot14
-  call void @ctrl_dup(i64 %t36)
-  %t37 = inttoptr i64 %t36 to ptr
-  %t38 = getelementptr i64, ptr %t37, i64 1
-  %t39 = load i64, ptr %t38
-  call void @ctrl_dup(i64 %t39)
-  call void @ctrl_drop(i64 %t36)
-  %t40 = call i64 @ctrl_string_equal(i64 %t39, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.221", i64 2) to i64))
-  %t41 = xor i64 %t40, 1
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.221", i64 2) to i64))
-  call void @ctrl_drop(i64 %t39)
-  store i64 %t41, ptr %slot23
-  br label %done34
-done34:
-  %t42 = load i64, ptr %slot23
-  %t43 = icmp ne i64 %t42, 0
-  br i1 %t43, label %then44, label %else44
-then44:
-  %t45 = load i64, ptr %slot14
+  %t23 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.215", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.215", i64 2) to i64))
+  %t24 = call i64 @ctrl_list_push_owned(i64 %t23, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.216", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.216", i64 2) to i64))
+  %t25 = call i64 @ctrl_list_push_owned(i64 %t24, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.189", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.189", i64 2) to i64))
+  %t26 = load i64, ptr %slot14
+  call void @ctrl_dup(i64 %t26)
+  %t27 = inttoptr i64 %t26 to ptr
+  %t28 = getelementptr i64, ptr %t27, i64 1
+  %t29 = load i64, ptr %t28
+  call void @ctrl_dup(i64 %t29)
+  call void @ctrl_drop(i64 %t26)
+  %t30 = call i64 @ctrl_list_contains(i64 %t25, i64 %t29, i64 2)
+  call void @ctrl_drop(i64 %t29)
+  call void @ctrl_drop(i64 %t25)
+  store i64 %arg6, ptr %slot31
+  %t33 = icmp ne i64 %arg6, 0
+  br i1 %t33, label %more32, label %done32
+more32:
+  %t34 = xor i64 %t30, 1
+  store i64 %t34, ptr %slot31
+  br label %done32
+done32:
+  %t35 = load i64, ptr %slot31
+  %t36 = icmp ne i64 %t35, 0
+  br i1 %t36, label %then37, label %else37
+then37:
+  %t38 = load i64, ptr %slot14
   store i64 0, ptr %slot14
-  %t46 = inttoptr i64 %t45 to ptr
-  %t47 = getelementptr i64, ptr %t46, i64 7
-  %t48 = load i64, ptr %t47
-  call void @ctrl_dup(i64 %t48)
-  call void @ctrl_drop(i64 %t45)
-  %t49 = load i64, ptr %slot8
+  %t39 = inttoptr i64 %t38 to ptr
+  %t40 = getelementptr i64, ptr %t39, i64 7
+  %t41 = load i64, ptr %t40
+  call void @ctrl_dup(i64 %t41)
+  call void @ctrl_drop(i64 %t38)
+  %t42 = load i64, ptr %slot8
   store i64 0, ptr %slot8
-  %t50 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.222", i64 2) to i64), i64 %t49)
-  call void @ctrl_drop(i64 %t49)
-  %t51 = inttoptr i64 %ev1 to ptr
-  %t52 = getelementptr i64, ptr %t51, i64 1
-  %t53 = load i64, ptr %t52
-  call void @ctrl_dup(i64 %t53)
-  %t54 = inttoptr i64 %t53 to ptr
-  %t55 = getelementptr i64, ptr %t54, i64 0
-  %t56 = load i64, ptr %t55
-  %t57 = inttoptr i64 %t56 to ptr
-  %t58 = call tailcc i64 %t57(i64 %t53, i64 %t48, i64 %arg3, i64 %t50)
-  %t59 = load i64, ptr @ctrl_unwinding
-  %t60 = icmp ne i64 %t59, 0
-  br i1 %t60, label %leave61, label %carry61
-leave61:
-  %t62 = load i64, ptr %slot22
-  call void @ctrl_drop(i64 %t62)
-  %t63 = load i64, ptr %slot14
+  %t43 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.217", i64 2) to i64), i64 %t42)
+  call void @ctrl_drop(i64 %t42)
+  %t44 = inttoptr i64 %ev1 to ptr
+  %t45 = getelementptr i64, ptr %t44, i64 1
+  %t46 = load i64, ptr %t45
+  call void @ctrl_dup(i64 %t46)
+  %t47 = inttoptr i64 %t46 to ptr
+  %t48 = getelementptr i64, ptr %t47, i64 0
+  %t49 = load i64, ptr %t48
+  %t50 = inttoptr i64 %t49 to ptr
+  %t51 = call tailcc i64 %t50(i64 %t46, i64 %t41, i64 %arg3, i64 %t43)
+  %t52 = load i64, ptr @ctrl_unwinding
+  %t53 = icmp ne i64 %t52, 0
+  br i1 %t53, label %leave54, label %carry54
+leave54:
+  %t55 = load i64, ptr %slot22
+  call void @ctrl_drop(i64 %t55)
+  %t56 = load i64, ptr %slot14
+  call void @ctrl_drop(i64 %t56)
+  %t57 = load i64, ptr %slot9
+  call void @ctrl_drop(i64 %t57)
+  %t58 = load i64, ptr %slot8
+  call void @ctrl_drop(i64 %t58)
+  %t59 = load i64, ptr %slot7
+  call void @ctrl_drop(i64 %t59)
+  call void @ctrl_drop(i64 %ev1)
+  br label %unwind
+carry54:
+  %t60 = inttoptr i64 %ev1 to ptr
+  %t61 = getelementptr i64, ptr %t60, i64 0
+  %t62 = load i64, ptr %t61
+  store i64 %t62, ptr @ctrl_unwinding
+  store i64 %t51, ptr @ctrl_value
+  %t63 = load i64, ptr %slot22
   call void @ctrl_drop(i64 %t63)
-  %t64 = load i64, ptr %slot9
+  %t64 = load i64, ptr %slot14
   call void @ctrl_drop(i64 %t64)
-  %t65 = load i64, ptr %slot8
+  %t65 = load i64, ptr %slot9
   call void @ctrl_drop(i64 %t65)
-  %t66 = load i64, ptr %slot7
+  %t66 = load i64, ptr %slot8
   call void @ctrl_drop(i64 %t66)
+  %t67 = load i64, ptr %slot7
+  call void @ctrl_drop(i64 %t67)
   call void @ctrl_drop(i64 %ev1)
   br label %unwind
-carry61:
-  %t67 = inttoptr i64 %ev1 to ptr
-  %t68 = getelementptr i64, ptr %t67, i64 0
-  %t69 = load i64, ptr %t68
-  store i64 %t69, ptr @ctrl_unwinding
-  store i64 %t58, ptr @ctrl_value
-  %t70 = load i64, ptr %slot22
+dead68:
+  br label %done37
+else37:
+  br label %done37
+done37:
+  %t69 = load i64, ptr %slot7
+  call void @ctrl_dup(i64 %t69)
+  %t70 = load i64, ptr %slot14
+  call void @ctrl_dup(i64 %t70)
+  %t71 = inttoptr i64 %t70 to ptr
+  %t72 = getelementptr i64, ptr %t71, i64 3
+  %t73 = load i64, ptr %t72
+  call void @ctrl_dup(i64 %t73)
   call void @ctrl_drop(i64 %t70)
-  %t71 = load i64, ptr %slot14
-  call void @ctrl_drop(i64 %t71)
-  %t72 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t72)
-  %t73 = load i64, ptr %slot8
-  call void @ctrl_drop(i64 %t73)
-  %t74 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t74)
-  call void @ctrl_drop(i64 %ev1)
-  br label %unwind
-dead75:
-  br label %done44
-else44:
-  br label %done44
-done44:
-  %t76 = load i64, ptr %slot7
+  %t74 = inttoptr i64 %t73 to ptr
+  %t75 = getelementptr i64, ptr %t74, i64 1
+  %t76 = load i64, ptr %t75
   call void @ctrl_dup(i64 %t76)
-  %t77 = load i64, ptr %slot14
+  call void @ctrl_drop(i64 %t73)
+  %t77 = load i64, ptr %slot8
   call void @ctrl_dup(i64 %t77)
-  %t78 = inttoptr i64 %t77 to ptr
-  %t79 = getelementptr i64, ptr %t78, i64 3
-  %t80 = load i64, ptr %t79
-  call void @ctrl_dup(i64 %t80)
-  call void @ctrl_drop(i64 %t77)
-  %t81 = inttoptr i64 %t80 to ptr
-  %t82 = getelementptr i64, ptr %t81, i64 1
-  %t83 = load i64, ptr %t82
-  call void @ctrl_dup(i64 %t83)
-  call void @ctrl_drop(i64 %t80)
-  %t84 = load i64, ptr %slot8
-  call void @ctrl_dup(i64 %t84)
-  %t85 = call tailcc i64 @"world.present"(i64 %t83, i64 %t84)
-  %t86 = load i64, ptr %slot14
+  %t78 = call tailcc i64 @"world.present"(i64 %t76, i64 %t77)
+  %t79 = load i64, ptr %slot14
+  call void @ctrl_dup(i64 %t79)
+  %t80 = inttoptr i64 %t79 to ptr
+  %t81 = getelementptr i64, ptr %t80, i64 8
+  %t82 = load i64, ptr %t81
+  call void @ctrl_dup(i64 %t82)
+  call void @ctrl_drop(i64 %t79)
+  %t83 = inttoptr i64 %t82 to ptr
+  %t84 = getelementptr i64, ptr %t83, i64 1
+  %t85 = load i64, ptr %t84
+  call void @ctrl_dup(i64 %t85)
+  call void @ctrl_drop(i64 %t82)
+  %t86 = load i64, ptr %slot8
   call void @ctrl_dup(i64 %t86)
-  %t87 = inttoptr i64 %t86 to ptr
-  %t88 = getelementptr i64, ptr %t87, i64 8
-  %t89 = load i64, ptr %t88
-  call void @ctrl_dup(i64 %t89)
-  call void @ctrl_drop(i64 %t86)
-  %t90 = inttoptr i64 %t89 to ptr
-  %t91 = getelementptr i64, ptr %t90, i64 1
-  %t92 = load i64, ptr %t91
-  call void @ctrl_dup(i64 %t92)
-  call void @ctrl_drop(i64 %t89)
-  %t93 = load i64, ptr %slot8
-  call void @ctrl_dup(i64 %t93)
-  %t94 = call tailcc i64 @"world.present"(i64 %t92, i64 %t93)
-  %t95 = load i64, ptr %slot8
-  call void @ctrl_dup(i64 %t95)
+  %t87 = call tailcc i64 @"world.present"(i64 %t85, i64 %t86)
+  %t88 = load i64, ptr %slot8
+  call void @ctrl_dup(i64 %t88)
   call void @ctrl_dup(i64 %ev1)
-  %t96 = call tailcc i64 @"world.taken"(i64 %ev1, i64 %t76, i64 %t85, i64 %t94, i64 %arg3, i64 %t95)
-  %t97 = load i64, ptr @ctrl_unwinding
-  %t98 = icmp ne i64 %t97, 0
-  br i1 %t98, label %leave99, label %carry99
-leave99:
-  %t100 = load i64, ptr %slot22
-  call void @ctrl_drop(i64 %t100)
-  %t101 = load i64, ptr %slot14
-  call void @ctrl_drop(i64 %t101)
-  %t102 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t102)
-  %t103 = load i64, ptr %slot8
-  call void @ctrl_drop(i64 %t103)
-  %t104 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t104)
+  %t89 = call tailcc i64 @"world.taken"(i64 %ev1, i64 %t69, i64 %t78, i64 %t87, i64 %arg3, i64 %t88)
+  %t90 = load i64, ptr @ctrl_unwinding
+  %t91 = icmp ne i64 %t90, 0
+  br i1 %t91, label %leave92, label %carry92
+leave92:
+  %t93 = load i64, ptr %slot22
+  call void @ctrl_drop(i64 %t93)
+  %t94 = load i64, ptr %slot14
+  call void @ctrl_drop(i64 %t94)
+  %t95 = load i64, ptr %slot9
+  call void @ctrl_drop(i64 %t95)
+  %t96 = load i64, ptr %slot8
+  call void @ctrl_drop(i64 %t96)
+  %t97 = load i64, ptr %slot7
+  call void @ctrl_drop(i64 %t97)
   call void @ctrl_drop(i64 %ev1)
   br label %unwind
-carry99:
-  %t105 = load i64, ptr %slot22
-  call void @ctrl_dup(i64 %t105)
-  %t106 = load i64, ptr %slot8
-  call void @ctrl_dup(i64 %t106)
-  %t107 = load i64, ptr %slot9
+carry92:
+  %t98 = load i64, ptr %slot22
+  call void @ctrl_dup(i64 %t98)
+  %t99 = load i64, ptr %slot8
+  call void @ctrl_dup(i64 %t99)
+  %t100 = load i64, ptr %slot9
   store i64 0, ptr %slot9
-  %t108 = call i64 @ctrl_object(i64 40, i64 29)
-  %t109 = inttoptr i64 %t108 to ptr
-  %t110 = getelementptr i64, ptr %t109, i64 0
-  store i64 %t105, ptr %t110
-  %t111 = inttoptr i64 %t108 to ptr
-  %t112 = getelementptr i64, ptr %t111, i64 1
-  store i64 %arg6, ptr %t112
-  %t113 = inttoptr i64 %t108 to ptr
-  %t114 = getelementptr i64, ptr %t113, i64 2
-  store i64 %t106, ptr %t114
-  %t115 = inttoptr i64 %t108 to ptr
-  %t116 = getelementptr i64, ptr %t115, i64 3
-  store i64 0, ptr %t116
-  %t117 = inttoptr i64 %t108 to ptr
-  %t118 = getelementptr i64, ptr %t117, i64 4
-  store i64 %t107, ptr %t118
-  store i64 %t108, ptr %slot119
-  %t120 = load i64, ptr %slot14
-  call void @ctrl_dup(i64 %t120)
-  %t121 = inttoptr i64 %t120 to ptr
-  %t122 = getelementptr i64, ptr %t121, i64 8
-  %t123 = load i64, ptr %t122
-  call void @ctrl_dup(i64 %t123)
-  call void @ctrl_drop(i64 %t120)
-  %t124 = load i64, ptr %slot8
-  call void @ctrl_dup(i64 %t124)
-  %t125 = load i64, ptr %slot22
+  %t101 = call i64 @ctrl_object(i64 40, i64 29)
+  %t102 = inttoptr i64 %t101 to ptr
+  %t103 = getelementptr i64, ptr %t102, i64 0
+  store i64 %t98, ptr %t103
+  %t104 = inttoptr i64 %t101 to ptr
+  %t105 = getelementptr i64, ptr %t104, i64 1
+  store i64 %arg6, ptr %t105
+  %t106 = inttoptr i64 %t101 to ptr
+  %t107 = getelementptr i64, ptr %t106, i64 2
+  store i64 %t99, ptr %t107
+  %t108 = inttoptr i64 %t101 to ptr
+  %t109 = getelementptr i64, ptr %t108, i64 3
+  store i64 0, ptr %t109
+  %t110 = inttoptr i64 %t101 to ptr
+  %t111 = getelementptr i64, ptr %t110, i64 4
+  store i64 %t100, ptr %t111
+  store i64 %t101, ptr %slot112
+  %t113 = load i64, ptr %slot14
+  call void @ctrl_dup(i64 %t113)
+  %t114 = inttoptr i64 %t113 to ptr
+  %t115 = getelementptr i64, ptr %t114, i64 8
+  %t116 = load i64, ptr %t115
+  call void @ctrl_dup(i64 %t116)
+  call void @ctrl_drop(i64 %t113)
+  %t117 = load i64, ptr %slot8
+  call void @ctrl_dup(i64 %t117)
+  %t118 = load i64, ptr %slot22
+  call void @ctrl_dup(i64 %t118)
+  %t119 = load i64, ptr %slot14
+  call void @ctrl_dup(i64 %t119)
+  %t120 = inttoptr i64 %t119 to ptr
+  %t121 = getelementptr i64, ptr %t120, i64 8
+  %t122 = load i64, ptr %t121
+  call void @ctrl_dup(i64 %t122)
+  call void @ctrl_drop(i64 %t119)
+  %t123 = inttoptr i64 %t122 to ptr
+  %t124 = getelementptr i64, ptr %t123, i64 1
+  %t125 = load i64, ptr %t124
   call void @ctrl_dup(i64 %t125)
-  %t126 = load i64, ptr %slot14
-  call void @ctrl_dup(i64 %t126)
-  %t127 = inttoptr i64 %t126 to ptr
-  %t128 = getelementptr i64, ptr %t127, i64 8
-  %t129 = load i64, ptr %t128
-  call void @ctrl_dup(i64 %t129)
-  call void @ctrl_drop(i64 %t126)
-  %t130 = inttoptr i64 %t129 to ptr
-  %t131 = getelementptr i64, ptr %t130, i64 1
-  %t132 = load i64, ptr %t131
-  call void @ctrl_dup(i64 %t132)
-  call void @ctrl_drop(i64 %t129)
-  %t133 = call i64 @ctrl_map_insert_owned(i64 %t132, i64 %t124, i64 %t125, i64 2, i64 3)
-  call void @ctrl_drop(i64 %t125)
-  call void @ctrl_drop(i64 %t124)
-  %t134 = call i64 @ctrl_unshared(i64 %t123, i64 2)
-  %t135 = inttoptr i64 %t134 to ptr
-  %t136 = getelementptr i64, ptr %t135, i64 1
-  store i64 %t133, ptr %t136
-  store i64 %t134, ptr %slot137
-  %t138 = load i64, ptr %slot14
-  call void @ctrl_dup(i64 %t138)
-  %t139 = inttoptr i64 %t138 to ptr
-  %t140 = getelementptr i64, ptr %t139, i64 3
-  %t141 = load i64, ptr %t140
-  call void @ctrl_dup(i64 %t141)
-  call void @ctrl_drop(i64 %t138)
-  %t142 = load i64, ptr %slot8
+  call void @ctrl_drop(i64 %t122)
+  %t126 = call i64 @ctrl_map_insert_owned(i64 %t125, i64 %t117, i64 %t118, i64 2, i64 3)
+  call void @ctrl_drop(i64 %t118)
+  call void @ctrl_drop(i64 %t117)
+  %t127 = call i64 @ctrl_unshared(i64 %t116, i64 2)
+  %t128 = inttoptr i64 %t127 to ptr
+  %t129 = getelementptr i64, ptr %t128, i64 1
+  store i64 %t126, ptr %t129
+  store i64 %t127, ptr %slot130
+  %t131 = load i64, ptr %slot14
+  call void @ctrl_dup(i64 %t131)
+  %t132 = inttoptr i64 %t131 to ptr
+  %t133 = getelementptr i64, ptr %t132, i64 3
+  %t134 = load i64, ptr %t133
+  call void @ctrl_dup(i64 %t134)
+  call void @ctrl_drop(i64 %t131)
+  %t135 = load i64, ptr %slot8
   store i64 0, ptr %slot8
-  %t143 = load i64, ptr %slot22
+  %t136 = load i64, ptr %slot22
+  call void @ctrl_dup(i64 %t136)
+  %t137 = load i64, ptr %slot14
+  call void @ctrl_dup(i64 %t137)
+  %t138 = inttoptr i64 %t137 to ptr
+  %t139 = getelementptr i64, ptr %t138, i64 3
+  %t140 = load i64, ptr %t139
+  call void @ctrl_dup(i64 %t140)
+  call void @ctrl_drop(i64 %t137)
+  %t141 = inttoptr i64 %t140 to ptr
+  %t142 = getelementptr i64, ptr %t141, i64 1
+  %t143 = load i64, ptr %t142
   call void @ctrl_dup(i64 %t143)
-  %t144 = load i64, ptr %slot14
-  call void @ctrl_dup(i64 %t144)
-  %t145 = inttoptr i64 %t144 to ptr
-  %t146 = getelementptr i64, ptr %t145, i64 3
-  %t147 = load i64, ptr %t146
-  call void @ctrl_dup(i64 %t147)
-  call void @ctrl_drop(i64 %t144)
-  %t148 = inttoptr i64 %t147 to ptr
-  %t149 = getelementptr i64, ptr %t148, i64 1
-  %t150 = load i64, ptr %t149
-  call void @ctrl_dup(i64 %t150)
-  call void @ctrl_drop(i64 %t147)
-  %t151 = call i64 @ctrl_map_insert_owned(i64 %t150, i64 %t142, i64 %t143, i64 2, i64 3)
-  call void @ctrl_drop(i64 %t143)
-  call void @ctrl_drop(i64 %t142)
-  %t152 = call i64 @ctrl_unshared(i64 %t141, i64 2)
-  %t153 = inttoptr i64 %t152 to ptr
-  %t154 = getelementptr i64, ptr %t153, i64 1
-  store i64 %t151, ptr %t154
-  store i64 %t152, ptr %slot155
-  %t156 = load i64, ptr %slot7
-  call void @ctrl_dup(i64 %t156)
-  %t157 = inttoptr i64 %t156 to ptr
-  %t158 = getelementptr i64, ptr %t157, i64 1
-  %t159 = load i64, ptr %t158
-  call void @ctrl_dup(i64 %t159)
-  call void @ctrl_drop(i64 %t156)
-  %t160 = load i64, ptr %slot22
-  call void @ctrl_dup(i64 %t160)
-  %t161 = load i64, ptr %slot119
-  store i64 0, ptr %slot119
-  %t162 = load i64, ptr %slot7
+  call void @ctrl_drop(i64 %t140)
+  %t144 = call i64 @ctrl_map_insert_owned(i64 %t143, i64 %t135, i64 %t136, i64 2, i64 3)
+  call void @ctrl_drop(i64 %t136)
+  call void @ctrl_drop(i64 %t135)
+  %t145 = call i64 @ctrl_unshared(i64 %t134, i64 2)
+  %t146 = inttoptr i64 %t145 to ptr
+  %t147 = getelementptr i64, ptr %t146, i64 1
+  store i64 %t144, ptr %t147
+  store i64 %t145, ptr %slot148
+  %t149 = load i64, ptr %slot7
+  call void @ctrl_dup(i64 %t149)
+  %t150 = inttoptr i64 %t149 to ptr
+  %t151 = getelementptr i64, ptr %t150, i64 1
+  %t152 = load i64, ptr %t151
+  call void @ctrl_dup(i64 %t152)
+  call void @ctrl_drop(i64 %t149)
+  %t153 = load i64, ptr %slot22
+  call void @ctrl_dup(i64 %t153)
+  %t154 = load i64, ptr %slot112
+  store i64 0, ptr %slot112
+  %t155 = load i64, ptr %slot7
   store i64 0, ptr %slot7
-  %t163 = inttoptr i64 %t162 to ptr
-  %t164 = getelementptr i64, ptr %t163, i64 1
-  %t165 = load i64, ptr %t164
-  call void @ctrl_dup(i64 %t165)
-  call void @ctrl_drop(i64 %t162)
-  %t166 = inttoptr i64 %t165 to ptr
-  %t167 = getelementptr i64, ptr %t166, i64 1
-  %t168 = load i64, ptr %t167
-  call void @ctrl_dup(i64 %t168)
-  call void @ctrl_drop(i64 %t165)
-  %t169 = call i64 @ctrl_map_insert_owned(i64 %t168, i64 %t160, i64 %t161, i64 2, i64 3)
-  call void @ctrl_drop(i64 %t161)
-  call void @ctrl_drop(i64 %t160)
-  %t170 = call i64 @ctrl_unshared(i64 %t159, i64 2)
+  %t156 = inttoptr i64 %t155 to ptr
+  %t157 = getelementptr i64, ptr %t156, i64 1
+  %t158 = load i64, ptr %t157
+  call void @ctrl_dup(i64 %t158)
+  call void @ctrl_drop(i64 %t155)
+  %t159 = inttoptr i64 %t158 to ptr
+  %t160 = getelementptr i64, ptr %t159, i64 1
+  %t161 = load i64, ptr %t160
+  call void @ctrl_dup(i64 %t161)
+  call void @ctrl_drop(i64 %t158)
+  %t162 = call i64 @ctrl_map_insert_owned(i64 %t161, i64 %t153, i64 %t154, i64 2, i64 3)
+  call void @ctrl_drop(i64 %t154)
+  call void @ctrl_drop(i64 %t153)
+  %t163 = call i64 @ctrl_unshared(i64 %t152, i64 2)
+  %t164 = inttoptr i64 %t163 to ptr
+  %t165 = getelementptr i64, ptr %t164, i64 1
+  store i64 %t162, ptr %t165
+  store i64 %t163, ptr %slot166
+  %t167 = load i64, ptr %slot166
+  store i64 0, ptr %slot166
+  %t168 = load i64, ptr %slot130
+  store i64 0, ptr %slot130
+  %t169 = load i64, ptr %slot148
+  store i64 0, ptr %slot148
+  %t170 = load i64, ptr %slot14
+  call void @ctrl_dup(i64 %t170)
   %t171 = inttoptr i64 %t170 to ptr
-  %t172 = getelementptr i64, ptr %t171, i64 1
-  store i64 %t169, ptr %t172
-  store i64 %t170, ptr %slot173
-  %t174 = load i64, ptr %slot173
-  store i64 0, ptr %slot173
-  %t175 = load i64, ptr %slot137
-  store i64 0, ptr %slot137
-  %t176 = load i64, ptr %slot155
-  store i64 0, ptr %slot155
-  %t177 = load i64, ptr %slot14
-  call void @ctrl_dup(i64 %t177)
-  %t178 = inttoptr i64 %t177 to ptr
-  %t179 = getelementptr i64, ptr %t178, i64 4
-  %t180 = load i64, ptr %t179
-  call void @ctrl_dup(i64 %t180)
-  call void @ctrl_drop(i64 %t177)
-  %t181 = load i64, ptr %slot22
+  %t172 = getelementptr i64, ptr %t171, i64 4
+  %t173 = load i64, ptr %t172
+  call void @ctrl_dup(i64 %t173)
+  call void @ctrl_drop(i64 %t170)
+  %t174 = load i64, ptr %slot22
   store i64 0, ptr %slot22
-  %t182 = call i64 @ctrl_list_push_owned(i64 %t180, i64 %t181, i64 1)
-  call void @ctrl_drop(i64 %t181)
-  %t183 = load i64, ptr %slot14
+  %t175 = call i64 @ctrl_list_push_owned(i64 %t173, i64 %t174, i64 1)
+  call void @ctrl_drop(i64 %t174)
+  %t176 = load i64, ptr %slot14
   store i64 0, ptr %slot14
-  %t184 = call i64 @ctrl_unshared(i64 %t183, i64 280)
+  %t177 = call i64 @ctrl_unshared(i64 %t176, i64 280)
+  %t178 = inttoptr i64 %t177 to ptr
+  %t179 = getelementptr i64, ptr %t178, i64 3
+  store i64 %t169, ptr %t179
+  %t180 = inttoptr i64 %t177 to ptr
+  %t181 = getelementptr i64, ptr %t180, i64 4
+  store i64 %t175, ptr %t181
+  %t182 = inttoptr i64 %t177 to ptr
+  %t183 = getelementptr i64, ptr %t182, i64 8
+  store i64 %t168, ptr %t183
+  %t184 = call i64 @ctrl_object(i64 16, i64 3)
   %t185 = inttoptr i64 %t184 to ptr
-  %t186 = getelementptr i64, ptr %t185, i64 3
-  store i64 %t176, ptr %t186
+  %t186 = getelementptr i64, ptr %t185, i64 0
+  store i64 %t177, ptr %t186
   %t187 = inttoptr i64 %t184 to ptr
-  %t188 = getelementptr i64, ptr %t187, i64 4
-  store i64 %t182, ptr %t188
-  %t189 = inttoptr i64 %t184 to ptr
-  %t190 = getelementptr i64, ptr %t189, i64 8
-  store i64 %t175, ptr %t190
-  %t191 = call i64 @ctrl_object(i64 16, i64 3)
-  %t192 = inttoptr i64 %t191 to ptr
-  %t193 = getelementptr i64, ptr %t192, i64 0
-  store i64 %t184, ptr %t193
-  %t194 = inttoptr i64 %t191 to ptr
-  %t195 = getelementptr i64, ptr %t194, i64 1
-  store i64 %t174, ptr %t195
-  %t196 = load i64, ptr %slot173
+  %t188 = getelementptr i64, ptr %t187, i64 1
+  store i64 %t167, ptr %t188
+  %t189 = load i64, ptr %slot166
+  call void @ctrl_drop(i64 %t189)
+  %t190 = load i64, ptr %slot148
+  call void @ctrl_drop(i64 %t190)
+  %t191 = load i64, ptr %slot130
+  call void @ctrl_drop(i64 %t191)
+  %t192 = load i64, ptr %slot112
+  call void @ctrl_drop(i64 %t192)
+  %t193 = load i64, ptr %slot22
+  call void @ctrl_drop(i64 %t193)
+  %t194 = load i64, ptr %slot14
+  call void @ctrl_drop(i64 %t194)
+  %t195 = load i64, ptr %slot9
+  call void @ctrl_drop(i64 %t195)
+  %t196 = load i64, ptr %slot8
   call void @ctrl_drop(i64 %t196)
-  %t197 = load i64, ptr %slot155
+  %t197 = load i64, ptr %slot7
   call void @ctrl_drop(i64 %t197)
-  %t198 = load i64, ptr %slot137
-  call void @ctrl_drop(i64 %t198)
-  %t199 = load i64, ptr %slot119
-  call void @ctrl_drop(i64 %t199)
-  %t200 = load i64, ptr %slot22
-  call void @ctrl_drop(i64 %t200)
-  %t201 = load i64, ptr %slot14
-  call void @ctrl_drop(i64 %t201)
-  %t202 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t202)
-  %t203 = load i64, ptr %slot8
-  call void @ctrl_drop(i64 %t203)
-  %t204 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t204)
   call void @ctrl_drop(i64 %ev1)
-  ret i64 %t191
+  ret i64 %t184
 unwind:
   ret i64 0
 }
@@ -39223,8 +38927,8 @@ entry:
   store i64 %arg8, ptr %slot9
   %t10 = load i64, ptr %slot9
   store i64 0, ptr %slot9
-  %t11 = call i64 @ctrl_string_append(i64 %t10, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.225", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.225", i64 2) to i64))
+  %t11 = call i64 @ctrl_string_append(i64 %t10, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.220", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.220", i64 2) to i64))
   %t12 = load i64, ptr %slot9
   call void @ctrl_drop(i64 %t12)
   call void @ctrl_drop(i64 %t7)
@@ -39253,8 +38957,8 @@ entry:
   call void @ctrl_dup(i64 %t13)
   %t14 = load i64, ptr %slot11
   store i64 0, ptr %slot11
-  %t15 = call i64 @ctrl_string_append(i64 %t14, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.225", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.225", i64 2) to i64))
+  %t15 = call i64 @ctrl_string_append(i64 %t14, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.220", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.220", i64 2) to i64))
   %t16 = call i64 @ctrl_object(i64 16, i64 2)
   %t17 = inttoptr i64 %t16 to ptr
   %t18 = getelementptr i64, ptr %t17, i64 0
@@ -39397,8 +39101,8 @@ then51:
   call void @ctrl_drop(i64 %t52)
   %t56 = load i64, ptr %slot27
   store i64 0, ptr %slot27
-  %t57 = call i64 @ctrl_string_append(i64 %t56, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.217", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.217", i64 2) to i64))
+  %t57 = call i64 @ctrl_string_append(i64 %t56, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.212", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.212", i64 2) to i64))
   %t58 = inttoptr i64 %ev2 to ptr
   %t59 = getelementptr i64, ptr %t58, i64 1
   %t60 = load i64, ptr %t59
@@ -39577,10 +39281,10 @@ then145:
   call void @ctrl_drop(i64 %t146)
   %t150 = load i64, ptr %slot23
   store i64 0, ptr %slot23
-  %t151 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.223", i64 2) to i64), i64 %t150)
+  %t151 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.218", i64 2) to i64), i64 %t150)
   call void @ctrl_drop(i64 %t150)
-  %t152 = call i64 @ctrl_string_append(i64 %t151, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.224", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.224", i64 2) to i64))
+  %t152 = call i64 @ctrl_string_append(i64 %t151, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.219", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.219", i64 2) to i64))
   %t153 = inttoptr i64 %ev2 to ptr
   %t154 = getelementptr i64, ptr %t153, i64 1
   %t155 = load i64, ptr %t154
@@ -40111,8 +39815,8 @@ then16:
   call void @ctrl_drop(i64 %t17)
   %t21 = load i64, ptr %slot8
   store i64 0, ptr %slot8
-  %t22 = call i64 @ctrl_string_append(i64 %t21, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.226", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.226", i64 2) to i64))
+  %t22 = call i64 @ctrl_string_append(i64 %t21, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.221", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.221", i64 2) to i64))
   %t23 = load i64, ptr %slot7
   store i64 0, ptr %slot7
   %t24 = inttoptr i64 %t23 to ptr
@@ -40267,7 +39971,7 @@ then35:
   %t44 = getelementptr i64, ptr %t43, i64 0
   %t45 = load i64, ptr %t44
   %t46 = inttoptr i64 %t45 to ptr
-  %t47 = call tailcc i64 %t46(i64 %t42, i64 %t39, i64 %arg4, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.227", i64 2) to i64))
+  %t47 = call tailcc i64 %t46(i64 %t42, i64 %t39, i64 %arg4, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.222", i64 2) to i64))
   %t48 = load i64, ptr @ctrl_unwinding
   %t49 = icmp ne i64 %t48, 0
   br i1 %t49, label %leave50, label %carry50
@@ -40375,7 +40079,7 @@ then89:
   %t98 = getelementptr i64, ptr %t97, i64 0
   %t99 = load i64, ptr %t98
   %t100 = inttoptr i64 %t99 to ptr
-  %t101 = call tailcc i64 %t100(i64 %t96, i64 %t93, i64 %arg4, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.228", i64 2) to i64))
+  %t101 = call tailcc i64 %t100(i64 %t96, i64 %t93, i64 %arg4, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.223", i64 2) to i64))
   %t102 = load i64, ptr @ctrl_unwinding
   %t103 = icmp ne i64 %t102, 0
   br i1 %t103, label %leave104, label %carry104
@@ -40477,10 +40181,10 @@ then143:
   call void @ctrl_drop(i64 %t144)
   %t148 = load i64, ptr %slot13
   store i64 0, ptr %slot13
-  %t149 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.223", i64 2) to i64), i64 %t148)
+  %t149 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.218", i64 2) to i64), i64 %t148)
   call void @ctrl_drop(i64 %t148)
-  %t150 = call i64 @ctrl_string_append(i64 %t149, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.229", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.229", i64 2) to i64))
+  %t150 = call i64 @ctrl_string_append(i64 %t149, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.224", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.224", i64 2) to i64))
   %t151 = inttoptr i64 %ev2 to ptr
   %t152 = getelementptr i64, ptr %t151, i64 1
   %t153 = load i64, ptr %t152
@@ -41127,8 +40831,8 @@ then14:
   %t26 = load i64, ptr %t25
   call void @ctrl_dup(i64 %t26)
   call void @ctrl_drop(i64 %t23)
-  %t27 = call i64 @ctrl_string_append(i64 %t26, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.230", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.230", i64 2) to i64))
+  %t27 = call i64 @ctrl_string_append(i64 %t26, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.225", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.225", i64 2) to i64))
   %t28 = inttoptr i64 %ev1 to ptr
   %t29 = getelementptr i64, ptr %t28, i64 1
   %t30 = load i64, ptr %t29
@@ -41943,8 +41647,8 @@ then78:
   call void @ctrl_drop(i64 %t83)
   %t87 = load i64, ptr %slot13
   store i64 0, ptr %slot13
-  %t88 = call i64 @ctrl_string_append(i64 %t87, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.151", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.151", i64 2) to i64))
+  %t88 = call i64 @ctrl_string_append(i64 %t87, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.148", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.148", i64 2) to i64))
   %t89 = inttoptr i64 %ev1 to ptr
   %t90 = getelementptr i64, ptr %t89, i64 1
   %t91 = load i64, ptr %t90
@@ -43752,8 +43456,8 @@ entry:
   store i64 %arg2, ptr %slot4
   %t5 = load i64, ptr %slot3
   call void @ctrl_dup(i64 %t5)
-  %t6 = call i64 @ctrl_string_equal(i64 %t5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.231", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.231", i64 2) to i64))
+  %t6 = call i64 @ctrl_string_equal(i64 %t5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.226", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.226", i64 2) to i64))
   call void @ctrl_drop(i64 %t5)
   %t7 = icmp ne i64 %t6, 0
   br i1 %t7, label %then8, label %else8
@@ -43765,8 +43469,8 @@ then8:
   %t11 = call tailcc i64 @"exhaust.render"(i64 %t10)
   %t12 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.70", i64 2) to i64), i64 %t11)
   call void @ctrl_drop(i64 %t11)
-  %t13 = call i64 @ctrl_string_append(i64 %t12, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.232", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.232", i64 2) to i64))
+  %t13 = call i64 @ctrl_string_append(i64 %t12, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.227", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.227", i64 2) to i64))
   %t14 = load i64, ptr %slot4
   store i64 0, ptr %slot4
   %t15 = call i64 @ctrl_list_get(i64 %t14, i64 1)
@@ -43810,8 +43514,8 @@ done26:
   %t32 = load i64, ptr %slot4
   store i64 0, ptr %slot4
   %t33 = call tailcc i64 @"standard/list.map$oo"(i64 %t32, i64 ptrtoint (ptr getelementptr (i64, ptr @"exhaust.render$cell", i64 2) to i64))
-  %t34 = call i64 @ctrl_string_join(i64 %t33, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.126", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.126", i64 2) to i64))
+  %t34 = call i64 @ctrl_string_join(i64 %t33, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.123", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.123", i64 2) to i64))
   call void @ctrl_drop(i64 %t33)
   %t35 = call i64 @ctrl_string_append(i64 %t31, i64 %t34)
   call void @ctrl_drop(i64 %t34)
@@ -44119,20 +43823,20 @@ then16:
   store i64 0, ptr %slot7
   %t18 = load i64, ptr %slot8
   store i64 0, ptr %slot8
-  %t19 = call i64 @ctrl_string_append(i64 %t18, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.233", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.233", i64 2) to i64))
+  %t19 = call i64 @ctrl_string_append(i64 %t18, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.228", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.228", i64 2) to i64))
   %t20 = load i64, ptr %slot10
   store i64 0, ptr %slot10
   %t21 = call i64 @ctrl_string_append(i64 %t19, i64 %t20)
   call void @ctrl_drop(i64 %t20)
-  %t22 = call i64 @ctrl_string_append(i64 %t21, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.234", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.234", i64 2) to i64))
+  %t22 = call i64 @ctrl_string_append(i64 %t21, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.229", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.229", i64 2) to i64))
   %t23 = load i64, ptr %slot9
   store i64 0, ptr %slot9
   %t24 = call i64 @ctrl_string_append(i64 %t22, i64 %t23)
   call void @ctrl_drop(i64 %t23)
-  %t25 = call i64 @ctrl_string_append(i64 %t24, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.235", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.235", i64 2) to i64))
+  %t25 = call i64 @ctrl_string_append(i64 %t24, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.230", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.230", i64 2) to i64))
   %t26 = inttoptr i64 %ev1 to ptr
   %t27 = getelementptr i64, ptr %t26, i64 1
   %t28 = load i64, ptr %t27
@@ -44265,22 +43969,22 @@ then33:
   store i64 0, ptr %slot7
   %t35 = load i64, ptr %slot8
   store i64 0, ptr %slot8
-  %t36 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.223", i64 2) to i64), i64 %t35)
+  %t36 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.218", i64 2) to i64), i64 %t35)
   call void @ctrl_drop(i64 %t35)
-  %t37 = call i64 @ctrl_string_append(i64 %t36, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.236", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.236", i64 2) to i64))
+  %t37 = call i64 @ctrl_string_append(i64 %t36, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.231", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.231", i64 2) to i64))
   %t38 = load i64, ptr %slot9
   store i64 0, ptr %slot9
   %t39 = call i64 @ctrl_string_append(i64 %t37, i64 %t38)
   call void @ctrl_drop(i64 %t38)
-  %t40 = call i64 @ctrl_string_append(i64 %t39, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.237", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.237", i64 2) to i64))
+  %t40 = call i64 @ctrl_string_append(i64 %t39, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.232", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.232", i64 2) to i64))
   %t41 = load i64, ptr %slot10
   store i64 0, ptr %slot10
   %t42 = call i64 @ctrl_string_append(i64 %t40, i64 %t41)
   call void @ctrl_drop(i64 %t41)
-  %t43 = call i64 @ctrl_string_append(i64 %t42, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.238", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.238", i64 2) to i64))
+  %t43 = call i64 @ctrl_string_append(i64 %t42, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.233", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.233", i64 2) to i64))
   %t44 = inttoptr i64 %ev1 to ptr
   %t45 = getelementptr i64, ptr %t44, i64 1
   %t46 = load i64, ptr %t45
@@ -44644,8 +44348,8 @@ fits29:
   call void @ctrl_drop(i64 %t33)
   %t37 = load i64, ptr %slot11
   store i64 0, ptr %slot11
-  %t38 = call i64 @ctrl_string_append(i64 %t37, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.239", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.239", i64 2) to i64))
+  %t38 = call i64 @ctrl_string_append(i64 %t37, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.234", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.234", i64 2) to i64))
   %t39 = inttoptr i64 %ev2 to ptr
   %t40 = getelementptr i64, ptr %t39, i64 1
   %t41 = load i64, ptr %t40
@@ -46006,8 +45710,8 @@ entry:
   call void @ctrl_drop(i64 %t11)
   %t15 = load i64, ptr %slot9
   store i64 0, ptr %slot9
-  %t16 = call i64 @ctrl_string_append(i64 %t15, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.240", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.240", i64 2) to i64))
+  %t16 = call i64 @ctrl_string_append(i64 %t15, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.235", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.235", i64 2) to i64))
   %t17 = load i64, ptr %slot10
   store i64 0, ptr %slot10
   %t18 = call tailcc i64 @"util.shortName"(i64 %t17)
@@ -46015,10 +45719,10 @@ entry:
   call void @ctrl_drop(i64 %t18)
   %t20 = load i64, ptr %slot8
   store i64 0, ptr %slot8
-  %t21 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.241", i64 2) to i64), i64 %t20)
+  %t21 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.236", i64 2) to i64), i64 %t20)
   call void @ctrl_drop(i64 %t20)
-  %t22 = call i64 @ctrl_string_append(i64 %t21, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.235", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.235", i64 2) to i64))
+  %t22 = call i64 @ctrl_string_append(i64 %t21, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.230", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.230", i64 2) to i64))
   %t23 = call i64 @ctrl_string_append(i64 %t19, i64 %t22)
   call void @ctrl_drop(i64 %t22)
   %t24 = inttoptr i64 %ev1 to ptr
@@ -48140,8 +47844,8 @@ then31:
   call void @ctrl_drop(i64 %t32)
   %t36 = load i64, ptr %slot7
   store i64 0, ptr %slot7
-  %t37 = call i64 @ctrl_string_append(i64 %t36, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.242", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.242", i64 2) to i64))
+  %t37 = call i64 @ctrl_string_append(i64 %t36, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.237", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.237", i64 2) to i64))
   %t38 = inttoptr i64 %ev2 to ptr
   %t39 = getelementptr i64, ptr %t38, i64 1
   %t40 = load i64, ptr %t39
@@ -48209,8 +47913,8 @@ then67:
   call void @ctrl_drop(i64 %t68)
   %t72 = load i64, ptr %slot7
   store i64 0, ptr %slot7
-  %t73 = call i64 @ctrl_string_append(i64 %t72, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.243", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.243", i64 2) to i64))
+  %t73 = call i64 @ctrl_string_append(i64 %t72, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.238", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.238", i64 2) to i64))
   %t74 = inttoptr i64 %ev2 to ptr
   %t75 = getelementptr i64, ptr %t74, i64 1
   %t76 = load i64, ptr %t75
@@ -49350,8 +49054,8 @@ entry:
   %t31 = load i64, ptr %slot5
   store i64 0, ptr %slot5
   %t32 = call tailcc i64 @"util.shortName"(i64 %t31)
-  %t33 = call i64 @ctrl_string_append(i64 %t32, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.244", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.244", i64 2) to i64))
+  %t33 = call i64 @ctrl_string_append(i64 %t32, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.239", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.239", i64 2) to i64))
   %t34 = inttoptr i64 %t21 to ptr
   %t35 = getelementptr i64, ptr %t34, i64 1
   %t36 = load i64, ptr %t35
@@ -49880,9 +49584,9 @@ entry:
   %t2 = icmp ne i64 %arg1, 0
   br i1 %t2, label %then3, label %else3
 then3:
-  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.245", i64 2) to i64)
+  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.240", i64 2) to i64)
 else3:
-  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.246", i64 2) to i64)
+  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.241", i64 2) to i64)
 }
 
 define internal tailcc i64 @"linear.filled"(i64 %arg1, i64 %arg2, i64 %arg3, i64 %arg4) {
@@ -50197,68 +49901,67 @@ entry:
   %slot27 = alloca i64
   %slot38 = alloca i64
   %slot41 = alloca i64
-  %slot42 = alloca i64
-  %slot161 = alloca i64
-  %slot164 = alloca i64
-  %slot215 = alloca i64
-  %slot219 = alloca i64
-  %slot222 = alloca i64
-  %slot246 = alloca i64
-  %slot250 = alloca i64
-  %slot254 = alloca i64
-  %slot257 = alloca i64
-  %slot275 = alloca i64
-  %slot366 = alloca i64
-  %slot370 = alloca i64
-  %slot373 = alloca i64
-  %slot412 = alloca i64
+  %slot89 = alloca i64
+  %slot92 = alloca i64
+  %slot143 = alloca i64
+  %slot147 = alloca i64
+  %slot150 = alloca i64
+  %slot174 = alloca i64
+  %slot178 = alloca i64
+  %slot182 = alloca i64
+  %slot185 = alloca i64
+  %slot203 = alloca i64
+  %slot294 = alloca i64
+  %slot298 = alloca i64
+  %slot301 = alloca i64
+  %slot340 = alloca i64
+  %slot343 = alloca i64
+  %slot365 = alloca i64
+  %slot368 = alloca i64
+  %slot390 = alloca i64
+  %slot393 = alloca i64
   %slot415 = alloca i64
-  %slot437 = alloca i64
+  %slot418 = alloca i64
   %slot440 = alloca i64
-  %slot462 = alloca i64
-  %slot465 = alloca i64
-  %slot487 = alloca i64
+  %slot444 = alloca i64
+  %slot447 = alloca i64
+  %slot486 = alloca i64
   %slot490 = alloca i64
-  %slot512 = alloca i64
-  %slot516 = alloca i64
-  %slot519 = alloca i64
-  %slot558 = alloca i64
-  %slot562 = alloca i64
-  %slot565 = alloca i64
-  %slot604 = alloca i64
-  %slot607 = alloca i64
-  %slot629 = alloca i64
-  %slot633 = alloca i64
-  %slot636 = alloca i64
-  %slot660 = alloca i64
-  %slot664 = alloca i64
-  %slot667 = alloca i64
-  %slot706 = alloca i64
-  %slot710 = alloca i64
+  %slot493 = alloca i64
+  %slot532 = alloca i64
+  %slot535 = alloca i64
+  %slot557 = alloca i64
+  %slot561 = alloca i64
+  %slot564 = alloca i64
+  %slot588 = alloca i64
+  %slot592 = alloca i64
+  %slot595 = alloca i64
+  %slot634 = alloca i64
+  %slot638 = alloca i64
+  %slot641 = alloca i64
+  %slot680 = alloca i64
+  %slot683 = alloca i64
+  %slot705 = alloca i64
+  %slot709 = alloca i64
   %slot713 = alloca i64
-  %slot752 = alloca i64
-  %slot755 = alloca i64
-  %slot777 = alloca i64
-  %slot781 = alloca i64
-  %slot785 = alloca i64
-  %slot788 = alloca i64
-  %slot830 = alloca i64
+  %slot716 = alloca i64
+  %slot758 = alloca i64
+  %slot761 = alloca i64
+  %slot783 = alloca i64
+  %slot786 = alloca i64
+  %slot808 = alloca i64
+  %slot811 = alloca i64
   %slot833 = alloca i64
-  %slot855 = alloca i64
+  %slot836 = alloca i64
   %slot858 = alloca i64
-  %slot880 = alloca i64
-  %slot883 = alloca i64
-  %slot905 = alloca i64
-  %slot908 = alloca i64
-  %slot930 = alloca i64
+  %slot861 = alloca i64
+  %slot882 = alloca i64
+  %slot899 = alloca i64
+  %slot916 = alloca i64
   %slot933 = alloca i64
-  %slot954 = alloca i64
-  %slot971 = alloca i64
-  %slot988 = alloca i64
-  %slot1005 = alloca i64
-  %slot1022 = alloca i64
-  %slot1039 = alloca i64
-  %slot1056 = alloca i64
+  %slot950 = alloca i64
+  %slot967 = alloca i64
+  %slot984 = alloca i64
   store i64 %arg4, ptr %slot6
   store i64 %arg5, ptr %slot7
   %t8 = load i64, ptr %slot7
@@ -50299,1967 +50002,1828 @@ fits34:
   store i64 0, ptr %slot27
   %t40 = call i64 @ctrl_reuse(i64 %t39)
   store i64 %t40, ptr %slot41
-  %t43 = load i64, ptr %slot38
-  call void @ctrl_dup(i64 %t43)
-  %t44 = call i64 @ctrl_string_equal(i64 %t43, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.113", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.113", i64 2) to i64))
-  call void @ctrl_drop(i64 %t43)
-  store i64 %t44, ptr %slot42
-  %t46 = icmp ne i64 %t44, 0
-  br i1 %t46, label %more45, label %done45
-more45:
-  %t47 = inttoptr i64 %ev1 to ptr
-  %t48 = getelementptr i64, ptr %t47, i64 1
-  %t49 = load i64, ptr %t48
-  call void @ctrl_dup(i64 %t49)
-  %t50 = inttoptr i64 %t49 to ptr
-  %t51 = getelementptr i64, ptr %t50, i64 0
-  %t52 = load i64, ptr %t51
-  %t53 = inttoptr i64 %t52 to ptr
-  %t54 = call tailcc i64 %t53(i64 %t49)
-  %t55 = load i64, ptr @ctrl_unwinding
-  %t56 = icmp ne i64 %t55, 0
-  br i1 %t56, label %leave57, label %carry57
-leave57:
-  %t58 = load i64, ptr %slot41
-  call void @ctrl_drop(i64 %t58)
-  %t59 = load i64, ptr %slot38
-  call void @ctrl_drop(i64 %t59)
-  %t60 = load i64, ptr %slot27
-  call void @ctrl_drop(i64 %t60)
-  %t61 = load i64, ptr %slot25
-  call void @ctrl_drop(i64 %t61)
-  %t62 = load i64, ptr %slot22
-  call void @ctrl_drop(i64 %t62)
-  %t63 = load i64, ptr %slot18
-  call void @ctrl_drop(i64 %t63)
-  %t64 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t64)
-  %t65 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t65)
-  %t66 = load i64, ptr %slot6
-  call void @ctrl_drop(i64 %t66)
-  call void @ctrl_drop(i64 %ev3)
-  call void @ctrl_drop(i64 %ev2)
-  call void @ctrl_drop(i64 %ev1)
-  br label %unwind
-carry57:
-  %t67 = inttoptr i64 %t54 to ptr
-  %t68 = getelementptr i64, ptr %t67, i64 0
-  %t69 = load i64, ptr %t68
-  call void @ctrl_dup(i64 %t69)
-  call void @ctrl_drop(i64 %t54)
-  %t70 = load i64, ptr %slot38
-  call void @ctrl_dup(i64 %t70)
-  %t71 = call i64 @ctrl_map_get(i64 %t69, i64 %t70, i64 2)
-  call void @ctrl_drop(i64 %t70)
-  call void @ctrl_drop(i64 %t69)
-  %t72 = call tailcc i64 @"linear.marked"(i64 %t71)
-  %t73 = xor i64 %t72, 1
-  store i64 %t73, ptr %slot42
-  br label %done45
-done45:
-  %t74 = load i64, ptr %slot42
-  %t75 = icmp ne i64 %t74, 0
-  br i1 %t75, label %then76, label %else76
-then76:
-  %t77 = load i64, ptr %slot6
-  store i64 0, ptr %slot6
-  %t78 = inttoptr i64 %t77 to ptr
-  %t79 = getelementptr i64, ptr %t78, i64 3
-  %t80 = load i64, ptr %t79
-  call void @ctrl_dup(i64 %t80)
-  call void @ctrl_drop(i64 %t77)
-  %t81 = inttoptr i64 %ev3 to ptr
-  %t82 = getelementptr i64, ptr %t81, i64 1
-  %t83 = load i64, ptr %t82
-  call void @ctrl_dup(i64 %t83)
-  %t84 = inttoptr i64 %t83 to ptr
-  %t85 = getelementptr i64, ptr %t84, i64 0
-  %t86 = load i64, ptr %t85
-  %t87 = inttoptr i64 %t86 to ptr
-  %t88 = call tailcc i64 %t87(i64 %t83, i64 %t80, i64 %t14, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.247", i64 2) to i64))
-  %t89 = load i64, ptr @ctrl_unwinding
-  %t90 = icmp ne i64 %t89, 0
-  br i1 %t90, label %leave91, label %carry91
-leave91:
-  %t92 = load i64, ptr %slot41
-  call void @ctrl_drop(i64 %t92)
-  %t93 = load i64, ptr %slot38
-  call void @ctrl_drop(i64 %t93)
-  %t94 = load i64, ptr %slot27
-  call void @ctrl_drop(i64 %t94)
-  %t95 = load i64, ptr %slot25
-  call void @ctrl_drop(i64 %t95)
-  %t96 = load i64, ptr %slot22
-  call void @ctrl_drop(i64 %t96)
-  %t97 = load i64, ptr %slot18
-  call void @ctrl_drop(i64 %t97)
-  %t98 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t98)
-  %t99 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t99)
-  %t100 = load i64, ptr %slot6
-  call void @ctrl_drop(i64 %t100)
-  call void @ctrl_drop(i64 %ev3)
-  call void @ctrl_drop(i64 %ev2)
-  call void @ctrl_drop(i64 %ev1)
-  br label %unwind
-carry91:
-  %t101 = inttoptr i64 %ev3 to ptr
-  %t102 = getelementptr i64, ptr %t101, i64 0
-  %t103 = load i64, ptr %t102
-  store i64 %t103, ptr @ctrl_unwinding
-  store i64 %t88, ptr @ctrl_value
-  %t104 = load i64, ptr %slot41
-  call void @ctrl_drop(i64 %t104)
-  %t105 = load i64, ptr %slot38
-  call void @ctrl_drop(i64 %t105)
-  %t106 = load i64, ptr %slot27
-  call void @ctrl_drop(i64 %t106)
-  %t107 = load i64, ptr %slot25
-  call void @ctrl_drop(i64 %t107)
-  %t108 = load i64, ptr %slot22
-  call void @ctrl_drop(i64 %t108)
-  %t109 = load i64, ptr %slot18
-  call void @ctrl_drop(i64 %t109)
-  %t110 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t110)
-  %t111 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t111)
-  %t112 = load i64, ptr %slot6
-  call void @ctrl_drop(i64 %t112)
-  call void @ctrl_drop(i64 %ev3)
-  call void @ctrl_drop(i64 %ev2)
-  call void @ctrl_drop(i64 %ev1)
-  br label %unwind
-dead113:
-  br label %done76
-else76:
-  br label %done76
-done76:
-  %t114 = load i64, ptr %slot6
-  call void @ctrl_dup(i64 %t114)
-  %t115 = load i64, ptr %slot18
+  %t42 = load i64, ptr %slot6
+  call void @ctrl_dup(i64 %t42)
+  %t43 = load i64, ptr %slot18
   store i64 0, ptr %slot18
   call void @ctrl_dup(i64 %ev2)
-  %t116 = call tailcc i64 @"linear.linear"(i64 %ev2, i64 %t114, i64 %t115)
-  %t117 = load i64, ptr @ctrl_unwinding
-  %t118 = icmp ne i64 %t117, 0
-  br i1 %t118, label %leave119, label %carry119
-leave119:
-  %t120 = load i64, ptr %slot41
-  call void @ctrl_drop(i64 %t120)
-  %t121 = load i64, ptr %slot38
-  call void @ctrl_drop(i64 %t121)
-  %t122 = load i64, ptr %slot27
-  call void @ctrl_drop(i64 %t122)
-  %t123 = load i64, ptr %slot25
-  call void @ctrl_drop(i64 %t123)
-  %t124 = load i64, ptr %slot22
-  call void @ctrl_drop(i64 %t124)
-  %t125 = load i64, ptr %slot18
-  call void @ctrl_drop(i64 %t125)
-  %t126 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t126)
-  %t127 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t127)
-  %t128 = load i64, ptr %slot6
-  call void @ctrl_drop(i64 %t128)
+  %t44 = call tailcc i64 @"linear.linear"(i64 %ev2, i64 %t42, i64 %t43)
+  %t45 = load i64, ptr @ctrl_unwinding
+  %t46 = icmp ne i64 %t45, 0
+  br i1 %t46, label %leave47, label %carry47
+leave47:
+  %t48 = load i64, ptr %slot41
+  call void @ctrl_drop(i64 %t48)
+  %t49 = load i64, ptr %slot38
+  call void @ctrl_drop(i64 %t49)
+  %t50 = load i64, ptr %slot27
+  call void @ctrl_drop(i64 %t50)
+  %t51 = load i64, ptr %slot25
+  call void @ctrl_drop(i64 %t51)
+  %t52 = load i64, ptr %slot22
+  call void @ctrl_drop(i64 %t52)
+  %t53 = load i64, ptr %slot18
+  call void @ctrl_drop(i64 %t53)
+  %t54 = load i64, ptr %slot9
+  call void @ctrl_drop(i64 %t54)
+  %t55 = load i64, ptr %slot7
+  call void @ctrl_drop(i64 %t55)
+  %t56 = load i64, ptr %slot6
+  call void @ctrl_drop(i64 %t56)
   call void @ctrl_drop(i64 %ev3)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
   br label %unwind
-carry119:
-  %t129 = icmp ne i64 %t116, 0
-  br i1 %t129, label %then130, label %else130
-then130:
-  %t131 = load i64, ptr %slot6
+carry47:
+  %t57 = icmp ne i64 %t44, 0
+  br i1 %t57, label %then58, label %else58
+then58:
+  %t59 = load i64, ptr %slot6
   store i64 0, ptr %slot6
-  %t132 = load i64, ptr %slot38
+  %t60 = load i64, ptr %slot38
   store i64 0, ptr %slot38
   call void @ctrl_dup(i64 %ev1)
   call void @ctrl_dup(i64 %ev3)
-  %t133 = load i64, ptr %slot41
-  call void @ctrl_drop(i64 %t133)
-  %t134 = load i64, ptr %slot38
-  call void @ctrl_drop(i64 %t134)
-  %t135 = load i64, ptr %slot27
-  call void @ctrl_drop(i64 %t135)
-  %t136 = load i64, ptr %slot25
-  call void @ctrl_drop(i64 %t136)
-  %t137 = load i64, ptr %slot22
-  call void @ctrl_drop(i64 %t137)
-  %t138 = load i64, ptr %slot18
-  call void @ctrl_drop(i64 %t138)
-  %t139 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t139)
-  %t140 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t140)
-  %t141 = load i64, ptr %slot6
-  call void @ctrl_drop(i64 %t141)
+  %t61 = load i64, ptr %slot41
+  call void @ctrl_drop(i64 %t61)
+  %t62 = load i64, ptr %slot38
+  call void @ctrl_drop(i64 %t62)
+  %t63 = load i64, ptr %slot27
+  call void @ctrl_drop(i64 %t63)
+  %t64 = load i64, ptr %slot25
+  call void @ctrl_drop(i64 %t64)
+  %t65 = load i64, ptr %slot22
+  call void @ctrl_drop(i64 %t65)
+  %t66 = load i64, ptr %slot18
+  call void @ctrl_drop(i64 %t66)
+  %t67 = load i64, ptr %slot9
+  call void @ctrl_drop(i64 %t67)
+  %t68 = load i64, ptr %slot7
+  call void @ctrl_drop(i64 %t68)
+  %t69 = load i64, ptr %slot6
+  call void @ctrl_drop(i64 %t69)
   call void @ctrl_drop(i64 %ev3)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  %t142 = musttail call tailcc i64 @"linear.use"(i64 %ev1, i64 %ev3, i64 %t131, i64 %t14, i64 %t132)
-  ret i64 %t142
-else130:
-  br label %done130
-done130:
-  %t143 = load i64, ptr %slot41
-  call void @ctrl_drop(i64 %t143)
-  %t144 = load i64, ptr %slot38
-  call void @ctrl_drop(i64 %t144)
-  %t145 = load i64, ptr %slot27
-  call void @ctrl_drop(i64 %t145)
-  %t146 = load i64, ptr %slot25
-  call void @ctrl_drop(i64 %t146)
-  %t147 = load i64, ptr %slot22
-  call void @ctrl_drop(i64 %t147)
-  %t148 = load i64, ptr %slot18
-  call void @ctrl_drop(i64 %t148)
-  %t149 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t149)
-  %t150 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t150)
-  %t151 = load i64, ptr %slot6
-  call void @ctrl_drop(i64 %t151)
+  %t70 = musttail call tailcc i64 @"linear.use"(i64 %ev1, i64 %ev3, i64 %t59, i64 %t14, i64 %t60)
+  ret i64 %t70
+else58:
+  br label %done58
+done58:
+  %t71 = load i64, ptr %slot41
+  call void @ctrl_drop(i64 %t71)
+  %t72 = load i64, ptr %slot38
+  call void @ctrl_drop(i64 %t72)
+  %t73 = load i64, ptr %slot27
+  call void @ctrl_drop(i64 %t73)
+  %t74 = load i64, ptr %slot25
+  call void @ctrl_drop(i64 %t74)
+  %t75 = load i64, ptr %slot22
+  call void @ctrl_drop(i64 %t75)
+  %t76 = load i64, ptr %slot18
+  call void @ctrl_drop(i64 %t76)
+  %t77 = load i64, ptr %slot9
+  call void @ctrl_drop(i64 %t77)
+  %t78 = load i64, ptr %slot7
+  call void @ctrl_drop(i64 %t78)
+  %t79 = load i64, ptr %slot6
+  call void @ctrl_drop(i64 %t79)
   call void @ctrl_drop(i64 %ev3)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
   ret i64 0
 arm29:
-  %t153 = inttoptr i64 %t26 to ptr
-  %t154 = getelementptr i64, ptr %t153, i64 0
-  %t155 = load i64, ptr %t154
-  %t156 = icmp eq i64 %t155, 7
-  br i1 %t156, label %fits157, label %arm152
-fits157:
-  %t158 = inttoptr i64 %t26 to ptr
-  %t159 = getelementptr i64, ptr %t158, i64 1
-  %t160 = load i64, ptr %t159
-  call void @ctrl_dup(i64 %t160)
-  store i64 %t160, ptr %slot161
-  %t162 = load i64, ptr %slot27
+  %t81 = inttoptr i64 %t26 to ptr
+  %t82 = getelementptr i64, ptr %t81, i64 0
+  %t83 = load i64, ptr %t82
+  %t84 = icmp eq i64 %t83, 7
+  br i1 %t84, label %fits85, label %arm80
+fits85:
+  %t86 = inttoptr i64 %t26 to ptr
+  %t87 = getelementptr i64, ptr %t86, i64 1
+  %t88 = load i64, ptr %t87
+  call void @ctrl_dup(i64 %t88)
+  store i64 %t88, ptr %slot89
+  %t90 = load i64, ptr %slot27
   store i64 0, ptr %slot27
-  %t163 = call i64 @ctrl_reuse(i64 %t162)
-  store i64 %t163, ptr %slot164
-  %t165 = load i64, ptr %slot6
-  call void @ctrl_dup(i64 %t165)
-  %t166 = load i64, ptr %slot161
-  store i64 0, ptr %slot161
+  %t91 = call i64 @ctrl_reuse(i64 %t90)
+  store i64 %t91, ptr %slot92
+  %t93 = load i64, ptr %slot6
+  call void @ctrl_dup(i64 %t93)
+  %t94 = load i64, ptr %slot89
+  store i64 0, ptr %slot89
   call void @ctrl_dup(i64 %ev1)
   call void @ctrl_dup(i64 %ev2)
   call void @ctrl_dup(i64 %ev3)
-  %t167 = call tailcc i64 @"linear.option"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t165, i64 %t166)
-  %t168 = load i64, ptr @ctrl_unwinding
-  %t169 = icmp ne i64 %t168, 0
-  br i1 %t169, label %leave170, label %carry170
-leave170:
-  %t171 = load i64, ptr %slot164
-  call void @ctrl_drop(i64 %t171)
-  %t172 = load i64, ptr %slot161
-  call void @ctrl_drop(i64 %t172)
-  %t173 = load i64, ptr %slot27
-  call void @ctrl_drop(i64 %t173)
-  %t174 = load i64, ptr %slot25
-  call void @ctrl_drop(i64 %t174)
-  %t175 = load i64, ptr %slot22
-  call void @ctrl_drop(i64 %t175)
-  %t176 = load i64, ptr %slot18
-  call void @ctrl_drop(i64 %t176)
-  %t177 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t177)
-  %t178 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t178)
-  %t179 = load i64, ptr %slot6
-  call void @ctrl_drop(i64 %t179)
+  %t95 = call tailcc i64 @"linear.option"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t93, i64 %t94)
+  %t96 = load i64, ptr @ctrl_unwinding
+  %t97 = icmp ne i64 %t96, 0
+  br i1 %t97, label %leave98, label %carry98
+leave98:
+  %t99 = load i64, ptr %slot92
+  call void @ctrl_drop(i64 %t99)
+  %t100 = load i64, ptr %slot89
+  call void @ctrl_drop(i64 %t100)
+  %t101 = load i64, ptr %slot27
+  call void @ctrl_drop(i64 %t101)
+  %t102 = load i64, ptr %slot25
+  call void @ctrl_drop(i64 %t102)
+  %t103 = load i64, ptr %slot22
+  call void @ctrl_drop(i64 %t103)
+  %t104 = load i64, ptr %slot18
+  call void @ctrl_drop(i64 %t104)
+  %t105 = load i64, ptr %slot9
+  call void @ctrl_drop(i64 %t105)
+  %t106 = load i64, ptr %slot7
+  call void @ctrl_drop(i64 %t106)
+  %t107 = load i64, ptr %slot6
+  call void @ctrl_drop(i64 %t107)
   call void @ctrl_drop(i64 %ev3)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
   br label %unwind
-carry170:
-  %t180 = load i64, ptr %slot6
+carry98:
+  %t108 = load i64, ptr %slot6
   store i64 0, ptr %slot6
   call void @ctrl_dup(i64 %ev1)
   call void @ctrl_dup(i64 %ev3)
-  %t181 = load i64, ptr %slot164
-  call void @ctrl_drop(i64 %t181)
-  %t182 = load i64, ptr %slot161
-  call void @ctrl_drop(i64 %t182)
+  %t109 = load i64, ptr %slot92
+  call void @ctrl_drop(i64 %t109)
+  %t110 = load i64, ptr %slot89
+  call void @ctrl_drop(i64 %t110)
+  %t111 = load i64, ptr %slot27
+  call void @ctrl_drop(i64 %t111)
+  %t112 = load i64, ptr %slot25
+  call void @ctrl_drop(i64 %t112)
+  %t113 = load i64, ptr %slot22
+  call void @ctrl_drop(i64 %t113)
+  %t114 = load i64, ptr %slot18
+  call void @ctrl_drop(i64 %t114)
+  %t115 = load i64, ptr %slot9
+  call void @ctrl_drop(i64 %t115)
+  %t116 = load i64, ptr %slot7
+  call void @ctrl_drop(i64 %t116)
+  %t117 = load i64, ptr %slot6
+  call void @ctrl_drop(i64 %t117)
+  call void @ctrl_drop(i64 %ev3)
+  call void @ctrl_drop(i64 %ev2)
+  call void @ctrl_drop(i64 %ev1)
+  %t118 = musttail call tailcc i64 @"linear.use"(i64 %ev1, i64 %ev3, i64 %t108, i64 %t14, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.33", i64 2) to i64))
+  ret i64 %t118
+arm80:
+  %t120 = inttoptr i64 %t26 to ptr
+  %t121 = getelementptr i64, ptr %t120, i64 0
+  %t122 = load i64, ptr %t121
+  %t123 = icmp eq i64 %t122, 8
+  br i1 %t123, label %fits124, label %arm119
+fits124:
+  %t125 = load i64, ptr %slot6
+  store i64 0, ptr %slot6
+  call void @ctrl_dup(i64 %ev1)
+  call void @ctrl_dup(i64 %ev3)
+  %t126 = load i64, ptr %slot27
+  call void @ctrl_drop(i64 %t126)
+  %t127 = load i64, ptr %slot25
+  call void @ctrl_drop(i64 %t127)
+  %t128 = load i64, ptr %slot22
+  call void @ctrl_drop(i64 %t128)
+  %t129 = load i64, ptr %slot18
+  call void @ctrl_drop(i64 %t129)
+  %t130 = load i64, ptr %slot9
+  call void @ctrl_drop(i64 %t130)
+  %t131 = load i64, ptr %slot7
+  call void @ctrl_drop(i64 %t131)
+  %t132 = load i64, ptr %slot6
+  call void @ctrl_drop(i64 %t132)
+  call void @ctrl_drop(i64 %ev3)
+  call void @ctrl_drop(i64 %ev2)
+  call void @ctrl_drop(i64 %ev1)
+  %t133 = musttail call tailcc i64 @"linear.use"(i64 %ev1, i64 %ev3, i64 %t125, i64 %t14, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.33", i64 2) to i64))
+  ret i64 %t133
+arm119:
+  %t135 = inttoptr i64 %t26 to ptr
+  %t136 = getelementptr i64, ptr %t135, i64 0
+  %t137 = load i64, ptr %t136
+  %t138 = icmp eq i64 %t137, 5
+  br i1 %t138, label %fits139, label %arm134
+fits139:
+  %t140 = inttoptr i64 %t26 to ptr
+  %t141 = getelementptr i64, ptr %t140, i64 1
+  %t142 = load i64, ptr %t141
+  call void @ctrl_dup(i64 %t142)
+  store i64 %t142, ptr %slot143
+  %t144 = inttoptr i64 %t26 to ptr
+  %t145 = getelementptr i64, ptr %t144, i64 2
+  %t146 = load i64, ptr %t145
+  call void @ctrl_dup(i64 %t146)
+  store i64 %t146, ptr %slot147
+  %t148 = load i64, ptr %slot27
+  store i64 0, ptr %slot27
+  %t149 = call i64 @ctrl_reuse(i64 %t148)
+  store i64 %t149, ptr %slot150
+  %t151 = load i64, ptr %slot6
+  store i64 0, ptr %slot6
+  %t152 = load i64, ptr %slot143
+  store i64 0, ptr %slot143
+  %t153 = load i64, ptr %slot147
+  store i64 0, ptr %slot147
+  call void @ctrl_dup(i64 %ev1)
+  call void @ctrl_dup(i64 %ev2)
+  call void @ctrl_dup(i64 %ev3)
+  %t154 = load i64, ptr %slot150
+  call void @ctrl_drop(i64 %t154)
+  %t155 = load i64, ptr %slot147
+  call void @ctrl_drop(i64 %t155)
+  %t156 = load i64, ptr %slot143
+  call void @ctrl_drop(i64 %t156)
+  %t157 = load i64, ptr %slot27
+  call void @ctrl_drop(i64 %t157)
+  %t158 = load i64, ptr %slot25
+  call void @ctrl_drop(i64 %t158)
+  %t159 = load i64, ptr %slot22
+  call void @ctrl_drop(i64 %t159)
+  %t160 = load i64, ptr %slot18
+  call void @ctrl_drop(i64 %t160)
+  %t161 = load i64, ptr %slot9
+  call void @ctrl_drop(i64 %t161)
+  %t162 = load i64, ptr %slot7
+  call void @ctrl_drop(i64 %t162)
+  %t163 = load i64, ptr %slot6
+  call void @ctrl_drop(i64 %t163)
+  call void @ctrl_drop(i64 %ev3)
+  call void @ctrl_drop(i64 %ev2)
+  call void @ctrl_drop(i64 %ev1)
+  %t164 = musttail call tailcc i64 @"linear.instance"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t151, i64 %t14, i64 %t152, i64 %t153)
+  ret i64 %t164
+arm134:
+  %t166 = inttoptr i64 %t26 to ptr
+  %t167 = getelementptr i64, ptr %t166, i64 0
+  %t168 = load i64, ptr %t167
+  %t169 = icmp eq i64 %t168, 13
+  br i1 %t169, label %fits170, label %arm165
+fits170:
+  %t171 = inttoptr i64 %t26 to ptr
+  %t172 = getelementptr i64, ptr %t171, i64 1
+  %t173 = load i64, ptr %t172
+  call void @ctrl_dup(i64 %t173)
+  store i64 %t173, ptr %slot174
+  %t175 = inttoptr i64 %t26 to ptr
+  %t176 = getelementptr i64, ptr %t175, i64 2
+  %t177 = load i64, ptr %t176
+  call void @ctrl_dup(i64 %t177)
+  store i64 %t177, ptr %slot178
+  %t179 = inttoptr i64 %t26 to ptr
+  %t180 = getelementptr i64, ptr %t179, i64 3
+  %t181 = load i64, ptr %t180
+  call void @ctrl_dup(i64 %t181)
+  store i64 %t181, ptr %slot182
   %t183 = load i64, ptr %slot27
-  call void @ctrl_drop(i64 %t183)
-  %t184 = load i64, ptr %slot25
-  call void @ctrl_drop(i64 %t184)
-  %t185 = load i64, ptr %slot22
-  call void @ctrl_drop(i64 %t185)
-  %t186 = load i64, ptr %slot18
-  call void @ctrl_drop(i64 %t186)
-  %t187 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t187)
-  %t188 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t188)
-  %t189 = load i64, ptr %slot6
-  call void @ctrl_drop(i64 %t189)
-  call void @ctrl_drop(i64 %ev3)
-  call void @ctrl_drop(i64 %ev2)
-  call void @ctrl_drop(i64 %ev1)
-  %t190 = musttail call tailcc i64 @"linear.use"(i64 %ev1, i64 %ev3, i64 %t180, i64 %t14, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.33", i64 2) to i64))
-  ret i64 %t190
-arm152:
-  %t192 = inttoptr i64 %t26 to ptr
-  %t193 = getelementptr i64, ptr %t192, i64 0
-  %t194 = load i64, ptr %t193
-  %t195 = icmp eq i64 %t194, 8
-  br i1 %t195, label %fits196, label %arm191
-fits196:
-  %t197 = load i64, ptr %slot6
-  store i64 0, ptr %slot6
+  store i64 0, ptr %slot27
+  %t184 = call i64 @ctrl_reuse(i64 %t183)
+  store i64 %t184, ptr %slot185
+  %t186 = load i64, ptr %slot6
+  call void @ctrl_dup(i64 %t186)
+  %t187 = load i64, ptr %slot182
+  store i64 0, ptr %slot182
   call void @ctrl_dup(i64 %ev1)
+  call void @ctrl_dup(i64 %ev2)
   call void @ctrl_dup(i64 %ev3)
-  %t198 = load i64, ptr %slot27
+  %t188 = call tailcc i64 @"linear.exprs"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t186, i64 %t187, i64 0)
+  %t189 = load i64, ptr @ctrl_unwinding
+  %t190 = icmp ne i64 %t189, 0
+  br i1 %t190, label %leave191, label %carry191
+leave191:
+  %t192 = load i64, ptr %slot185
+  call void @ctrl_drop(i64 %t192)
+  %t193 = load i64, ptr %slot182
+  call void @ctrl_drop(i64 %t193)
+  %t194 = load i64, ptr %slot178
+  call void @ctrl_drop(i64 %t194)
+  %t195 = load i64, ptr %slot174
+  call void @ctrl_drop(i64 %t195)
+  %t196 = load i64, ptr %slot27
+  call void @ctrl_drop(i64 %t196)
+  %t197 = load i64, ptr %slot25
+  call void @ctrl_drop(i64 %t197)
+  %t198 = load i64, ptr %slot22
   call void @ctrl_drop(i64 %t198)
-  %t199 = load i64, ptr %slot25
+  %t199 = load i64, ptr %slot18
   call void @ctrl_drop(i64 %t199)
-  %t200 = load i64, ptr %slot22
+  %t200 = load i64, ptr %slot9
   call void @ctrl_drop(i64 %t200)
-  %t201 = load i64, ptr %slot18
+  %t201 = load i64, ptr %slot7
   call void @ctrl_drop(i64 %t201)
-  %t202 = load i64, ptr %slot9
+  %t202 = load i64, ptr %slot6
   call void @ctrl_drop(i64 %t202)
-  %t203 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t203)
-  %t204 = load i64, ptr %slot6
+  call void @ctrl_drop(i64 %ev3)
+  call void @ctrl_drop(i64 %ev2)
+  call void @ctrl_drop(i64 %ev1)
+  br label %unwind
+carry191:
+  %t204 = load i64, ptr %slot174
+  call void @ctrl_dup(i64 %t204)
+  %t205 = call i64 @ctrl_string_equal(i64 %t204, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.163", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.163", i64 2) to i64))
   call void @ctrl_drop(i64 %t204)
+  store i64 %t205, ptr %slot203
+  %t207 = icmp ne i64 %t205, 0
+  br i1 %t207, label %more206, label %done206
+more206:
+  %t208 = load i64, ptr %slot6
+  call void @ctrl_dup(i64 %t208)
+  %t209 = load i64, ptr %slot178
+  call void @ctrl_dup(i64 %t209)
+  %t210 = call i64 @ctrl_list_get(i64 %t209, i64 0)
+  call void @ctrl_drop(i64 %t209)
+  call void @ctrl_dup(i64 %ev2)
+  %t211 = call tailcc i64 @"linear.linear"(i64 %ev2, i64 %t208, i64 %t210)
+  %t212 = load i64, ptr @ctrl_unwinding
+  %t213 = icmp ne i64 %t212, 0
+  br i1 %t213, label %leave214, label %carry214
+leave214:
+  %t215 = load i64, ptr %slot185
+  call void @ctrl_drop(i64 %t215)
+  %t216 = load i64, ptr %slot182
+  call void @ctrl_drop(i64 %t216)
+  %t217 = load i64, ptr %slot178
+  call void @ctrl_drop(i64 %t217)
+  %t218 = load i64, ptr %slot174
+  call void @ctrl_drop(i64 %t218)
+  %t219 = load i64, ptr %slot27
+  call void @ctrl_drop(i64 %t219)
+  %t220 = load i64, ptr %slot25
+  call void @ctrl_drop(i64 %t220)
+  %t221 = load i64, ptr %slot22
+  call void @ctrl_drop(i64 %t221)
+  %t222 = load i64, ptr %slot18
+  call void @ctrl_drop(i64 %t222)
+  %t223 = load i64, ptr %slot9
+  call void @ctrl_drop(i64 %t223)
+  %t224 = load i64, ptr %slot7
+  call void @ctrl_drop(i64 %t224)
+  %t225 = load i64, ptr %slot6
+  call void @ctrl_drop(i64 %t225)
   call void @ctrl_drop(i64 %ev3)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  %t205 = musttail call tailcc i64 @"linear.use"(i64 %ev1, i64 %ev3, i64 %t197, i64 %t14, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.33", i64 2) to i64))
-  ret i64 %t205
-arm191:
-  %t207 = inttoptr i64 %t26 to ptr
-  %t208 = getelementptr i64, ptr %t207, i64 0
-  %t209 = load i64, ptr %t208
-  %t210 = icmp eq i64 %t209, 5
-  br i1 %t210, label %fits211, label %arm206
-fits211:
-  %t212 = inttoptr i64 %t26 to ptr
-  %t213 = getelementptr i64, ptr %t212, i64 1
-  %t214 = load i64, ptr %t213
-  call void @ctrl_dup(i64 %t214)
-  store i64 %t214, ptr %slot215
-  %t216 = inttoptr i64 %t26 to ptr
-  %t217 = getelementptr i64, ptr %t216, i64 2
-  %t218 = load i64, ptr %t217
-  call void @ctrl_dup(i64 %t218)
-  store i64 %t218, ptr %slot219
-  %t220 = load i64, ptr %slot27
-  store i64 0, ptr %slot27
-  %t221 = call i64 @ctrl_reuse(i64 %t220)
-  store i64 %t221, ptr %slot222
-  %t223 = load i64, ptr %slot6
+  br label %unwind
+carry214:
+  store i64 %t211, ptr %slot203
+  br label %done206
+done206:
+  %t226 = load i64, ptr %slot203
+  %t227 = icmp ne i64 %t226, 0
+  br i1 %t227, label %then228, label %else228
+then228:
+  %t229 = load i64, ptr %slot6
   store i64 0, ptr %slot6
-  %t224 = load i64, ptr %slot215
-  store i64 0, ptr %slot215
-  %t225 = load i64, ptr %slot219
-  store i64 0, ptr %slot219
-  call void @ctrl_dup(i64 %ev1)
-  call void @ctrl_dup(i64 %ev2)
-  call void @ctrl_dup(i64 %ev3)
-  %t226 = load i64, ptr %slot222
-  call void @ctrl_drop(i64 %t226)
-  %t227 = load i64, ptr %slot219
-  call void @ctrl_drop(i64 %t227)
-  %t228 = load i64, ptr %slot215
-  call void @ctrl_drop(i64 %t228)
-  %t229 = load i64, ptr %slot27
+  %t230 = inttoptr i64 %t229 to ptr
+  %t231 = getelementptr i64, ptr %t230, i64 3
+  %t232 = load i64, ptr %t231
+  call void @ctrl_dup(i64 %t232)
   call void @ctrl_drop(i64 %t229)
-  %t230 = load i64, ptr %slot25
-  call void @ctrl_drop(i64 %t230)
-  %t231 = load i64, ptr %slot22
-  call void @ctrl_drop(i64 %t231)
-  %t232 = load i64, ptr %slot18
-  call void @ctrl_drop(i64 %t232)
-  %t233 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t233)
-  %t234 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t234)
-  %t235 = load i64, ptr %slot6
-  call void @ctrl_drop(i64 %t235)
+  %t233 = inttoptr i64 %ev3 to ptr
+  %t234 = getelementptr i64, ptr %t233, i64 1
+  %t235 = load i64, ptr %t234
+  call void @ctrl_dup(i64 %t235)
+  %t236 = inttoptr i64 %t235 to ptr
+  %t237 = getelementptr i64, ptr %t236, i64 0
+  %t238 = load i64, ptr %t237
+  %t239 = inttoptr i64 %t238 to ptr
+  %t240 = call tailcc i64 %t239(i64 %t235, i64 %t232, i64 %t14, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.242", i64 2) to i64))
+  %t241 = load i64, ptr @ctrl_unwinding
+  %t242 = icmp ne i64 %t241, 0
+  br i1 %t242, label %leave243, label %carry243
+leave243:
+  %t244 = load i64, ptr %slot185
+  call void @ctrl_drop(i64 %t244)
+  %t245 = load i64, ptr %slot182
+  call void @ctrl_drop(i64 %t245)
+  %t246 = load i64, ptr %slot178
+  call void @ctrl_drop(i64 %t246)
+  %t247 = load i64, ptr %slot174
+  call void @ctrl_drop(i64 %t247)
+  %t248 = load i64, ptr %slot27
+  call void @ctrl_drop(i64 %t248)
+  %t249 = load i64, ptr %slot25
+  call void @ctrl_drop(i64 %t249)
+  %t250 = load i64, ptr %slot22
+  call void @ctrl_drop(i64 %t250)
+  %t251 = load i64, ptr %slot18
+  call void @ctrl_drop(i64 %t251)
+  %t252 = load i64, ptr %slot9
+  call void @ctrl_drop(i64 %t252)
+  %t253 = load i64, ptr %slot7
+  call void @ctrl_drop(i64 %t253)
+  %t254 = load i64, ptr %slot6
+  call void @ctrl_drop(i64 %t254)
   call void @ctrl_drop(i64 %ev3)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  %t236 = musttail call tailcc i64 @"linear.instance"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t223, i64 %t14, i64 %t224, i64 %t225)
-  ret i64 %t236
-arm206:
-  %t238 = inttoptr i64 %t26 to ptr
-  %t239 = getelementptr i64, ptr %t238, i64 0
-  %t240 = load i64, ptr %t239
-  %t241 = icmp eq i64 %t240, 13
-  br i1 %t241, label %fits242, label %arm237
-fits242:
-  %t243 = inttoptr i64 %t26 to ptr
-  %t244 = getelementptr i64, ptr %t243, i64 1
-  %t245 = load i64, ptr %t244
-  call void @ctrl_dup(i64 %t245)
-  store i64 %t245, ptr %slot246
-  %t247 = inttoptr i64 %t26 to ptr
-  %t248 = getelementptr i64, ptr %t247, i64 2
-  %t249 = load i64, ptr %t248
-  call void @ctrl_dup(i64 %t249)
-  store i64 %t249, ptr %slot250
-  %t251 = inttoptr i64 %t26 to ptr
-  %t252 = getelementptr i64, ptr %t251, i64 3
-  %t253 = load i64, ptr %t252
-  call void @ctrl_dup(i64 %t253)
-  store i64 %t253, ptr %slot254
-  %t255 = load i64, ptr %slot27
-  store i64 0, ptr %slot27
-  %t256 = call i64 @ctrl_reuse(i64 %t255)
-  store i64 %t256, ptr %slot257
-  %t258 = load i64, ptr %slot6
-  call void @ctrl_dup(i64 %t258)
-  %t259 = load i64, ptr %slot254
-  store i64 0, ptr %slot254
-  call void @ctrl_dup(i64 %ev1)
-  call void @ctrl_dup(i64 %ev2)
-  call void @ctrl_dup(i64 %ev3)
-  %t260 = call tailcc i64 @"linear.exprs"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t258, i64 %t259, i64 0)
-  %t261 = load i64, ptr @ctrl_unwinding
-  %t262 = icmp ne i64 %t261, 0
-  br i1 %t262, label %leave263, label %carry263
-leave263:
-  %t264 = load i64, ptr %slot257
+  br label %unwind
+carry243:
+  %t255 = inttoptr i64 %ev3 to ptr
+  %t256 = getelementptr i64, ptr %t255, i64 0
+  %t257 = load i64, ptr %t256
+  store i64 %t257, ptr @ctrl_unwinding
+  store i64 %t240, ptr @ctrl_value
+  %t258 = load i64, ptr %slot185
+  call void @ctrl_drop(i64 %t258)
+  %t259 = load i64, ptr %slot182
+  call void @ctrl_drop(i64 %t259)
+  %t260 = load i64, ptr %slot178
+  call void @ctrl_drop(i64 %t260)
+  %t261 = load i64, ptr %slot174
+  call void @ctrl_drop(i64 %t261)
+  %t262 = load i64, ptr %slot27
+  call void @ctrl_drop(i64 %t262)
+  %t263 = load i64, ptr %slot25
+  call void @ctrl_drop(i64 %t263)
+  %t264 = load i64, ptr %slot22
   call void @ctrl_drop(i64 %t264)
-  %t265 = load i64, ptr %slot254
+  %t265 = load i64, ptr %slot18
   call void @ctrl_drop(i64 %t265)
-  %t266 = load i64, ptr %slot250
+  %t266 = load i64, ptr %slot9
   call void @ctrl_drop(i64 %t266)
-  %t267 = load i64, ptr %slot246
+  %t267 = load i64, ptr %slot7
   call void @ctrl_drop(i64 %t267)
-  %t268 = load i64, ptr %slot27
+  %t268 = load i64, ptr %slot6
   call void @ctrl_drop(i64 %t268)
-  %t269 = load i64, ptr %slot25
-  call void @ctrl_drop(i64 %t269)
-  %t270 = load i64, ptr %slot22
-  call void @ctrl_drop(i64 %t270)
-  %t271 = load i64, ptr %slot18
-  call void @ctrl_drop(i64 %t271)
-  %t272 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t272)
-  %t273 = load i64, ptr %slot7
+  call void @ctrl_drop(i64 %ev3)
+  call void @ctrl_drop(i64 %ev2)
+  call void @ctrl_drop(i64 %ev1)
+  br label %unwind
+dead269:
+  br label %done228
+else228:
+  br label %done228
+done228:
+  %t270 = load i64, ptr %slot6
+  store i64 0, ptr %slot6
+  %t271 = load i64, ptr %slot174
+  store i64 0, ptr %slot174
+  %t272 = load i64, ptr %slot178
+  store i64 0, ptr %slot178
+  call void @ctrl_dup(i64 %ev1)
+  call void @ctrl_dup(i64 %ev2)
+  call void @ctrl_dup(i64 %ev3)
+  %t273 = load i64, ptr %slot185
   call void @ctrl_drop(i64 %t273)
-  %t274 = load i64, ptr %slot6
+  %t274 = load i64, ptr %slot182
   call void @ctrl_drop(i64 %t274)
-  call void @ctrl_drop(i64 %ev3)
-  call void @ctrl_drop(i64 %ev2)
-  call void @ctrl_drop(i64 %ev1)
-  br label %unwind
-carry263:
-  %t276 = load i64, ptr %slot246
-  call void @ctrl_dup(i64 %t276)
-  %t277 = call i64 @ctrl_string_equal(i64 %t276, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.166", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.166", i64 2) to i64))
+  %t275 = load i64, ptr %slot178
+  call void @ctrl_drop(i64 %t275)
+  %t276 = load i64, ptr %slot174
   call void @ctrl_drop(i64 %t276)
-  store i64 %t277, ptr %slot275
-  %t279 = icmp ne i64 %t277, 0
-  br i1 %t279, label %more278, label %done278
-more278:
-  %t280 = load i64, ptr %slot6
-  call void @ctrl_dup(i64 %t280)
-  %t281 = load i64, ptr %slot250
-  call void @ctrl_dup(i64 %t281)
-  %t282 = call i64 @ctrl_list_get(i64 %t281, i64 0)
+  %t277 = load i64, ptr %slot27
+  call void @ctrl_drop(i64 %t277)
+  %t278 = load i64, ptr %slot25
+  call void @ctrl_drop(i64 %t278)
+  %t279 = load i64, ptr %slot22
+  call void @ctrl_drop(i64 %t279)
+  %t280 = load i64, ptr %slot18
+  call void @ctrl_drop(i64 %t280)
+  %t281 = load i64, ptr %slot9
   call void @ctrl_drop(i64 %t281)
-  call void @ctrl_dup(i64 %ev2)
-  %t283 = call tailcc i64 @"linear.linear"(i64 %ev2, i64 %t280, i64 %t282)
-  %t284 = load i64, ptr @ctrl_unwinding
-  %t285 = icmp ne i64 %t284, 0
-  br i1 %t285, label %leave286, label %carry286
-leave286:
-  %t287 = load i64, ptr %slot257
-  call void @ctrl_drop(i64 %t287)
-  %t288 = load i64, ptr %slot254
-  call void @ctrl_drop(i64 %t288)
-  %t289 = load i64, ptr %slot250
-  call void @ctrl_drop(i64 %t289)
-  %t290 = load i64, ptr %slot246
-  call void @ctrl_drop(i64 %t290)
-  %t291 = load i64, ptr %slot27
-  call void @ctrl_drop(i64 %t291)
-  %t292 = load i64, ptr %slot25
-  call void @ctrl_drop(i64 %t292)
-  %t293 = load i64, ptr %slot22
-  call void @ctrl_drop(i64 %t293)
-  %t294 = load i64, ptr %slot18
-  call void @ctrl_drop(i64 %t294)
-  %t295 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t295)
-  %t296 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t296)
-  %t297 = load i64, ptr %slot6
-  call void @ctrl_drop(i64 %t297)
+  %t282 = load i64, ptr %slot7
+  call void @ctrl_drop(i64 %t282)
+  %t283 = load i64, ptr %slot6
+  call void @ctrl_drop(i64 %t283)
   call void @ctrl_drop(i64 %ev3)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  br label %unwind
-carry286:
-  store i64 %t283, ptr %slot275
-  br label %done278
-done278:
-  %t298 = load i64, ptr %slot275
-  %t299 = icmp ne i64 %t298, 0
-  br i1 %t299, label %then300, label %else300
-then300:
-  %t301 = load i64, ptr %slot6
-  store i64 0, ptr %slot6
-  %t302 = inttoptr i64 %t301 to ptr
-  %t303 = getelementptr i64, ptr %t302, i64 3
-  %t304 = load i64, ptr %t303
-  call void @ctrl_dup(i64 %t304)
-  call void @ctrl_drop(i64 %t301)
-  %t305 = inttoptr i64 %ev3 to ptr
-  %t306 = getelementptr i64, ptr %t305, i64 1
-  %t307 = load i64, ptr %t306
-  call void @ctrl_dup(i64 %t307)
-  %t308 = inttoptr i64 %t307 to ptr
-  %t309 = getelementptr i64, ptr %t308, i64 0
-  %t310 = load i64, ptr %t309
-  %t311 = inttoptr i64 %t310 to ptr
-  %t312 = call tailcc i64 %t311(i64 %t307, i64 %t304, i64 %t14, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.248", i64 2) to i64))
-  %t313 = load i64, ptr @ctrl_unwinding
-  %t314 = icmp ne i64 %t313, 0
-  br i1 %t314, label %leave315, label %carry315
-leave315:
-  %t316 = load i64, ptr %slot257
+  %t284 = musttail call tailcc i64 @"linear.instance"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t270, i64 %t14, i64 %t271, i64 %t272)
+  ret i64 %t284
+arm165:
+  %t286 = inttoptr i64 %t26 to ptr
+  %t287 = getelementptr i64, ptr %t286, i64 0
+  %t288 = load i64, ptr %t287
+  %t289 = icmp eq i64 %t288, 14
+  br i1 %t289, label %fits290, label %arm285
+fits290:
+  %t291 = inttoptr i64 %t26 to ptr
+  %t292 = getelementptr i64, ptr %t291, i64 1
+  %t293 = load i64, ptr %t292
+  call void @ctrl_dup(i64 %t293)
+  store i64 %t293, ptr %slot294
+  %t295 = inttoptr i64 %t26 to ptr
+  %t296 = getelementptr i64, ptr %t295, i64 2
+  %t297 = load i64, ptr %t296
+  call void @ctrl_dup(i64 %t297)
+  store i64 %t297, ptr %slot298
+  %t299 = load i64, ptr %slot27
+  store i64 0, ptr %slot27
+  %t300 = call i64 @ctrl_reuse(i64 %t299)
+  store i64 %t300, ptr %slot301
+  %t302 = load i64, ptr %slot6
+  call void @ctrl_dup(i64 %t302)
+  %t303 = load i64, ptr %slot294
+  store i64 0, ptr %slot294
+  call void @ctrl_dup(i64 %ev1)
+  call void @ctrl_dup(i64 %ev2)
+  call void @ctrl_dup(i64 %ev3)
+  %t304 = call tailcc i64 @"linear.expr"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t302, i64 %t303)
+  %t305 = load i64, ptr @ctrl_unwinding
+  %t306 = icmp ne i64 %t305, 0
+  br i1 %t306, label %leave307, label %carry307
+leave307:
+  %t308 = load i64, ptr %slot301
+  call void @ctrl_drop(i64 %t308)
+  %t309 = load i64, ptr %slot298
+  call void @ctrl_drop(i64 %t309)
+  %t310 = load i64, ptr %slot294
+  call void @ctrl_drop(i64 %t310)
+  %t311 = load i64, ptr %slot27
+  call void @ctrl_drop(i64 %t311)
+  %t312 = load i64, ptr %slot25
+  call void @ctrl_drop(i64 %t312)
+  %t313 = load i64, ptr %slot22
+  call void @ctrl_drop(i64 %t313)
+  %t314 = load i64, ptr %slot18
+  call void @ctrl_drop(i64 %t314)
+  %t315 = load i64, ptr %slot9
+  call void @ctrl_drop(i64 %t315)
+  %t316 = load i64, ptr %slot7
   call void @ctrl_drop(i64 %t316)
-  %t317 = load i64, ptr %slot254
+  %t317 = load i64, ptr %slot6
   call void @ctrl_drop(i64 %t317)
-  %t318 = load i64, ptr %slot250
-  call void @ctrl_drop(i64 %t318)
-  %t319 = load i64, ptr %slot246
-  call void @ctrl_drop(i64 %t319)
-  %t320 = load i64, ptr %slot27
+  call void @ctrl_drop(i64 %ev3)
+  call void @ctrl_drop(i64 %ev2)
+  call void @ctrl_drop(i64 %ev1)
+  br label %unwind
+carry307:
+  %t318 = load i64, ptr %slot6
+  store i64 0, ptr %slot6
+  %t319 = load i64, ptr %slot298
+  store i64 0, ptr %slot298
+  call void @ctrl_dup(i64 %ev1)
+  call void @ctrl_dup(i64 %ev2)
+  call void @ctrl_dup(i64 %ev3)
+  %t320 = load i64, ptr %slot301
   call void @ctrl_drop(i64 %t320)
-  %t321 = load i64, ptr %slot25
+  %t321 = load i64, ptr %slot298
   call void @ctrl_drop(i64 %t321)
-  %t322 = load i64, ptr %slot22
+  %t322 = load i64, ptr %slot294
   call void @ctrl_drop(i64 %t322)
-  %t323 = load i64, ptr %slot18
+  %t323 = load i64, ptr %slot27
   call void @ctrl_drop(i64 %t323)
-  %t324 = load i64, ptr %slot9
+  %t324 = load i64, ptr %slot25
   call void @ctrl_drop(i64 %t324)
-  %t325 = load i64, ptr %slot7
+  %t325 = load i64, ptr %slot22
   call void @ctrl_drop(i64 %t325)
-  %t326 = load i64, ptr %slot6
+  %t326 = load i64, ptr %slot18
   call void @ctrl_drop(i64 %t326)
+  %t327 = load i64, ptr %slot9
+  call void @ctrl_drop(i64 %t327)
+  %t328 = load i64, ptr %slot7
+  call void @ctrl_drop(i64 %t328)
+  %t329 = load i64, ptr %slot6
+  call void @ctrl_drop(i64 %t329)
   call void @ctrl_drop(i64 %ev3)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  br label %unwind
-carry315:
-  %t327 = inttoptr i64 %ev3 to ptr
-  %t328 = getelementptr i64, ptr %t327, i64 0
-  %t329 = load i64, ptr %t328
-  store i64 %t329, ptr @ctrl_unwinding
-  store i64 %t312, ptr @ctrl_value
-  %t330 = load i64, ptr %slot257
-  call void @ctrl_drop(i64 %t330)
-  %t331 = load i64, ptr %slot254
-  call void @ctrl_drop(i64 %t331)
-  %t332 = load i64, ptr %slot250
-  call void @ctrl_drop(i64 %t332)
-  %t333 = load i64, ptr %slot246
-  call void @ctrl_drop(i64 %t333)
-  %t334 = load i64, ptr %slot27
-  call void @ctrl_drop(i64 %t334)
-  %t335 = load i64, ptr %slot25
-  call void @ctrl_drop(i64 %t335)
-  %t336 = load i64, ptr %slot22
-  call void @ctrl_drop(i64 %t336)
-  %t337 = load i64, ptr %slot18
-  call void @ctrl_drop(i64 %t337)
-  %t338 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t338)
-  %t339 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t339)
-  %t340 = load i64, ptr %slot6
-  call void @ctrl_drop(i64 %t340)
-  call void @ctrl_drop(i64 %ev3)
-  call void @ctrl_drop(i64 %ev2)
-  call void @ctrl_drop(i64 %ev1)
-  br label %unwind
-dead341:
-  br label %done300
-else300:
-  br label %done300
-done300:
-  %t342 = load i64, ptr %slot6
+  %t330 = musttail call tailcc i64 @"linear.exprs"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t318, i64 %t319, i64 0)
+  ret i64 %t330
+arm285:
+  %t332 = inttoptr i64 %t26 to ptr
+  %t333 = getelementptr i64, ptr %t332, i64 0
+  %t334 = load i64, ptr %t333
+  %t335 = icmp eq i64 %t334, 12
+  br i1 %t335, label %fits336, label %arm331
+fits336:
+  %t337 = inttoptr i64 %t26 to ptr
+  %t338 = getelementptr i64, ptr %t337, i64 2
+  %t339 = load i64, ptr %t338
+  call void @ctrl_dup(i64 %t339)
+  store i64 %t339, ptr %slot340
+  %t341 = load i64, ptr %slot27
+  store i64 0, ptr %slot27
+  %t342 = call i64 @ctrl_reuse(i64 %t341)
+  store i64 %t342, ptr %slot343
+  %t344 = load i64, ptr %slot6
   store i64 0, ptr %slot6
-  %t343 = load i64, ptr %slot246
-  store i64 0, ptr %slot246
-  %t344 = load i64, ptr %slot250
-  store i64 0, ptr %slot250
+  %t345 = load i64, ptr %slot340
+  store i64 0, ptr %slot340
   call void @ctrl_dup(i64 %ev1)
   call void @ctrl_dup(i64 %ev2)
   call void @ctrl_dup(i64 %ev3)
-  %t345 = load i64, ptr %slot257
-  call void @ctrl_drop(i64 %t345)
-  %t346 = load i64, ptr %slot254
+  %t346 = load i64, ptr %slot343
   call void @ctrl_drop(i64 %t346)
-  %t347 = load i64, ptr %slot250
+  %t347 = load i64, ptr %slot340
   call void @ctrl_drop(i64 %t347)
-  %t348 = load i64, ptr %slot246
+  %t348 = load i64, ptr %slot27
   call void @ctrl_drop(i64 %t348)
-  %t349 = load i64, ptr %slot27
+  %t349 = load i64, ptr %slot25
   call void @ctrl_drop(i64 %t349)
-  %t350 = load i64, ptr %slot25
+  %t350 = load i64, ptr %slot22
   call void @ctrl_drop(i64 %t350)
-  %t351 = load i64, ptr %slot22
+  %t351 = load i64, ptr %slot18
   call void @ctrl_drop(i64 %t351)
-  %t352 = load i64, ptr %slot18
+  %t352 = load i64, ptr %slot9
   call void @ctrl_drop(i64 %t352)
-  %t353 = load i64, ptr %slot9
+  %t353 = load i64, ptr %slot7
   call void @ctrl_drop(i64 %t353)
-  %t354 = load i64, ptr %slot7
+  %t354 = load i64, ptr %slot6
   call void @ctrl_drop(i64 %t354)
-  %t355 = load i64, ptr %slot6
-  call void @ctrl_drop(i64 %t355)
   call void @ctrl_drop(i64 %ev3)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  %t356 = musttail call tailcc i64 @"linear.instance"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t342, i64 %t14, i64 %t343, i64 %t344)
-  ret i64 %t356
-arm237:
-  %t358 = inttoptr i64 %t26 to ptr
-  %t359 = getelementptr i64, ptr %t358, i64 0
-  %t360 = load i64, ptr %t359
-  %t361 = icmp eq i64 %t360, 14
-  br i1 %t361, label %fits362, label %arm357
-fits362:
-  %t363 = inttoptr i64 %t26 to ptr
-  %t364 = getelementptr i64, ptr %t363, i64 1
-  %t365 = load i64, ptr %t364
-  call void @ctrl_dup(i64 %t365)
-  store i64 %t365, ptr %slot366
-  %t367 = inttoptr i64 %t26 to ptr
-  %t368 = getelementptr i64, ptr %t367, i64 2
-  %t369 = load i64, ptr %t368
-  call void @ctrl_dup(i64 %t369)
-  store i64 %t369, ptr %slot370
-  %t371 = load i64, ptr %slot27
+  %t355 = musttail call tailcc i64 @"linear.exprs"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t344, i64 %t345, i64 0)
+  ret i64 %t355
+arm331:
+  %t357 = inttoptr i64 %t26 to ptr
+  %t358 = getelementptr i64, ptr %t357, i64 0
+  %t359 = load i64, ptr %t358
+  %t360 = icmp eq i64 %t359, 15
+  br i1 %t360, label %fits361, label %arm356
+fits361:
+  %t362 = inttoptr i64 %t26 to ptr
+  %t363 = getelementptr i64, ptr %t362, i64 4
+  %t364 = load i64, ptr %t363
+  call void @ctrl_dup(i64 %t364)
+  store i64 %t364, ptr %slot365
+  %t366 = load i64, ptr %slot27
   store i64 0, ptr %slot27
-  %t372 = call i64 @ctrl_reuse(i64 %t371)
-  store i64 %t372, ptr %slot373
-  %t374 = load i64, ptr %slot6
-  call void @ctrl_dup(i64 %t374)
-  %t375 = load i64, ptr %slot366
-  store i64 0, ptr %slot366
+  %t367 = call i64 @ctrl_reuse(i64 %t366)
+  store i64 %t367, ptr %slot368
+  %t369 = load i64, ptr %slot6
+  store i64 0, ptr %slot6
+  %t370 = load i64, ptr %slot365
+  store i64 0, ptr %slot365
   call void @ctrl_dup(i64 %ev1)
   call void @ctrl_dup(i64 %ev2)
   call void @ctrl_dup(i64 %ev3)
-  %t376 = call tailcc i64 @"linear.expr"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t374, i64 %t375)
-  %t377 = load i64, ptr @ctrl_unwinding
-  %t378 = icmp ne i64 %t377, 0
-  br i1 %t378, label %leave379, label %carry379
-leave379:
-  %t380 = load i64, ptr %slot373
-  call void @ctrl_drop(i64 %t380)
-  %t381 = load i64, ptr %slot370
-  call void @ctrl_drop(i64 %t381)
-  %t382 = load i64, ptr %slot366
-  call void @ctrl_drop(i64 %t382)
-  %t383 = load i64, ptr %slot27
-  call void @ctrl_drop(i64 %t383)
-  %t384 = load i64, ptr %slot25
-  call void @ctrl_drop(i64 %t384)
-  %t385 = load i64, ptr %slot22
-  call void @ctrl_drop(i64 %t385)
-  %t386 = load i64, ptr %slot18
-  call void @ctrl_drop(i64 %t386)
-  %t387 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t387)
-  %t388 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t388)
-  %t389 = load i64, ptr %slot6
-  call void @ctrl_drop(i64 %t389)
+  %t371 = load i64, ptr %slot368
+  call void @ctrl_drop(i64 %t371)
+  %t372 = load i64, ptr %slot365
+  call void @ctrl_drop(i64 %t372)
+  %t373 = load i64, ptr %slot27
+  call void @ctrl_drop(i64 %t373)
+  %t374 = load i64, ptr %slot25
+  call void @ctrl_drop(i64 %t374)
+  %t375 = load i64, ptr %slot22
+  call void @ctrl_drop(i64 %t375)
+  %t376 = load i64, ptr %slot18
+  call void @ctrl_drop(i64 %t376)
+  %t377 = load i64, ptr %slot9
+  call void @ctrl_drop(i64 %t377)
+  %t378 = load i64, ptr %slot7
+  call void @ctrl_drop(i64 %t378)
+  %t379 = load i64, ptr %slot6
+  call void @ctrl_drop(i64 %t379)
   call void @ctrl_drop(i64 %ev3)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  br label %unwind
-carry379:
-  %t390 = load i64, ptr %slot6
+  %t380 = musttail call tailcc i64 @"linear.exprs"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t369, i64 %t370, i64 0)
+  ret i64 %t380
+arm356:
+  %t382 = inttoptr i64 %t26 to ptr
+  %t383 = getelementptr i64, ptr %t382, i64 0
+  %t384 = load i64, ptr %t383
+  %t385 = icmp eq i64 %t384, 29
+  br i1 %t385, label %fits386, label %arm381
+fits386:
+  %t387 = inttoptr i64 %t26 to ptr
+  %t388 = getelementptr i64, ptr %t387, i64 2
+  %t389 = load i64, ptr %t388
+  call void @ctrl_dup(i64 %t389)
+  store i64 %t389, ptr %slot390
+  %t391 = load i64, ptr %slot27
+  store i64 0, ptr %slot27
+  %t392 = call i64 @ctrl_reuse(i64 %t391)
+  store i64 %t392, ptr %slot393
+  %t394 = load i64, ptr %slot6
   store i64 0, ptr %slot6
-  %t391 = load i64, ptr %slot370
-  store i64 0, ptr %slot370
+  %t395 = load i64, ptr %slot390
+  store i64 0, ptr %slot390
   call void @ctrl_dup(i64 %ev1)
   call void @ctrl_dup(i64 %ev2)
   call void @ctrl_dup(i64 %ev3)
-  %t392 = load i64, ptr %slot373
-  call void @ctrl_drop(i64 %t392)
-  %t393 = load i64, ptr %slot370
-  call void @ctrl_drop(i64 %t393)
-  %t394 = load i64, ptr %slot366
-  call void @ctrl_drop(i64 %t394)
-  %t395 = load i64, ptr %slot27
-  call void @ctrl_drop(i64 %t395)
-  %t396 = load i64, ptr %slot25
+  %t396 = load i64, ptr %slot393
   call void @ctrl_drop(i64 %t396)
-  %t397 = load i64, ptr %slot22
+  %t397 = load i64, ptr %slot390
   call void @ctrl_drop(i64 %t397)
-  %t398 = load i64, ptr %slot18
+  %t398 = load i64, ptr %slot27
   call void @ctrl_drop(i64 %t398)
-  %t399 = load i64, ptr %slot9
+  %t399 = load i64, ptr %slot25
   call void @ctrl_drop(i64 %t399)
-  %t400 = load i64, ptr %slot7
+  %t400 = load i64, ptr %slot22
   call void @ctrl_drop(i64 %t400)
-  %t401 = load i64, ptr %slot6
+  %t401 = load i64, ptr %slot18
   call void @ctrl_drop(i64 %t401)
+  %t402 = load i64, ptr %slot9
+  call void @ctrl_drop(i64 %t402)
+  %t403 = load i64, ptr %slot7
+  call void @ctrl_drop(i64 %t403)
+  %t404 = load i64, ptr %slot6
+  call void @ctrl_drop(i64 %t404)
   call void @ctrl_drop(i64 %ev3)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  %t402 = musttail call tailcc i64 @"linear.exprs"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t390, i64 %t391, i64 0)
-  ret i64 %t402
-arm357:
-  %t404 = inttoptr i64 %t26 to ptr
-  %t405 = getelementptr i64, ptr %t404, i64 0
-  %t406 = load i64, ptr %t405
-  %t407 = icmp eq i64 %t406, 12
-  br i1 %t407, label %fits408, label %arm403
-fits408:
-  %t409 = inttoptr i64 %t26 to ptr
-  %t410 = getelementptr i64, ptr %t409, i64 2
-  %t411 = load i64, ptr %t410
-  call void @ctrl_dup(i64 %t411)
-  store i64 %t411, ptr %slot412
-  %t413 = load i64, ptr %slot27
-  store i64 0, ptr %slot27
-  %t414 = call i64 @ctrl_reuse(i64 %t413)
+  %t405 = musttail call tailcc i64 @"linear.exprs"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t394, i64 %t395, i64 0)
+  ret i64 %t405
+arm381:
+  %t407 = inttoptr i64 %t26 to ptr
+  %t408 = getelementptr i64, ptr %t407, i64 0
+  %t409 = load i64, ptr %t408
+  %t410 = icmp eq i64 %t409, 16
+  br i1 %t410, label %fits411, label %arm406
+fits411:
+  %t412 = inttoptr i64 %t26 to ptr
+  %t413 = getelementptr i64, ptr %t412, i64 1
+  %t414 = load i64, ptr %t413
+  call void @ctrl_dup(i64 %t414)
   store i64 %t414, ptr %slot415
-  %t416 = load i64, ptr %slot6
+  %t416 = load i64, ptr %slot27
+  store i64 0, ptr %slot27
+  %t417 = call i64 @ctrl_reuse(i64 %t416)
+  store i64 %t417, ptr %slot418
+  %t419 = load i64, ptr %slot6
   store i64 0, ptr %slot6
-  %t417 = load i64, ptr %slot412
-  store i64 0, ptr %slot412
+  %t420 = load i64, ptr %slot415
+  store i64 0, ptr %slot415
   call void @ctrl_dup(i64 %ev1)
   call void @ctrl_dup(i64 %ev2)
   call void @ctrl_dup(i64 %ev3)
-  %t418 = load i64, ptr %slot415
-  call void @ctrl_drop(i64 %t418)
-  %t419 = load i64, ptr %slot412
-  call void @ctrl_drop(i64 %t419)
-  %t420 = load i64, ptr %slot27
-  call void @ctrl_drop(i64 %t420)
-  %t421 = load i64, ptr %slot25
+  %t421 = load i64, ptr %slot418
   call void @ctrl_drop(i64 %t421)
-  %t422 = load i64, ptr %slot22
+  %t422 = load i64, ptr %slot415
   call void @ctrl_drop(i64 %t422)
-  %t423 = load i64, ptr %slot18
+  %t423 = load i64, ptr %slot27
   call void @ctrl_drop(i64 %t423)
-  %t424 = load i64, ptr %slot9
+  %t424 = load i64, ptr %slot25
   call void @ctrl_drop(i64 %t424)
-  %t425 = load i64, ptr %slot7
+  %t425 = load i64, ptr %slot22
   call void @ctrl_drop(i64 %t425)
-  %t426 = load i64, ptr %slot6
+  %t426 = load i64, ptr %slot18
   call void @ctrl_drop(i64 %t426)
+  %t427 = load i64, ptr %slot9
+  call void @ctrl_drop(i64 %t427)
+  %t428 = load i64, ptr %slot7
+  call void @ctrl_drop(i64 %t428)
+  %t429 = load i64, ptr %slot6
+  call void @ctrl_drop(i64 %t429)
   call void @ctrl_drop(i64 %ev3)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  %t427 = musttail call tailcc i64 @"linear.exprs"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t416, i64 %t417, i64 0)
-  ret i64 %t427
-arm403:
-  %t429 = inttoptr i64 %t26 to ptr
-  %t430 = getelementptr i64, ptr %t429, i64 0
-  %t431 = load i64, ptr %t430
-  %t432 = icmp eq i64 %t431, 15
-  br i1 %t432, label %fits433, label %arm428
-fits433:
-  %t434 = inttoptr i64 %t26 to ptr
-  %t435 = getelementptr i64, ptr %t434, i64 4
-  %t436 = load i64, ptr %t435
-  call void @ctrl_dup(i64 %t436)
-  store i64 %t436, ptr %slot437
-  %t438 = load i64, ptr %slot27
-  store i64 0, ptr %slot27
-  %t439 = call i64 @ctrl_reuse(i64 %t438)
+  %t430 = musttail call tailcc i64 @"linear.expr"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t419, i64 %t420)
+  ret i64 %t430
+arm406:
+  %t432 = inttoptr i64 %t26 to ptr
+  %t433 = getelementptr i64, ptr %t432, i64 0
+  %t434 = load i64, ptr %t433
+  %t435 = icmp eq i64 %t434, 17
+  br i1 %t435, label %fits436, label %arm431
+fits436:
+  %t437 = inttoptr i64 %t26 to ptr
+  %t438 = getelementptr i64, ptr %t437, i64 1
+  %t439 = load i64, ptr %t438
+  call void @ctrl_dup(i64 %t439)
   store i64 %t439, ptr %slot440
-  %t441 = load i64, ptr %slot6
-  store i64 0, ptr %slot6
-  %t442 = load i64, ptr %slot437
-  store i64 0, ptr %slot437
-  call void @ctrl_dup(i64 %ev1)
-  call void @ctrl_dup(i64 %ev2)
-  call void @ctrl_dup(i64 %ev3)
-  %t443 = load i64, ptr %slot440
-  call void @ctrl_drop(i64 %t443)
-  %t444 = load i64, ptr %slot437
-  call void @ctrl_drop(i64 %t444)
+  %t441 = inttoptr i64 %t26 to ptr
+  %t442 = getelementptr i64, ptr %t441, i64 2
+  %t443 = load i64, ptr %t442
+  call void @ctrl_dup(i64 %t443)
+  store i64 %t443, ptr %slot444
   %t445 = load i64, ptr %slot27
-  call void @ctrl_drop(i64 %t445)
-  %t446 = load i64, ptr %slot25
-  call void @ctrl_drop(i64 %t446)
-  %t447 = load i64, ptr %slot22
-  call void @ctrl_drop(i64 %t447)
-  %t448 = load i64, ptr %slot18
-  call void @ctrl_drop(i64 %t448)
-  %t449 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t449)
-  %t450 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t450)
-  %t451 = load i64, ptr %slot6
-  call void @ctrl_drop(i64 %t451)
-  call void @ctrl_drop(i64 %ev3)
-  call void @ctrl_drop(i64 %ev2)
-  call void @ctrl_drop(i64 %ev1)
-  %t452 = musttail call tailcc i64 @"linear.exprs"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t441, i64 %t442, i64 0)
-  ret i64 %t452
-arm428:
-  %t454 = inttoptr i64 %t26 to ptr
-  %t455 = getelementptr i64, ptr %t454, i64 0
-  %t456 = load i64, ptr %t455
-  %t457 = icmp eq i64 %t456, 29
-  br i1 %t457, label %fits458, label %arm453
-fits458:
-  %t459 = inttoptr i64 %t26 to ptr
-  %t460 = getelementptr i64, ptr %t459, i64 2
-  %t461 = load i64, ptr %t460
-  call void @ctrl_dup(i64 %t461)
-  store i64 %t461, ptr %slot462
-  %t463 = load i64, ptr %slot27
   store i64 0, ptr %slot27
-  %t464 = call i64 @ctrl_reuse(i64 %t463)
-  store i64 %t464, ptr %slot465
-  %t466 = load i64, ptr %slot6
-  store i64 0, ptr %slot6
-  %t467 = load i64, ptr %slot462
-  store i64 0, ptr %slot462
+  %t446 = call i64 @ctrl_reuse(i64 %t445)
+  store i64 %t446, ptr %slot447
+  %t448 = load i64, ptr %slot6
+  call void @ctrl_dup(i64 %t448)
+  %t449 = load i64, ptr %slot440
+  store i64 0, ptr %slot440
   call void @ctrl_dup(i64 %ev1)
   call void @ctrl_dup(i64 %ev2)
   call void @ctrl_dup(i64 %ev3)
-  %t468 = load i64, ptr %slot465
-  call void @ctrl_drop(i64 %t468)
-  %t469 = load i64, ptr %slot462
-  call void @ctrl_drop(i64 %t469)
-  %t470 = load i64, ptr %slot27
-  call void @ctrl_drop(i64 %t470)
-  %t471 = load i64, ptr %slot25
-  call void @ctrl_drop(i64 %t471)
-  %t472 = load i64, ptr %slot22
-  call void @ctrl_drop(i64 %t472)
-  %t473 = load i64, ptr %slot18
-  call void @ctrl_drop(i64 %t473)
-  %t474 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t474)
-  %t475 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t475)
-  %t476 = load i64, ptr %slot6
-  call void @ctrl_drop(i64 %t476)
-  call void @ctrl_drop(i64 %ev3)
-  call void @ctrl_drop(i64 %ev2)
-  call void @ctrl_drop(i64 %ev1)
-  %t477 = musttail call tailcc i64 @"linear.exprs"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t466, i64 %t467, i64 0)
-  ret i64 %t477
-arm453:
-  %t479 = inttoptr i64 %t26 to ptr
-  %t480 = getelementptr i64, ptr %t479, i64 0
-  %t481 = load i64, ptr %t480
-  %t482 = icmp eq i64 %t481, 16
-  br i1 %t482, label %fits483, label %arm478
-fits483:
-  %t484 = inttoptr i64 %t26 to ptr
-  %t485 = getelementptr i64, ptr %t484, i64 1
-  %t486 = load i64, ptr %t485
-  call void @ctrl_dup(i64 %t486)
-  store i64 %t486, ptr %slot487
-  %t488 = load i64, ptr %slot27
-  store i64 0, ptr %slot27
-  %t489 = call i64 @ctrl_reuse(i64 %t488)
-  store i64 %t489, ptr %slot490
-  %t491 = load i64, ptr %slot6
-  store i64 0, ptr %slot6
-  %t492 = load i64, ptr %slot487
-  store i64 0, ptr %slot487
-  call void @ctrl_dup(i64 %ev1)
-  call void @ctrl_dup(i64 %ev2)
-  call void @ctrl_dup(i64 %ev3)
-  %t493 = load i64, ptr %slot490
-  call void @ctrl_drop(i64 %t493)
-  %t494 = load i64, ptr %slot487
-  call void @ctrl_drop(i64 %t494)
-  %t495 = load i64, ptr %slot27
-  call void @ctrl_drop(i64 %t495)
-  %t496 = load i64, ptr %slot25
-  call void @ctrl_drop(i64 %t496)
-  %t497 = load i64, ptr %slot22
-  call void @ctrl_drop(i64 %t497)
-  %t498 = load i64, ptr %slot18
-  call void @ctrl_drop(i64 %t498)
-  %t499 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t499)
-  %t500 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t500)
-  %t501 = load i64, ptr %slot6
-  call void @ctrl_drop(i64 %t501)
-  call void @ctrl_drop(i64 %ev3)
-  call void @ctrl_drop(i64 %ev2)
-  call void @ctrl_drop(i64 %ev1)
-  %t502 = musttail call tailcc i64 @"linear.expr"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t491, i64 %t492)
-  ret i64 %t502
-arm478:
-  %t504 = inttoptr i64 %t26 to ptr
-  %t505 = getelementptr i64, ptr %t504, i64 0
-  %t506 = load i64, ptr %t505
-  %t507 = icmp eq i64 %t506, 17
-  br i1 %t507, label %fits508, label %arm503
-fits508:
-  %t509 = inttoptr i64 %t26 to ptr
-  %t510 = getelementptr i64, ptr %t509, i64 1
-  %t511 = load i64, ptr %t510
-  call void @ctrl_dup(i64 %t511)
-  store i64 %t511, ptr %slot512
-  %t513 = inttoptr i64 %t26 to ptr
-  %t514 = getelementptr i64, ptr %t513, i64 2
-  %t515 = load i64, ptr %t514
-  call void @ctrl_dup(i64 %t515)
-  store i64 %t515, ptr %slot516
-  %t517 = load i64, ptr %slot27
-  store i64 0, ptr %slot27
-  %t518 = call i64 @ctrl_reuse(i64 %t517)
-  store i64 %t518, ptr %slot519
-  %t520 = load i64, ptr %slot6
-  call void @ctrl_dup(i64 %t520)
-  %t521 = load i64, ptr %slot512
-  store i64 0, ptr %slot512
-  call void @ctrl_dup(i64 %ev1)
-  call void @ctrl_dup(i64 %ev2)
-  call void @ctrl_dup(i64 %ev3)
-  %t522 = call tailcc i64 @"linear.expr"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t520, i64 %t521)
-  %t523 = load i64, ptr @ctrl_unwinding
-  %t524 = icmp ne i64 %t523, 0
-  br i1 %t524, label %leave525, label %carry525
-leave525:
-  %t526 = load i64, ptr %slot519
-  call void @ctrl_drop(i64 %t526)
-  %t527 = load i64, ptr %slot516
-  call void @ctrl_drop(i64 %t527)
-  %t528 = load i64, ptr %slot512
-  call void @ctrl_drop(i64 %t528)
-  %t529 = load i64, ptr %slot27
-  call void @ctrl_drop(i64 %t529)
-  %t530 = load i64, ptr %slot25
-  call void @ctrl_drop(i64 %t530)
-  %t531 = load i64, ptr %slot22
-  call void @ctrl_drop(i64 %t531)
-  %t532 = load i64, ptr %slot18
-  call void @ctrl_drop(i64 %t532)
-  %t533 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t533)
-  %t534 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t534)
-  %t535 = load i64, ptr %slot6
-  call void @ctrl_drop(i64 %t535)
+  %t450 = call tailcc i64 @"linear.expr"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t448, i64 %t449)
+  %t451 = load i64, ptr @ctrl_unwinding
+  %t452 = icmp ne i64 %t451, 0
+  br i1 %t452, label %leave453, label %carry453
+leave453:
+  %t454 = load i64, ptr %slot447
+  call void @ctrl_drop(i64 %t454)
+  %t455 = load i64, ptr %slot444
+  call void @ctrl_drop(i64 %t455)
+  %t456 = load i64, ptr %slot440
+  call void @ctrl_drop(i64 %t456)
+  %t457 = load i64, ptr %slot27
+  call void @ctrl_drop(i64 %t457)
+  %t458 = load i64, ptr %slot25
+  call void @ctrl_drop(i64 %t458)
+  %t459 = load i64, ptr %slot22
+  call void @ctrl_drop(i64 %t459)
+  %t460 = load i64, ptr %slot18
+  call void @ctrl_drop(i64 %t460)
+  %t461 = load i64, ptr %slot9
+  call void @ctrl_drop(i64 %t461)
+  %t462 = load i64, ptr %slot7
+  call void @ctrl_drop(i64 %t462)
+  %t463 = load i64, ptr %slot6
+  call void @ctrl_drop(i64 %t463)
   call void @ctrl_drop(i64 %ev3)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
   br label %unwind
-carry525:
+carry453:
+  %t464 = load i64, ptr %slot6
+  store i64 0, ptr %slot6
+  %t465 = load i64, ptr %slot444
+  store i64 0, ptr %slot444
+  call void @ctrl_dup(i64 %ev1)
+  call void @ctrl_dup(i64 %ev2)
+  call void @ctrl_dup(i64 %ev3)
+  %t466 = load i64, ptr %slot447
+  call void @ctrl_drop(i64 %t466)
+  %t467 = load i64, ptr %slot444
+  call void @ctrl_drop(i64 %t467)
+  %t468 = load i64, ptr %slot440
+  call void @ctrl_drop(i64 %t468)
+  %t469 = load i64, ptr %slot27
+  call void @ctrl_drop(i64 %t469)
+  %t470 = load i64, ptr %slot25
+  call void @ctrl_drop(i64 %t470)
+  %t471 = load i64, ptr %slot22
+  call void @ctrl_drop(i64 %t471)
+  %t472 = load i64, ptr %slot18
+  call void @ctrl_drop(i64 %t472)
+  %t473 = load i64, ptr %slot9
+  call void @ctrl_drop(i64 %t473)
+  %t474 = load i64, ptr %slot7
+  call void @ctrl_drop(i64 %t474)
+  %t475 = load i64, ptr %slot6
+  call void @ctrl_drop(i64 %t475)
+  call void @ctrl_drop(i64 %ev3)
+  call void @ctrl_drop(i64 %ev2)
+  call void @ctrl_drop(i64 %ev1)
+  %t476 = musttail call tailcc i64 @"linear.expr"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t464, i64 %t465)
+  ret i64 %t476
+arm431:
+  %t478 = inttoptr i64 %t26 to ptr
+  %t479 = getelementptr i64, ptr %t478, i64 0
+  %t480 = load i64, ptr %t479
+  %t481 = icmp eq i64 %t480, 18
+  br i1 %t481, label %fits482, label %arm477
+fits482:
+  %t483 = inttoptr i64 %t26 to ptr
+  %t484 = getelementptr i64, ptr %t483, i64 1
+  %t485 = load i64, ptr %t484
+  call void @ctrl_dup(i64 %t485)
+  store i64 %t485, ptr %slot486
+  %t487 = inttoptr i64 %t26 to ptr
+  %t488 = getelementptr i64, ptr %t487, i64 2
+  %t489 = load i64, ptr %t488
+  call void @ctrl_dup(i64 %t489)
+  store i64 %t489, ptr %slot490
+  %t491 = load i64, ptr %slot27
+  store i64 0, ptr %slot27
+  %t492 = call i64 @ctrl_reuse(i64 %t491)
+  store i64 %t492, ptr %slot493
+  %t494 = load i64, ptr %slot6
+  call void @ctrl_dup(i64 %t494)
+  %t495 = load i64, ptr %slot486
+  store i64 0, ptr %slot486
+  call void @ctrl_dup(i64 %ev1)
+  call void @ctrl_dup(i64 %ev2)
+  call void @ctrl_dup(i64 %ev3)
+  %t496 = call tailcc i64 @"linear.option"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t494, i64 %t495)
+  %t497 = load i64, ptr @ctrl_unwinding
+  %t498 = icmp ne i64 %t497, 0
+  br i1 %t498, label %leave499, label %carry499
+leave499:
+  %t500 = load i64, ptr %slot493
+  call void @ctrl_drop(i64 %t500)
+  %t501 = load i64, ptr %slot490
+  call void @ctrl_drop(i64 %t501)
+  %t502 = load i64, ptr %slot486
+  call void @ctrl_drop(i64 %t502)
+  %t503 = load i64, ptr %slot27
+  call void @ctrl_drop(i64 %t503)
+  %t504 = load i64, ptr %slot25
+  call void @ctrl_drop(i64 %t504)
+  %t505 = load i64, ptr %slot22
+  call void @ctrl_drop(i64 %t505)
+  %t506 = load i64, ptr %slot18
+  call void @ctrl_drop(i64 %t506)
+  %t507 = load i64, ptr %slot9
+  call void @ctrl_drop(i64 %t507)
+  %t508 = load i64, ptr %slot7
+  call void @ctrl_drop(i64 %t508)
+  %t509 = load i64, ptr %slot6
+  call void @ctrl_drop(i64 %t509)
+  call void @ctrl_drop(i64 %ev3)
+  call void @ctrl_drop(i64 %ev2)
+  call void @ctrl_drop(i64 %ev1)
+  br label %unwind
+carry499:
+  %t510 = load i64, ptr %slot6
+  store i64 0, ptr %slot6
+  %t511 = load i64, ptr %slot490
+  store i64 0, ptr %slot490
+  call void @ctrl_dup(i64 %ev1)
+  call void @ctrl_dup(i64 %ev2)
+  call void @ctrl_dup(i64 %ev3)
+  %t512 = load i64, ptr %slot493
+  call void @ctrl_drop(i64 %t512)
+  %t513 = load i64, ptr %slot490
+  call void @ctrl_drop(i64 %t513)
+  %t514 = load i64, ptr %slot486
+  call void @ctrl_drop(i64 %t514)
+  %t515 = load i64, ptr %slot27
+  call void @ctrl_drop(i64 %t515)
+  %t516 = load i64, ptr %slot25
+  call void @ctrl_drop(i64 %t516)
+  %t517 = load i64, ptr %slot22
+  call void @ctrl_drop(i64 %t517)
+  %t518 = load i64, ptr %slot18
+  call void @ctrl_drop(i64 %t518)
+  %t519 = load i64, ptr %slot9
+  call void @ctrl_drop(i64 %t519)
+  %t520 = load i64, ptr %slot7
+  call void @ctrl_drop(i64 %t520)
+  %t521 = load i64, ptr %slot6
+  call void @ctrl_drop(i64 %t521)
+  call void @ctrl_drop(i64 %ev3)
+  call void @ctrl_drop(i64 %ev2)
+  call void @ctrl_drop(i64 %ev1)
+  %t522 = musttail call tailcc i64 @"linear.fields"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t510, i64 %t511, i64 0)
+  ret i64 %t522
+arm477:
+  %t524 = inttoptr i64 %t26 to ptr
+  %t525 = getelementptr i64, ptr %t524, i64 0
+  %t526 = load i64, ptr %t525
+  %t527 = icmp eq i64 %t526, 19
+  br i1 %t527, label %fits528, label %arm523
+fits528:
+  %t529 = inttoptr i64 %t26 to ptr
+  %t530 = getelementptr i64, ptr %t529, i64 1
+  %t531 = load i64, ptr %t530
+  call void @ctrl_dup(i64 %t531)
+  store i64 %t531, ptr %slot532
+  %t533 = load i64, ptr %slot27
+  store i64 0, ptr %slot27
+  %t534 = call i64 @ctrl_reuse(i64 %t533)
+  store i64 %t534, ptr %slot535
   %t536 = load i64, ptr %slot6
   store i64 0, ptr %slot6
-  %t537 = load i64, ptr %slot516
-  store i64 0, ptr %slot516
+  %t537 = load i64, ptr %slot532
+  store i64 0, ptr %slot532
   call void @ctrl_dup(i64 %ev1)
   call void @ctrl_dup(i64 %ev2)
   call void @ctrl_dup(i64 %ev3)
-  %t538 = load i64, ptr %slot519
+  %t538 = load i64, ptr %slot535
   call void @ctrl_drop(i64 %t538)
-  %t539 = load i64, ptr %slot516
+  %t539 = load i64, ptr %slot532
   call void @ctrl_drop(i64 %t539)
-  %t540 = load i64, ptr %slot512
+  %t540 = load i64, ptr %slot27
   call void @ctrl_drop(i64 %t540)
-  %t541 = load i64, ptr %slot27
+  %t541 = load i64, ptr %slot25
   call void @ctrl_drop(i64 %t541)
-  %t542 = load i64, ptr %slot25
+  %t542 = load i64, ptr %slot22
   call void @ctrl_drop(i64 %t542)
-  %t543 = load i64, ptr %slot22
+  %t543 = load i64, ptr %slot18
   call void @ctrl_drop(i64 %t543)
-  %t544 = load i64, ptr %slot18
+  %t544 = load i64, ptr %slot9
   call void @ctrl_drop(i64 %t544)
-  %t545 = load i64, ptr %slot9
+  %t545 = load i64, ptr %slot7
   call void @ctrl_drop(i64 %t545)
-  %t546 = load i64, ptr %slot7
+  %t546 = load i64, ptr %slot6
   call void @ctrl_drop(i64 %t546)
-  %t547 = load i64, ptr %slot6
-  call void @ctrl_drop(i64 %t547)
   call void @ctrl_drop(i64 %ev3)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  %t548 = musttail call tailcc i64 @"linear.expr"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t536, i64 %t537)
-  ret i64 %t548
-arm503:
-  %t550 = inttoptr i64 %t26 to ptr
-  %t551 = getelementptr i64, ptr %t550, i64 0
-  %t552 = load i64, ptr %t551
-  %t553 = icmp eq i64 %t552, 18
-  br i1 %t553, label %fits554, label %arm549
-fits554:
-  %t555 = inttoptr i64 %t26 to ptr
-  %t556 = getelementptr i64, ptr %t555, i64 1
-  %t557 = load i64, ptr %t556
-  call void @ctrl_dup(i64 %t557)
-  store i64 %t557, ptr %slot558
-  %t559 = inttoptr i64 %t26 to ptr
-  %t560 = getelementptr i64, ptr %t559, i64 2
-  %t561 = load i64, ptr %t560
-  call void @ctrl_dup(i64 %t561)
-  store i64 %t561, ptr %slot562
-  %t563 = load i64, ptr %slot27
+  %t547 = musttail call tailcc i64 @"linear.listItems"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t536, i64 %t537, i64 0)
+  ret i64 %t547
+arm523:
+  %t549 = inttoptr i64 %t26 to ptr
+  %t550 = getelementptr i64, ptr %t549, i64 0
+  %t551 = load i64, ptr %t550
+  %t552 = icmp eq i64 %t551, 20
+  br i1 %t552, label %fits553, label %arm548
+fits553:
+  %t554 = inttoptr i64 %t26 to ptr
+  %t555 = getelementptr i64, ptr %t554, i64 1
+  %t556 = load i64, ptr %t555
+  call void @ctrl_dup(i64 %t556)
+  store i64 %t556, ptr %slot557
+  %t558 = inttoptr i64 %t26 to ptr
+  %t559 = getelementptr i64, ptr %t558, i64 2
+  %t560 = load i64, ptr %t559
+  call void @ctrl_dup(i64 %t560)
+  store i64 %t560, ptr %slot561
+  %t562 = load i64, ptr %slot27
   store i64 0, ptr %slot27
-  %t564 = call i64 @ctrl_reuse(i64 %t563)
-  store i64 %t564, ptr %slot565
-  %t566 = load i64, ptr %slot6
-  call void @ctrl_dup(i64 %t566)
-  %t567 = load i64, ptr %slot558
-  store i64 0, ptr %slot558
+  %t563 = call i64 @ctrl_reuse(i64 %t562)
+  store i64 %t563, ptr %slot564
+  %t565 = load i64, ptr %slot6
+  store i64 0, ptr %slot6
+  %t566 = load i64, ptr %slot557
+  store i64 0, ptr %slot557
+  %t567 = load i64, ptr %slot561
+  store i64 0, ptr %slot561
   call void @ctrl_dup(i64 %ev1)
   call void @ctrl_dup(i64 %ev2)
   call void @ctrl_dup(i64 %ev3)
-  %t568 = call tailcc i64 @"linear.option"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t566, i64 %t567)
-  %t569 = load i64, ptr @ctrl_unwinding
-  %t570 = icmp ne i64 %t569, 0
-  br i1 %t570, label %leave571, label %carry571
-leave571:
-  %t572 = load i64, ptr %slot565
+  %t568 = load i64, ptr %slot564
+  call void @ctrl_drop(i64 %t568)
+  %t569 = load i64, ptr %slot561
+  call void @ctrl_drop(i64 %t569)
+  %t570 = load i64, ptr %slot557
+  call void @ctrl_drop(i64 %t570)
+  %t571 = load i64, ptr %slot27
+  call void @ctrl_drop(i64 %t571)
+  %t572 = load i64, ptr %slot25
   call void @ctrl_drop(i64 %t572)
-  %t573 = load i64, ptr %slot562
+  %t573 = load i64, ptr %slot22
   call void @ctrl_drop(i64 %t573)
-  %t574 = load i64, ptr %slot558
+  %t574 = load i64, ptr %slot18
   call void @ctrl_drop(i64 %t574)
-  %t575 = load i64, ptr %slot27
+  %t575 = load i64, ptr %slot9
   call void @ctrl_drop(i64 %t575)
-  %t576 = load i64, ptr %slot25
+  %t576 = load i64, ptr %slot7
   call void @ctrl_drop(i64 %t576)
-  %t577 = load i64, ptr %slot22
+  %t577 = load i64, ptr %slot6
   call void @ctrl_drop(i64 %t577)
-  %t578 = load i64, ptr %slot18
-  call void @ctrl_drop(i64 %t578)
-  %t579 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t579)
-  %t580 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t580)
-  %t581 = load i64, ptr %slot6
-  call void @ctrl_drop(i64 %t581)
   call void @ctrl_drop(i64 %ev3)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  br label %unwind
-carry571:
-  %t582 = load i64, ptr %slot6
-  store i64 0, ptr %slot6
-  %t583 = load i64, ptr %slot562
-  store i64 0, ptr %slot562
+  %t578 = musttail call tailcc i64 @"linear.function"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t565, i64 %t566, i64 %t567)
+  ret i64 %t578
+arm548:
+  %t580 = inttoptr i64 %t26 to ptr
+  %t581 = getelementptr i64, ptr %t580, i64 0
+  %t582 = load i64, ptr %t581
+  %t583 = icmp eq i64 %t582, 21
+  br i1 %t583, label %fits584, label %arm579
+fits584:
+  %t585 = inttoptr i64 %t26 to ptr
+  %t586 = getelementptr i64, ptr %t585, i64 1
+  %t587 = load i64, ptr %t586
+  call void @ctrl_dup(i64 %t587)
+  store i64 %t587, ptr %slot588
+  %t589 = inttoptr i64 %t26 to ptr
+  %t590 = getelementptr i64, ptr %t589, i64 2
+  %t591 = load i64, ptr %t590
+  call void @ctrl_dup(i64 %t591)
+  store i64 %t591, ptr %slot592
+  %t593 = load i64, ptr %slot27
+  store i64 0, ptr %slot27
+  %t594 = call i64 @ctrl_reuse(i64 %t593)
+  store i64 %t594, ptr %slot595
+  %t596 = load i64, ptr %slot6
+  call void @ctrl_dup(i64 %t596)
+  %t597 = load i64, ptr %slot588
+  store i64 0, ptr %slot588
   call void @ctrl_dup(i64 %ev1)
   call void @ctrl_dup(i64 %ev2)
   call void @ctrl_dup(i64 %ev3)
-  %t584 = load i64, ptr %slot565
-  call void @ctrl_drop(i64 %t584)
-  %t585 = load i64, ptr %slot562
-  call void @ctrl_drop(i64 %t585)
-  %t586 = load i64, ptr %slot558
-  call void @ctrl_drop(i64 %t586)
-  %t587 = load i64, ptr %slot27
-  call void @ctrl_drop(i64 %t587)
-  %t588 = load i64, ptr %slot25
-  call void @ctrl_drop(i64 %t588)
-  %t589 = load i64, ptr %slot22
-  call void @ctrl_drop(i64 %t589)
-  %t590 = load i64, ptr %slot18
-  call void @ctrl_drop(i64 %t590)
-  %t591 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t591)
-  %t592 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t592)
-  %t593 = load i64, ptr %slot6
-  call void @ctrl_drop(i64 %t593)
-  call void @ctrl_drop(i64 %ev3)
-  call void @ctrl_drop(i64 %ev2)
-  call void @ctrl_drop(i64 %ev1)
-  %t594 = musttail call tailcc i64 @"linear.fields"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t582, i64 %t583, i64 0)
-  ret i64 %t594
-arm549:
-  %t596 = inttoptr i64 %t26 to ptr
-  %t597 = getelementptr i64, ptr %t596, i64 0
-  %t598 = load i64, ptr %t597
-  %t599 = icmp eq i64 %t598, 19
-  br i1 %t599, label %fits600, label %arm595
-fits600:
-  %t601 = inttoptr i64 %t26 to ptr
-  %t602 = getelementptr i64, ptr %t601, i64 1
-  %t603 = load i64, ptr %t602
-  call void @ctrl_dup(i64 %t603)
-  store i64 %t603, ptr %slot604
+  %t598 = call tailcc i64 @"linear.expr"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t596, i64 %t597)
+  %t599 = load i64, ptr @ctrl_unwinding
+  %t600 = icmp ne i64 %t599, 0
+  br i1 %t600, label %leave601, label %carry601
+leave601:
+  %t602 = load i64, ptr %slot595
+  call void @ctrl_drop(i64 %t602)
+  %t603 = load i64, ptr %slot592
+  call void @ctrl_drop(i64 %t603)
+  %t604 = load i64, ptr %slot588
+  call void @ctrl_drop(i64 %t604)
   %t605 = load i64, ptr %slot27
-  store i64 0, ptr %slot27
-  %t606 = call i64 @ctrl_reuse(i64 %t605)
-  store i64 %t606, ptr %slot607
-  %t608 = load i64, ptr %slot6
-  store i64 0, ptr %slot6
-  %t609 = load i64, ptr %slot604
-  store i64 0, ptr %slot604
-  call void @ctrl_dup(i64 %ev1)
-  call void @ctrl_dup(i64 %ev2)
-  call void @ctrl_dup(i64 %ev3)
-  %t610 = load i64, ptr %slot607
+  call void @ctrl_drop(i64 %t605)
+  %t606 = load i64, ptr %slot25
+  call void @ctrl_drop(i64 %t606)
+  %t607 = load i64, ptr %slot22
+  call void @ctrl_drop(i64 %t607)
+  %t608 = load i64, ptr %slot18
+  call void @ctrl_drop(i64 %t608)
+  %t609 = load i64, ptr %slot9
+  call void @ctrl_drop(i64 %t609)
+  %t610 = load i64, ptr %slot7
   call void @ctrl_drop(i64 %t610)
-  %t611 = load i64, ptr %slot604
+  %t611 = load i64, ptr %slot6
   call void @ctrl_drop(i64 %t611)
-  %t612 = load i64, ptr %slot27
-  call void @ctrl_drop(i64 %t612)
-  %t613 = load i64, ptr %slot25
-  call void @ctrl_drop(i64 %t613)
-  %t614 = load i64, ptr %slot22
-  call void @ctrl_drop(i64 %t614)
-  %t615 = load i64, ptr %slot18
-  call void @ctrl_drop(i64 %t615)
-  %t616 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t616)
-  %t617 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t617)
-  %t618 = load i64, ptr %slot6
-  call void @ctrl_drop(i64 %t618)
-  call void @ctrl_drop(i64 %ev3)
-  call void @ctrl_drop(i64 %ev2)
-  call void @ctrl_drop(i64 %ev1)
-  %t619 = musttail call tailcc i64 @"linear.listItems"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t608, i64 %t609, i64 0)
-  ret i64 %t619
-arm595:
-  %t621 = inttoptr i64 %t26 to ptr
-  %t622 = getelementptr i64, ptr %t621, i64 0
-  %t623 = load i64, ptr %t622
-  %t624 = icmp eq i64 %t623, 20
-  br i1 %t624, label %fits625, label %arm620
-fits625:
-  %t626 = inttoptr i64 %t26 to ptr
-  %t627 = getelementptr i64, ptr %t626, i64 1
-  %t628 = load i64, ptr %t627
-  call void @ctrl_dup(i64 %t628)
-  store i64 %t628, ptr %slot629
-  %t630 = inttoptr i64 %t26 to ptr
-  %t631 = getelementptr i64, ptr %t630, i64 2
-  %t632 = load i64, ptr %t631
-  call void @ctrl_dup(i64 %t632)
-  store i64 %t632, ptr %slot633
-  %t634 = load i64, ptr %slot27
-  store i64 0, ptr %slot27
-  %t635 = call i64 @ctrl_reuse(i64 %t634)
-  store i64 %t635, ptr %slot636
-  %t637 = load i64, ptr %slot6
-  store i64 0, ptr %slot6
-  %t638 = load i64, ptr %slot629
-  store i64 0, ptr %slot629
-  %t639 = load i64, ptr %slot633
-  store i64 0, ptr %slot633
-  call void @ctrl_dup(i64 %ev1)
-  call void @ctrl_dup(i64 %ev2)
-  call void @ctrl_dup(i64 %ev3)
-  %t640 = load i64, ptr %slot636
-  call void @ctrl_drop(i64 %t640)
-  %t641 = load i64, ptr %slot633
-  call void @ctrl_drop(i64 %t641)
-  %t642 = load i64, ptr %slot629
-  call void @ctrl_drop(i64 %t642)
-  %t643 = load i64, ptr %slot27
-  call void @ctrl_drop(i64 %t643)
-  %t644 = load i64, ptr %slot25
-  call void @ctrl_drop(i64 %t644)
-  %t645 = load i64, ptr %slot22
-  call void @ctrl_drop(i64 %t645)
-  %t646 = load i64, ptr %slot18
-  call void @ctrl_drop(i64 %t646)
-  %t647 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t647)
-  %t648 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t648)
-  %t649 = load i64, ptr %slot6
-  call void @ctrl_drop(i64 %t649)
-  call void @ctrl_drop(i64 %ev3)
-  call void @ctrl_drop(i64 %ev2)
-  call void @ctrl_drop(i64 %ev1)
-  %t650 = musttail call tailcc i64 @"linear.function"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t637, i64 %t638, i64 %t639)
-  ret i64 %t650
-arm620:
-  %t652 = inttoptr i64 %t26 to ptr
-  %t653 = getelementptr i64, ptr %t652, i64 0
-  %t654 = load i64, ptr %t653
-  %t655 = icmp eq i64 %t654, 21
-  br i1 %t655, label %fits656, label %arm651
-fits656:
-  %t657 = inttoptr i64 %t26 to ptr
-  %t658 = getelementptr i64, ptr %t657, i64 1
-  %t659 = load i64, ptr %t658
-  call void @ctrl_dup(i64 %t659)
-  store i64 %t659, ptr %slot660
-  %t661 = inttoptr i64 %t26 to ptr
-  %t662 = getelementptr i64, ptr %t661, i64 2
-  %t663 = load i64, ptr %t662
-  call void @ctrl_dup(i64 %t663)
-  store i64 %t663, ptr %slot664
-  %t665 = load i64, ptr %slot27
-  store i64 0, ptr %slot27
-  %t666 = call i64 @ctrl_reuse(i64 %t665)
-  store i64 %t666, ptr %slot667
-  %t668 = load i64, ptr %slot6
-  call void @ctrl_dup(i64 %t668)
-  %t669 = load i64, ptr %slot660
-  store i64 0, ptr %slot660
-  call void @ctrl_dup(i64 %ev1)
-  call void @ctrl_dup(i64 %ev2)
-  call void @ctrl_dup(i64 %ev3)
-  %t670 = call tailcc i64 @"linear.expr"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t668, i64 %t669)
-  %t671 = load i64, ptr @ctrl_unwinding
-  %t672 = icmp ne i64 %t671, 0
-  br i1 %t672, label %leave673, label %carry673
-leave673:
-  %t674 = load i64, ptr %slot667
-  call void @ctrl_drop(i64 %t674)
-  %t675 = load i64, ptr %slot664
-  call void @ctrl_drop(i64 %t675)
-  %t676 = load i64, ptr %slot660
-  call void @ctrl_drop(i64 %t676)
-  %t677 = load i64, ptr %slot27
-  call void @ctrl_drop(i64 %t677)
-  %t678 = load i64, ptr %slot25
-  call void @ctrl_drop(i64 %t678)
-  %t679 = load i64, ptr %slot22
-  call void @ctrl_drop(i64 %t679)
-  %t680 = load i64, ptr %slot18
-  call void @ctrl_drop(i64 %t680)
-  %t681 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t681)
-  %t682 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t682)
-  %t683 = load i64, ptr %slot6
-  call void @ctrl_drop(i64 %t683)
   call void @ctrl_drop(i64 %ev3)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
   br label %unwind
-carry673:
+carry601:
+  %t612 = load i64, ptr %slot6
+  store i64 0, ptr %slot6
+  %t613 = load i64, ptr %slot592
+  store i64 0, ptr %slot592
+  call void @ctrl_dup(i64 %ev1)
+  call void @ctrl_dup(i64 %ev2)
+  call void @ctrl_dup(i64 %ev3)
+  %t614 = load i64, ptr %slot595
+  call void @ctrl_drop(i64 %t614)
+  %t615 = load i64, ptr %slot592
+  call void @ctrl_drop(i64 %t615)
+  %t616 = load i64, ptr %slot588
+  call void @ctrl_drop(i64 %t616)
+  %t617 = load i64, ptr %slot27
+  call void @ctrl_drop(i64 %t617)
+  %t618 = load i64, ptr %slot25
+  call void @ctrl_drop(i64 %t618)
+  %t619 = load i64, ptr %slot22
+  call void @ctrl_drop(i64 %t619)
+  %t620 = load i64, ptr %slot18
+  call void @ctrl_drop(i64 %t620)
+  %t621 = load i64, ptr %slot9
+  call void @ctrl_drop(i64 %t621)
+  %t622 = load i64, ptr %slot7
+  call void @ctrl_drop(i64 %t622)
+  %t623 = load i64, ptr %slot6
+  call void @ctrl_drop(i64 %t623)
+  call void @ctrl_drop(i64 %ev3)
+  call void @ctrl_drop(i64 %ev2)
+  call void @ctrl_drop(i64 %ev1)
+  %t624 = musttail call tailcc i64 @"linear.matchArms"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t612, i64 %t613)
+  ret i64 %t624
+arm579:
+  %t626 = inttoptr i64 %t26 to ptr
+  %t627 = getelementptr i64, ptr %t626, i64 0
+  %t628 = load i64, ptr %t627
+  %t629 = icmp eq i64 %t628, 22
+  br i1 %t629, label %fits630, label %arm625
+fits630:
+  %t631 = inttoptr i64 %t26 to ptr
+  %t632 = getelementptr i64, ptr %t631, i64 2
+  %t633 = load i64, ptr %t632
+  call void @ctrl_dup(i64 %t633)
+  store i64 %t633, ptr %slot634
+  %t635 = inttoptr i64 %t26 to ptr
+  %t636 = getelementptr i64, ptr %t635, i64 3
+  %t637 = load i64, ptr %t636
+  call void @ctrl_dup(i64 %t637)
+  store i64 %t637, ptr %slot638
+  %t639 = load i64, ptr %slot27
+  store i64 0, ptr %slot27
+  %t640 = call i64 @ctrl_reuse(i64 %t639)
+  store i64 %t640, ptr %slot641
+  %t642 = load i64, ptr %slot6
+  call void @ctrl_dup(i64 %t642)
+  %t643 = load i64, ptr %slot634
+  store i64 0, ptr %slot634
+  call void @ctrl_dup(i64 %ev1)
+  call void @ctrl_dup(i64 %ev2)
+  call void @ctrl_dup(i64 %ev3)
+  %t644 = call tailcc i64 @"linear.expr"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t642, i64 %t643)
+  %t645 = load i64, ptr @ctrl_unwinding
+  %t646 = icmp ne i64 %t645, 0
+  br i1 %t646, label %leave647, label %carry647
+leave647:
+  %t648 = load i64, ptr %slot641
+  call void @ctrl_drop(i64 %t648)
+  %t649 = load i64, ptr %slot638
+  call void @ctrl_drop(i64 %t649)
+  %t650 = load i64, ptr %slot634
+  call void @ctrl_drop(i64 %t650)
+  %t651 = load i64, ptr %slot27
+  call void @ctrl_drop(i64 %t651)
+  %t652 = load i64, ptr %slot25
+  call void @ctrl_drop(i64 %t652)
+  %t653 = load i64, ptr %slot22
+  call void @ctrl_drop(i64 %t653)
+  %t654 = load i64, ptr %slot18
+  call void @ctrl_drop(i64 %t654)
+  %t655 = load i64, ptr %slot9
+  call void @ctrl_drop(i64 %t655)
+  %t656 = load i64, ptr %slot7
+  call void @ctrl_drop(i64 %t656)
+  %t657 = load i64, ptr %slot6
+  call void @ctrl_drop(i64 %t657)
+  call void @ctrl_drop(i64 %ev3)
+  call void @ctrl_drop(i64 %ev2)
+  call void @ctrl_drop(i64 %ev1)
+  br label %unwind
+carry647:
+  %t658 = load i64, ptr %slot6
+  store i64 0, ptr %slot6
+  %t659 = load i64, ptr %slot638
+  store i64 0, ptr %slot638
+  call void @ctrl_dup(i64 %ev1)
+  call void @ctrl_dup(i64 %ev2)
+  call void @ctrl_dup(i64 %ev3)
+  %t660 = load i64, ptr %slot641
+  call void @ctrl_drop(i64 %t660)
+  %t661 = load i64, ptr %slot638
+  call void @ctrl_drop(i64 %t661)
+  %t662 = load i64, ptr %slot634
+  call void @ctrl_drop(i64 %t662)
+  %t663 = load i64, ptr %slot27
+  call void @ctrl_drop(i64 %t663)
+  %t664 = load i64, ptr %slot25
+  call void @ctrl_drop(i64 %t664)
+  %t665 = load i64, ptr %slot22
+  call void @ctrl_drop(i64 %t665)
+  %t666 = load i64, ptr %slot18
+  call void @ctrl_drop(i64 %t666)
+  %t667 = load i64, ptr %slot9
+  call void @ctrl_drop(i64 %t667)
+  %t668 = load i64, ptr %slot7
+  call void @ctrl_drop(i64 %t668)
+  %t669 = load i64, ptr %slot6
+  call void @ctrl_drop(i64 %t669)
+  call void @ctrl_drop(i64 %ev3)
+  call void @ctrl_drop(i64 %ev2)
+  call void @ctrl_drop(i64 %ev1)
+  %t670 = musttail call tailcc i64 @"linear.expr"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t658, i64 %t659)
+  ret i64 %t670
+arm625:
+  %t672 = inttoptr i64 %t26 to ptr
+  %t673 = getelementptr i64, ptr %t672, i64 0
+  %t674 = load i64, ptr %t673
+  %t675 = icmp eq i64 %t674, 23
+  br i1 %t675, label %fits676, label %arm671
+fits676:
+  %t677 = inttoptr i64 %t26 to ptr
+  %t678 = getelementptr i64, ptr %t677, i64 1
+  %t679 = load i64, ptr %t678
+  call void @ctrl_dup(i64 %t679)
+  store i64 %t679, ptr %slot680
+  %t681 = load i64, ptr %slot27
+  store i64 0, ptr %slot27
+  %t682 = call i64 @ctrl_reuse(i64 %t681)
+  store i64 %t682, ptr %slot683
   %t684 = load i64, ptr %slot6
   store i64 0, ptr %slot6
-  %t685 = load i64, ptr %slot664
-  store i64 0, ptr %slot664
+  %t685 = load i64, ptr %slot680
+  store i64 0, ptr %slot680
   call void @ctrl_dup(i64 %ev1)
   call void @ctrl_dup(i64 %ev2)
   call void @ctrl_dup(i64 %ev3)
-  %t686 = load i64, ptr %slot667
+  %t686 = load i64, ptr %slot683
   call void @ctrl_drop(i64 %t686)
-  %t687 = load i64, ptr %slot664
+  %t687 = load i64, ptr %slot680
   call void @ctrl_drop(i64 %t687)
-  %t688 = load i64, ptr %slot660
+  %t688 = load i64, ptr %slot27
   call void @ctrl_drop(i64 %t688)
-  %t689 = load i64, ptr %slot27
+  %t689 = load i64, ptr %slot25
   call void @ctrl_drop(i64 %t689)
-  %t690 = load i64, ptr %slot25
+  %t690 = load i64, ptr %slot22
   call void @ctrl_drop(i64 %t690)
-  %t691 = load i64, ptr %slot22
+  %t691 = load i64, ptr %slot18
   call void @ctrl_drop(i64 %t691)
-  %t692 = load i64, ptr %slot18
+  %t692 = load i64, ptr %slot9
   call void @ctrl_drop(i64 %t692)
-  %t693 = load i64, ptr %slot9
+  %t693 = load i64, ptr %slot7
   call void @ctrl_drop(i64 %t693)
-  %t694 = load i64, ptr %slot7
+  %t694 = load i64, ptr %slot6
   call void @ctrl_drop(i64 %t694)
-  %t695 = load i64, ptr %slot6
-  call void @ctrl_drop(i64 %t695)
   call void @ctrl_drop(i64 %ev3)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  %t696 = musttail call tailcc i64 @"linear.matchArms"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t684, i64 %t685)
-  ret i64 %t696
-arm651:
-  %t698 = inttoptr i64 %t26 to ptr
-  %t699 = getelementptr i64, ptr %t698, i64 0
-  %t700 = load i64, ptr %t699
-  %t701 = icmp eq i64 %t700, 22
-  br i1 %t701, label %fits702, label %arm697
-fits702:
-  %t703 = inttoptr i64 %t26 to ptr
-  %t704 = getelementptr i64, ptr %t703, i64 2
-  %t705 = load i64, ptr %t704
-  call void @ctrl_dup(i64 %t705)
-  store i64 %t705, ptr %slot706
-  %t707 = inttoptr i64 %t26 to ptr
-  %t708 = getelementptr i64, ptr %t707, i64 3
-  %t709 = load i64, ptr %t708
-  call void @ctrl_dup(i64 %t709)
-  store i64 %t709, ptr %slot710
-  %t711 = load i64, ptr %slot27
-  store i64 0, ptr %slot27
-  %t712 = call i64 @ctrl_reuse(i64 %t711)
+  %t695 = musttail call tailcc i64 @"linear.expr"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t684, i64 %t685)
+  ret i64 %t695
+arm671:
+  %t697 = inttoptr i64 %t26 to ptr
+  %t698 = getelementptr i64, ptr %t697, i64 0
+  %t699 = load i64, ptr %t698
+  %t700 = icmp eq i64 %t699, 24
+  br i1 %t700, label %fits701, label %arm696
+fits701:
+  %t702 = inttoptr i64 %t26 to ptr
+  %t703 = getelementptr i64, ptr %t702, i64 1
+  %t704 = load i64, ptr %t703
+  call void @ctrl_dup(i64 %t704)
+  store i64 %t704, ptr %slot705
+  %t706 = inttoptr i64 %t26 to ptr
+  %t707 = getelementptr i64, ptr %t706, i64 2
+  %t708 = load i64, ptr %t707
+  call void @ctrl_dup(i64 %t708)
+  store i64 %t708, ptr %slot709
+  %t710 = inttoptr i64 %t26 to ptr
+  %t711 = getelementptr i64, ptr %t710, i64 3
+  %t712 = load i64, ptr %t711
+  call void @ctrl_dup(i64 %t712)
   store i64 %t712, ptr %slot713
-  %t714 = load i64, ptr %slot6
-  call void @ctrl_dup(i64 %t714)
-  %t715 = load i64, ptr %slot706
-  store i64 0, ptr %slot706
+  %t714 = load i64, ptr %slot27
+  store i64 0, ptr %slot27
+  %t715 = call i64 @ctrl_reuse(i64 %t714)
+  store i64 %t715, ptr %slot716
+  %t717 = load i64, ptr %slot6
+  call void @ctrl_dup(i64 %t717)
+  %t718 = load i64, ptr %slot705
+  store i64 0, ptr %slot705
   call void @ctrl_dup(i64 %ev1)
   call void @ctrl_dup(i64 %ev2)
   call void @ctrl_dup(i64 %ev3)
-  %t716 = call tailcc i64 @"linear.expr"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t714, i64 %t715)
-  %t717 = load i64, ptr @ctrl_unwinding
-  %t718 = icmp ne i64 %t717, 0
-  br i1 %t718, label %leave719, label %carry719
-leave719:
-  %t720 = load i64, ptr %slot713
-  call void @ctrl_drop(i64 %t720)
-  %t721 = load i64, ptr %slot710
-  call void @ctrl_drop(i64 %t721)
-  %t722 = load i64, ptr %slot706
-  call void @ctrl_drop(i64 %t722)
-  %t723 = load i64, ptr %slot27
+  %t719 = call tailcc i64 @"linear.expr"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t717, i64 %t718)
+  %t720 = load i64, ptr @ctrl_unwinding
+  %t721 = icmp ne i64 %t720, 0
+  br i1 %t721, label %leave722, label %carry722
+leave722:
+  %t723 = load i64, ptr %slot716
   call void @ctrl_drop(i64 %t723)
-  %t724 = load i64, ptr %slot25
+  %t724 = load i64, ptr %slot713
   call void @ctrl_drop(i64 %t724)
-  %t725 = load i64, ptr %slot22
+  %t725 = load i64, ptr %slot709
   call void @ctrl_drop(i64 %t725)
-  %t726 = load i64, ptr %slot18
+  %t726 = load i64, ptr %slot705
   call void @ctrl_drop(i64 %t726)
-  %t727 = load i64, ptr %slot9
+  %t727 = load i64, ptr %slot27
   call void @ctrl_drop(i64 %t727)
-  %t728 = load i64, ptr %slot7
+  %t728 = load i64, ptr %slot25
   call void @ctrl_drop(i64 %t728)
-  %t729 = load i64, ptr %slot6
+  %t729 = load i64, ptr %slot22
   call void @ctrl_drop(i64 %t729)
-  call void @ctrl_drop(i64 %ev3)
-  call void @ctrl_drop(i64 %ev2)
-  call void @ctrl_drop(i64 %ev1)
-  br label %unwind
-carry719:
-  %t730 = load i64, ptr %slot6
-  store i64 0, ptr %slot6
-  %t731 = load i64, ptr %slot710
-  store i64 0, ptr %slot710
-  call void @ctrl_dup(i64 %ev1)
-  call void @ctrl_dup(i64 %ev2)
-  call void @ctrl_dup(i64 %ev3)
-  %t732 = load i64, ptr %slot713
+  %t730 = load i64, ptr %slot18
+  call void @ctrl_drop(i64 %t730)
+  %t731 = load i64, ptr %slot9
+  call void @ctrl_drop(i64 %t731)
+  %t732 = load i64, ptr %slot7
   call void @ctrl_drop(i64 %t732)
-  %t733 = load i64, ptr %slot710
+  %t733 = load i64, ptr %slot6
   call void @ctrl_drop(i64 %t733)
-  %t734 = load i64, ptr %slot706
-  call void @ctrl_drop(i64 %t734)
-  %t735 = load i64, ptr %slot27
-  call void @ctrl_drop(i64 %t735)
-  %t736 = load i64, ptr %slot25
-  call void @ctrl_drop(i64 %t736)
-  %t737 = load i64, ptr %slot22
-  call void @ctrl_drop(i64 %t737)
-  %t738 = load i64, ptr %slot18
-  call void @ctrl_drop(i64 %t738)
-  %t739 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t739)
-  %t740 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t740)
-  %t741 = load i64, ptr %slot6
-  call void @ctrl_drop(i64 %t741)
-  call void @ctrl_drop(i64 %ev3)
-  call void @ctrl_drop(i64 %ev2)
-  call void @ctrl_drop(i64 %ev1)
-  %t742 = musttail call tailcc i64 @"linear.expr"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t730, i64 %t731)
-  ret i64 %t742
-arm697:
-  %t744 = inttoptr i64 %t26 to ptr
-  %t745 = getelementptr i64, ptr %t744, i64 0
-  %t746 = load i64, ptr %t745
-  %t747 = icmp eq i64 %t746, 23
-  br i1 %t747, label %fits748, label %arm743
-fits748:
-  %t749 = inttoptr i64 %t26 to ptr
-  %t750 = getelementptr i64, ptr %t749, i64 1
-  %t751 = load i64, ptr %t750
-  call void @ctrl_dup(i64 %t751)
-  store i64 %t751, ptr %slot752
-  %t753 = load i64, ptr %slot27
-  store i64 0, ptr %slot27
-  %t754 = call i64 @ctrl_reuse(i64 %t753)
-  store i64 %t754, ptr %slot755
-  %t756 = load i64, ptr %slot6
-  store i64 0, ptr %slot6
-  %t757 = load i64, ptr %slot752
-  store i64 0, ptr %slot752
-  call void @ctrl_dup(i64 %ev1)
-  call void @ctrl_dup(i64 %ev2)
-  call void @ctrl_dup(i64 %ev3)
-  %t758 = load i64, ptr %slot755
-  call void @ctrl_drop(i64 %t758)
-  %t759 = load i64, ptr %slot752
-  call void @ctrl_drop(i64 %t759)
-  %t760 = load i64, ptr %slot27
-  call void @ctrl_drop(i64 %t760)
-  %t761 = load i64, ptr %slot25
-  call void @ctrl_drop(i64 %t761)
-  %t762 = load i64, ptr %slot22
-  call void @ctrl_drop(i64 %t762)
-  %t763 = load i64, ptr %slot18
-  call void @ctrl_drop(i64 %t763)
-  %t764 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t764)
-  %t765 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t765)
-  %t766 = load i64, ptr %slot6
-  call void @ctrl_drop(i64 %t766)
-  call void @ctrl_drop(i64 %ev3)
-  call void @ctrl_drop(i64 %ev2)
-  call void @ctrl_drop(i64 %ev1)
-  %t767 = musttail call tailcc i64 @"linear.expr"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t756, i64 %t757)
-  ret i64 %t767
-arm743:
-  %t769 = inttoptr i64 %t26 to ptr
-  %t770 = getelementptr i64, ptr %t769, i64 0
-  %t771 = load i64, ptr %t770
-  %t772 = icmp eq i64 %t771, 24
-  br i1 %t772, label %fits773, label %arm768
-fits773:
-  %t774 = inttoptr i64 %t26 to ptr
-  %t775 = getelementptr i64, ptr %t774, i64 1
-  %t776 = load i64, ptr %t775
-  call void @ctrl_dup(i64 %t776)
-  store i64 %t776, ptr %slot777
-  %t778 = inttoptr i64 %t26 to ptr
-  %t779 = getelementptr i64, ptr %t778, i64 2
-  %t780 = load i64, ptr %t779
-  call void @ctrl_dup(i64 %t780)
-  store i64 %t780, ptr %slot781
-  %t782 = inttoptr i64 %t26 to ptr
-  %t783 = getelementptr i64, ptr %t782, i64 3
-  %t784 = load i64, ptr %t783
-  call void @ctrl_dup(i64 %t784)
-  store i64 %t784, ptr %slot785
-  %t786 = load i64, ptr %slot27
-  store i64 0, ptr %slot27
-  %t787 = call i64 @ctrl_reuse(i64 %t786)
-  store i64 %t787, ptr %slot788
-  %t789 = load i64, ptr %slot6
-  call void @ctrl_dup(i64 %t789)
-  %t790 = load i64, ptr %slot777
-  store i64 0, ptr %slot777
-  call void @ctrl_dup(i64 %ev1)
-  call void @ctrl_dup(i64 %ev2)
-  call void @ctrl_dup(i64 %ev3)
-  %t791 = call tailcc i64 @"linear.expr"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t789, i64 %t790)
-  %t792 = load i64, ptr @ctrl_unwinding
-  %t793 = icmp ne i64 %t792, 0
-  br i1 %t793, label %leave794, label %carry794
-leave794:
-  %t795 = load i64, ptr %slot788
-  call void @ctrl_drop(i64 %t795)
-  %t796 = load i64, ptr %slot785
-  call void @ctrl_drop(i64 %t796)
-  %t797 = load i64, ptr %slot781
-  call void @ctrl_drop(i64 %t797)
-  %t798 = load i64, ptr %slot777
-  call void @ctrl_drop(i64 %t798)
-  %t799 = load i64, ptr %slot27
-  call void @ctrl_drop(i64 %t799)
-  %t800 = load i64, ptr %slot25
-  call void @ctrl_drop(i64 %t800)
-  %t801 = load i64, ptr %slot22
-  call void @ctrl_drop(i64 %t801)
-  %t802 = load i64, ptr %slot18
-  call void @ctrl_drop(i64 %t802)
-  %t803 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t803)
-  %t804 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t804)
-  %t805 = load i64, ptr %slot6
-  call void @ctrl_drop(i64 %t805)
   call void @ctrl_drop(i64 %ev3)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
   br label %unwind
-carry794:
-  %t806 = load i64, ptr %slot6
+carry722:
+  %t734 = load i64, ptr %slot6
   store i64 0, ptr %slot6
-  %t807 = load i64, ptr %slot781
-  store i64 0, ptr %slot781
-  %t808 = load i64, ptr %slot785
-  store i64 0, ptr %slot785
+  %t735 = load i64, ptr %slot709
+  store i64 0, ptr %slot709
+  %t736 = load i64, ptr %slot713
+  store i64 0, ptr %slot713
   call void @ctrl_dup(i64 %ev1)
   call void @ctrl_dup(i64 %ev2)
   call void @ctrl_dup(i64 %ev3)
-  %t809 = load i64, ptr %slot788
-  call void @ctrl_drop(i64 %t809)
-  %t810 = load i64, ptr %slot785
-  call void @ctrl_drop(i64 %t810)
-  %t811 = load i64, ptr %slot781
-  call void @ctrl_drop(i64 %t811)
-  %t812 = load i64, ptr %slot777
-  call void @ctrl_drop(i64 %t812)
-  %t813 = load i64, ptr %slot27
-  call void @ctrl_drop(i64 %t813)
-  %t814 = load i64, ptr %slot25
+  %t737 = load i64, ptr %slot716
+  call void @ctrl_drop(i64 %t737)
+  %t738 = load i64, ptr %slot713
+  call void @ctrl_drop(i64 %t738)
+  %t739 = load i64, ptr %slot709
+  call void @ctrl_drop(i64 %t739)
+  %t740 = load i64, ptr %slot705
+  call void @ctrl_drop(i64 %t740)
+  %t741 = load i64, ptr %slot27
+  call void @ctrl_drop(i64 %t741)
+  %t742 = load i64, ptr %slot25
+  call void @ctrl_drop(i64 %t742)
+  %t743 = load i64, ptr %slot22
+  call void @ctrl_drop(i64 %t743)
+  %t744 = load i64, ptr %slot18
+  call void @ctrl_drop(i64 %t744)
+  %t745 = load i64, ptr %slot9
+  call void @ctrl_drop(i64 %t745)
+  %t746 = load i64, ptr %slot7
+  call void @ctrl_drop(i64 %t746)
+  %t747 = load i64, ptr %slot6
+  call void @ctrl_drop(i64 %t747)
+  call void @ctrl_drop(i64 %ev3)
+  call void @ctrl_drop(i64 %ev2)
+  call void @ctrl_drop(i64 %ev1)
+  %t748 = musttail call tailcc i64 @"linear.either"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t734, i64 %t735, i64 %t736)
+  ret i64 %t748
+arm696:
+  %t750 = inttoptr i64 %t26 to ptr
+  %t751 = getelementptr i64, ptr %t750, i64 0
+  %t752 = load i64, ptr %t751
+  %t753 = icmp eq i64 %t752, 9
+  br i1 %t753, label %fits754, label %arm749
+fits754:
+  %t755 = inttoptr i64 %t26 to ptr
+  %t756 = getelementptr i64, ptr %t755, i64 1
+  %t757 = load i64, ptr %t756
+  call void @ctrl_dup(i64 %t757)
+  store i64 %t757, ptr %slot758
+  %t759 = load i64, ptr %slot27
+  store i64 0, ptr %slot27
+  %t760 = call i64 @ctrl_reuse(i64 %t759)
+  store i64 %t760, ptr %slot761
+  %t762 = load i64, ptr %slot6
+  store i64 0, ptr %slot6
+  %t763 = load i64, ptr %slot758
+  store i64 0, ptr %slot758
+  call void @ctrl_dup(i64 %ev1)
+  call void @ctrl_dup(i64 %ev2)
+  call void @ctrl_dup(i64 %ev3)
+  %t764 = load i64, ptr %slot761
+  call void @ctrl_drop(i64 %t764)
+  %t765 = load i64, ptr %slot758
+  call void @ctrl_drop(i64 %t765)
+  %t766 = load i64, ptr %slot27
+  call void @ctrl_drop(i64 %t766)
+  %t767 = load i64, ptr %slot25
+  call void @ctrl_drop(i64 %t767)
+  %t768 = load i64, ptr %slot22
+  call void @ctrl_drop(i64 %t768)
+  %t769 = load i64, ptr %slot18
+  call void @ctrl_drop(i64 %t769)
+  %t770 = load i64, ptr %slot9
+  call void @ctrl_drop(i64 %t770)
+  %t771 = load i64, ptr %slot7
+  call void @ctrl_drop(i64 %t771)
+  %t772 = load i64, ptr %slot6
+  call void @ctrl_drop(i64 %t772)
+  call void @ctrl_drop(i64 %ev3)
+  call void @ctrl_drop(i64 %ev2)
+  call void @ctrl_drop(i64 %ev1)
+  %t773 = musttail call tailcc i64 @"linear.expr"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t762, i64 %t763)
+  ret i64 %t773
+arm749:
+  %t775 = inttoptr i64 %t26 to ptr
+  %t776 = getelementptr i64, ptr %t775, i64 0
+  %t777 = load i64, ptr %t776
+  %t778 = icmp eq i64 %t777, 10
+  br i1 %t778, label %fits779, label %arm774
+fits779:
+  %t780 = inttoptr i64 %t26 to ptr
+  %t781 = getelementptr i64, ptr %t780, i64 1
+  %t782 = load i64, ptr %t781
+  call void @ctrl_dup(i64 %t782)
+  store i64 %t782, ptr %slot783
+  %t784 = load i64, ptr %slot27
+  store i64 0, ptr %slot27
+  %t785 = call i64 @ctrl_reuse(i64 %t784)
+  store i64 %t785, ptr %slot786
+  %t787 = load i64, ptr %slot6
+  store i64 0, ptr %slot6
+  %t788 = load i64, ptr %slot783
+  store i64 0, ptr %slot783
+  call void @ctrl_dup(i64 %ev1)
+  call void @ctrl_dup(i64 %ev2)
+  call void @ctrl_dup(i64 %ev3)
+  %t789 = load i64, ptr %slot786
+  call void @ctrl_drop(i64 %t789)
+  %t790 = load i64, ptr %slot783
+  call void @ctrl_drop(i64 %t790)
+  %t791 = load i64, ptr %slot27
+  call void @ctrl_drop(i64 %t791)
+  %t792 = load i64, ptr %slot25
+  call void @ctrl_drop(i64 %t792)
+  %t793 = load i64, ptr %slot22
+  call void @ctrl_drop(i64 %t793)
+  %t794 = load i64, ptr %slot18
+  call void @ctrl_drop(i64 %t794)
+  %t795 = load i64, ptr %slot9
+  call void @ctrl_drop(i64 %t795)
+  %t796 = load i64, ptr %slot7
+  call void @ctrl_drop(i64 %t796)
+  %t797 = load i64, ptr %slot6
+  call void @ctrl_drop(i64 %t797)
+  call void @ctrl_drop(i64 %ev3)
+  call void @ctrl_drop(i64 %ev2)
+  call void @ctrl_drop(i64 %ev1)
+  %t798 = musttail call tailcc i64 @"linear.expr"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t787, i64 %t788)
+  ret i64 %t798
+arm774:
+  %t800 = inttoptr i64 %t26 to ptr
+  %t801 = getelementptr i64, ptr %t800, i64 0
+  %t802 = load i64, ptr %t801
+  %t803 = icmp eq i64 %t802, 11
+  br i1 %t803, label %fits804, label %arm799
+fits804:
+  %t805 = inttoptr i64 %t26 to ptr
+  %t806 = getelementptr i64, ptr %t805, i64 1
+  %t807 = load i64, ptr %t806
+  call void @ctrl_dup(i64 %t807)
+  store i64 %t807, ptr %slot808
+  %t809 = load i64, ptr %slot27
+  store i64 0, ptr %slot27
+  %t810 = call i64 @ctrl_reuse(i64 %t809)
+  store i64 %t810, ptr %slot811
+  %t812 = load i64, ptr %slot6
+  store i64 0, ptr %slot6
+  %t813 = load i64, ptr %slot808
+  store i64 0, ptr %slot808
+  call void @ctrl_dup(i64 %ev1)
+  call void @ctrl_dup(i64 %ev2)
+  call void @ctrl_dup(i64 %ev3)
+  %t814 = load i64, ptr %slot811
   call void @ctrl_drop(i64 %t814)
-  %t815 = load i64, ptr %slot22
+  %t815 = load i64, ptr %slot808
   call void @ctrl_drop(i64 %t815)
-  %t816 = load i64, ptr %slot18
+  %t816 = load i64, ptr %slot27
   call void @ctrl_drop(i64 %t816)
-  %t817 = load i64, ptr %slot9
+  %t817 = load i64, ptr %slot25
   call void @ctrl_drop(i64 %t817)
-  %t818 = load i64, ptr %slot7
+  %t818 = load i64, ptr %slot22
   call void @ctrl_drop(i64 %t818)
-  %t819 = load i64, ptr %slot6
+  %t819 = load i64, ptr %slot18
   call void @ctrl_drop(i64 %t819)
+  %t820 = load i64, ptr %slot9
+  call void @ctrl_drop(i64 %t820)
+  %t821 = load i64, ptr %slot7
+  call void @ctrl_drop(i64 %t821)
+  %t822 = load i64, ptr %slot6
+  call void @ctrl_drop(i64 %t822)
   call void @ctrl_drop(i64 %ev3)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  %t820 = musttail call tailcc i64 @"linear.either"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t806, i64 %t807, i64 %t808)
-  ret i64 %t820
-arm768:
-  %t822 = inttoptr i64 %t26 to ptr
-  %t823 = getelementptr i64, ptr %t822, i64 0
-  %t824 = load i64, ptr %t823
-  %t825 = icmp eq i64 %t824, 9
-  br i1 %t825, label %fits826, label %arm821
-fits826:
-  %t827 = inttoptr i64 %t26 to ptr
-  %t828 = getelementptr i64, ptr %t827, i64 1
-  %t829 = load i64, ptr %t828
-  call void @ctrl_dup(i64 %t829)
-  store i64 %t829, ptr %slot830
-  %t831 = load i64, ptr %slot27
-  store i64 0, ptr %slot27
-  %t832 = call i64 @ctrl_reuse(i64 %t831)
+  %t823 = musttail call tailcc i64 @"linear.expr"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t812, i64 %t813)
+  ret i64 %t823
+arm799:
+  %t825 = inttoptr i64 %t26 to ptr
+  %t826 = getelementptr i64, ptr %t825, i64 0
+  %t827 = load i64, ptr %t826
+  %t828 = icmp eq i64 %t827, 25
+  br i1 %t828, label %fits829, label %arm824
+fits829:
+  %t830 = inttoptr i64 %t26 to ptr
+  %t831 = getelementptr i64, ptr %t830, i64 1
+  %t832 = load i64, ptr %t831
+  call void @ctrl_dup(i64 %t832)
   store i64 %t832, ptr %slot833
-  %t834 = load i64, ptr %slot6
+  %t834 = load i64, ptr %slot27
+  store i64 0, ptr %slot27
+  %t835 = call i64 @ctrl_reuse(i64 %t834)
+  store i64 %t835, ptr %slot836
+  %t837 = load i64, ptr %slot6
   store i64 0, ptr %slot6
-  %t835 = load i64, ptr %slot830
-  store i64 0, ptr %slot830
+  %t838 = load i64, ptr %slot833
+  store i64 0, ptr %slot833
   call void @ctrl_dup(i64 %ev1)
   call void @ctrl_dup(i64 %ev2)
   call void @ctrl_dup(i64 %ev3)
-  %t836 = load i64, ptr %slot833
-  call void @ctrl_drop(i64 %t836)
-  %t837 = load i64, ptr %slot830
-  call void @ctrl_drop(i64 %t837)
-  %t838 = load i64, ptr %slot27
-  call void @ctrl_drop(i64 %t838)
-  %t839 = load i64, ptr %slot25
+  %t839 = load i64, ptr %slot836
   call void @ctrl_drop(i64 %t839)
-  %t840 = load i64, ptr %slot22
+  %t840 = load i64, ptr %slot833
   call void @ctrl_drop(i64 %t840)
-  %t841 = load i64, ptr %slot18
+  %t841 = load i64, ptr %slot27
   call void @ctrl_drop(i64 %t841)
-  %t842 = load i64, ptr %slot9
+  %t842 = load i64, ptr %slot25
   call void @ctrl_drop(i64 %t842)
-  %t843 = load i64, ptr %slot7
+  %t843 = load i64, ptr %slot22
   call void @ctrl_drop(i64 %t843)
-  %t844 = load i64, ptr %slot6
+  %t844 = load i64, ptr %slot18
   call void @ctrl_drop(i64 %t844)
+  %t845 = load i64, ptr %slot9
+  call void @ctrl_drop(i64 %t845)
+  %t846 = load i64, ptr %slot7
+  call void @ctrl_drop(i64 %t846)
+  %t847 = load i64, ptr %slot6
+  call void @ctrl_drop(i64 %t847)
   call void @ctrl_drop(i64 %ev3)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  %t845 = musttail call tailcc i64 @"linear.expr"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t834, i64 %t835)
-  ret i64 %t845
-arm821:
-  %t847 = inttoptr i64 %t26 to ptr
-  %t848 = getelementptr i64, ptr %t847, i64 0
-  %t849 = load i64, ptr %t848
-  %t850 = icmp eq i64 %t849, 10
-  br i1 %t850, label %fits851, label %arm846
-fits851:
-  %t852 = inttoptr i64 %t26 to ptr
-  %t853 = getelementptr i64, ptr %t852, i64 1
-  %t854 = load i64, ptr %t853
-  call void @ctrl_dup(i64 %t854)
-  store i64 %t854, ptr %slot855
-  %t856 = load i64, ptr %slot27
-  store i64 0, ptr %slot27
-  %t857 = call i64 @ctrl_reuse(i64 %t856)
+  %t848 = musttail call tailcc i64 @"linear.expr"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t837, i64 %t838)
+  ret i64 %t848
+arm824:
+  %t850 = inttoptr i64 %t26 to ptr
+  %t851 = getelementptr i64, ptr %t850, i64 0
+  %t852 = load i64, ptr %t851
+  %t853 = icmp eq i64 %t852, 26
+  br i1 %t853, label %fits854, label %arm849
+fits854:
+  %t855 = inttoptr i64 %t26 to ptr
+  %t856 = getelementptr i64, ptr %t855, i64 1
+  %t857 = load i64, ptr %t856
+  call void @ctrl_dup(i64 %t857)
   store i64 %t857, ptr %slot858
-  %t859 = load i64, ptr %slot6
+  %t859 = load i64, ptr %slot27
+  store i64 0, ptr %slot27
+  %t860 = call i64 @ctrl_reuse(i64 %t859)
+  store i64 %t860, ptr %slot861
+  %t862 = load i64, ptr %slot6
   store i64 0, ptr %slot6
-  %t860 = load i64, ptr %slot855
-  store i64 0, ptr %slot855
+  %t863 = load i64, ptr %slot858
+  store i64 0, ptr %slot858
   call void @ctrl_dup(i64 %ev1)
   call void @ctrl_dup(i64 %ev2)
   call void @ctrl_dup(i64 %ev3)
-  %t861 = load i64, ptr %slot858
-  call void @ctrl_drop(i64 %t861)
-  %t862 = load i64, ptr %slot855
-  call void @ctrl_drop(i64 %t862)
-  %t863 = load i64, ptr %slot27
-  call void @ctrl_drop(i64 %t863)
-  %t864 = load i64, ptr %slot25
+  %t864 = load i64, ptr %slot861
   call void @ctrl_drop(i64 %t864)
-  %t865 = load i64, ptr %slot22
+  %t865 = load i64, ptr %slot858
   call void @ctrl_drop(i64 %t865)
-  %t866 = load i64, ptr %slot18
+  %t866 = load i64, ptr %slot27
   call void @ctrl_drop(i64 %t866)
-  %t867 = load i64, ptr %slot9
+  %t867 = load i64, ptr %slot25
   call void @ctrl_drop(i64 %t867)
-  %t868 = load i64, ptr %slot7
+  %t868 = load i64, ptr %slot22
   call void @ctrl_drop(i64 %t868)
-  %t869 = load i64, ptr %slot6
+  %t869 = load i64, ptr %slot18
   call void @ctrl_drop(i64 %t869)
+  %t870 = load i64, ptr %slot9
+  call void @ctrl_drop(i64 %t870)
+  %t871 = load i64, ptr %slot7
+  call void @ctrl_drop(i64 %t871)
+  %t872 = load i64, ptr %slot6
+  call void @ctrl_drop(i64 %t872)
   call void @ctrl_drop(i64 %ev3)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  %t870 = musttail call tailcc i64 @"linear.expr"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t859, i64 %t860)
-  ret i64 %t870
-arm846:
-  %t872 = inttoptr i64 %t26 to ptr
-  %t873 = getelementptr i64, ptr %t872, i64 0
-  %t874 = load i64, ptr %t873
-  %t875 = icmp eq i64 %t874, 11
-  br i1 %t875, label %fits876, label %arm871
-fits876:
-  %t877 = inttoptr i64 %t26 to ptr
-  %t878 = getelementptr i64, ptr %t877, i64 1
-  %t879 = load i64, ptr %t878
-  call void @ctrl_dup(i64 %t879)
-  store i64 %t879, ptr %slot880
-  %t881 = load i64, ptr %slot27
+  %t873 = musttail call tailcc i64 @"linear.expr"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t862, i64 %t863)
+  ret i64 %t873
+arm849:
+  %t875 = inttoptr i64 %t26 to ptr
+  %t876 = getelementptr i64, ptr %t875, i64 0
+  %t877 = load i64, ptr %t876
+  %t878 = icmp eq i64 %t877, 0
+  br i1 %t878, label %fits879, label %arm874
+fits879:
+  %t880 = load i64, ptr %slot27
   store i64 0, ptr %slot27
-  %t882 = call i64 @ctrl_reuse(i64 %t881)
-  store i64 %t882, ptr %slot883
-  %t884 = load i64, ptr %slot6
-  store i64 0, ptr %slot6
-  %t885 = load i64, ptr %slot880
-  store i64 0, ptr %slot880
-  call void @ctrl_dup(i64 %ev1)
-  call void @ctrl_dup(i64 %ev2)
-  call void @ctrl_dup(i64 %ev3)
-  %t886 = load i64, ptr %slot883
+  %t881 = call i64 @ctrl_reuse(i64 %t880)
+  store i64 %t881, ptr %slot882
+  %t883 = load i64, ptr %slot882
+  call void @ctrl_drop(i64 %t883)
+  %t884 = load i64, ptr %slot27
+  call void @ctrl_drop(i64 %t884)
+  %t885 = load i64, ptr %slot25
+  call void @ctrl_drop(i64 %t885)
+  %t886 = load i64, ptr %slot22
   call void @ctrl_drop(i64 %t886)
-  %t887 = load i64, ptr %slot880
+  %t887 = load i64, ptr %slot18
   call void @ctrl_drop(i64 %t887)
-  %t888 = load i64, ptr %slot27
+  %t888 = load i64, ptr %slot9
   call void @ctrl_drop(i64 %t888)
-  %t889 = load i64, ptr %slot25
+  %t889 = load i64, ptr %slot7
   call void @ctrl_drop(i64 %t889)
-  %t890 = load i64, ptr %slot22
+  %t890 = load i64, ptr %slot6
   call void @ctrl_drop(i64 %t890)
-  %t891 = load i64, ptr %slot18
-  call void @ctrl_drop(i64 %t891)
-  %t892 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t892)
-  %t893 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t893)
-  %t894 = load i64, ptr %slot6
-  call void @ctrl_drop(i64 %t894)
   call void @ctrl_drop(i64 %ev3)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  %t895 = musttail call tailcc i64 @"linear.expr"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t884, i64 %t885)
-  ret i64 %t895
-arm871:
-  %t897 = inttoptr i64 %t26 to ptr
-  %t898 = getelementptr i64, ptr %t897, i64 0
-  %t899 = load i64, ptr %t898
-  %t900 = icmp eq i64 %t899, 25
-  br i1 %t900, label %fits901, label %arm896
-fits901:
-  %t902 = inttoptr i64 %t26 to ptr
-  %t903 = getelementptr i64, ptr %t902, i64 1
-  %t904 = load i64, ptr %t903
-  call void @ctrl_dup(i64 %t904)
-  store i64 %t904, ptr %slot905
-  %t906 = load i64, ptr %slot27
+  ret i64 0
+arm874:
+  %t892 = inttoptr i64 %t26 to ptr
+  %t893 = getelementptr i64, ptr %t892, i64 0
+  %t894 = load i64, ptr %t893
+  %t895 = icmp eq i64 %t894, 1
+  br i1 %t895, label %fits896, label %arm891
+fits896:
+  %t897 = load i64, ptr %slot27
   store i64 0, ptr %slot27
-  %t907 = call i64 @ctrl_reuse(i64 %t906)
-  store i64 %t907, ptr %slot908
-  %t909 = load i64, ptr %slot6
-  store i64 0, ptr %slot6
-  %t910 = load i64, ptr %slot905
-  store i64 0, ptr %slot905
-  call void @ctrl_dup(i64 %ev1)
-  call void @ctrl_dup(i64 %ev2)
-  call void @ctrl_dup(i64 %ev3)
-  %t911 = load i64, ptr %slot908
-  call void @ctrl_drop(i64 %t911)
-  %t912 = load i64, ptr %slot905
-  call void @ctrl_drop(i64 %t912)
-  %t913 = load i64, ptr %slot27
-  call void @ctrl_drop(i64 %t913)
-  %t914 = load i64, ptr %slot25
-  call void @ctrl_drop(i64 %t914)
-  %t915 = load i64, ptr %slot22
-  call void @ctrl_drop(i64 %t915)
-  %t916 = load i64, ptr %slot18
-  call void @ctrl_drop(i64 %t916)
-  %t917 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t917)
-  %t918 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t918)
-  %t919 = load i64, ptr %slot6
-  call void @ctrl_drop(i64 %t919)
+  %t898 = call i64 @ctrl_reuse(i64 %t897)
+  store i64 %t898, ptr %slot899
+  %t900 = load i64, ptr %slot899
+  call void @ctrl_drop(i64 %t900)
+  %t901 = load i64, ptr %slot27
+  call void @ctrl_drop(i64 %t901)
+  %t902 = load i64, ptr %slot25
+  call void @ctrl_drop(i64 %t902)
+  %t903 = load i64, ptr %slot22
+  call void @ctrl_drop(i64 %t903)
+  %t904 = load i64, ptr %slot18
+  call void @ctrl_drop(i64 %t904)
+  %t905 = load i64, ptr %slot9
+  call void @ctrl_drop(i64 %t905)
+  %t906 = load i64, ptr %slot7
+  call void @ctrl_drop(i64 %t906)
+  %t907 = load i64, ptr %slot6
+  call void @ctrl_drop(i64 %t907)
   call void @ctrl_drop(i64 %ev3)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  %t920 = musttail call tailcc i64 @"linear.expr"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t909, i64 %t910)
-  ret i64 %t920
-arm896:
-  %t922 = inttoptr i64 %t26 to ptr
-  %t923 = getelementptr i64, ptr %t922, i64 0
-  %t924 = load i64, ptr %t923
-  %t925 = icmp eq i64 %t924, 26
-  br i1 %t925, label %fits926, label %arm921
-fits926:
-  %t927 = inttoptr i64 %t26 to ptr
-  %t928 = getelementptr i64, ptr %t927, i64 1
-  %t929 = load i64, ptr %t928
-  call void @ctrl_dup(i64 %t929)
-  store i64 %t929, ptr %slot930
+  ret i64 0
+arm891:
+  %t909 = inttoptr i64 %t26 to ptr
+  %t910 = getelementptr i64, ptr %t909, i64 0
+  %t911 = load i64, ptr %t910
+  %t912 = icmp eq i64 %t911, 2
+  br i1 %t912, label %fits913, label %arm908
+fits913:
+  %t914 = load i64, ptr %slot27
+  store i64 0, ptr %slot27
+  %t915 = call i64 @ctrl_reuse(i64 %t914)
+  store i64 %t915, ptr %slot916
+  %t917 = load i64, ptr %slot916
+  call void @ctrl_drop(i64 %t917)
+  %t918 = load i64, ptr %slot27
+  call void @ctrl_drop(i64 %t918)
+  %t919 = load i64, ptr %slot25
+  call void @ctrl_drop(i64 %t919)
+  %t920 = load i64, ptr %slot22
+  call void @ctrl_drop(i64 %t920)
+  %t921 = load i64, ptr %slot18
+  call void @ctrl_drop(i64 %t921)
+  %t922 = load i64, ptr %slot9
+  call void @ctrl_drop(i64 %t922)
+  %t923 = load i64, ptr %slot7
+  call void @ctrl_drop(i64 %t923)
+  %t924 = load i64, ptr %slot6
+  call void @ctrl_drop(i64 %t924)
+  call void @ctrl_drop(i64 %ev3)
+  call void @ctrl_drop(i64 %ev2)
+  call void @ctrl_drop(i64 %ev1)
+  ret i64 0
+arm908:
+  %t926 = inttoptr i64 %t26 to ptr
+  %t927 = getelementptr i64, ptr %t926, i64 0
+  %t928 = load i64, ptr %t927
+  %t929 = icmp eq i64 %t928, 3
+  br i1 %t929, label %fits930, label %arm925
+fits930:
   %t931 = load i64, ptr %slot27
   store i64 0, ptr %slot27
   %t932 = call i64 @ctrl_reuse(i64 %t931)
   store i64 %t932, ptr %slot933
-  %t934 = load i64, ptr %slot6
-  store i64 0, ptr %slot6
-  %t935 = load i64, ptr %slot930
-  store i64 0, ptr %slot930
-  call void @ctrl_dup(i64 %ev1)
-  call void @ctrl_dup(i64 %ev2)
-  call void @ctrl_dup(i64 %ev3)
-  %t936 = load i64, ptr %slot933
+  %t934 = load i64, ptr %slot933
+  call void @ctrl_drop(i64 %t934)
+  %t935 = load i64, ptr %slot27
+  call void @ctrl_drop(i64 %t935)
+  %t936 = load i64, ptr %slot25
   call void @ctrl_drop(i64 %t936)
-  %t937 = load i64, ptr %slot930
+  %t937 = load i64, ptr %slot22
   call void @ctrl_drop(i64 %t937)
-  %t938 = load i64, ptr %slot27
+  %t938 = load i64, ptr %slot18
   call void @ctrl_drop(i64 %t938)
-  %t939 = load i64, ptr %slot25
+  %t939 = load i64, ptr %slot9
   call void @ctrl_drop(i64 %t939)
-  %t940 = load i64, ptr %slot22
+  %t940 = load i64, ptr %slot7
   call void @ctrl_drop(i64 %t940)
-  %t941 = load i64, ptr %slot18
+  %t941 = load i64, ptr %slot6
   call void @ctrl_drop(i64 %t941)
-  %t942 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t942)
-  %t943 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t943)
-  %t944 = load i64, ptr %slot6
-  call void @ctrl_drop(i64 %t944)
   call void @ctrl_drop(i64 %ev3)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  %t945 = musttail call tailcc i64 @"linear.expr"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t934, i64 %t935)
-  ret i64 %t945
-arm921:
-  %t947 = inttoptr i64 %t26 to ptr
-  %t948 = getelementptr i64, ptr %t947, i64 0
-  %t949 = load i64, ptr %t948
-  %t950 = icmp eq i64 %t949, 0
-  br i1 %t950, label %fits951, label %arm946
-fits951:
+  ret i64 0
+arm925:
+  %t943 = inttoptr i64 %t26 to ptr
+  %t944 = getelementptr i64, ptr %t943, i64 0
+  %t945 = load i64, ptr %t944
+  %t946 = icmp eq i64 %t945, 6
+  br i1 %t946, label %fits947, label %arm942
+fits947:
+  %t948 = load i64, ptr %slot27
+  store i64 0, ptr %slot27
+  %t949 = call i64 @ctrl_reuse(i64 %t948)
+  store i64 %t949, ptr %slot950
+  %t951 = load i64, ptr %slot950
+  call void @ctrl_drop(i64 %t951)
   %t952 = load i64, ptr %slot27
-  store i64 0, ptr %slot27
-  %t953 = call i64 @ctrl_reuse(i64 %t952)
-  store i64 %t953, ptr %slot954
-  %t955 = load i64, ptr %slot954
+  call void @ctrl_drop(i64 %t952)
+  %t953 = load i64, ptr %slot25
+  call void @ctrl_drop(i64 %t953)
+  %t954 = load i64, ptr %slot22
+  call void @ctrl_drop(i64 %t954)
+  %t955 = load i64, ptr %slot18
   call void @ctrl_drop(i64 %t955)
-  %t956 = load i64, ptr %slot27
+  %t956 = load i64, ptr %slot9
   call void @ctrl_drop(i64 %t956)
-  %t957 = load i64, ptr %slot25
+  %t957 = load i64, ptr %slot7
   call void @ctrl_drop(i64 %t957)
-  %t958 = load i64, ptr %slot22
+  %t958 = load i64, ptr %slot6
   call void @ctrl_drop(i64 %t958)
-  %t959 = load i64, ptr %slot18
-  call void @ctrl_drop(i64 %t959)
-  %t960 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t960)
-  %t961 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t961)
-  %t962 = load i64, ptr %slot6
-  call void @ctrl_drop(i64 %t962)
   call void @ctrl_drop(i64 %ev3)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
   ret i64 0
-arm946:
-  %t964 = inttoptr i64 %t26 to ptr
-  %t965 = getelementptr i64, ptr %t964, i64 0
-  %t966 = load i64, ptr %t965
-  %t967 = icmp eq i64 %t966, 1
-  br i1 %t967, label %fits968, label %arm963
-fits968:
+arm942:
+  %t960 = inttoptr i64 %t26 to ptr
+  %t961 = getelementptr i64, ptr %t960, i64 0
+  %t962 = load i64, ptr %t961
+  %t963 = icmp eq i64 %t962, 27
+  br i1 %t963, label %fits964, label %arm959
+fits964:
+  %t965 = load i64, ptr %slot27
+  store i64 0, ptr %slot27
+  %t966 = call i64 @ctrl_reuse(i64 %t965)
+  store i64 %t966, ptr %slot967
+  %t968 = load i64, ptr %slot967
+  call void @ctrl_drop(i64 %t968)
   %t969 = load i64, ptr %slot27
-  store i64 0, ptr %slot27
-  %t970 = call i64 @ctrl_reuse(i64 %t969)
-  store i64 %t970, ptr %slot971
-  %t972 = load i64, ptr %slot971
+  call void @ctrl_drop(i64 %t969)
+  %t970 = load i64, ptr %slot25
+  call void @ctrl_drop(i64 %t970)
+  %t971 = load i64, ptr %slot22
+  call void @ctrl_drop(i64 %t971)
+  %t972 = load i64, ptr %slot18
   call void @ctrl_drop(i64 %t972)
-  %t973 = load i64, ptr %slot27
+  %t973 = load i64, ptr %slot9
   call void @ctrl_drop(i64 %t973)
-  %t974 = load i64, ptr %slot25
+  %t974 = load i64, ptr %slot7
   call void @ctrl_drop(i64 %t974)
-  %t975 = load i64, ptr %slot22
+  %t975 = load i64, ptr %slot6
   call void @ctrl_drop(i64 %t975)
-  %t976 = load i64, ptr %slot18
-  call void @ctrl_drop(i64 %t976)
-  %t977 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t977)
-  %t978 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t978)
-  %t979 = load i64, ptr %slot6
-  call void @ctrl_drop(i64 %t979)
   call void @ctrl_drop(i64 %ev3)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
   ret i64 0
-arm963:
-  %t981 = inttoptr i64 %t26 to ptr
-  %t982 = getelementptr i64, ptr %t981, i64 0
-  %t983 = load i64, ptr %t982
-  %t984 = icmp eq i64 %t983, 2
-  br i1 %t984, label %fits985, label %arm980
-fits985:
+arm959:
+  %t977 = inttoptr i64 %t26 to ptr
+  %t978 = getelementptr i64, ptr %t977, i64 0
+  %t979 = load i64, ptr %t978
+  %t980 = icmp eq i64 %t979, 28
+  br i1 %t980, label %fits981, label %arm976
+fits981:
+  %t982 = load i64, ptr %slot27
+  store i64 0, ptr %slot27
+  %t983 = call i64 @ctrl_reuse(i64 %t982)
+  store i64 %t983, ptr %slot984
+  %t985 = load i64, ptr %slot984
+  call void @ctrl_drop(i64 %t985)
   %t986 = load i64, ptr %slot27
-  store i64 0, ptr %slot27
-  %t987 = call i64 @ctrl_reuse(i64 %t986)
-  store i64 %t987, ptr %slot988
-  %t989 = load i64, ptr %slot988
+  call void @ctrl_drop(i64 %t986)
+  %t987 = load i64, ptr %slot25
+  call void @ctrl_drop(i64 %t987)
+  %t988 = load i64, ptr %slot22
+  call void @ctrl_drop(i64 %t988)
+  %t989 = load i64, ptr %slot18
   call void @ctrl_drop(i64 %t989)
-  %t990 = load i64, ptr %slot27
+  %t990 = load i64, ptr %slot9
   call void @ctrl_drop(i64 %t990)
-  %t991 = load i64, ptr %slot25
+  %t991 = load i64, ptr %slot7
   call void @ctrl_drop(i64 %t991)
-  %t992 = load i64, ptr %slot22
+  %t992 = load i64, ptr %slot6
   call void @ctrl_drop(i64 %t992)
-  %t993 = load i64, ptr %slot18
-  call void @ctrl_drop(i64 %t993)
-  %t994 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t994)
-  %t995 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t995)
-  %t996 = load i64, ptr %slot6
-  call void @ctrl_drop(i64 %t996)
   call void @ctrl_drop(i64 %ev3)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
   ret i64 0
-arm980:
-  %t998 = inttoptr i64 %t26 to ptr
-  %t999 = getelementptr i64, ptr %t998, i64 0
-  %t1000 = load i64, ptr %t999
-  %t1001 = icmp eq i64 %t1000, 3
-  br i1 %t1001, label %fits1002, label %arm997
-fits1002:
-  %t1003 = load i64, ptr %slot27
-  store i64 0, ptr %slot27
-  %t1004 = call i64 @ctrl_reuse(i64 %t1003)
-  store i64 %t1004, ptr %slot1005
-  %t1006 = load i64, ptr %slot1005
-  call void @ctrl_drop(i64 %t1006)
-  %t1007 = load i64, ptr %slot27
-  call void @ctrl_drop(i64 %t1007)
-  %t1008 = load i64, ptr %slot25
-  call void @ctrl_drop(i64 %t1008)
-  %t1009 = load i64, ptr %slot22
-  call void @ctrl_drop(i64 %t1009)
-  %t1010 = load i64, ptr %slot18
-  call void @ctrl_drop(i64 %t1010)
-  %t1011 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t1011)
-  %t1012 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t1012)
-  %t1013 = load i64, ptr %slot6
-  call void @ctrl_drop(i64 %t1013)
-  call void @ctrl_drop(i64 %ev3)
-  call void @ctrl_drop(i64 %ev2)
-  call void @ctrl_drop(i64 %ev1)
-  ret i64 0
-arm997:
-  %t1015 = inttoptr i64 %t26 to ptr
-  %t1016 = getelementptr i64, ptr %t1015, i64 0
-  %t1017 = load i64, ptr %t1016
-  %t1018 = icmp eq i64 %t1017, 6
-  br i1 %t1018, label %fits1019, label %arm1014
-fits1019:
-  %t1020 = load i64, ptr %slot27
-  store i64 0, ptr %slot27
-  %t1021 = call i64 @ctrl_reuse(i64 %t1020)
-  store i64 %t1021, ptr %slot1022
-  %t1023 = load i64, ptr %slot1022
-  call void @ctrl_drop(i64 %t1023)
-  %t1024 = load i64, ptr %slot27
-  call void @ctrl_drop(i64 %t1024)
-  %t1025 = load i64, ptr %slot25
-  call void @ctrl_drop(i64 %t1025)
-  %t1026 = load i64, ptr %slot22
-  call void @ctrl_drop(i64 %t1026)
-  %t1027 = load i64, ptr %slot18
-  call void @ctrl_drop(i64 %t1027)
-  %t1028 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t1028)
-  %t1029 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t1029)
-  %t1030 = load i64, ptr %slot6
-  call void @ctrl_drop(i64 %t1030)
-  call void @ctrl_drop(i64 %ev3)
-  call void @ctrl_drop(i64 %ev2)
-  call void @ctrl_drop(i64 %ev1)
-  ret i64 0
-arm1014:
-  %t1032 = inttoptr i64 %t26 to ptr
-  %t1033 = getelementptr i64, ptr %t1032, i64 0
-  %t1034 = load i64, ptr %t1033
-  %t1035 = icmp eq i64 %t1034, 27
-  br i1 %t1035, label %fits1036, label %arm1031
-fits1036:
-  %t1037 = load i64, ptr %slot27
-  store i64 0, ptr %slot27
-  %t1038 = call i64 @ctrl_reuse(i64 %t1037)
-  store i64 %t1038, ptr %slot1039
-  %t1040 = load i64, ptr %slot1039
-  call void @ctrl_drop(i64 %t1040)
-  %t1041 = load i64, ptr %slot27
-  call void @ctrl_drop(i64 %t1041)
-  %t1042 = load i64, ptr %slot25
-  call void @ctrl_drop(i64 %t1042)
-  %t1043 = load i64, ptr %slot22
-  call void @ctrl_drop(i64 %t1043)
-  %t1044 = load i64, ptr %slot18
-  call void @ctrl_drop(i64 %t1044)
-  %t1045 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t1045)
-  %t1046 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t1046)
-  %t1047 = load i64, ptr %slot6
-  call void @ctrl_drop(i64 %t1047)
-  call void @ctrl_drop(i64 %ev3)
-  call void @ctrl_drop(i64 %ev2)
-  call void @ctrl_drop(i64 %ev1)
-  ret i64 0
-arm1031:
-  %t1049 = inttoptr i64 %t26 to ptr
-  %t1050 = getelementptr i64, ptr %t1049, i64 0
-  %t1051 = load i64, ptr %t1050
-  %t1052 = icmp eq i64 %t1051, 28
-  br i1 %t1052, label %fits1053, label %arm1048
-fits1053:
-  %t1054 = load i64, ptr %slot27
-  store i64 0, ptr %slot27
-  %t1055 = call i64 @ctrl_reuse(i64 %t1054)
-  store i64 %t1055, ptr %slot1056
-  %t1057 = load i64, ptr %slot1056
-  call void @ctrl_drop(i64 %t1057)
-  %t1058 = load i64, ptr %slot27
-  call void @ctrl_drop(i64 %t1058)
-  %t1059 = load i64, ptr %slot25
-  call void @ctrl_drop(i64 %t1059)
-  %t1060 = load i64, ptr %slot22
-  call void @ctrl_drop(i64 %t1060)
-  %t1061 = load i64, ptr %slot18
-  call void @ctrl_drop(i64 %t1061)
-  %t1062 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t1062)
-  %t1063 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t1063)
-  %t1064 = load i64, ptr %slot6
-  call void @ctrl_drop(i64 %t1064)
-  call void @ctrl_drop(i64 %ev3)
-  call void @ctrl_drop(i64 %ev2)
-  call void @ctrl_drop(i64 %ev1)
-  ret i64 0
-arm1048:
+arm976:
   unreachable
 arm11:
   unreachable
@@ -53584,6 +53148,84 @@ unwind:
   ret i64 0
 }
 
+define internal tailcc i64 @"linear.isSpawn"(i64 %arg1) {
+entry:
+  %slot2 = alloca i64
+  %slot4 = alloca i64
+  %slot10 = alloca i64
+  %slot13 = alloca i64
+  %slot15 = alloca i64
+  %slot26 = alloca i64
+  %slot29 = alloca i64
+  store i64 %arg1, ptr %slot2
+  %t3 = load i64, ptr %slot2
+  store i64 0, ptr %slot2
+  store i64 %t3, ptr %slot4
+  %t7 = inttoptr i64 %t3 to ptr
+  %t8 = getelementptr i64, ptr %t7, i64 4
+  %t9 = load i64, ptr %t8
+  call void @ctrl_dup(i64 %t9)
+  store i64 %t9, ptr %slot10
+  %t11 = load i64, ptr %slot4
+  store i64 0, ptr %slot4
+  %t12 = call i64 @ctrl_reuse(i64 %t11)
+  store i64 %t12, ptr %slot13
+  %t14 = load i64, ptr %slot10
+  store i64 0, ptr %slot10
+  store i64 %t14, ptr %slot15
+  %t18 = inttoptr i64 %t14 to ptr
+  %t19 = getelementptr i64, ptr %t18, i64 0
+  %t20 = load i64, ptr %t19
+  %t21 = icmp eq i64 %t20, 13
+  br i1 %t21, label %fits22, label %arm17
+fits22:
+  %t23 = inttoptr i64 %t14 to ptr
+  %t24 = getelementptr i64, ptr %t23, i64 1
+  %t25 = load i64, ptr %t24
+  call void @ctrl_dup(i64 %t25)
+  store i64 %t25, ptr %slot26
+  %t27 = load i64, ptr %slot15
+  store i64 0, ptr %slot15
+  %t28 = call i64 @ctrl_reuse(i64 %t27)
+  store i64 %t28, ptr %slot29
+  %t30 = load i64, ptr %slot26
+  store i64 0, ptr %slot26
+  %t31 = call i64 @ctrl_string_equal(i64 %t30, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.163", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.163", i64 2) to i64))
+  call void @ctrl_drop(i64 %t30)
+  %t32 = load i64, ptr %slot29
+  call void @ctrl_drop(i64 %t32)
+  %t33 = load i64, ptr %slot26
+  call void @ctrl_drop(i64 %t33)
+  %t34 = load i64, ptr %slot15
+  call void @ctrl_drop(i64 %t34)
+  %t35 = load i64, ptr %slot13
+  call void @ctrl_drop(i64 %t35)
+  %t36 = load i64, ptr %slot10
+  call void @ctrl_drop(i64 %t36)
+  %t37 = load i64, ptr %slot4
+  call void @ctrl_drop(i64 %t37)
+  %t38 = load i64, ptr %slot2
+  call void @ctrl_drop(i64 %t38)
+  ret i64 %t31
+arm17:
+  %t40 = load i64, ptr %slot15
+  call void @ctrl_drop(i64 %t40)
+  %t41 = load i64, ptr %slot13
+  call void @ctrl_drop(i64 %t41)
+  %t42 = load i64, ptr %slot10
+  call void @ctrl_drop(i64 %t42)
+  %t43 = load i64, ptr %slot4
+  call void @ctrl_drop(i64 %t43)
+  %t44 = load i64, ptr %slot2
+  call void @ctrl_drop(i64 %t44)
+  ret i64 0
+arm39:
+  unreachable
+arm6:
+  unreachable
+}
+
 define internal tailcc i64 @"linear.statement"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %arg4, i64 %arg5) {
 entry:
   %slot6 = alloca i64
@@ -53600,11 +53242,11 @@ entry:
   %slot145 = alloca i64
   %slot149 = alloca i64
   %slot152 = alloca i64
-  %slot186 = alloca i64
   %slot189 = alloca i64
-  %slot207 = alloca i64
-  %slot211 = alloca i64
-  %slot214 = alloca i64
+  %slot192 = alloca i64
+  %slot243 = alloca i64
+  %slot247 = alloca i64
+  %slot250 = alloca i64
   store i64 %arg4, ptr %slot6
   store i64 %arg5, ptr %slot7
   %t8 = load i64, ptr %slot7
@@ -53730,7 +53372,7 @@ then71:
   %t80 = getelementptr i64, ptr %t79, i64 0
   %t81 = load i64, ptr %t80
   %t82 = inttoptr i64 %t81 to ptr
-  %t83 = call tailcc i64 %t82(i64 %t78, i64 %t75, i64 %t19, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.249", i64 2) to i64))
+  %t83 = call tailcc i64 %t82(i64 %t78, i64 %t75, i64 %t19, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.243", i64 2) to i64))
   %t84 = load i64, ptr @ctrl_unwinding
   %t85 = icmp ne i64 %t84, 0
   br i1 %t85, label %leave86, label %carry86
@@ -53929,111 +53571,179 @@ arm132:
   br i1 %t181, label %fits182, label %arm177
 fits182:
   %t183 = inttoptr i64 %t8 to ptr
-  %t184 = getelementptr i64, ptr %t183, i64 2
+  %t184 = getelementptr i64, ptr %t183, i64 1
   %t185 = load i64, ptr %t184
-  call void @ctrl_dup(i64 %t185)
-  store i64 %t185, ptr %slot186
-  %t187 = load i64, ptr %slot9
-  store i64 0, ptr %slot9
-  %t188 = call i64 @ctrl_reuse(i64 %t187)
+  %t186 = inttoptr i64 %t8 to ptr
+  %t187 = getelementptr i64, ptr %t186, i64 2
+  %t188 = load i64, ptr %t187
+  call void @ctrl_dup(i64 %t188)
   store i64 %t188, ptr %slot189
-  %t190 = load i64, ptr %slot6
-  store i64 0, ptr %slot6
-  %t191 = load i64, ptr %slot186
-  store i64 0, ptr %slot186
-  call void @ctrl_dup(i64 %ev1)
-  call void @ctrl_dup(i64 %ev2)
-  call void @ctrl_dup(i64 %ev3)
-  %t192 = load i64, ptr %slot189
-  call void @ctrl_drop(i64 %t192)
-  %t193 = load i64, ptr %slot186
-  call void @ctrl_drop(i64 %t193)
-  %t194 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t194)
-  %t195 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t195)
-  %t196 = load i64, ptr %slot6
-  call void @ctrl_drop(i64 %t196)
-  call void @ctrl_drop(i64 %ev3)
-  call void @ctrl_drop(i64 %ev2)
-  call void @ctrl_drop(i64 %ev1)
-  %t197 = musttail call tailcc i64 @"linear.expr"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t190, i64 %t191)
-  ret i64 %t197
-arm177:
-  %t199 = inttoptr i64 %t8 to ptr
-  %t200 = getelementptr i64, ptr %t199, i64 0
-  %t201 = load i64, ptr %t200
-  %t202 = icmp eq i64 %t201, 4
-  br i1 %t202, label %fits203, label %arm198
-fits203:
-  %t204 = inttoptr i64 %t8 to ptr
-  %t205 = getelementptr i64, ptr %t204, i64 2
-  %t206 = load i64, ptr %t205
-  call void @ctrl_dup(i64 %t206)
-  store i64 %t206, ptr %slot207
-  %t208 = inttoptr i64 %t8 to ptr
-  %t209 = getelementptr i64, ptr %t208, i64 3
-  %t210 = load i64, ptr %t209
-  call void @ctrl_dup(i64 %t210)
-  store i64 %t210, ptr %slot211
-  %t212 = load i64, ptr %slot9
+  %t190 = load i64, ptr %slot9
   store i64 0, ptr %slot9
-  %t213 = call i64 @ctrl_reuse(i64 %t212)
-  store i64 %t213, ptr %slot214
-  %t215 = load i64, ptr %slot6
-  call void @ctrl_dup(i64 %t215)
-  %t216 = load i64, ptr %slot207
-  store i64 0, ptr %slot207
-  call void @ctrl_dup(i64 %ev1)
-  call void @ctrl_dup(i64 %ev2)
-  call void @ctrl_dup(i64 %ev3)
-  %t217 = call tailcc i64 @"linear.block"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t215, i64 %t216)
-  %t218 = load i64, ptr @ctrl_unwinding
-  %t219 = icmp ne i64 %t218, 0
-  br i1 %t219, label %leave220, label %carry220
-leave220:
-  %t221 = load i64, ptr %slot214
-  call void @ctrl_drop(i64 %t221)
-  %t222 = load i64, ptr %slot211
-  call void @ctrl_drop(i64 %t222)
-  %t223 = load i64, ptr %slot207
-  call void @ctrl_drop(i64 %t223)
-  %t224 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t224)
-  %t225 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t225)
-  %t226 = load i64, ptr %slot6
-  call void @ctrl_drop(i64 %t226)
+  %t191 = call i64 @ctrl_reuse(i64 %t190)
+  store i64 %t191, ptr %slot192
+  %t193 = load i64, ptr %slot189
+  call void @ctrl_dup(i64 %t193)
+  %t194 = call tailcc i64 @"linear.isSpawn"(i64 %t193)
+  %t195 = icmp ne i64 %t194, 0
+  br i1 %t195, label %then196, label %else196
+then196:
+  %t197 = load i64, ptr %slot6
+  store i64 0, ptr %slot6
+  %t198 = inttoptr i64 %t197 to ptr
+  %t199 = getelementptr i64, ptr %t198, i64 3
+  %t200 = load i64, ptr %t199
+  call void @ctrl_dup(i64 %t200)
+  call void @ctrl_drop(i64 %t197)
+  %t201 = inttoptr i64 %ev3 to ptr
+  %t202 = getelementptr i64, ptr %t201, i64 1
+  %t203 = load i64, ptr %t202
+  call void @ctrl_dup(i64 %t203)
+  %t204 = inttoptr i64 %t203 to ptr
+  %t205 = getelementptr i64, ptr %t204, i64 0
+  %t206 = load i64, ptr %t205
+  %t207 = inttoptr i64 %t206 to ptr
+  %t208 = call tailcc i64 %t207(i64 %t203, i64 %t200, i64 %t185, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.244", i64 2) to i64))
+  %t209 = load i64, ptr @ctrl_unwinding
+  %t210 = icmp ne i64 %t209, 0
+  br i1 %t210, label %leave211, label %carry211
+leave211:
+  %t212 = load i64, ptr %slot192
+  call void @ctrl_drop(i64 %t212)
+  %t213 = load i64, ptr %slot189
+  call void @ctrl_drop(i64 %t213)
+  %t214 = load i64, ptr %slot9
+  call void @ctrl_drop(i64 %t214)
+  %t215 = load i64, ptr %slot7
+  call void @ctrl_drop(i64 %t215)
+  %t216 = load i64, ptr %slot6
+  call void @ctrl_drop(i64 %t216)
   call void @ctrl_drop(i64 %ev3)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
   br label %unwind
-carry220:
-  %t227 = load i64, ptr %slot6
-  store i64 0, ptr %slot6
-  %t228 = load i64, ptr %slot211
-  store i64 0, ptr %slot211
-  call void @ctrl_dup(i64 %ev1)
-  call void @ctrl_dup(i64 %ev2)
-  call void @ctrl_dup(i64 %ev3)
-  %t229 = load i64, ptr %slot214
-  call void @ctrl_drop(i64 %t229)
-  %t230 = load i64, ptr %slot211
-  call void @ctrl_drop(i64 %t230)
-  %t231 = load i64, ptr %slot207
-  call void @ctrl_drop(i64 %t231)
-  %t232 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t232)
-  %t233 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t233)
-  %t234 = load i64, ptr %slot6
-  call void @ctrl_drop(i64 %t234)
+carry211:
+  %t217 = inttoptr i64 %ev3 to ptr
+  %t218 = getelementptr i64, ptr %t217, i64 0
+  %t219 = load i64, ptr %t218
+  store i64 %t219, ptr @ctrl_unwinding
+  store i64 %t208, ptr @ctrl_value
+  %t220 = load i64, ptr %slot192
+  call void @ctrl_drop(i64 %t220)
+  %t221 = load i64, ptr %slot189
+  call void @ctrl_drop(i64 %t221)
+  %t222 = load i64, ptr %slot9
+  call void @ctrl_drop(i64 %t222)
+  %t223 = load i64, ptr %slot7
+  call void @ctrl_drop(i64 %t223)
+  %t224 = load i64, ptr %slot6
+  call void @ctrl_drop(i64 %t224)
   call void @ctrl_drop(i64 %ev3)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  %t235 = musttail call tailcc i64 @"linear.handlers"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t227, i64 %t228, i64 0)
-  ret i64 %t235
-arm198:
+  br label %unwind
+dead225:
+  br label %done196
+else196:
+  br label %done196
+done196:
+  %t226 = load i64, ptr %slot6
+  store i64 0, ptr %slot6
+  %t227 = load i64, ptr %slot189
+  store i64 0, ptr %slot189
+  call void @ctrl_dup(i64 %ev1)
+  call void @ctrl_dup(i64 %ev2)
+  call void @ctrl_dup(i64 %ev3)
+  %t228 = load i64, ptr %slot192
+  call void @ctrl_drop(i64 %t228)
+  %t229 = load i64, ptr %slot189
+  call void @ctrl_drop(i64 %t229)
+  %t230 = load i64, ptr %slot9
+  call void @ctrl_drop(i64 %t230)
+  %t231 = load i64, ptr %slot7
+  call void @ctrl_drop(i64 %t231)
+  %t232 = load i64, ptr %slot6
+  call void @ctrl_drop(i64 %t232)
+  call void @ctrl_drop(i64 %ev3)
+  call void @ctrl_drop(i64 %ev2)
+  call void @ctrl_drop(i64 %ev1)
+  %t233 = musttail call tailcc i64 @"linear.expr"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t226, i64 %t227)
+  ret i64 %t233
+arm177:
+  %t235 = inttoptr i64 %t8 to ptr
+  %t236 = getelementptr i64, ptr %t235, i64 0
+  %t237 = load i64, ptr %t236
+  %t238 = icmp eq i64 %t237, 4
+  br i1 %t238, label %fits239, label %arm234
+fits239:
+  %t240 = inttoptr i64 %t8 to ptr
+  %t241 = getelementptr i64, ptr %t240, i64 2
+  %t242 = load i64, ptr %t241
+  call void @ctrl_dup(i64 %t242)
+  store i64 %t242, ptr %slot243
+  %t244 = inttoptr i64 %t8 to ptr
+  %t245 = getelementptr i64, ptr %t244, i64 3
+  %t246 = load i64, ptr %t245
+  call void @ctrl_dup(i64 %t246)
+  store i64 %t246, ptr %slot247
+  %t248 = load i64, ptr %slot9
+  store i64 0, ptr %slot9
+  %t249 = call i64 @ctrl_reuse(i64 %t248)
+  store i64 %t249, ptr %slot250
+  %t251 = load i64, ptr %slot6
+  call void @ctrl_dup(i64 %t251)
+  %t252 = load i64, ptr %slot243
+  store i64 0, ptr %slot243
+  call void @ctrl_dup(i64 %ev1)
+  call void @ctrl_dup(i64 %ev2)
+  call void @ctrl_dup(i64 %ev3)
+  %t253 = call tailcc i64 @"linear.block"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t251, i64 %t252)
+  %t254 = load i64, ptr @ctrl_unwinding
+  %t255 = icmp ne i64 %t254, 0
+  br i1 %t255, label %leave256, label %carry256
+leave256:
+  %t257 = load i64, ptr %slot250
+  call void @ctrl_drop(i64 %t257)
+  %t258 = load i64, ptr %slot247
+  call void @ctrl_drop(i64 %t258)
+  %t259 = load i64, ptr %slot243
+  call void @ctrl_drop(i64 %t259)
+  %t260 = load i64, ptr %slot9
+  call void @ctrl_drop(i64 %t260)
+  %t261 = load i64, ptr %slot7
+  call void @ctrl_drop(i64 %t261)
+  %t262 = load i64, ptr %slot6
+  call void @ctrl_drop(i64 %t262)
+  call void @ctrl_drop(i64 %ev3)
+  call void @ctrl_drop(i64 %ev2)
+  call void @ctrl_drop(i64 %ev1)
+  br label %unwind
+carry256:
+  %t263 = load i64, ptr %slot6
+  store i64 0, ptr %slot6
+  %t264 = load i64, ptr %slot247
+  store i64 0, ptr %slot247
+  call void @ctrl_dup(i64 %ev1)
+  call void @ctrl_dup(i64 %ev2)
+  call void @ctrl_dup(i64 %ev3)
+  %t265 = load i64, ptr %slot250
+  call void @ctrl_drop(i64 %t265)
+  %t266 = load i64, ptr %slot247
+  call void @ctrl_drop(i64 %t266)
+  %t267 = load i64, ptr %slot243
+  call void @ctrl_drop(i64 %t267)
+  %t268 = load i64, ptr %slot9
+  call void @ctrl_drop(i64 %t268)
+  %t269 = load i64, ptr %slot7
+  call void @ctrl_drop(i64 %t269)
+  %t270 = load i64, ptr %slot6
+  call void @ctrl_drop(i64 %t270)
+  call void @ctrl_drop(i64 %ev3)
+  call void @ctrl_drop(i64 %ev2)
+  call void @ctrl_drop(i64 %ev1)
+  %t271 = musttail call tailcc i64 @"linear.handlers"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t263, i64 %t264, i64 0)
+  ret i64 %t271
+arm234:
   unreachable
 unwind:
   ret i64 0
@@ -57044,7 +56754,7 @@ entry:
   %t6 = load i64, ptr %slot5
   call void @ctrl_dup(i64 %t6)
   call void @ctrl_dup(i64 %ev3)
-  %t7 = call tailcc i64 @"world.scopeOf"(i64 %ev3, i64 %t6, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.250", i64 2) to i64))
+  %t7 = call tailcc i64 @"world.scopeOf"(i64 %ev3, i64 %t6, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.245", i64 2) to i64))
   %t8 = load i64, ptr @ctrl_unwinding
   %t9 = icmp ne i64 %t8, 0
   br i1 %t9, label %leave10, label %carry10
@@ -57069,8 +56779,8 @@ carry10:
   %t19 = load i64, ptr %t18
   call void @ctrl_dup(i64 %t19)
   call void @ctrl_drop(i64 %t16)
-  %t20 = call i64 @ctrl_map_get(i64 %t19, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.250", i64 2) to i64), i64 2)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.250", i64 2) to i64))
+  %t20 = call i64 @ctrl_map_get(i64 %t19, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.245", i64 2) to i64), i64 2)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.245", i64 2) to i64))
   call void @ctrl_drop(i64 %t19)
   store i64 %t20, ptr %slot21
   %t24 = inttoptr i64 %t20 to ptr
@@ -57140,7 +56850,7 @@ fits50:
   %t63 = getelementptr i64, ptr %t62, i64 0
   %t64 = load i64, ptr %t63
   %t65 = inttoptr i64 %t64 to ptr
-  %t66 = call tailcc i64 %t65(i64 %t61, i64 %t54, i64 %t58, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.251", i64 2) to i64))
+  %t66 = call tailcc i64 %t65(i64 %t61, i64 %t54, i64 %t58, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.246", i64 2) to i64))
   %t67 = load i64, ptr @ctrl_unwinding
   %t68 = icmp ne i64 %t67, 0
   br i1 %t68, label %leave69, label %carry69
@@ -57393,7 +57103,7 @@ then107:
   %t120 = getelementptr i64, ptr %t119, i64 0
   %t121 = load i64, ptr %t120
   %t122 = inttoptr i64 %t121 to ptr
-  %t123 = call tailcc i64 %t122(i64 %t118, i64 %t111, i64 %t115, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.252", i64 2) to i64))
+  %t123 = call tailcc i64 %t122(i64 %t118, i64 %t111, i64 %t115, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.247", i64 2) to i64))
   %t124 = load i64, ptr @ctrl_unwinding
   %t125 = icmp ne i64 %t124, 0
   br i1 %t125, label %leave126, label %carry126
@@ -57531,7 +57241,7 @@ arm49:
   %t188 = getelementptr i64, ptr %t187, i64 0
   %t189 = load i64, ptr %t188
   %t190 = inttoptr i64 %t189 to ptr
-  %t191 = call tailcc i64 %t190(i64 %t186, i64 %t179, i64 %t183, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.252", i64 2) to i64))
+  %t191 = call tailcc i64 %t190(i64 %t186, i64 %t179, i64 %t183, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.247", i64 2) to i64))
   %t192 = load i64, ptr @ctrl_unwinding
   %t193 = icmp ne i64 %t192, 0
   br i1 %t193, label %leave194, label %carry194
@@ -57639,7 +57349,7 @@ fits231:
   %t244 = getelementptr i64, ptr %t243, i64 0
   %t245 = load i64, ptr %t244
   %t246 = inttoptr i64 %t245 to ptr
-  %t247 = call tailcc i64 %t246(i64 %t242, i64 %t235, i64 %t239, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.252", i64 2) to i64))
+  %t247 = call tailcc i64 %t246(i64 %t242, i64 %t235, i64 %t239, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.247", i64 2) to i64))
   %t248 = load i64, ptr @ctrl_unwinding
   %t249 = icmp ne i64 %t248, 0
   br i1 %t249, label %leave250, label %carry250
@@ -57923,7 +57633,7 @@ then47:
   %t57 = call i64 @ctrl_list_get(i64 %t56, i64 0)
   call void @ctrl_drop(i64 %t56)
   %t58 = call tailcc i64 @"util.shortName"(i64 %t57)
-  %t59 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.253", i64 2) to i64), i64 %t58)
+  %t59 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.248", i64 2) to i64), i64 %t58)
   call void @ctrl_drop(i64 %t58)
   %t60 = inttoptr i64 %ev1 to ptr
   %t61 = getelementptr i64, ptr %t60, i64 1
@@ -58455,8 +58165,8 @@ then41:
   %t53 = load i64, ptr %t52
   call void @ctrl_dup(i64 %t53)
   call void @ctrl_drop(i64 %t50)
-  %t54 = call i64 @ctrl_string_append(i64 %t53, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.254", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.254", i64 2) to i64))
+  %t54 = call i64 @ctrl_string_append(i64 %t53, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.249", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.249", i64 2) to i64))
   %t55 = inttoptr i64 %ev3 to ptr
   %t56 = getelementptr i64, ptr %t55, i64 1
   %t57 = load i64, ptr %t56
@@ -58818,7 +58528,7 @@ arm29:
   %t84 = getelementptr i64, ptr %t83, i64 0
   %t85 = load i64, ptr %t84
   %t86 = inttoptr i64 %t85 to ptr
-  %t87 = call tailcc i64 %t86(i64 %t82, i64 %t75, i64 %t79, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.255", i64 2) to i64))
+  %t87 = call tailcc i64 %t86(i64 %t82, i64 %t75, i64 %t79, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.250", i64 2) to i64))
   %t88 = load i64, ptr @ctrl_unwinding
   %t89 = icmp ne i64 %t88, 0
   br i1 %t89, label %leave90, label %carry90
@@ -58914,7 +58624,7 @@ fits121:
   %t134 = getelementptr i64, ptr %t133, i64 0
   %t135 = load i64, ptr %t134
   %t136 = inttoptr i64 %t135 to ptr
-  %t137 = call tailcc i64 %t136(i64 %t132, i64 %t125, i64 %t129, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.255", i64 2) to i64))
+  %t137 = call tailcc i64 %t136(i64 %t132, i64 %t125, i64 %t129, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.250", i64 2) to i64))
   %t138 = load i64, ptr @ctrl_unwinding
   %t139 = icmp ne i64 %t138, 0
   br i1 %t139, label %leave140, label %carry140
@@ -59056,10 +58766,10 @@ then57:
   %t63 = call i64 @ctrl_list_length(i64 %t62)
   call void @ctrl_drop(i64 %t62)
   %t64 = call i64 @ctrl_integer_to_string(i64 %t63)
-  %t65 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.256", i64 2) to i64), i64 %t64)
+  %t65 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.251", i64 2) to i64), i64 %t64)
   call void @ctrl_drop(i64 %t64)
-  %t66 = call i64 @ctrl_string_append(i64 %t65, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.257", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.257", i64 2) to i64))
+  %t66 = call i64 @ctrl_string_append(i64 %t65, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.252", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.252", i64 2) to i64))
   %t67 = inttoptr i64 %ev3 to ptr
   %t68 = getelementptr i64, ptr %t67, i64 1
   %t69 = load i64, ptr %t68
@@ -59454,7 +59164,7 @@ arm33:
   %t266 = getelementptr i64, ptr %t265, i64 0
   %t267 = load i64, ptr %t266
   %t268 = inttoptr i64 %t267 to ptr
-  %t269 = call tailcc i64 %t268(i64 %t264, i64 %t261, i64 %t22, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.255", i64 2) to i64))
+  %t269 = call tailcc i64 %t268(i64 %t264, i64 %t261, i64 %t22, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.250", i64 2) to i64))
   %t270 = load i64, ptr @ctrl_unwinding
   %t271 = icmp ne i64 %t270, 0
   br i1 %t271, label %leave272, label %carry272
@@ -59799,10 +59509,10 @@ else15:
   %t25 = load i64, ptr %t24
   call void @ctrl_dup(i64 %t25)
   call void @ctrl_drop(i64 %t22)
-  %t26 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.258", i64 2) to i64), i64 %t25)
+  %t26 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.253", i64 2) to i64), i64 %t25)
   call void @ctrl_drop(i64 %t25)
-  %t27 = call i64 @ctrl_string_append(i64 %t26, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.259", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.259", i64 2) to i64))
+  %t27 = call i64 @ctrl_string_append(i64 %t26, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.254", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.254", i64 2) to i64))
   %t28 = inttoptr i64 %ev1 to ptr
   %t29 = getelementptr i64, ptr %t28, i64 1
   %t30 = load i64, ptr %t29
@@ -60106,8 +59816,8 @@ leave49:
 carry49:
   %t54 = call i64 @ctrl_string_append(i64 %t43, i64 %t46)
   call void @ctrl_drop(i64 %t46)
-  %t55 = call i64 @ctrl_string_append(i64 %t54, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.260", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.260", i64 2) to i64))
+  %t55 = call i64 @ctrl_string_append(i64 %t54, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.255", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.255", i64 2) to i64))
   %t56 = load i64, ptr %slot10
   store i64 0, ptr %slot10
   %t57 = call i64 @ctrl_string_append(i64 %t56, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.72", i64 2) to i64))
@@ -60654,8 +60364,8 @@ then40:
   %t52 = load i64, ptr %t51
   call void @ctrl_dup(i64 %t52)
   call void @ctrl_drop(i64 %t49)
-  %t53 = call i64 @ctrl_string_append(i64 %t52, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.261", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.261", i64 2) to i64))
+  %t53 = call i64 @ctrl_string_append(i64 %t52, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.256", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.256", i64 2) to i64))
   %t54 = inttoptr i64 %ev2 to ptr
   %t55 = getelementptr i64, ptr %t54, i64 1
   %t56 = load i64, ptr %t55
@@ -60774,7 +60484,7 @@ then16:
   call void @ctrl_drop(i64 %t17)
   %t21 = load i64, ptr %slot2
   call void @ctrl_drop(i64 %t21)
-  %t22 = musttail call tailcc i64 @"check.notAbove"(i64 %t20, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.262", i64 2) to i64))
+  %t22 = musttail call tailcc i64 @"check.notAbove"(i64 %t20, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.257", i64 2) to i64))
   ret i64 %t22
 else16:
   br label %done16
@@ -60783,7 +60493,7 @@ done16:
   store i64 0, ptr %slot2
   %t24 = load i64, ptr %slot2
   call void @ctrl_drop(i64 %t24)
-  %t25 = musttail call tailcc i64 @"check.notAbove"(i64 %t23, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.263", i64 2) to i64))
+  %t25 = musttail call tailcc i64 @"check.notAbove"(i64 %t23, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.258", i64 2) to i64))
   ret i64 %t25
 }
 
@@ -60962,8 +60672,8 @@ entry:
   store i64 %arg1, ptr %slot2
   %t3 = load i64, ptr %slot2
   call void @ctrl_dup(i64 %t3)
-  %t4 = call i64 @ctrl_string_equal(i64 %t3, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.246", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.246", i64 2) to i64))
+  %t4 = call i64 @ctrl_string_equal(i64 %t3, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.241", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.241", i64 2) to i64))
   call void @ctrl_drop(i64 %t3)
   %t5 = icmp ne i64 %t4, 0
   br i1 %t5, label %then6, label %else6
@@ -61064,133 +60774,118 @@ entry:
   %slot7 = alloca i64
   %slot8 = alloca i64
   %slot9 = alloca i64
-  %slot10 = alloca i64
-  %slot61 = alloca i64
+  %slot54 = alloca i64
   store i64 %arg2, ptr %slot7
   store i64 %arg4, ptr %slot8
   store i64 %arg5, ptr %slot9
-  %t11 = load i64, ptr %slot7
+  %t10 = load i64, ptr %slot7
+  call void @ctrl_dup(i64 %t10)
+  %t11 = load i64, ptr %slot8
   call void @ctrl_dup(i64 %t11)
-  %t12 = load i64, ptr %slot8
-  call void @ctrl_dup(i64 %t12)
-  %t13 = call tailcc i64 @"check.isLocal"(i64 %t11, i64 %t12)
-  store i64 %t13, ptr %slot10
-  %t15 = icmp ne i64 %t13, 0
-  br i1 %t15, label %more14, label %done14
-more14:
-  %t16 = load i64, ptr %slot8
-  call void @ctrl_dup(i64 %t16)
-  %t17 = call i64 @ctrl_string_equal(i64 %t16, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.113", i64 2) to i64))
-  %t18 = xor i64 %t17, 1
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.113", i64 2) to i64))
-  call void @ctrl_drop(i64 %t16)
-  store i64 %t18, ptr %slot10
+  %t12 = call tailcc i64 @"check.isLocal"(i64 %t10, i64 %t11)
+  %t13 = icmp ne i64 %t12, 0
+  br i1 %t13, label %then14, label %else14
+then14:
+  %t15 = load i64, ptr %slot7
+  store i64 0, ptr %slot7
+  %t16 = inttoptr i64 %t15 to ptr
+  %t17 = getelementptr i64, ptr %t16, i64 6
+  %t18 = load i64, ptr %t17
+  call void @ctrl_dup(i64 %t18)
+  call void @ctrl_drop(i64 %t15)
+  %t19 = load i64, ptr %slot8
+  store i64 0, ptr %slot8
+  %t20 = call i64 @ctrl_string_append(i64 %t19, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.259", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.259", i64 2) to i64))
+  %t21 = inttoptr i64 %ev1 to ptr
+  %t22 = getelementptr i64, ptr %t21, i64 1
+  %t23 = load i64, ptr %t22
+  call void @ctrl_dup(i64 %t23)
+  %t24 = inttoptr i64 %t23 to ptr
+  %t25 = getelementptr i64, ptr %t24, i64 0
+  %t26 = load i64, ptr %t25
+  %t27 = inttoptr i64 %t26 to ptr
+  %t28 = call tailcc i64 %t27(i64 %t23, i64 %t18, i64 %arg3, i64 %t20)
+  %t29 = load i64, ptr @ctrl_unwinding
+  %t30 = icmp ne i64 %t29, 0
+  br i1 %t30, label %leave31, label %carry31
+leave31:
+  %t32 = load i64, ptr %slot9
+  call void @ctrl_drop(i64 %t32)
+  %t33 = load i64, ptr %slot8
+  call void @ctrl_drop(i64 %t33)
+  %t34 = load i64, ptr %slot7
+  call void @ctrl_drop(i64 %t34)
+  call void @ctrl_drop(i64 %ev1)
+  br label %unwind
+carry31:
+  %t35 = inttoptr i64 %ev1 to ptr
+  %t36 = getelementptr i64, ptr %t35, i64 0
+  %t37 = load i64, ptr %t36
+  store i64 %t37, ptr @ctrl_unwinding
+  store i64 %t28, ptr @ctrl_value
+  %t38 = load i64, ptr %slot9
+  call void @ctrl_drop(i64 %t38)
+  %t39 = load i64, ptr %slot8
+  call void @ctrl_drop(i64 %t39)
+  %t40 = load i64, ptr %slot7
+  call void @ctrl_drop(i64 %t40)
+  call void @ctrl_drop(i64 %ev1)
+  br label %unwind
+dead41:
+  br label %done14
+else14:
   br label %done14
 done14:
-  %t19 = load i64, ptr %slot10
-  %t20 = icmp ne i64 %t19, 0
-  br i1 %t20, label %then21, label %else21
-then21:
-  %t22 = load i64, ptr %slot7
-  store i64 0, ptr %slot7
-  %t23 = inttoptr i64 %t22 to ptr
-  %t24 = getelementptr i64, ptr %t23, i64 6
-  %t25 = load i64, ptr %t24
-  call void @ctrl_dup(i64 %t25)
-  call void @ctrl_drop(i64 %t22)
-  %t26 = load i64, ptr %slot8
-  store i64 0, ptr %slot8
-  %t27 = call i64 @ctrl_string_append(i64 %t26, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.264", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.264", i64 2) to i64))
-  %t28 = inttoptr i64 %ev1 to ptr
-  %t29 = getelementptr i64, ptr %t28, i64 1
-  %t30 = load i64, ptr %t29
-  call void @ctrl_dup(i64 %t30)
-  %t31 = inttoptr i64 %t30 to ptr
-  %t32 = getelementptr i64, ptr %t31, i64 0
-  %t33 = load i64, ptr %t32
-  %t34 = inttoptr i64 %t33 to ptr
-  %t35 = call tailcc i64 %t34(i64 %t30, i64 %t25, i64 %arg3, i64 %t27)
-  %t36 = load i64, ptr @ctrl_unwinding
-  %t37 = icmp ne i64 %t36, 0
-  br i1 %t37, label %leave38, label %carry38
-leave38:
-  %t39 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t39)
-  %t40 = load i64, ptr %slot8
-  call void @ctrl_drop(i64 %t40)
-  %t41 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t41)
-  call void @ctrl_drop(i64 %ev1)
-  br label %unwind
-carry38:
-  %t42 = inttoptr i64 %ev1 to ptr
-  %t43 = getelementptr i64, ptr %t42, i64 0
-  %t44 = load i64, ptr %t43
-  store i64 %t44, ptr @ctrl_unwinding
-  store i64 %t35, ptr @ctrl_value
-  %t45 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t45)
-  %t46 = load i64, ptr %slot8
-  call void @ctrl_drop(i64 %t46)
-  %t47 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t47)
-  call void @ctrl_drop(i64 %ev1)
-  br label %unwind
-dead48:
-  br label %done21
-else21:
-  br label %done21
-done21:
-  %t49 = load i64, ptr %slot9
+  %t42 = load i64, ptr %slot9
   store i64 0, ptr %slot9
-  %t50 = load i64, ptr %slot7
-  call void @ctrl_dup(i64 %t50)
-  %t51 = inttoptr i64 %t50 to ptr
-  %t52 = getelementptr i64, ptr %t51, i64 0
-  %t53 = load i64, ptr %t52
-  call void @ctrl_drop(i64 %t50)
-  %t54 = call i64 @ctrl_object(i64 24, i64 2)
-  %t55 = inttoptr i64 %t54 to ptr
-  %t56 = getelementptr i64, ptr %t55, i64 0
-  store i64 %t53, ptr %t56
-  %t57 = inttoptr i64 %t54 to ptr
-  %t58 = getelementptr i64, ptr %t57, i64 1
-  store i64 %t49, ptr %t58
-  %t59 = inttoptr i64 %t54 to ptr
-  %t60 = getelementptr i64, ptr %t59, i64 2
-  store i64 %arg6, ptr %t60
-  store i64 %t54, ptr %slot61
-  %t62 = load i64, ptr %slot8
+  %t43 = load i64, ptr %slot7
+  call void @ctrl_dup(i64 %t43)
+  %t44 = inttoptr i64 %t43 to ptr
+  %t45 = getelementptr i64, ptr %t44, i64 0
+  %t46 = load i64, ptr %t45
+  call void @ctrl_drop(i64 %t43)
+  %t47 = call i64 @ctrl_object(i64 24, i64 2)
+  %t48 = inttoptr i64 %t47 to ptr
+  %t49 = getelementptr i64, ptr %t48, i64 0
+  store i64 %t46, ptr %t49
+  %t50 = inttoptr i64 %t47 to ptr
+  %t51 = getelementptr i64, ptr %t50, i64 1
+  store i64 %t42, ptr %t51
+  %t52 = inttoptr i64 %t47 to ptr
+  %t53 = getelementptr i64, ptr %t52, i64 2
+  store i64 %arg6, ptr %t53
+  store i64 %t47, ptr %slot54
+  %t55 = load i64, ptr %slot8
   store i64 0, ptr %slot8
-  %t63 = load i64, ptr %slot61
-  store i64 0, ptr %slot61
-  %t64 = load i64, ptr %slot7
-  call void @ctrl_dup(i64 %t64)
-  %t65 = inttoptr i64 %t64 to ptr
-  %t66 = getelementptr i64, ptr %t65, i64 4
-  %t67 = load i64, ptr %t66
-  call void @ctrl_dup(i64 %t67)
-  call void @ctrl_drop(i64 %t64)
-  %t68 = call i64 @ctrl_map_insert_owned(i64 %t67, i64 %t62, i64 %t63, i64 2, i64 3)
-  call void @ctrl_drop(i64 %t63)
-  call void @ctrl_drop(i64 %t62)
-  %t69 = load i64, ptr %slot7
+  %t56 = load i64, ptr %slot54
+  store i64 0, ptr %slot54
+  %t57 = load i64, ptr %slot7
+  call void @ctrl_dup(i64 %t57)
+  %t58 = inttoptr i64 %t57 to ptr
+  %t59 = getelementptr i64, ptr %t58, i64 4
+  %t60 = load i64, ptr %t59
+  call void @ctrl_dup(i64 %t60)
+  call void @ctrl_drop(i64 %t57)
+  %t61 = call i64 @ctrl_map_insert_owned(i64 %t60, i64 %t55, i64 %t56, i64 2, i64 3)
+  call void @ctrl_drop(i64 %t56)
+  call void @ctrl_drop(i64 %t55)
+  %t62 = load i64, ptr %slot7
   store i64 0, ptr %slot7
-  %t70 = call i64 @ctrl_unshared(i64 %t69, i64 16)
-  %t71 = inttoptr i64 %t70 to ptr
-  %t72 = getelementptr i64, ptr %t71, i64 4
-  store i64 %t68, ptr %t72
-  %t73 = load i64, ptr %slot61
-  call void @ctrl_drop(i64 %t73)
-  %t74 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t74)
-  %t75 = load i64, ptr %slot8
-  call void @ctrl_drop(i64 %t75)
-  %t76 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t76)
+  %t63 = call i64 @ctrl_unshared(i64 %t62, i64 16)
+  %t64 = inttoptr i64 %t63 to ptr
+  %t65 = getelementptr i64, ptr %t64, i64 4
+  store i64 %t61, ptr %t65
+  %t66 = load i64, ptr %slot54
+  call void @ctrl_drop(i64 %t66)
+  %t67 = load i64, ptr %slot9
+  call void @ctrl_drop(i64 %t67)
+  %t68 = load i64, ptr %slot8
+  call void @ctrl_drop(i64 %t68)
+  %t69 = load i64, ptr %slot7
+  call void @ctrl_drop(i64 %t69)
   call void @ctrl_drop(i64 %ev1)
-  ret i64 %t70
+  ret i64 %t63
 unwind:
   ret i64 0
 }
@@ -61329,8 +61024,8 @@ then12:
   %t20 = load i64, ptr %t19
   call void @ctrl_dup(i64 %t20)
   call void @ctrl_drop(i64 %t17)
-  %t21 = call i64 @ctrl_string_append(i64 %t20, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.265", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.265", i64 2) to i64))
+  %t21 = call i64 @ctrl_string_append(i64 %t20, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.260", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.260", i64 2) to i64))
   %t22 = load i64, ptr %slot8
   store i64 0, ptr %slot8
   %t23 = call tailcc i64 @"util.shortName"(i64 %t22)
@@ -61832,7 +61527,7 @@ then60:
   %t71 = getelementptr i64, ptr %t70, i64 0
   %t72 = load i64, ptr %t71
   %t73 = inttoptr i64 %t72 to ptr
-  %t74 = call tailcc i64 %t73(i64 %t69, i64 %t64, i64 %t66, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.266", i64 2) to i64))
+  %t74 = call tailcc i64 %t73(i64 %t69, i64 %t64, i64 %t66, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.261", i64 2) to i64))
   %t75 = load i64, ptr @ctrl_unwinding
   %t76 = icmp ne i64 %t75, 0
   br i1 %t76, label %leave77, label %carry77
@@ -64012,7 +63707,7 @@ then50:
   %t59 = getelementptr i64, ptr %t58, i64 0
   %t60 = load i64, ptr %t59
   %t61 = inttoptr i64 %t60 to ptr
-  %t62 = call tailcc i64 %t61(i64 %t57, i64 %t54, i64 %arg5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.267", i64 2) to i64))
+  %t62 = call tailcc i64 %t61(i64 %t57, i64 %t54, i64 %arg5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.262", i64 2) to i64))
   %t63 = load i64, ptr @ctrl_unwinding
   %t64 = icmp ne i64 %t63, 0
   br i1 %t64, label %leave65, label %carry65
@@ -64535,8 +64230,8 @@ carry22:
   %t31 = load i64, ptr %t30
   call void @ctrl_dup(i64 %t31)
   call void @ctrl_drop(i64 %t28)
-  %t32 = call i64 @ctrl_map_get(i64 %t31, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.120", i64 2) to i64), i64 2)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.120", i64 2) to i64))
+  %t32 = call i64 @ctrl_map_get(i64 %t31, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.117", i64 2) to i64), i64 2)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.117", i64 2) to i64))
   call void @ctrl_drop(i64 %t31)
   store i64 %t32, ptr %slot33
   %t37 = inttoptr i64 %t32 to ptr
@@ -64563,7 +64258,7 @@ fits51:
   %t52 = load i64, ptr %slot8
   call void @ctrl_dup(i64 %t52)
   call void @ctrl_dup(i64 %ev3)
-  %t53 = call tailcc i64 @"check.missing"(i64 %ev3, i64 %t52, i64 %arg5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.120", i64 2) to i64))
+  %t53 = call tailcc i64 @"check.missing"(i64 %ev3, i64 %t52, i64 %arg5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.117", i64 2) to i64))
   %t54 = load i64, ptr @ctrl_unwinding
   %t55 = icmp ne i64 %t54, 0
   br i1 %t55, label %leave56, label %carry56
@@ -64784,7 +64479,7 @@ then147:
   %t156 = getelementptr i64, ptr %t155, i64 0
   %t157 = load i64, ptr %t156
   %t158 = inttoptr i64 %t157 to ptr
-  %t159 = call tailcc i64 %t158(i64 %t154, i64 %t151, i64 %arg5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.268", i64 2) to i64))
+  %t159 = call tailcc i64 %t158(i64 %t154, i64 %t151, i64 %arg5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.263", i64 2) to i64))
   %t160 = load i64, ptr @ctrl_unwinding
   %t161 = icmp ne i64 %t160, 0
   br i1 %t161, label %leave162, label %carry162
@@ -64849,7 +64544,7 @@ done147:
   store i64 1, ptr %t188
   %t189 = inttoptr i64 %t186 to ptr
   %t190 = getelementptr i64, ptr %t189, i64 1
-  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.140", i64 2) to i64), ptr %t190
+  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.137", i64 2) to i64), ptr %t190
   %t191 = inttoptr i64 %t186 to ptr
   %t192 = getelementptr i64, ptr %t191, i64 2
   store i64 %t185, ptr %t192
@@ -64914,7 +64609,7 @@ entry:
   %t15 = icmp ne i64 %t14, 0
   br i1 %t15, label %leave16, label %carry16
 leave16:
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.269", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.264", i64 2) to i64))
   call void @ctrl_drop(i64 %t11)
   %t17 = load i64, ptr %slot7
   call void @ctrl_drop(i64 %t17)
@@ -64924,10 +64619,10 @@ leave16:
   call void @ctrl_drop(i64 %ev1)
   br label %unwind
 carry16:
-  %t19 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.269", i64 2) to i64), i64 %t13)
+  %t19 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.264", i64 2) to i64), i64 %t13)
   call void @ctrl_drop(i64 %t13)
-  %t20 = call i64 @ctrl_string_append(i64 %t19, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.270", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.270", i64 2) to i64))
+  %t20 = call i64 @ctrl_string_append(i64 %t19, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.265", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.265", i64 2) to i64))
   %t21 = inttoptr i64 %ev2 to ptr
   %t22 = getelementptr i64, ptr %t21, i64 1
   %t23 = load i64, ptr %t22
@@ -65380,8 +65075,8 @@ else39:
 done39:
   %t44 = load i64, ptr %slot10
   store i64 0, ptr %slot10
-  %t45 = call i64 @ctrl_string_equal(i64 %t44, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.122", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.122", i64 2) to i64))
+  %t45 = call i64 @ctrl_string_equal(i64 %t44, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.119", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.119", i64 2) to i64))
   call void @ctrl_drop(i64 %t44)
   %t46 = icmp ne i64 %t45, 0
   br i1 %t46, label %then47, label %else47
@@ -66124,10 +65819,10 @@ fits57:
   store i64 0, ptr %slot6
   %t63 = call i64 @ctrl_list_get(i64 %t62, i64 1)
   call void @ctrl_drop(i64 %t62)
-  %t64 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.271", i64 2) to i64), i64 %t63)
+  %t64 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.266", i64 2) to i64), i64 %t63)
   call void @ctrl_drop(i64 %t63)
-  %t65 = call i64 @ctrl_string_append(i64 %t64, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.151", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.151", i64 2) to i64))
+  %t65 = call i64 @ctrl_string_append(i64 %t64, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.148", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.148", i64 2) to i64))
   %t66 = inttoptr i64 %ev1 to ptr
   %t67 = getelementptr i64, ptr %t66, i64 1
   %t68 = load i64, ptr %t67
@@ -66228,10 +65923,10 @@ carry18:
   %t23 = load i64, ptr %slot8
   store i64 0, ptr %slot8
   %t24 = call tailcc i64 @"util.shortName"(i64 %t23)
-  %t25 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.271", i64 2) to i64), i64 %t24)
+  %t25 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.266", i64 2) to i64), i64 %t24)
   call void @ctrl_drop(i64 %t24)
-  %t26 = call i64 @ctrl_string_append(i64 %t25, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.272", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.272", i64 2) to i64))
+  %t26 = call i64 @ctrl_string_append(i64 %t25, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.267", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.267", i64 2) to i64))
   %t27 = load i64, ptr %slot9
   call void @ctrl_dup(i64 %t27)
   call void @ctrl_dup(i64 %ev1)
@@ -66255,8 +65950,8 @@ leave31:
 carry31:
   %t36 = call i64 @ctrl_string_append(i64 %t26, i64 %t28)
   call void @ctrl_drop(i64 %t28)
-  %t37 = call i64 @ctrl_string_append(i64 %t36, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.273", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.273", i64 2) to i64))
+  %t37 = call i64 @ctrl_string_append(i64 %t36, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.268", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.268", i64 2) to i64))
   store i64 %t37, ptr %slot38
   %t39 = load i64, ptr %slot22
   call void @ctrl_dup(i64 %t39)
@@ -67118,8 +66813,8 @@ then24:
   call void @ctrl_drop(i64 %t25)
   %t29 = load i64, ptr %slot11
   store i64 0, ptr %slot11
-  %t30 = call i64 @ctrl_string_append(i64 %t29, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.264", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.264", i64 2) to i64))
+  %t30 = call i64 @ctrl_string_append(i64 %t29, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.259", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.259", i64 2) to i64))
   %t31 = inttoptr i64 %ev3 to ptr
   %t32 = getelementptr i64, ptr %t31, i64 1
   %t33 = load i64, ptr %t32
@@ -67194,8 +66889,8 @@ then65:
   call void @ctrl_drop(i64 %t66)
   %t70 = load i64, ptr %slot11
   store i64 0, ptr %slot11
-  %t71 = call i64 @ctrl_string_append(i64 %t70, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.274", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.274", i64 2) to i64))
+  %t71 = call i64 @ctrl_string_append(i64 %t70, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.269", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.269", i64 2) to i64))
   %t72 = inttoptr i64 %ev3 to ptr
   %t73 = getelementptr i64, ptr %t72, i64 1
   %t74 = load i64, ptr %t73
@@ -68577,7 +68272,7 @@ else38:
   %t57 = getelementptr i64, ptr %t56, i64 0
   %t58 = load i64, ptr %t57
   %t59 = inttoptr i64 %t58 to ptr
-  %t60 = call tailcc i64 %t59(i64 %t55, i64 %t50, i64 %t52, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.266", i64 2) to i64))
+  %t60 = call tailcc i64 %t59(i64 %t55, i64 %t50, i64 %t52, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.261", i64 2) to i64))
   %t61 = load i64, ptr @ctrl_unwinding
   %t62 = icmp ne i64 %t61, 0
   br i1 %t62, label %leave63, label %carry63
@@ -68803,8 +68498,8 @@ fits48:
   call void @ctrl_drop(i64 %t49)
   %t53 = load i64, ptr %slot20
   store i64 0, ptr %slot20
-  %t54 = call i64 @ctrl_string_append(i64 %t53, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.151", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.151", i64 2) to i64))
+  %t54 = call i64 @ctrl_string_append(i64 %t53, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.148", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.148", i64 2) to i64))
   %t55 = inttoptr i64 %ev1 to ptr
   %t56 = getelementptr i64, ptr %t55, i64 1
   %t57 = load i64, ptr %t56
@@ -69168,8 +68863,8 @@ then34:
   call void @ctrl_drop(i64 %t35)
   %t39 = load i64, ptr %slot10
   store i64 0, ptr %slot10
-  %t40 = call i64 @ctrl_string_append(i64 %t39, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.275", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.275", i64 2) to i64))
+  %t40 = call i64 @ctrl_string_append(i64 %t39, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.270", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.270", i64 2) to i64))
   %t41 = load i64, ptr %slot11
   store i64 0, ptr %slot11
   %t42 = call i64 @ctrl_string_append(i64 %t40, i64 %t41)
@@ -69276,8 +68971,8 @@ then91:
   store i64 0, ptr %slot11
   %t99 = call i64 @ctrl_string_append(i64 %t97, i64 %t98)
   call void @ctrl_drop(i64 %t98)
-  %t100 = call i64 @ctrl_string_append(i64 %t99, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.276", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.276", i64 2) to i64))
+  %t100 = call i64 @ctrl_string_append(i64 %t99, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.271", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.271", i64 2) to i64))
   %t101 = inttoptr i64 %ev1 to ptr
   %t102 = getelementptr i64, ptr %t101, i64 1
   %t103 = load i64, ptr %t102
@@ -69842,7 +69537,7 @@ then30:
   %t38 = load i64, ptr %t37
   call void @ctrl_dup(i64 %t38)
   call void @ctrl_drop(i64 %t35)
-  %t39 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.277", i64 2) to i64), i64 %t38)
+  %t39 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.272", i64 2) to i64), i64 %t38)
   call void @ctrl_drop(i64 %t38)
   %t40 = call i64 @ctrl_string_append(i64 %t39, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.77", i64 2) to i64))
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.77", i64 2) to i64))
@@ -70043,7 +69738,7 @@ arm34:
   %t80 = getelementptr i64, ptr %t79, i64 0
   %t81 = load i64, ptr %t80
   %t82 = inttoptr i64 %t81 to ptr
-  %t83 = call tailcc i64 %t82(i64 %t78, i64 %t75, i64 %t23, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.278", i64 2) to i64))
+  %t83 = call tailcc i64 %t82(i64 %t78, i64 %t75, i64 %t23, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.273", i64 2) to i64))
   %t84 = load i64, ptr @ctrl_unwinding
   %t85 = icmp ne i64 %t84, 0
   br i1 %t85, label %leave86, label %carry86
@@ -70367,8 +70062,8 @@ then34:
   call void @ctrl_drop(i64 %t48)
   %t52 = call i64 @ctrl_string_append(i64 %t47, i64 %t51)
   call void @ctrl_drop(i64 %t51)
-  %t53 = call i64 @ctrl_string_append(i64 %t52, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.156", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.156", i64 2) to i64))
+  %t53 = call i64 @ctrl_string_append(i64 %t52, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.153", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.153", i64 2) to i64))
   %t54 = load i64, ptr %slot23
   store i64 0, ptr %slot23
   %t55 = inttoptr i64 %t54 to ptr
@@ -70379,8 +70074,8 @@ then34:
   %t58 = call i64 @ctrl_list_length(i64 %t57)
   call void @ctrl_drop(i64 %t57)
   %t59 = call i64 @ctrl_integer_to_string(i64 %t58)
-  %t60 = call i64 @ctrl_string_append(i64 %t59, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.279", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.279", i64 2) to i64))
+  %t60 = call i64 @ctrl_string_append(i64 %t59, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.274", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.274", i64 2) to i64))
   %t61 = call i64 @ctrl_string_append(i64 %t53, i64 %t60)
   call void @ctrl_drop(i64 %t60)
   %t62 = inttoptr i64 %ev3 to ptr
@@ -70787,7 +70482,7 @@ then256:
   %t269 = getelementptr i64, ptr %t268, i64 0
   %t270 = load i64, ptr %t269
   %t271 = inttoptr i64 %t270 to ptr
-  %t272 = call tailcc i64 %t271(i64 %t267, i64 %t260, i64 %t264, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.280", i64 2) to i64))
+  %t272 = call tailcc i64 %t271(i64 %t267, i64 %t260, i64 %t264, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.275", i64 2) to i64))
   %t273 = load i64, ptr @ctrl_unwinding
   %t274 = icmp ne i64 %t273, 0
   br i1 %t274, label %leave275, label %carry275
@@ -70967,7 +70662,7 @@ then347:
   %t360 = getelementptr i64, ptr %t359, i64 0
   %t361 = load i64, ptr %t360
   %t362 = inttoptr i64 %t361 to ptr
-  %t363 = call tailcc i64 %t362(i64 %t358, i64 %t351, i64 %t355, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.281", i64 2) to i64))
+  %t363 = call tailcc i64 %t362(i64 %t358, i64 %t351, i64 %t355, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.276", i64 2) to i64))
   %t364 = load i64, ptr @ctrl_unwinding
   %t365 = icmp ne i64 %t364, 0
   br i1 %t365, label %leave366, label %carry366
@@ -71973,10 +71668,10 @@ then48:
   %t53 = load i64, ptr %slot10
   store i64 0, ptr %slot10
   %t54 = call tailcc i64 @"util.shortName"(i64 %t53)
-  %t55 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.282", i64 2) to i64), i64 %t54)
+  %t55 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.277", i64 2) to i64), i64 %t54)
   call void @ctrl_drop(i64 %t54)
-  %t56 = call i64 @ctrl_string_append(i64 %t55, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.283", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.283", i64 2) to i64))
+  %t56 = call i64 @ctrl_string_append(i64 %t55, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.278", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.278", i64 2) to i64))
   %t57 = inttoptr i64 %ev2 to ptr
   %t58 = getelementptr i64, ptr %t57, i64 1
   %t59 = load i64, ptr %t58
@@ -73300,12 +72995,12 @@ arm7:
 
 define internal tailcc i64 @"check.notLast"() {
 entry:
-  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.284", i64 2) to i64)
+  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.279", i64 2) to i64)
 }
 
 define internal tailcc i64 @"check.afterResume"() {
 entry:
-  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.284", i64 2) to i64)
+  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.279", i64 2) to i64)
 }
 
 define internal tailcc i64 @"check.checkTails"(i64 %ev1, i64 %ev2, i64 %arg3, i64 %arg4, i64 %arg5) {
@@ -79009,8 +78704,8 @@ leave144:
 carry144:
   %t150 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.89", i64 2) to i64), i64 %t141)
   call void @ctrl_drop(i64 %t141)
-  %t151 = call i64 @ctrl_string_append(i64 %t150, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.285", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.285", i64 2) to i64))
+  %t151 = call i64 @ctrl_string_append(i64 %t150, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.280", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.280", i64 2) to i64))
   %t152 = inttoptr i64 %ev2 to ptr
   %t153 = getelementptr i64, ptr %t152, i64 1
   %t154 = load i64, ptr %t153
@@ -82451,7 +82146,7 @@ carry12:
   %t20 = load i64, ptr %slot15
   store i64 0, ptr %slot15
   %t21 = call tailcc i64 @"check.onlyThese"(i64 %t20)
-  %t22 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.286", i64 2) to i64), i64 %t21)
+  %t22 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.281", i64 2) to i64), i64 %t21)
   call void @ctrl_drop(i64 %t21)
   %t23 = inttoptr i64 %ev2 to ptr
   %t24 = getelementptr i64, ptr %t23, i64 1
@@ -82525,16 +82220,16 @@ entry:
 then8:
   %t9 = load i64, ptr %slot2
   call void @ctrl_drop(i64 %t9)
-  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.287", i64 2) to i64)
+  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.282", i64 2) to i64)
 else8:
   %t10 = load i64, ptr %slot2
   store i64 0, ptr %slot2
   %t11 = call tailcc i64 @"standard/list.map$oo"(i64 %t10, i64 ptrtoint (ptr getelementptr (i64, ptr @"util.shortName$cell", i64 2) to i64))
   %t12 = call tailcc i64 @"util.sortedNames"(i64 %t11)
-  %t13 = call i64 @ctrl_string_join(i64 %t12, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.126", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.126", i64 2) to i64))
+  %t13 = call i64 @ctrl_string_join(i64 %t12, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.123", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.123", i64 2) to i64))
   call void @ctrl_drop(i64 %t12)
-  %t14 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.288", i64 2) to i64), i64 %t13)
+  %t14 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.283", i64 2) to i64), i64 %t13)
   call void @ctrl_drop(i64 %t13)
   %t15 = load i64, ptr %slot2
   call void @ctrl_drop(i64 %t15)
@@ -82943,7 +82638,7 @@ fits189:
   %t201 = getelementptr i64, ptr %t200, i64 0
   %t202 = load i64, ptr %t201
   %t203 = inttoptr i64 %t202 to ptr
-  %t204 = call tailcc i64 %t203(i64 %t199, i64 %t196, i64 %arg5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.289", i64 2) to i64))
+  %t204 = call tailcc i64 %t203(i64 %t199, i64 %t196, i64 %arg5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.284", i64 2) to i64))
   %t205 = load i64, ptr @ctrl_unwinding
   %t206 = icmp ne i64 %t205, 0
   br i1 %t206, label %leave207, label %carry207
@@ -84306,7 +84001,7 @@ fits55:
   %t64 = getelementptr i64, ptr %t63, i64 0
   %t65 = load i64, ptr %t64
   %t66 = inttoptr i64 %t65 to ptr
-  %t67 = call tailcc i64 %t66(i64 %t62, i64 %t59, i64 %arg5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.290", i64 2) to i64))
+  %t67 = call tailcc i64 %t66(i64 %t62, i64 %t59, i64 %arg5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.285", i64 2) to i64))
   %t68 = load i64, ptr @ctrl_unwinding
   %t69 = icmp ne i64 %t68, 0
   br i1 %t69, label %leave70, label %carry70
@@ -84364,7 +84059,7 @@ fits86:
   %t95 = getelementptr i64, ptr %t94, i64 0
   %t96 = load i64, ptr %t95
   %t97 = inttoptr i64 %t96 to ptr
-  %t98 = call tailcc i64 %t97(i64 %t93, i64 %t90, i64 %arg5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.291", i64 2) to i64))
+  %t98 = call tailcc i64 %t97(i64 %t93, i64 %t90, i64 %arg5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.286", i64 2) to i64))
   %t99 = load i64, ptr @ctrl_unwinding
   %t100 = icmp ne i64 %t99, 0
   br i1 %t100, label %leave101, label %carry101
@@ -84544,7 +84239,7 @@ fits16:
   %t25 = getelementptr i64, ptr %t24, i64 0
   %t26 = load i64, ptr %t25
   %t27 = inttoptr i64 %t26 to ptr
-  %t28 = call tailcc i64 %t27(i64 %t23, i64 %t20, i64 %arg3, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.290", i64 2) to i64))
+  %t28 = call tailcc i64 %t27(i64 %t23, i64 %t20, i64 %arg3, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.285", i64 2) to i64))
   %t29 = load i64, ptr @ctrl_unwinding
   %t30 = icmp ne i64 %t29, 0
   br i1 %t30, label %leave31, label %carry31
@@ -84596,7 +84291,7 @@ fits47:
   %t56 = getelementptr i64, ptr %t55, i64 0
   %t57 = load i64, ptr %t56
   %t58 = inttoptr i64 %t57 to ptr
-  %t59 = call tailcc i64 %t58(i64 %t54, i64 %t51, i64 %arg3, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.291", i64 2) to i64))
+  %t59 = call tailcc i64 %t58(i64 %t54, i64 %t51, i64 %arg3, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.286", i64 2) to i64))
   %t60 = load i64, ptr @ctrl_unwinding
   %t61 = icmp ne i64 %t60, 0
   br i1 %t61, label %leave62, label %carry62
@@ -84659,7 +84354,7 @@ entry:
   store i64 0, ptr %slot2
   %t4 = load i64, ptr %slot2
   call void @ctrl_drop(i64 %t4)
-  %t5 = musttail call tailcc i64 @"standard/string.startsWith"(i64 %t3, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.214", i64 2) to i64))
+  %t5 = musttail call tailcc i64 @"standard/string.startsWith"(i64 %t3, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.209", i64 2) to i64))
   ret i64 %t5
 }
 
@@ -84839,8 +84534,8 @@ then49:
   call void @ctrl_drop(i64 %t50)
   %t54 = load i64, ptr %slot8
   store i64 0, ptr %slot8
-  %t55 = call i64 @ctrl_string_append(i64 %t54, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.292", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.292", i64 2) to i64))
+  %t55 = call i64 @ctrl_string_append(i64 %t54, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.287", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.287", i64 2) to i64))
   %t56 = inttoptr i64 %ev3 to ptr
   %t57 = getelementptr i64, ptr %t56, i64 1
   %t58 = load i64, ptr %t57
@@ -84964,90 +84659,22 @@ arm33:
   %t111 = icmp eq i64 %t110, 0
   br i1 %t111, label %fits112, label %arm107
 fits112:
-  %t113 = load i64, ptr %slot8
-  call void @ctrl_dup(i64 %t113)
-  %t114 = call i64 @ctrl_string_equal(i64 %t113, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.113", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.113", i64 2) to i64))
-  call void @ctrl_drop(i64 %t113)
-  %t115 = icmp ne i64 %t114, 0
-  br i1 %t115, label %then116, label %else116
-then116:
-  %t117 = load i64, ptr %slot7
+  %t113 = load i64, ptr %slot7
   store i64 0, ptr %slot7
-  %t118 = inttoptr i64 %t117 to ptr
-  %t119 = getelementptr i64, ptr %t118, i64 6
-  %t120 = load i64, ptr %t119
-  call void @ctrl_dup(i64 %t120)
-  call void @ctrl_drop(i64 %t117)
-  %t121 = inttoptr i64 %ev3 to ptr
-  %t122 = getelementptr i64, ptr %t121, i64 1
-  %t123 = load i64, ptr %t122
-  call void @ctrl_dup(i64 %t123)
-  %t124 = inttoptr i64 %t123 to ptr
-  %t125 = getelementptr i64, ptr %t124, i64 0
-  %t126 = load i64, ptr %t125
-  %t127 = inttoptr i64 %t126 to ptr
-  %t128 = call tailcc i64 %t127(i64 %t123, i64 %t120, i64 %arg5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.293", i64 2) to i64))
-  %t129 = load i64, ptr @ctrl_unwinding
-  %t130 = icmp ne i64 %t129, 0
-  br i1 %t130, label %leave131, label %carry131
-leave131:
-  %t132 = load i64, ptr %slot31
-  call void @ctrl_drop(i64 %t132)
-  %t133 = load i64, ptr %slot8
-  call void @ctrl_drop(i64 %t133)
-  %t134 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t134)
-  call void @ctrl_drop(i64 %ev3)
-  call void @ctrl_drop(i64 %ev2)
-  call void @ctrl_drop(i64 %ev1)
-  br label %unwind
-carry131:
-  %t135 = inttoptr i64 %ev3 to ptr
-  %t136 = getelementptr i64, ptr %t135, i64 0
-  %t137 = load i64, ptr %t136
-  store i64 %t137, ptr @ctrl_unwinding
-  store i64 %t128, ptr @ctrl_value
-  %t138 = load i64, ptr %slot31
-  call void @ctrl_drop(i64 %t138)
-  %t139 = load i64, ptr %slot8
-  call void @ctrl_drop(i64 %t139)
-  %t140 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t140)
-  call void @ctrl_drop(i64 %ev3)
-  call void @ctrl_drop(i64 %ev2)
-  call void @ctrl_drop(i64 %ev1)
-  br label %unwind
-dead141:
-  %t142 = load i64, ptr %slot31
-  call void @ctrl_drop(i64 %t142)
-  %t143 = load i64, ptr %slot8
-  call void @ctrl_drop(i64 %t143)
-  %t144 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t144)
-  call void @ctrl_drop(i64 %ev3)
-  call void @ctrl_drop(i64 %ev2)
-  call void @ctrl_drop(i64 %ev1)
-  ret i64 0
-else116:
-  br label %done116
-done116:
-  %t145 = load i64, ptr %slot7
-  store i64 0, ptr %slot7
-  %t146 = load i64, ptr %slot8
+  %t114 = load i64, ptr %slot8
   store i64 0, ptr %slot8
   call void @ctrl_dup(i64 %ev3)
-  %t147 = load i64, ptr %slot31
-  call void @ctrl_drop(i64 %t147)
-  %t148 = load i64, ptr %slot8
-  call void @ctrl_drop(i64 %t148)
-  %t149 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t149)
+  %t115 = load i64, ptr %slot31
+  call void @ctrl_drop(i64 %t115)
+  %t116 = load i64, ptr %slot8
+  call void @ctrl_drop(i64 %t116)
+  %t117 = load i64, ptr %slot7
+  call void @ctrl_drop(i64 %t117)
   call void @ctrl_drop(i64 %ev3)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  %t150 = musttail call tailcc i64 @"check.missing"(i64 %ev3, i64 %t145, i64 %arg5, i64 %t146)
-  ret i64 %t150
+  %t118 = musttail call tailcc i64 @"check.missing"(i64 %ev3, i64 %t113, i64 %arg5, i64 %t114)
+  ret i64 %t118
 arm107:
   unreachable
 unwind:
@@ -85091,8 +84718,8 @@ fits16:
   call void @ctrl_drop(i64 %t24)
   %t28 = load i64, ptr %slot6
   store i64 0, ptr %slot6
-  %t29 = call i64 @ctrl_string_append(i64 %t28, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.294", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.294", i64 2) to i64))
+  %t29 = call i64 @ctrl_string_append(i64 %t28, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.288", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.288", i64 2) to i64))
   %t30 = load i64, ptr %slot20
   store i64 0, ptr %slot20
   %t31 = call i64 @ctrl_string_append(i64 %t29, i64 %t30)
@@ -85169,8 +84796,8 @@ fits67:
   call void @ctrl_drop(i64 %t68)
   %t72 = load i64, ptr %slot6
   store i64 0, ptr %slot6
-  %t73 = call i64 @ctrl_string_append(i64 %t72, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.151", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.151", i64 2) to i64))
+  %t73 = call i64 @ctrl_string_append(i64 %t72, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.148", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.148", i64 2) to i64))
   %t74 = inttoptr i64 %ev1 to ptr
   %t75 = getelementptr i64, ptr %t74, i64 1
   %t76 = load i64, ptr %t75
@@ -85521,8 +85148,8 @@ then84:
   %t92 = load i64, ptr %t91
   call void @ctrl_dup(i64 %t92)
   call void @ctrl_drop(i64 %t89)
-  %t93 = call i64 @ctrl_string_append(i64 %t92, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.254", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.254", i64 2) to i64))
+  %t93 = call i64 @ctrl_string_append(i64 %t92, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.249", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.249", i64 2) to i64))
   %t94 = inttoptr i64 %ev3 to ptr
   %t95 = getelementptr i64, ptr %t94, i64 1
   %t96 = load i64, ptr %t95
@@ -85795,8 +85422,8 @@ fits237:
   %t245 = load i64, ptr %t244
   call void @ctrl_dup(i64 %t245)
   call void @ctrl_drop(i64 %t242)
-  %t246 = call i64 @ctrl_string_append(i64 %t245, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.254", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.254", i64 2) to i64))
+  %t246 = call i64 @ctrl_string_append(i64 %t245, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.249", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.249", i64 2) to i64))
   %t247 = inttoptr i64 %ev3 to ptr
   %t248 = getelementptr i64, ptr %t247, i64 1
   %t249 = load i64, ptr %t248
@@ -86317,7 +85944,7 @@ arm44:
   call void @ctrl_drop(i64 %ev3)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  %t85 = musttail call tailcc i64 @"check.valueCall"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t74, i64 %arg5, i64 %t75, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.295", i64 2) to i64), i64 %t76)
+  %t85 = musttail call tailcc i64 @"check.valueCall"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t74, i64 %arg5, i64 %t75, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.289", i64 2) to i64), i64 %t76)
   ret i64 %t85
 arm73:
   unreachable
@@ -86878,7 +86505,7 @@ then9:
   %t18 = getelementptr i64, ptr %t17, i64 0
   %t19 = load i64, ptr %t18
   %t20 = inttoptr i64 %t19 to ptr
-  %t21 = call tailcc i64 %t20(i64 %t16, i64 %t13, i64 %arg3, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.296", i64 2) to i64))
+  %t21 = call tailcc i64 %t20(i64 %t16, i64 %t13, i64 %arg3, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.290", i64 2) to i64))
   %t22 = load i64, ptr @ctrl_unwinding
   %t23 = icmp ne i64 %t22, 0
   br i1 %t23, label %leave24, label %carry24
@@ -86918,8 +86545,8 @@ else9:
   call void @ctrl_drop(i64 %t35)
   %t39 = load i64, ptr %slot7
   store i64 0, ptr %slot7
-  %t40 = call i64 @ctrl_string_append(i64 %t39, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.297", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.297", i64 2) to i64))
+  %t40 = call i64 @ctrl_string_append(i64 %t39, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.291", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.291", i64 2) to i64))
   %t41 = inttoptr i64 %ev1 to ptr
   %t42 = getelementptr i64, ptr %t41, i64 1
   %t43 = load i64, ptr %t42
@@ -87405,13 +87032,13 @@ then19:
   call void @ctrl_drop(i64 %t20)
   %t24 = load i64, ptr %slot10
   store i64 0, ptr %slot10
-  %t25 = call i64 @ctrl_string_append(i64 %t24, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.298", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.298", i64 2) to i64))
+  %t25 = call i64 @ctrl_string_append(i64 %t24, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.292", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.292", i64 2) to i64))
   %t26 = call i64 @ctrl_integer_to_string(i64 %arg7)
   %t27 = call i64 @ctrl_string_append(i64 %t25, i64 %t26)
   call void @ctrl_drop(i64 %t26)
-  %t28 = call i64 @ctrl_string_append(i64 %t27, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.299", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.299", i64 2) to i64))
+  %t28 = call i64 @ctrl_string_append(i64 %t27, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.293", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.293", i64 2) to i64))
   %t29 = call tailcc i64 @"util.plural"(i64 %arg7)
   %t30 = call i64 @ctrl_string_append(i64 %t28, i64 %t29)
   call void @ctrl_drop(i64 %t29)
@@ -87820,7 +87447,7 @@ then72:
   %t81 = getelementptr i64, ptr %t80, i64 0
   %t82 = load i64, ptr %t81
   %t83 = inttoptr i64 %t82 to ptr
-  %t84 = call tailcc i64 %t83(i64 %t79, i64 %t76, i64 %arg4, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.300", i64 2) to i64))
+  %t84 = call tailcc i64 %t83(i64 %t79, i64 %t76, i64 %arg4, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.294", i64 2) to i64))
   %t85 = load i64, ptr @ctrl_unwinding
   %t86 = icmp ne i64 %t85, 0
   br i1 %t86, label %leave87, label %carry87
@@ -87943,10 +87570,10 @@ then143:
   store i64 0, ptr %slot9
   %t149 = call i64 @ctrl_list_get(i64 %t148, i64 %arg7)
   call void @ctrl_drop(i64 %t148)
-  %t150 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.301", i64 2) to i64), i64 %t149)
+  %t150 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.295", i64 2) to i64), i64 %t149)
   call void @ctrl_drop(i64 %t149)
-  %t151 = call i64 @ctrl_string_append(i64 %t150, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.302", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.302", i64 2) to i64))
+  %t151 = call i64 @ctrl_string_append(i64 %t150, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.296", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.296", i64 2) to i64))
   %t152 = inttoptr i64 %ev2 to ptr
   %t153 = getelementptr i64, ptr %t152, i64 1
   %t154 = load i64, ptr %t153
@@ -88080,15 +87707,15 @@ entry:
   store i64 %arg1, ptr %slot2
   %t3 = load i64, ptr %slot2
   call void @ctrl_dup(i64 %t3)
-  %t4 = call i64 @ctrl_string_equal(i64 %t3, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.295", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.295", i64 2) to i64))
+  %t4 = call i64 @ctrl_string_equal(i64 %t3, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.289", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.289", i64 2) to i64))
   call void @ctrl_drop(i64 %t3)
   %t5 = icmp ne i64 %t4, 0
   br i1 %t5, label %then6, label %else6
 then6:
   %t7 = load i64, ptr %slot2
   call void @ctrl_drop(i64 %t7)
-  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.303", i64 2) to i64)
+  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.297", i64 2) to i64)
 else6:
   %t8 = load i64, ptr %slot2
   store i64 0, ptr %slot2
@@ -88283,8 +87910,8 @@ then20:
   call void @ctrl_drop(i64 %t21)
   %t25 = load i64, ptr %slot10
   store i64 0, ptr %slot10
-  %t26 = call i64 @ctrl_string_append(i64 %t25, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.156", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.156", i64 2) to i64))
+  %t26 = call i64 @ctrl_string_append(i64 %t25, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.153", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.153", i64 2) to i64))
   %t27 = load i64, ptr %slot12
   call void @ctrl_dup(i64 %t27)
   %t28 = call i64 @ctrl_list_length(i64 %t27)
@@ -88292,8 +87919,8 @@ then20:
   %t29 = call i64 @ctrl_integer_to_string(i64 %t28)
   %t30 = call i64 @ctrl_string_append(i64 %t26, i64 %t29)
   call void @ctrl_drop(i64 %t29)
-  %t31 = call i64 @ctrl_string_append(i64 %t30, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.299", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.299", i64 2) to i64))
+  %t31 = call i64 @ctrl_string_append(i64 %t30, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.293", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.293", i64 2) to i64))
   %t32 = load i64, ptr %slot12
   store i64 0, ptr %slot12
   %t33 = call i64 @ctrl_list_length(i64 %t32)
@@ -88613,7 +88240,7 @@ fits61:
   %t70 = getelementptr i64, ptr %t69, i64 0
   %t71 = load i64, ptr %t70
   %t72 = inttoptr i64 %t71 to ptr
-  %t73 = call tailcc i64 %t72(i64 %t68, i64 %t65, i64 %arg5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.290", i64 2) to i64))
+  %t73 = call tailcc i64 %t72(i64 %t68, i64 %t65, i64 %arg5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.285", i64 2) to i64))
   %t74 = load i64, ptr @ctrl_unwinding
   %t75 = icmp ne i64 %t74, 0
   br i1 %t75, label %leave76, label %carry76
@@ -88677,7 +88304,7 @@ fits95:
   %t104 = getelementptr i64, ptr %t103, i64 0
   %t105 = load i64, ptr %t104
   %t106 = inttoptr i64 %t105 to ptr
-  %t107 = call tailcc i64 %t106(i64 %t102, i64 %t99, i64 %arg5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.291", i64 2) to i64))
+  %t107 = call tailcc i64 %t106(i64 %t102, i64 %t99, i64 %arg5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.286", i64 2) to i64))
   %t108 = load i64, ptr @ctrl_unwinding
   %t109 = icmp ne i64 %t108, 0
   br i1 %t109, label %leave110, label %carry110
@@ -88804,10 +88431,10 @@ then41:
   call void @ctrl_dup(i64 %t45)
   call void @ctrl_drop(i64 %t42)
   %t46 = call i64 @ctrl_integer_to_string(i64 %t27)
-  %t47 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.304", i64 2) to i64), i64 %t46)
+  %t47 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.298", i64 2) to i64), i64 %t46)
   call void @ctrl_drop(i64 %t46)
-  %t48 = call i64 @ctrl_string_append(i64 %t47, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.299", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.299", i64 2) to i64))
+  %t48 = call i64 @ctrl_string_append(i64 %t47, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.293", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.293", i64 2) to i64))
   %t49 = call tailcc i64 @"util.plural"(i64 %t27)
   %t50 = call i64 @ctrl_string_append(i64 %t48, i64 %t49)
   call void @ctrl_drop(i64 %t49)
@@ -89022,8 +88649,8 @@ entry:
   store i64 %arg1, ptr %slot2
   %t4 = load i64, ptr %slot2
   call void @ctrl_dup(i64 %t4)
-  %t5 = call i64 @ctrl_string_equal(i64 %t4, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.183", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.183", i64 2) to i64))
+  %t5 = call i64 @ctrl_string_equal(i64 %t4, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.179", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.179", i64 2) to i64))
   call void @ctrl_drop(i64 %t4)
   store i64 %t5, ptr %slot3
   %t7 = icmp ne i64 %t5, 0
@@ -89031,8 +88658,8 @@ entry:
 more6:
   %t8 = load i64, ptr %slot2
   call void @ctrl_dup(i64 %t8)
-  %t9 = call i64 @ctrl_string_equal(i64 %t8, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.189", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.189", i64 2) to i64))
+  %t9 = call i64 @ctrl_string_equal(i64 %t8, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.191", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.191", i64 2) to i64))
   call void @ctrl_drop(i64 %t8)
   store i64 %t9, ptr %slot3
   br label %done6
@@ -89047,16 +88674,16 @@ then12:
 else12:
   br label %done12
 done12:
-  %t14 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.193", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.193", i64 2) to i64))
-  %t15 = call i64 @ctrl_list_push_owned(i64 %t14, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.194", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.194", i64 2) to i64))
-  %t16 = call i64 @ctrl_list_push_owned(i64 %t15, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.195", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.195", i64 2) to i64))
-  %t17 = call i64 @ctrl_list_push_owned(i64 %t16, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.196", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.196", i64 2) to i64))
-  %t18 = call i64 @ctrl_list_push_owned(i64 %t17, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.197", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.197", i64 2) to i64))
+  %t14 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.185", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.185", i64 2) to i64))
+  %t15 = call i64 @ctrl_list_push_owned(i64 %t14, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.186", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.186", i64 2) to i64))
+  %t16 = call i64 @ctrl_list_push_owned(i64 %t15, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.187", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.187", i64 2) to i64))
+  %t17 = call i64 @ctrl_list_push_owned(i64 %t16, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.188", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.188", i64 2) to i64))
+  %t18 = call i64 @ctrl_list_push_owned(i64 %t17, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.190", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.190", i64 2) to i64))
   %t19 = load i64, ptr %slot2
   call void @ctrl_dup(i64 %t19)
   %t20 = call i64 @ctrl_list_contains(i64 %t18, i64 %t19, i64 2)
@@ -89071,20 +88698,20 @@ then22:
 else22:
   br label %done22
 done22:
-  %t24 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.169", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.169", i64 2) to i64))
-  %t25 = call i64 @ctrl_list_push_owned(i64 %t24, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.179", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.179", i64 2) to i64))
-  %t26 = call i64 @ctrl_list_push_owned(i64 %t25, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.180", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.180", i64 2) to i64))
-  %t27 = call i64 @ctrl_list_push_owned(i64 %t26, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.181", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.181", i64 2) to i64))
-  %t28 = call i64 @ctrl_list_push_owned(i64 %t27, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.186", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.186", i64 2) to i64))
-  %t29 = call i64 @ctrl_list_push_owned(i64 %t28, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.170", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.170", i64 2) to i64))
-  %t30 = call i64 @ctrl_list_push_owned(i64 %t29, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.188", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.188", i64 2) to i64))
+  %t24 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.165", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.165", i64 2) to i64))
+  %t25 = call i64 @ctrl_list_push_owned(i64 %t24, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.175", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.175", i64 2) to i64))
+  %t26 = call i64 @ctrl_list_push_owned(i64 %t25, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.176", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.176", i64 2) to i64))
+  %t27 = call i64 @ctrl_list_push_owned(i64 %t26, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.177", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.177", i64 2) to i64))
+  %t28 = call i64 @ctrl_list_push_owned(i64 %t27, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.182", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.182", i64 2) to i64))
+  %t29 = call i64 @ctrl_list_push_owned(i64 %t28, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.166", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.166", i64 2) to i64))
+  %t30 = call i64 @ctrl_list_push_owned(i64 %t29, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.184", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.184", i64 2) to i64))
   %t31 = load i64, ptr %slot2
   call void @ctrl_dup(i64 %t31)
   %t32 = call i64 @ctrl_list_contains(i64 %t30, i64 %t31, i64 2)
@@ -89101,8 +88728,8 @@ else34:
 done34:
   %t37 = load i64, ptr %slot2
   call void @ctrl_dup(i64 %t37)
-  %t38 = call i64 @ctrl_string_equal(i64 %t37, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.176", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.176", i64 2) to i64))
+  %t38 = call i64 @ctrl_string_equal(i64 %t37, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.172", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.172", i64 2) to i64))
   call void @ctrl_drop(i64 %t37)
   store i64 %t38, ptr %slot36
   %t40 = icmp ne i64 %t38, 0
@@ -89110,8 +88737,8 @@ done34:
 more39:
   %t41 = load i64, ptr %slot2
   store i64 0, ptr %slot2
-  %t42 = call i64 @ctrl_string_equal(i64 %t41, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.172", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.172", i64 2) to i64))
+  %t42 = call i64 @ctrl_string_equal(i64 %t41, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.168", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.168", i64 2) to i64))
   call void @ctrl_drop(i64 %t41)
   store i64 %t42, ptr %slot36
   br label %done39
@@ -89165,13 +88792,13 @@ then20:
   call void @ctrl_drop(i64 %t21)
   %t25 = load i64, ptr %slot10
   store i64 0, ptr %slot10
-  %t26 = call i64 @ctrl_string_append(i64 %t25, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.156", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.156", i64 2) to i64))
+  %t26 = call i64 @ctrl_string_append(i64 %t25, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.153", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.153", i64 2) to i64))
   %t27 = call i64 @ctrl_integer_to_string(i64 %t14)
   %t28 = call i64 @ctrl_string_append(i64 %t26, i64 %t27)
   call void @ctrl_drop(i64 %t27)
-  %t29 = call i64 @ctrl_string_append(i64 %t28, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.299", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.299", i64 2) to i64))
+  %t29 = call i64 @ctrl_string_append(i64 %t28, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.293", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.293", i64 2) to i64))
   %t30 = call tailcc i64 @"util.plural"(i64 %t14)
   %t31 = call i64 @ctrl_string_append(i64 %t29, i64 %t30)
   call void @ctrl_drop(i64 %t30)
@@ -89225,8 +88852,8 @@ else20:
 done20:
   %t55 = load i64, ptr %slot10
   call void @ctrl_dup(i64 %t55)
-  %t56 = call i64 @ctrl_string_equal(i64 %t55, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.169", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.169", i64 2) to i64))
+  %t56 = call i64 @ctrl_string_equal(i64 %t55, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.165", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.165", i64 2) to i64))
   call void @ctrl_drop(i64 %t55)
   %t57 = icmp ne i64 %t56, 0
   br i1 %t57, label %then58, label %else58
@@ -89258,8 +88885,8 @@ else58:
 done58:
   %t67 = load i64, ptr %slot10
   call void @ctrl_dup(i64 %t67)
-  %t68 = call i64 @ctrl_string_equal(i64 %t67, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.175", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.175", i64 2) to i64))
+  %t68 = call i64 @ctrl_string_equal(i64 %t67, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.171", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.171", i64 2) to i64))
   call void @ctrl_drop(i64 %t67)
   %t69 = icmp ne i64 %t68, 0
   br i1 %t69, label %then70, label %else70
@@ -89298,8 +88925,8 @@ else70:
 done70:
   %t84 = load i64, ptr %slot10
   call void @ctrl_dup(i64 %t84)
-  %t85 = call i64 @ctrl_string_equal(i64 %t84, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.176", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.176", i64 2) to i64))
+  %t85 = call i64 @ctrl_string_equal(i64 %t84, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.172", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.172", i64 2) to i64))
   call void @ctrl_drop(i64 %t84)
   %t86 = icmp ne i64 %t85, 0
   br i1 %t86, label %then87, label %else87
@@ -89341,8 +88968,8 @@ else87:
 done87:
   %t103 = load i64, ptr %slot10
   call void @ctrl_dup(i64 %t103)
-  %t104 = call i64 @ctrl_string_equal(i64 %t103, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.177", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.177", i64 2) to i64))
+  %t104 = call i64 @ctrl_string_equal(i64 %t103, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.173", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.173", i64 2) to i64))
   call void @ctrl_drop(i64 %t103)
   %t105 = icmp ne i64 %t104, 0
   br i1 %t105, label %then106, label %else106
@@ -89382,8 +89009,8 @@ else106:
 done106:
   %t121 = load i64, ptr %slot10
   call void @ctrl_dup(i64 %t121)
-  %t122 = call i64 @ctrl_string_equal(i64 %t121, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.180", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.180", i64 2) to i64))
+  %t122 = call i64 @ctrl_string_equal(i64 %t121, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.176", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.176", i64 2) to i64))
   call void @ctrl_drop(i64 %t121)
   %t123 = icmp ne i64 %t122, 0
   br i1 %t123, label %then124, label %else124
@@ -89419,8 +89046,8 @@ else124:
 done124:
   %t136 = load i64, ptr %slot10
   call void @ctrl_dup(i64 %t136)
-  %t137 = call i64 @ctrl_string_equal(i64 %t136, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.181", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.181", i64 2) to i64))
+  %t137 = call i64 @ctrl_string_equal(i64 %t136, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.177", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.177", i64 2) to i64))
   call void @ctrl_drop(i64 %t136)
   %t138 = icmp ne i64 %t137, 0
   br i1 %t138, label %then139, label %else139
@@ -89456,8 +89083,8 @@ else139:
 done139:
   %t151 = load i64, ptr %slot10
   call void @ctrl_dup(i64 %t151)
-  %t152 = call i64 @ctrl_string_equal(i64 %t151, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.179", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.179", i64 2) to i64))
+  %t152 = call i64 @ctrl_string_equal(i64 %t151, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.175", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.175", i64 2) to i64))
   call void @ctrl_drop(i64 %t151)
   %t153 = icmp ne i64 %t152, 0
   br i1 %t153, label %then154, label %else154
@@ -89489,8 +89116,8 @@ else154:
 done154:
   %t163 = load i64, ptr %slot10
   call void @ctrl_dup(i64 %t163)
-  %t164 = call i64 @ctrl_string_equal(i64 %t163, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.188", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.188", i64 2) to i64))
+  %t164 = call i64 @ctrl_string_equal(i64 %t163, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.184", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.184", i64 2) to i64))
   call void @ctrl_drop(i64 %t163)
   %t165 = icmp ne i64 %t164, 0
   br i1 %t165, label %then166, label %else166
@@ -89522,8 +89149,8 @@ else166:
 done166:
   %t175 = load i64, ptr %slot10
   call void @ctrl_dup(i64 %t175)
-  %t176 = call i64 @ctrl_string_equal(i64 %t175, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.183", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.183", i64 2) to i64))
+  %t176 = call i64 @ctrl_string_equal(i64 %t175, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.179", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.179", i64 2) to i64))
   call void @ctrl_drop(i64 %t175)
   %t177 = icmp ne i64 %t176, 0
   br i1 %t177, label %then178, label %else178
@@ -89609,8 +89236,8 @@ else178:
 done178:
   %t216 = load i64, ptr %slot10
   call void @ctrl_dup(i64 %t216)
-  %t217 = call i64 @ctrl_string_equal(i64 %t216, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.173", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.173", i64 2) to i64))
+  %t217 = call i64 @ctrl_string_equal(i64 %t216, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.169", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.169", i64 2) to i64))
   call void @ctrl_drop(i64 %t216)
   %t218 = icmp ne i64 %t217, 0
   br i1 %t218, label %then219, label %else219
@@ -89642,8 +89269,8 @@ else219:
 done219:
   %t228 = load i64, ptr %slot10
   call void @ctrl_dup(i64 %t228)
-  %t229 = call i64 @ctrl_string_equal(i64 %t228, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.172", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.172", i64 2) to i64))
+  %t229 = call i64 @ctrl_string_equal(i64 %t228, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.168", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.168", i64 2) to i64))
   call void @ctrl_drop(i64 %t228)
   %t230 = icmp ne i64 %t229, 0
   br i1 %t230, label %then231, label %else231
@@ -89677,7 +89304,7 @@ else231:
 done231:
   %t241 = load i64, ptr %slot10
   call void @ctrl_dup(i64 %t241)
-  %t242 = call tailcc i64 @"standard/string.startsWith"(i64 %t241, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.305", i64 2) to i64))
+  %t242 = call tailcc i64 @"standard/string.startsWith"(i64 %t241, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.299", i64 2) to i64))
   %t243 = icmp ne i64 %t242, 0
   br i1 %t243, label %then244, label %else244
 then244:
@@ -89708,8 +89335,8 @@ else244:
 done244:
   %t255 = load i64, ptr %slot10
   call void @ctrl_dup(i64 %t255)
-  %t256 = call i64 @ctrl_string_equal(i64 %t255, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.184", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.184", i64 2) to i64))
+  %t256 = call i64 @ctrl_string_equal(i64 %t255, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.180", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.180", i64 2) to i64))
   call void @ctrl_drop(i64 %t255)
   store i64 %t256, ptr %slot254
   %t258 = icmp ne i64 %t256, 0
@@ -89717,8 +89344,8 @@ done244:
 more257:
   %t259 = load i64, ptr %slot10
   call void @ctrl_dup(i64 %t259)
-  %t260 = call i64 @ctrl_string_equal(i64 %t259, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.185", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.185", i64 2) to i64))
+  %t260 = call i64 @ctrl_string_equal(i64 %t259, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.181", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.181", i64 2) to i64))
   call void @ctrl_drop(i64 %t259)
   store i64 %t260, ptr %slot254
   br label %done257
@@ -89730,8 +89357,8 @@ done257:
 more262:
   %t264 = load i64, ptr %slot10
   call void @ctrl_dup(i64 %t264)
-  %t265 = call i64 @ctrl_string_equal(i64 %t264, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.186", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.186", i64 2) to i64))
+  %t265 = call i64 @ctrl_string_equal(i64 %t264, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.182", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.182", i64 2) to i64))
   call void @ctrl_drop(i64 %t264)
   store i64 %t265, ptr %slot253
   br label %done262
@@ -89860,555 +89487,315 @@ entry:
   %slot9 = alloca i64
   %slot10 = alloca i64
   %slot22 = alloca i64
-  %slot55 = alloca i64
-  %slot72 = alloca i64
-  %slot135 = alloca i64
-  %slot181 = alloca i64
-  %slot208 = alloca i64
-  %slot252 = alloca i64
-  %slot256 = alloca i64
+  %slot50 = alloca i64
+  %slot68 = alloca i64
+  %slot133 = alloca i64
+  %slot137 = alloca i64
   store i64 %arg4, ptr %slot8
   store i64 %arg6, ptr %slot9
   store i64 %arg7, ptr %slot10
-  %t11 = call tailcc i64 @"types.voidType"()
-  %t12 = call tailcc i64 @"types.noEffects"()
-  %t13 = call i64 @ctrl_object(i64 32, i64 14)
-  %t14 = inttoptr i64 %t13 to ptr
-  %t15 = getelementptr i64, ptr %t14, i64 0
-  store i64 3, ptr %t15
-  %t16 = inttoptr i64 %t13 to ptr
-  %t17 = getelementptr i64, ptr %t16, i64 1
-  store i64 0, ptr %t17
-  %t18 = inttoptr i64 %t13 to ptr
-  %t19 = getelementptr i64, ptr %t18, i64 2
-  store i64 %t11, ptr %t19
-  %t20 = inttoptr i64 %t13 to ptr
-  %t21 = getelementptr i64, ptr %t20, i64 3
-  store i64 %t12, ptr %t21
-  store i64 %t13, ptr %slot22
-  %t23 = load i64, ptr %slot9
-  call void @ctrl_dup(i64 %t23)
-  %t24 = call i64 @ctrl_string_equal(i64 %t23, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.189", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.189", i64 2) to i64))
-  call void @ctrl_drop(i64 %t23)
-  %t25 = icmp ne i64 %t24, 0
-  br i1 %t25, label %then26, label %else26
-then26:
-  %t27 = load i64, ptr %slot22
-  call void @ctrl_dup(i64 %t27)
-  %t28 = load i64, ptr %slot9
-  store i64 0, ptr %slot9
-  %t29 = load i64, ptr %slot22
-  store i64 0, ptr %slot22
-  %t30 = call i64 @ctrl_object(i64 32, i64 14)
-  %t31 = inttoptr i64 %t30 to ptr
-  %t32 = getelementptr i64, ptr %t31, i64 0
-  store i64 12, ptr %t32
-  %t33 = inttoptr i64 %t30 to ptr
-  %t34 = getelementptr i64, ptr %t33, i64 1
-  store i64 %t28, ptr %t34
-  %t35 = inttoptr i64 %t30 to ptr
-  %t36 = getelementptr i64, ptr %t35, i64 2
-  store i64 0, ptr %t36
-  %t37 = inttoptr i64 %t30 to ptr
-  %t38 = getelementptr i64, ptr %t37, i64 3
-  store i64 %t29, ptr %t38
-  %t39 = load i64, ptr %slot22
-  call void @ctrl_drop(i64 %t39)
-  %t40 = load i64, ptr %slot10
-  call void @ctrl_drop(i64 %t40)
-  %t41 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t41)
-  %t42 = load i64, ptr %slot8
-  call void @ctrl_drop(i64 %t42)
-  call void @ctrl_drop(i64 %ev3)
-  call void @ctrl_drop(i64 %ev2)
-  call void @ctrl_drop(i64 %ev1)
-  %t43 = musttail call tailcc i64 @"check.made"(i64 %arg5, i64 %t27, i64 %t30)
-  ret i64 %t43
-else26:
-  br label %done26
-done26:
-  %t44 = load i64, ptr %slot8
-  call void @ctrl_dup(i64 %t44)
-  %t45 = load i64, ptr %slot10
-  call void @ctrl_dup(i64 %t45)
-  %t46 = call i64 @ctrl_list_get(i64 %t45, i64 0)
-  call void @ctrl_drop(i64 %t45)
-  call void @ctrl_dup(i64 %ev1)
-  call void @ctrl_dup(i64 %ev2)
-  call void @ctrl_dup(i64 %ev3)
-  %t47 = call tailcc i64 @"check.expression"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t44, i64 %t46, i64 ptrtoint (ptr getelementptr (i64, ptr @"case.0", i64 2) to i64))
-  %t48 = load i64, ptr @ctrl_unwinding
-  %t49 = icmp ne i64 %t48, 0
-  br i1 %t49, label %leave50, label %carry50
-leave50:
-  %t51 = load i64, ptr %slot22
-  call void @ctrl_drop(i64 %t51)
-  %t52 = load i64, ptr %slot10
-  call void @ctrl_drop(i64 %t52)
-  %t53 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t53)
-  %t54 = load i64, ptr %slot8
-  call void @ctrl_drop(i64 %t54)
-  call void @ctrl_drop(i64 %ev3)
-  call void @ctrl_drop(i64 %ev2)
-  call void @ctrl_drop(i64 %ev1)
-  br label %unwind
-carry50:
-  store i64 %t47, ptr %slot55
-  %t56 = load i64, ptr %slot9
-  call void @ctrl_dup(i64 %t56)
-  %t57 = call i64 @ctrl_string_equal(i64 %t56, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.190", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.190", i64 2) to i64))
-  call void @ctrl_drop(i64 %t56)
-  %t58 = icmp ne i64 %t57, 0
-  br i1 %t58, label %then59, label %else59
-then59:
-  %t60 = load i64, ptr %slot8
-  store i64 0, ptr %slot8
-  %t61 = load i64, ptr %slot10
-  store i64 0, ptr %slot10
-  %t62 = call i64 @ctrl_list_get(i64 %t61, i64 1)
-  call void @ctrl_drop(i64 %t61)
-  call void @ctrl_dup(i64 %ev1)
-  call void @ctrl_dup(i64 %ev2)
-  call void @ctrl_dup(i64 %ev3)
-  %t63 = call tailcc i64 @"check.expression"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t60, i64 %t62, i64 ptrtoint (ptr getelementptr (i64, ptr @"case.0", i64 2) to i64))
-  %t64 = load i64, ptr @ctrl_unwinding
-  %t65 = icmp ne i64 %t64, 0
-  br i1 %t65, label %leave66, label %carry66
-leave66:
-  %t67 = load i64, ptr %slot55
-  call void @ctrl_drop(i64 %t67)
-  %t68 = load i64, ptr %slot22
-  call void @ctrl_drop(i64 %t68)
-  %t69 = load i64, ptr %slot10
-  call void @ctrl_drop(i64 %t69)
-  %t70 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t70)
-  %t71 = load i64, ptr %slot8
-  call void @ctrl_drop(i64 %t71)
-  call void @ctrl_drop(i64 %ev3)
-  call void @ctrl_drop(i64 %ev2)
-  call void @ctrl_drop(i64 %ev1)
-  br label %unwind
-carry66:
-  store i64 %t63, ptr %slot72
-  %t73 = load i64, ptr %slot72
-  call void @ctrl_dup(i64 %t73)
-  %t74 = inttoptr i64 %t73 to ptr
-  %t75 = getelementptr i64, ptr %t74, i64 0
-  %t76 = load i64, ptr %t75
-  call void @ctrl_dup(i64 %t76)
-  call void @ctrl_drop(i64 %t73)
-  %t77 = load i64, ptr %slot9
-  store i64 0, ptr %slot9
-  %t78 = load i64, ptr %slot55
-  store i64 0, ptr %slot55
-  %t79 = inttoptr i64 %t78 to ptr
-  %t80 = getelementptr i64, ptr %t79, i64 1
-  %t81 = load i64, ptr %t80
-  call void @ctrl_dup(i64 %t81)
-  call void @ctrl_drop(i64 %t78)
-  %t82 = call i64 @ctrl_list_push_owned(i64 0, i64 %t81, i64 1)
-  call void @ctrl_drop(i64 %t81)
-  %t83 = load i64, ptr %slot72
-  call void @ctrl_dup(i64 %t83)
-  %t84 = inttoptr i64 %t83 to ptr
-  %t85 = getelementptr i64, ptr %t84, i64 1
-  %t86 = load i64, ptr %t85
-  call void @ctrl_dup(i64 %t86)
-  call void @ctrl_drop(i64 %t83)
-  %t87 = call i64 @ctrl_list_push_owned(i64 %t82, i64 %t86, i64 1)
-  call void @ctrl_drop(i64 %t86)
-  %t88 = load i64, ptr %slot72
-  store i64 0, ptr %slot72
-  %t89 = inttoptr i64 %t88 to ptr
-  %t90 = getelementptr i64, ptr %t89, i64 0
-  %t91 = load i64, ptr %t90
-  call void @ctrl_dup(i64 %t91)
-  call void @ctrl_drop(i64 %t88)
-  call void @ctrl_dup(i64 %ev2)
-  %t92 = call tailcc i64 @"types.prune"(i64 %ev2, i64 %t91)
-  %t93 = load i64, ptr @ctrl_unwinding
-  %t94 = icmp ne i64 %t93, 0
-  br i1 %t94, label %leave95, label %carry95
-leave95:
-  call void @ctrl_drop(i64 %t87)
-  call void @ctrl_drop(i64 %t77)
-  call void @ctrl_drop(i64 %t76)
-  %t96 = load i64, ptr %slot72
-  call void @ctrl_drop(i64 %t96)
-  %t97 = load i64, ptr %slot55
-  call void @ctrl_drop(i64 %t97)
-  %t98 = load i64, ptr %slot22
-  call void @ctrl_drop(i64 %t98)
-  %t99 = load i64, ptr %slot10
-  call void @ctrl_drop(i64 %t99)
-  %t100 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t100)
-  %t101 = load i64, ptr %slot8
-  call void @ctrl_drop(i64 %t101)
-  call void @ctrl_drop(i64 %ev3)
-  call void @ctrl_drop(i64 %ev2)
-  call void @ctrl_drop(i64 %ev1)
-  br label %unwind
-carry95:
-  %t102 = call tailcc i64 @"check.givenBy"(i64 %t92)
-  %t103 = call i64 @ctrl_object(i64 32, i64 14)
-  %t104 = inttoptr i64 %t103 to ptr
-  %t105 = getelementptr i64, ptr %t104, i64 0
-  store i64 12, ptr %t105
-  %t106 = inttoptr i64 %t103 to ptr
-  %t107 = getelementptr i64, ptr %t106, i64 1
-  store i64 %t77, ptr %t107
-  %t108 = inttoptr i64 %t103 to ptr
-  %t109 = getelementptr i64, ptr %t108, i64 2
-  store i64 %t87, ptr %t109
-  %t110 = inttoptr i64 %t103 to ptr
-  %t111 = getelementptr i64, ptr %t110, i64 3
-  store i64 %t102, ptr %t111
-  %t112 = load i64, ptr %slot72
-  call void @ctrl_drop(i64 %t112)
-  %t113 = load i64, ptr %slot55
-  call void @ctrl_drop(i64 %t113)
-  %t114 = load i64, ptr %slot22
-  call void @ctrl_drop(i64 %t114)
-  %t115 = load i64, ptr %slot10
-  call void @ctrl_drop(i64 %t115)
-  %t116 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t116)
-  %t117 = load i64, ptr %slot8
-  call void @ctrl_drop(i64 %t117)
-  call void @ctrl_drop(i64 %ev3)
-  call void @ctrl_drop(i64 %ev2)
-  call void @ctrl_drop(i64 %ev1)
-  %t118 = musttail call tailcc i64 @"check.made"(i64 %arg5, i64 %t76, i64 %t103)
-  ret i64 %t118
-else59:
-  br label %done59
-done59:
-  %t119 = load i64, ptr %slot9
-  call void @ctrl_dup(i64 %t119)
-  %t120 = call i64 @ctrl_string_equal(i64 %t119, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.191", i64 2) to i64))
+  %t11 = load i64, ptr %slot9
+  call void @ctrl_dup(i64 %t11)
+  %t12 = call i64 @ctrl_string_equal(i64 %t11, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.191", i64 2) to i64))
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.191", i64 2) to i64))
+  call void @ctrl_drop(i64 %t11)
+  %t13 = icmp ne i64 %t12, 0
+  br i1 %t13, label %then14, label %else14
+then14:
+  call void @ctrl_dup(i64 %ev2)
+  %t15 = call tailcc i64 @"types.anyVar"(i64 %ev2)
+  %t16 = load i64, ptr @ctrl_unwinding
+  %t17 = icmp ne i64 %t16, 0
+  br i1 %t17, label %leave18, label %carry18
+leave18:
+  %t19 = load i64, ptr %slot10
+  call void @ctrl_drop(i64 %t19)
+  %t20 = load i64, ptr %slot9
+  call void @ctrl_drop(i64 %t20)
+  %t21 = load i64, ptr %slot8
+  call void @ctrl_drop(i64 %t21)
+  call void @ctrl_drop(i64 %ev3)
+  call void @ctrl_drop(i64 %ev2)
+  call void @ctrl_drop(i64 %ev1)
+  br label %unwind
+carry18:
+  store i64 %t15, ptr %slot22
+  %t23 = load i64, ptr %slot22
+  call void @ctrl_dup(i64 %t23)
+  %t24 = load i64, ptr %slot9
+  store i64 0, ptr %slot9
+  %t25 = load i64, ptr %slot22
+  store i64 0, ptr %slot22
+  %t26 = call i64 @ctrl_object(i64 32, i64 14)
+  %t27 = inttoptr i64 %t26 to ptr
+  %t28 = getelementptr i64, ptr %t27, i64 0
+  store i64 12, ptr %t28
+  %t29 = inttoptr i64 %t26 to ptr
+  %t30 = getelementptr i64, ptr %t29, i64 1
+  store i64 %t24, ptr %t30
+  %t31 = inttoptr i64 %t26 to ptr
+  %t32 = getelementptr i64, ptr %t31, i64 2
+  store i64 0, ptr %t32
+  %t33 = inttoptr i64 %t26 to ptr
+  %t34 = getelementptr i64, ptr %t33, i64 3
+  store i64 %t25, ptr %t34
+  %t35 = load i64, ptr %slot22
+  call void @ctrl_drop(i64 %t35)
+  %t36 = load i64, ptr %slot10
+  call void @ctrl_drop(i64 %t36)
+  %t37 = load i64, ptr %slot9
+  call void @ctrl_drop(i64 %t37)
+  %t38 = load i64, ptr %slot8
+  call void @ctrl_drop(i64 %t38)
+  call void @ctrl_drop(i64 %ev3)
+  call void @ctrl_drop(i64 %ev2)
+  call void @ctrl_drop(i64 %ev1)
+  %t39 = musttail call tailcc i64 @"check.made"(i64 %arg5, i64 %t23, i64 %t26)
+  ret i64 %t39
+else14:
+  br label %done14
+done14:
+  %t40 = load i64, ptr %slot8
+  store i64 0, ptr %slot8
+  %t41 = load i64, ptr %slot10
+  store i64 0, ptr %slot10
+  %t42 = call i64 @ctrl_list_get(i64 %t41, i64 0)
+  call void @ctrl_drop(i64 %t41)
+  call void @ctrl_dup(i64 %ev1)
+  call void @ctrl_dup(i64 %ev2)
+  call void @ctrl_dup(i64 %ev3)
+  %t43 = call tailcc i64 @"check.expression"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t40, i64 %t42, i64 ptrtoint (ptr getelementptr (i64, ptr @"case.0", i64 2) to i64))
+  %t44 = load i64, ptr @ctrl_unwinding
+  %t45 = icmp ne i64 %t44, 0
+  br i1 %t45, label %leave46, label %carry46
+leave46:
+  %t47 = load i64, ptr %slot10
+  call void @ctrl_drop(i64 %t47)
+  %t48 = load i64, ptr %slot9
+  call void @ctrl_drop(i64 %t48)
+  %t49 = load i64, ptr %slot8
+  call void @ctrl_drop(i64 %t49)
+  call void @ctrl_drop(i64 %ev3)
+  call void @ctrl_drop(i64 %ev2)
+  call void @ctrl_drop(i64 %ev1)
+  br label %unwind
+carry46:
+  store i64 %t43, ptr %slot50
+  %t51 = load i64, ptr %slot9
+  call void @ctrl_dup(i64 %t51)
+  %t52 = call i64 @ctrl_string_equal(i64 %t51, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.185", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.185", i64 2) to i64))
+  call void @ctrl_drop(i64 %t51)
+  %t53 = icmp ne i64 %t52, 0
+  br i1 %t53, label %then54, label %else54
+then54:
+  %t55 = load i64, ptr %slot50
+  call void @ctrl_dup(i64 %t55)
+  %t56 = inttoptr i64 %t55 to ptr
+  %t57 = getelementptr i64, ptr %t56, i64 0
+  %t58 = load i64, ptr %t57
+  call void @ctrl_dup(i64 %t58)
+  call void @ctrl_drop(i64 %t55)
+  call void @ctrl_dup(i64 %ev2)
+  %t59 = call tailcc i64 @"types.prune"(i64 %ev2, i64 %t58)
+  %t60 = load i64, ptr @ctrl_unwinding
+  %t61 = icmp ne i64 %t60, 0
+  br i1 %t61, label %leave62, label %carry62
+leave62:
+  %t63 = load i64, ptr %slot50
+  call void @ctrl_drop(i64 %t63)
+  %t64 = load i64, ptr %slot10
+  call void @ctrl_drop(i64 %t64)
+  %t65 = load i64, ptr %slot9
+  call void @ctrl_drop(i64 %t65)
+  %t66 = load i64, ptr %slot8
+  call void @ctrl_drop(i64 %t66)
+  call void @ctrl_drop(i64 %ev3)
+  call void @ctrl_drop(i64 %ev2)
+  call void @ctrl_drop(i64 %ev1)
+  br label %unwind
+carry62:
+  %t67 = call tailcc i64 @"check.givenBy"(i64 %t59)
+  store i64 %t67, ptr %slot68
+  %t69 = load i64, ptr %slot50
+  call void @ctrl_dup(i64 %t69)
+  %t70 = inttoptr i64 %t69 to ptr
+  %t71 = getelementptr i64, ptr %t70, i64 0
+  %t72 = load i64, ptr %t71
+  call void @ctrl_dup(i64 %t72)
+  call void @ctrl_drop(i64 %t69)
+  %t73 = load i64, ptr %slot9
+  store i64 0, ptr %slot9
+  %t74 = load i64, ptr %slot50
+  store i64 0, ptr %slot50
+  %t75 = inttoptr i64 %t74 to ptr
+  %t76 = getelementptr i64, ptr %t75, i64 1
+  %t77 = load i64, ptr %t76
+  call void @ctrl_dup(i64 %t77)
+  call void @ctrl_drop(i64 %t74)
+  %t78 = call i64 @ctrl_list_push_owned(i64 0, i64 %t77, i64 1)
+  call void @ctrl_drop(i64 %t77)
+  %t79 = load i64, ptr %slot68
+  store i64 0, ptr %slot68
+  %t80 = call i64 @ctrl_object(i64 32, i64 14)
+  %t81 = inttoptr i64 %t80 to ptr
+  %t82 = getelementptr i64, ptr %t81, i64 0
+  store i64 12, ptr %t82
+  %t83 = inttoptr i64 %t80 to ptr
+  %t84 = getelementptr i64, ptr %t83, i64 1
+  store i64 %t73, ptr %t84
+  %t85 = inttoptr i64 %t80 to ptr
+  %t86 = getelementptr i64, ptr %t85, i64 2
+  store i64 %t78, ptr %t86
+  %t87 = inttoptr i64 %t80 to ptr
+  %t88 = getelementptr i64, ptr %t87, i64 3
+  store i64 %t79, ptr %t88
+  %t89 = load i64, ptr %slot68
+  call void @ctrl_drop(i64 %t89)
+  %t90 = load i64, ptr %slot50
+  call void @ctrl_drop(i64 %t90)
+  %t91 = load i64, ptr %slot10
+  call void @ctrl_drop(i64 %t91)
+  %t92 = load i64, ptr %slot9
+  call void @ctrl_drop(i64 %t92)
+  %t93 = load i64, ptr %slot8
+  call void @ctrl_drop(i64 %t93)
+  call void @ctrl_drop(i64 %ev3)
+  call void @ctrl_drop(i64 %ev2)
+  call void @ctrl_drop(i64 %ev1)
+  %t94 = musttail call tailcc i64 @"check.made"(i64 %arg5, i64 %t72, i64 %t80)
+  ret i64 %t94
+else54:
+  br label %done54
+done54:
+  %t95 = load i64, ptr %slot9
+  call void @ctrl_dup(i64 %t95)
+  %t96 = call i64 @ctrl_string_equal(i64 %t95, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.190", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.190", i64 2) to i64))
+  call void @ctrl_drop(i64 %t95)
+  %t97 = icmp ne i64 %t96, 0
+  br i1 %t97, label %then98, label %else98
+then98:
+  %t99 = call tailcc i64 @"types.integerType"()
+  %t100 = load i64, ptr %slot9
+  store i64 0, ptr %slot9
+  %t101 = load i64, ptr %slot50
+  store i64 0, ptr %slot50
+  %t102 = inttoptr i64 %t101 to ptr
+  %t103 = getelementptr i64, ptr %t102, i64 1
+  %t104 = load i64, ptr %t103
+  call void @ctrl_dup(i64 %t104)
+  call void @ctrl_drop(i64 %t101)
+  %t105 = call i64 @ctrl_list_push_owned(i64 0, i64 %t104, i64 1)
+  call void @ctrl_drop(i64 %t104)
+  %t106 = call tailcc i64 @"types.integerType"()
+  %t107 = call i64 @ctrl_object(i64 32, i64 14)
+  %t108 = inttoptr i64 %t107 to ptr
+  %t109 = getelementptr i64, ptr %t108, i64 0
+  store i64 12, ptr %t109
+  %t110 = inttoptr i64 %t107 to ptr
+  %t111 = getelementptr i64, ptr %t110, i64 1
+  store i64 %t100, ptr %t111
+  %t112 = inttoptr i64 %t107 to ptr
+  %t113 = getelementptr i64, ptr %t112, i64 2
+  store i64 %t105, ptr %t113
+  %t114 = inttoptr i64 %t107 to ptr
+  %t115 = getelementptr i64, ptr %t114, i64 3
+  store i64 %t106, ptr %t115
+  %t116 = load i64, ptr %slot50
+  call void @ctrl_drop(i64 %t116)
+  %t117 = load i64, ptr %slot10
+  call void @ctrl_drop(i64 %t117)
+  %t118 = load i64, ptr %slot9
+  call void @ctrl_drop(i64 %t118)
+  %t119 = load i64, ptr %slot8
   call void @ctrl_drop(i64 %t119)
-  %t121 = icmp ne i64 %t120, 0
-  br i1 %t121, label %then122, label %else122
-then122:
-  %t123 = load i64, ptr %slot8
-  store i64 0, ptr %slot8
-  %t124 = load i64, ptr %slot10
-  store i64 0, ptr %slot10
-  %t125 = call i64 @ctrl_list_get(i64 %t124, i64 1)
-  call void @ctrl_drop(i64 %t124)
-  call void @ctrl_dup(i64 %ev1)
+  call void @ctrl_drop(i64 %ev3)
+  call void @ctrl_drop(i64 %ev2)
+  call void @ctrl_drop(i64 %ev1)
+  %t120 = musttail call tailcc i64 @"check.made"(i64 %arg5, i64 %t99, i64 %t107)
+  ret i64 %t120
+else98:
+  br label %done98
+done98:
+  %t121 = load i64, ptr %slot50
+  call void @ctrl_dup(i64 %t121)
+  %t122 = inttoptr i64 %t121 to ptr
+  %t123 = getelementptr i64, ptr %t122, i64 0
+  %t124 = load i64, ptr %t123
+  call void @ctrl_dup(i64 %t124)
+  call void @ctrl_drop(i64 %t121)
   call void @ctrl_dup(i64 %ev2)
-  call void @ctrl_dup(i64 %ev3)
-  %t126 = call tailcc i64 @"check.expression"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t123, i64 %t125, i64 ptrtoint (ptr getelementptr (i64, ptr @"case.0", i64 2) to i64))
-  %t127 = load i64, ptr @ctrl_unwinding
-  %t128 = icmp ne i64 %t127, 0
-  br i1 %t128, label %leave129, label %carry129
-leave129:
-  %t130 = load i64, ptr %slot55
+  %t125 = call tailcc i64 @"types.prune"(i64 %ev2, i64 %t124)
+  %t126 = load i64, ptr @ctrl_unwinding
+  %t127 = icmp ne i64 %t126, 0
+  br i1 %t127, label %leave128, label %carry128
+leave128:
+  %t129 = load i64, ptr %slot50
+  call void @ctrl_drop(i64 %t129)
+  %t130 = load i64, ptr %slot10
   call void @ctrl_drop(i64 %t130)
-  %t131 = load i64, ptr %slot22
+  %t131 = load i64, ptr %slot9
   call void @ctrl_drop(i64 %t131)
-  %t132 = load i64, ptr %slot10
+  %t132 = load i64, ptr %slot8
   call void @ctrl_drop(i64 %t132)
-  %t133 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t133)
-  %t134 = load i64, ptr %slot8
-  call void @ctrl_drop(i64 %t134)
   call void @ctrl_drop(i64 %ev3)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
   br label %unwind
-carry129:
-  store i64 %t126, ptr %slot135
-  %t136 = call tailcc i64 @"types.voidType"()
-  %t137 = load i64, ptr %slot9
+carry128:
+  store i64 %t125, ptr %slot133
+  %t134 = load i64, ptr %slot9
+  call void @ctrl_dup(i64 %t134)
+  %t135 = load i64, ptr %slot133
+  store i64 0, ptr %slot133
+  %t136 = call tailcc i64 @"check.taskType"(i64 %t134, i64 %t135)
+  store i64 %t136, ptr %slot137
+  %t138 = load i64, ptr %slot137
+  call void @ctrl_dup(i64 %t138)
+  %t139 = load i64, ptr %slot9
   store i64 0, ptr %slot9
-  %t138 = load i64, ptr %slot55
-  store i64 0, ptr %slot55
-  %t139 = inttoptr i64 %t138 to ptr
-  %t140 = getelementptr i64, ptr %t139, i64 1
-  %t141 = load i64, ptr %t140
-  call void @ctrl_dup(i64 %t141)
-  call void @ctrl_drop(i64 %t138)
-  %t142 = call i64 @ctrl_list_push_owned(i64 0, i64 %t141, i64 1)
-  call void @ctrl_drop(i64 %t141)
-  %t143 = load i64, ptr %slot135
-  store i64 0, ptr %slot135
-  %t144 = inttoptr i64 %t143 to ptr
-  %t145 = getelementptr i64, ptr %t144, i64 1
-  %t146 = load i64, ptr %t145
-  call void @ctrl_dup(i64 %t146)
+  %t140 = load i64, ptr %slot50
+  store i64 0, ptr %slot50
+  %t141 = inttoptr i64 %t140 to ptr
+  %t142 = getelementptr i64, ptr %t141, i64 1
+  %t143 = load i64, ptr %t142
+  call void @ctrl_dup(i64 %t143)
+  call void @ctrl_drop(i64 %t140)
+  %t144 = call i64 @ctrl_list_push_owned(i64 0, i64 %t143, i64 1)
   call void @ctrl_drop(i64 %t143)
-  %t147 = call i64 @ctrl_list_push_owned(i64 %t142, i64 %t146, i64 1)
-  call void @ctrl_drop(i64 %t146)
-  %t148 = call tailcc i64 @"types.voidType"()
-  %t149 = call i64 @ctrl_object(i64 32, i64 14)
-  %t150 = inttoptr i64 %t149 to ptr
-  %t151 = getelementptr i64, ptr %t150, i64 0
-  store i64 12, ptr %t151
-  %t152 = inttoptr i64 %t149 to ptr
-  %t153 = getelementptr i64, ptr %t152, i64 1
-  store i64 %t137, ptr %t153
-  %t154 = inttoptr i64 %t149 to ptr
-  %t155 = getelementptr i64, ptr %t154, i64 2
-  store i64 %t147, ptr %t155
-  %t156 = inttoptr i64 %t149 to ptr
-  %t157 = getelementptr i64, ptr %t156, i64 3
-  store i64 %t148, ptr %t157
-  %t158 = load i64, ptr %slot135
+  %t145 = load i64, ptr %slot137
+  store i64 0, ptr %slot137
+  %t146 = call i64 @ctrl_object(i64 32, i64 14)
+  %t147 = inttoptr i64 %t146 to ptr
+  %t148 = getelementptr i64, ptr %t147, i64 0
+  store i64 12, ptr %t148
+  %t149 = inttoptr i64 %t146 to ptr
+  %t150 = getelementptr i64, ptr %t149, i64 1
+  store i64 %t139, ptr %t150
+  %t151 = inttoptr i64 %t146 to ptr
+  %t152 = getelementptr i64, ptr %t151, i64 2
+  store i64 %t144, ptr %t152
+  %t153 = inttoptr i64 %t146 to ptr
+  %t154 = getelementptr i64, ptr %t153, i64 3
+  store i64 %t145, ptr %t154
+  %t155 = load i64, ptr %slot137
+  call void @ctrl_drop(i64 %t155)
+  %t156 = load i64, ptr %slot133
+  call void @ctrl_drop(i64 %t156)
+  %t157 = load i64, ptr %slot50
+  call void @ctrl_drop(i64 %t157)
+  %t158 = load i64, ptr %slot10
   call void @ctrl_drop(i64 %t158)
-  %t159 = load i64, ptr %slot55
+  %t159 = load i64, ptr %slot9
   call void @ctrl_drop(i64 %t159)
-  %t160 = load i64, ptr %slot22
+  %t160 = load i64, ptr %slot8
   call void @ctrl_drop(i64 %t160)
-  %t161 = load i64, ptr %slot10
-  call void @ctrl_drop(i64 %t161)
-  %t162 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t162)
-  %t163 = load i64, ptr %slot8
-  call void @ctrl_drop(i64 %t163)
   call void @ctrl_drop(i64 %ev3)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  %t164 = musttail call tailcc i64 @"check.made"(i64 %arg5, i64 %t136, i64 %t149)
-  ret i64 %t164
-else122:
-  br label %done122
-done122:
-  %t165 = load i64, ptr %slot9
-  call void @ctrl_dup(i64 %t165)
-  %t166 = call i64 @ctrl_string_equal(i64 %t165, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.192", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.192", i64 2) to i64))
-  call void @ctrl_drop(i64 %t165)
-  %t167 = icmp ne i64 %t166, 0
-  br i1 %t167, label %then168, label %else168
-then168:
-  %t169 = load i64, ptr %slot8
-  store i64 0, ptr %slot8
-  %t170 = load i64, ptr %slot10
-  store i64 0, ptr %slot10
-  %t171 = call i64 @ctrl_list_get(i64 %t170, i64 1)
-  call void @ctrl_drop(i64 %t170)
-  call void @ctrl_dup(i64 %ev1)
-  call void @ctrl_dup(i64 %ev2)
-  call void @ctrl_dup(i64 %ev3)
-  %t172 = call tailcc i64 @"check.expression"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %t169, i64 %t171, i64 ptrtoint (ptr getelementptr (i64, ptr @"case.0", i64 2) to i64))
-  %t173 = load i64, ptr @ctrl_unwinding
-  %t174 = icmp ne i64 %t173, 0
-  br i1 %t174, label %leave175, label %carry175
-leave175:
-  %t176 = load i64, ptr %slot55
-  call void @ctrl_drop(i64 %t176)
-  %t177 = load i64, ptr %slot22
-  call void @ctrl_drop(i64 %t177)
-  %t178 = load i64, ptr %slot10
-  call void @ctrl_drop(i64 %t178)
-  %t179 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t179)
-  %t180 = load i64, ptr %slot8
-  call void @ctrl_drop(i64 %t180)
-  call void @ctrl_drop(i64 %ev3)
-  call void @ctrl_drop(i64 %ev2)
-  call void @ctrl_drop(i64 %ev1)
-  br label %unwind
-carry175:
-  store i64 %t172, ptr %slot181
-  %t182 = call tailcc i64 @"types.voidType"()
-  %t183 = load i64, ptr %slot181
-  call void @ctrl_dup(i64 %t183)
-  %t184 = inttoptr i64 %t183 to ptr
-  %t185 = getelementptr i64, ptr %t184, i64 0
-  %t186 = load i64, ptr %t185
-  call void @ctrl_dup(i64 %t186)
-  call void @ctrl_drop(i64 %t183)
-  call void @ctrl_dup(i64 %ev2)
-  %t187 = call tailcc i64 @"types.prune"(i64 %ev2, i64 %t186)
-  %t188 = load i64, ptr @ctrl_unwinding
-  %t189 = icmp ne i64 %t188, 0
-  br i1 %t189, label %leave190, label %carry190
-leave190:
-  call void @ctrl_drop(i64 %t182)
-  %t191 = load i64, ptr %slot181
-  call void @ctrl_drop(i64 %t191)
-  %t192 = load i64, ptr %slot55
-  call void @ctrl_drop(i64 %t192)
-  %t193 = load i64, ptr %slot22
-  call void @ctrl_drop(i64 %t193)
-  %t194 = load i64, ptr %slot10
-  call void @ctrl_drop(i64 %t194)
-  %t195 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t195)
-  %t196 = load i64, ptr %slot8
-  call void @ctrl_drop(i64 %t196)
-  call void @ctrl_drop(i64 %ev3)
-  call void @ctrl_drop(i64 %ev2)
-  call void @ctrl_drop(i64 %ev1)
-  br label %unwind
-carry190:
-  %t197 = call tailcc i64 @"check.effectsOf"(i64 %t187)
-  %t198 = call i64 @ctrl_object(i64 32, i64 14)
-  %t199 = inttoptr i64 %t198 to ptr
-  %t200 = getelementptr i64, ptr %t199, i64 0
-  store i64 3, ptr %t200
-  %t201 = inttoptr i64 %t198 to ptr
-  %t202 = getelementptr i64, ptr %t201, i64 1
-  store i64 0, ptr %t202
-  %t203 = inttoptr i64 %t198 to ptr
-  %t204 = getelementptr i64, ptr %t203, i64 2
-  store i64 %t182, ptr %t204
-  %t205 = inttoptr i64 %t198 to ptr
-  %t206 = getelementptr i64, ptr %t205, i64 3
-  store i64 %t197, ptr %t206
-  %t207 = call tailcc i64 @"types.listOf"(i64 %t198)
-  store i64 %t207, ptr %slot208
-  %t209 = load i64, ptr %slot208
-  call void @ctrl_dup(i64 %t209)
-  %t210 = load i64, ptr %slot9
-  store i64 0, ptr %slot9
-  %t211 = load i64, ptr %slot55
-  store i64 0, ptr %slot55
-  %t212 = inttoptr i64 %t211 to ptr
-  %t213 = getelementptr i64, ptr %t212, i64 1
-  %t214 = load i64, ptr %t213
-  call void @ctrl_dup(i64 %t214)
-  call void @ctrl_drop(i64 %t211)
-  %t215 = call i64 @ctrl_list_push_owned(i64 0, i64 %t214, i64 1)
-  call void @ctrl_drop(i64 %t214)
-  %t216 = load i64, ptr %slot181
-  store i64 0, ptr %slot181
-  %t217 = inttoptr i64 %t216 to ptr
-  %t218 = getelementptr i64, ptr %t217, i64 1
-  %t219 = load i64, ptr %t218
-  call void @ctrl_dup(i64 %t219)
-  call void @ctrl_drop(i64 %t216)
-  %t220 = call i64 @ctrl_list_push_owned(i64 %t215, i64 %t219, i64 1)
-  call void @ctrl_drop(i64 %t219)
-  %t221 = load i64, ptr %slot208
-  store i64 0, ptr %slot208
-  %t222 = call i64 @ctrl_object(i64 32, i64 14)
-  %t223 = inttoptr i64 %t222 to ptr
-  %t224 = getelementptr i64, ptr %t223, i64 0
-  store i64 12, ptr %t224
-  %t225 = inttoptr i64 %t222 to ptr
-  %t226 = getelementptr i64, ptr %t225, i64 1
-  store i64 %t210, ptr %t226
-  %t227 = inttoptr i64 %t222 to ptr
-  %t228 = getelementptr i64, ptr %t227, i64 2
-  store i64 %t220, ptr %t228
-  %t229 = inttoptr i64 %t222 to ptr
-  %t230 = getelementptr i64, ptr %t229, i64 3
-  store i64 %t221, ptr %t230
-  %t231 = load i64, ptr %slot208
-  call void @ctrl_drop(i64 %t231)
-  %t232 = load i64, ptr %slot181
-  call void @ctrl_drop(i64 %t232)
-  %t233 = load i64, ptr %slot55
-  call void @ctrl_drop(i64 %t233)
-  %t234 = load i64, ptr %slot22
-  call void @ctrl_drop(i64 %t234)
-  %t235 = load i64, ptr %slot10
-  call void @ctrl_drop(i64 %t235)
-  %t236 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t236)
-  %t237 = load i64, ptr %slot8
-  call void @ctrl_drop(i64 %t237)
-  call void @ctrl_drop(i64 %ev3)
-  call void @ctrl_drop(i64 %ev2)
-  call void @ctrl_drop(i64 %ev1)
-  %t238 = musttail call tailcc i64 @"check.made"(i64 %arg5, i64 %t209, i64 %t222)
-  ret i64 %t238
-else168:
-  br label %done168
-done168:
-  %t239 = load i64, ptr %slot55
-  call void @ctrl_dup(i64 %t239)
-  %t240 = inttoptr i64 %t239 to ptr
-  %t241 = getelementptr i64, ptr %t240, i64 0
-  %t242 = load i64, ptr %t241
-  call void @ctrl_dup(i64 %t242)
-  call void @ctrl_drop(i64 %t239)
-  call void @ctrl_dup(i64 %ev2)
-  %t243 = call tailcc i64 @"types.prune"(i64 %ev2, i64 %t242)
-  %t244 = load i64, ptr @ctrl_unwinding
-  %t245 = icmp ne i64 %t244, 0
-  br i1 %t245, label %leave246, label %carry246
-leave246:
-  %t247 = load i64, ptr %slot55
-  call void @ctrl_drop(i64 %t247)
-  %t248 = load i64, ptr %slot22
-  call void @ctrl_drop(i64 %t248)
-  %t249 = load i64, ptr %slot10
-  call void @ctrl_drop(i64 %t249)
-  %t250 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t250)
-  %t251 = load i64, ptr %slot8
-  call void @ctrl_drop(i64 %t251)
-  call void @ctrl_drop(i64 %ev3)
-  call void @ctrl_drop(i64 %ev2)
-  call void @ctrl_drop(i64 %ev1)
-  br label %unwind
-carry246:
-  store i64 %t243, ptr %slot252
-  %t253 = load i64, ptr %slot9
-  call void @ctrl_dup(i64 %t253)
-  %t254 = load i64, ptr %slot252
-  store i64 0, ptr %slot252
-  %t255 = call tailcc i64 @"check.taskType"(i64 %t253, i64 %t254)
-  store i64 %t255, ptr %slot256
-  %t257 = load i64, ptr %slot256
-  call void @ctrl_dup(i64 %t257)
-  %t258 = load i64, ptr %slot9
-  store i64 0, ptr %slot9
-  %t259 = load i64, ptr %slot55
-  store i64 0, ptr %slot55
-  %t260 = inttoptr i64 %t259 to ptr
-  %t261 = getelementptr i64, ptr %t260, i64 1
-  %t262 = load i64, ptr %t261
-  call void @ctrl_dup(i64 %t262)
-  call void @ctrl_drop(i64 %t259)
-  %t263 = call i64 @ctrl_list_push_owned(i64 0, i64 %t262, i64 1)
-  call void @ctrl_drop(i64 %t262)
-  %t264 = load i64, ptr %slot256
-  store i64 0, ptr %slot256
-  %t265 = call i64 @ctrl_object(i64 32, i64 14)
-  %t266 = inttoptr i64 %t265 to ptr
-  %t267 = getelementptr i64, ptr %t266, i64 0
-  store i64 12, ptr %t267
-  %t268 = inttoptr i64 %t265 to ptr
-  %t269 = getelementptr i64, ptr %t268, i64 1
-  store i64 %t258, ptr %t269
-  %t270 = inttoptr i64 %t265 to ptr
-  %t271 = getelementptr i64, ptr %t270, i64 2
-  store i64 %t263, ptr %t271
-  %t272 = inttoptr i64 %t265 to ptr
-  %t273 = getelementptr i64, ptr %t272, i64 3
-  store i64 %t264, ptr %t273
-  %t274 = load i64, ptr %slot256
-  call void @ctrl_drop(i64 %t274)
-  %t275 = load i64, ptr %slot252
-  call void @ctrl_drop(i64 %t275)
-  %t276 = load i64, ptr %slot55
-  call void @ctrl_drop(i64 %t276)
-  %t277 = load i64, ptr %slot22
-  call void @ctrl_drop(i64 %t277)
-  %t278 = load i64, ptr %slot10
-  call void @ctrl_drop(i64 %t278)
-  %t279 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t279)
-  %t280 = load i64, ptr %slot8
-  call void @ctrl_drop(i64 %t280)
-  call void @ctrl_drop(i64 %ev3)
-  call void @ctrl_drop(i64 %ev2)
-  call void @ctrl_drop(i64 %ev1)
-  %t281 = musttail call tailcc i64 @"check.made"(i64 %arg5, i64 %t257, i64 %t265)
-  ret i64 %t281
+  %t161 = musttail call tailcc i64 @"check.made"(i64 %arg5, i64 %t138, i64 %t146)
+  ret i64 %t161
 unwind:
   ret i64 0
 }
@@ -90421,8 +89808,8 @@ entry:
   store i64 %arg2, ptr %slot4
   %t5 = load i64, ptr %slot3
   call void @ctrl_dup(i64 %t5)
-  %t6 = call i64 @ctrl_string_equal(i64 %t5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.193", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.193", i64 2) to i64))
+  %t6 = call i64 @ctrl_string_equal(i64 %t5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.186", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.186", i64 2) to i64))
   call void @ctrl_drop(i64 %t5)
   %t7 = icmp ne i64 %t6, 0
   br i1 %t7, label %then8, label %else8
@@ -90439,9 +89826,9 @@ else8:
   br label %done8
 done8:
   %t13 = load i64, ptr %slot3
-  call void @ctrl_dup(i64 %t13)
-  %t14 = call i64 @ctrl_string_equal(i64 %t13, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.194", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.194", i64 2) to i64))
+  store i64 0, ptr %slot3
+  %t14 = call i64 @ctrl_string_equal(i64 %t13, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.187", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.187", i64 2) to i64))
   call void @ctrl_drop(i64 %t13)
   %t15 = icmp ne i64 %t14, 0
   br i1 %t15, label %then16, label %else16
@@ -90472,48 +89859,14 @@ then16:
 else16:
   br label %done16
 done16:
-  %t32 = load i64, ptr %slot3
-  call void @ctrl_dup(i64 %t32)
-  %t33 = call i64 @ctrl_string_equal(i64 %t32, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.196", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.196", i64 2) to i64))
-  call void @ctrl_drop(i64 %t32)
-  %t34 = icmp ne i64 %t33, 0
-  br i1 %t34, label %then35, label %else35
-then35:
-  %t36 = load i64, ptr %slot4
+  %t32 = load i64, ptr %slot4
   store i64 0, ptr %slot4
-  %t37 = load i64, ptr %slot4
-  call void @ctrl_drop(i64 %t37)
-  %t38 = load i64, ptr %slot3
-  call void @ctrl_drop(i64 %t38)
-  %t39 = musttail call tailcc i64 @"check.givenBy"(i64 %t36)
-  ret i64 %t39
-else35:
-  br label %done35
-done35:
-  %t40 = load i64, ptr %slot3
-  store i64 0, ptr %slot3
-  %t41 = call i64 @ctrl_string_equal(i64 %t40, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.195", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.195", i64 2) to i64))
-  call void @ctrl_drop(i64 %t40)
-  %t42 = icmp ne i64 %t41, 0
-  br i1 %t42, label %then43, label %else43
-then43:
-  %t44 = call tailcc i64 @"types.booleanType"()
-  %t45 = load i64, ptr %slot4
-  call void @ctrl_drop(i64 %t45)
-  %t46 = load i64, ptr %slot3
-  call void @ctrl_drop(i64 %t46)
-  ret i64 %t44
-else43:
-  br label %done43
-done43:
-  %t47 = call tailcc i64 @"types.voidType"()
-  %t48 = load i64, ptr %slot4
-  call void @ctrl_drop(i64 %t48)
-  %t49 = load i64, ptr %slot3
-  call void @ctrl_drop(i64 %t49)
-  ret i64 %t47
+  %t33 = load i64, ptr %slot4
+  call void @ctrl_drop(i64 %t33)
+  %t34 = load i64, ptr %slot3
+  call void @ctrl_drop(i64 %t34)
+  %t35 = musttail call tailcc i64 @"check.givenBy"(i64 %t32)
+  ret i64 %t35
 }
 
 define internal tailcc i64 @"check.givenBy"(i64 %arg1) {
@@ -90644,7 +89997,7 @@ entry:
   store i64 1, ptr %t21
   %t22 = inttoptr i64 %t19 to ptr
   %t23 = getelementptr i64, ptr %t22, i64 1
-  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.159", i64 2) to i64), ptr %t23
+  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.156", i64 2) to i64), ptr %t23
   %t24 = inttoptr i64 %t19 to ptr
   %t25 = getelementptr i64, ptr %t24, i64 2
   store i64 %t18, ptr %t25
@@ -90904,7 +90257,7 @@ then73:
   %t82 = getelementptr i64, ptr %t81, i64 0
   %t83 = load i64, ptr %t82
   %t84 = inttoptr i64 %t83 to ptr
-  %t85 = call tailcc i64 %t84(i64 %t80, i64 %t77, i64 %arg5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.306", i64 2) to i64))
+  %t85 = call tailcc i64 %t84(i64 %t80, i64 %t77, i64 %arg5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.300", i64 2) to i64))
   %t86 = load i64, ptr @ctrl_unwinding
   %t87 = icmp ne i64 %t86, 0
   br i1 %t87, label %leave88, label %carry88
@@ -91119,7 +90472,7 @@ then53:
   %t65 = getelementptr i64, ptr %t64, i64 0
   %t66 = load i64, ptr %t65
   %t67 = inttoptr i64 %t66 to ptr
-  %t68 = call tailcc i64 %t67(i64 %t63, i64 %t57, i64 %t60, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.307", i64 2) to i64))
+  %t68 = call tailcc i64 %t67(i64 %t63, i64 %t57, i64 %t60, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.301", i64 2) to i64))
   %t69 = load i64, ptr @ctrl_unwinding
   %t70 = icmp ne i64 %t69, 0
   br i1 %t70, label %leave71, label %carry71
@@ -91459,7 +90812,7 @@ arm43:
   %t87 = getelementptr i64, ptr %t86, i64 0
   %t88 = load i64, ptr %t87
   %t89 = inttoptr i64 %t88 to ptr
-  %t90 = call tailcc i64 %t89(i64 %t85, i64 %t82, i64 %arg5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.308", i64 2) to i64))
+  %t90 = call tailcc i64 %t89(i64 %t85, i64 %t82, i64 %arg5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.302", i64 2) to i64))
   %t91 = load i64, ptr @ctrl_unwinding
   %t92 = icmp ne i64 %t91, 0
   br i1 %t92, label %leave93, label %carry93
@@ -91613,8 +90966,8 @@ entry:
   store i64 %arg11, ptr %slot18
   %t19 = load i64, ptr %slot17
   call void @ctrl_dup(i64 %t19)
-  %t20 = call i64 @ctrl_string_equal(i64 %t19, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.122", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.122", i64 2) to i64))
+  %t20 = call i64 @ctrl_string_equal(i64 %t19, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.119", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.119", i64 2) to i64))
   call void @ctrl_drop(i64 %t19)
   %t21 = icmp ne i64 %t20, 0
   br i1 %t21, label %then22, label %else22
@@ -91783,9 +91136,9 @@ else22:
 done22:
   %t105 = load i64, ptr %slot17
   store i64 0, ptr %slot17
-  %t106 = call i64 @ctrl_string_equal(i64 %t105, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.159", i64 2) to i64))
+  %t106 = call i64 @ctrl_string_equal(i64 %t105, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.156", i64 2) to i64))
   %t107 = xor i64 %t106, 1
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.159", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.156", i64 2) to i64))
   call void @ctrl_drop(i64 %t105)
   %t108 = icmp ne i64 %t107, 0
   br i1 %t108, label %then109, label %else109
@@ -91805,7 +91158,7 @@ then109:
   %t118 = getelementptr i64, ptr %t117, i64 0
   %t119 = load i64, ptr %t118
   %t120 = inttoptr i64 %t119 to ptr
-  %t121 = call tailcc i64 %t120(i64 %t116, i64 %t113, i64 %arg5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.308", i64 2) to i64))
+  %t121 = call tailcc i64 %t120(i64 %t116, i64 %t113, i64 %arg5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.302", i64 2) to i64))
   %t122 = load i64, ptr @ctrl_unwinding
   %t123 = icmp ne i64 %t122, 0
   br i1 %t123, label %leave124, label %carry124
@@ -92126,8 +91479,8 @@ carry45:
   store i64 %t42, ptr %slot52
   %t53 = load i64, ptr %slot9
   call void @ctrl_dup(i64 %t53)
-  %t54 = call i64 @ctrl_string_equal(i64 %t53, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.186", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.186", i64 2) to i64))
+  %t54 = call i64 @ctrl_string_equal(i64 %t53, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.182", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.182", i64 2) to i64))
   call void @ctrl_drop(i64 %t53)
   %t55 = icmp ne i64 %t54, 0
   br i1 %t55, label %then56, label %else56
@@ -92308,8 +91661,8 @@ entry:
   store i64 %arg3, ptr %slot6
   %t7 = load i64, ptr %slot4
   store i64 0, ptr %slot4
-  %t8 = call i64 @ctrl_string_equal(i64 %t7, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.185", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.185", i64 2) to i64))
+  %t8 = call i64 @ctrl_string_equal(i64 %t7, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.181", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.181", i64 2) to i64))
   call void @ctrl_drop(i64 %t7)
   %t9 = icmp ne i64 %t8, 0
   br i1 %t9, label %then10, label %else10
@@ -92341,7 +91694,7 @@ else10:
   store i64 1, ptr %t24
   %t25 = inttoptr i64 %t22 to ptr
   %t26 = getelementptr i64, ptr %t25, i64 1
-  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.136", i64 2) to i64), ptr %t26
+  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.133", i64 2) to i64), ptr %t26
   %t27 = inttoptr i64 %t22 to ptr
   %t28 = getelementptr i64, ptr %t27, i64 2
   store i64 %t21, ptr %t28
@@ -92479,15 +91832,15 @@ then59:
   call void @ctrl_drop(i64 %t60)
   %t64 = load i64, ptr %slot9
   call void @ctrl_dup(i64 %t64)
-  %t65 = call i64 @ctrl_string_append(i64 %t64, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.309", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.309", i64 2) to i64))
+  %t65 = call i64 @ctrl_string_append(i64 %t64, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.303", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.303", i64 2) to i64))
   %t66 = load i64, ptr %slot9
   store i64 0, ptr %slot9
   %t67 = call tailcc i64 @"check.scannedNames"(i64 %t66)
   %t68 = call i64 @ctrl_string_append(i64 %t65, i64 %t67)
   call void @ctrl_drop(i64 %t67)
-  %t69 = call i64 @ctrl_string_append(i64 %t68, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.310", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.310", i64 2) to i64))
+  %t69 = call i64 @ctrl_string_append(i64 %t68, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.304", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.304", i64 2) to i64))
   %t70 = inttoptr i64 %ev3 to ptr
   %t71 = getelementptr i64, ptr %t70, i64 1
   %t72 = load i64, ptr %t71
@@ -92542,8 +91895,8 @@ else59:
 done59:
   %t95 = load i64, ptr %slot9
   call void @ctrl_dup(i64 %t95)
-  %t96 = call i64 @ctrl_string_equal(i64 %t95, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.170", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.170", i64 2) to i64))
+  %t96 = call i64 @ctrl_string_equal(i64 %t95, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.166", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.166", i64 2) to i64))
   call void @ctrl_drop(i64 %t95)
   %t97 = icmp ne i64 %t96, 0
   br i1 %t97, label %then98, label %else98
@@ -92696,8 +92049,8 @@ entry:
   store i64 %arg1, ptr %slot2
   %t3 = load i64, ptr %slot2
   store i64 0, ptr %slot2
-  %t4 = call i64 @ctrl_string_equal(i64 %t3, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.170", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.170", i64 2) to i64))
+  %t4 = call i64 @ctrl_string_equal(i64 %t3, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.166", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.166", i64 2) to i64))
   call void @ctrl_drop(i64 %t3)
   %t5 = icmp ne i64 %t4, 0
   br i1 %t5, label %then6, label %else6
@@ -92719,19 +92072,19 @@ entry:
   store i64 %arg1, ptr %slot2
   %t3 = load i64, ptr %slot2
   store i64 0, ptr %slot2
-  %t4 = call i64 @ctrl_string_equal(i64 %t3, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.170", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.170", i64 2) to i64))
+  %t4 = call i64 @ctrl_string_equal(i64 %t3, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.166", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.166", i64 2) to i64))
   call void @ctrl_drop(i64 %t3)
   %t5 = icmp ne i64 %t4, 0
   br i1 %t5, label %then6, label %else6
 then6:
   %t7 = load i64, ptr %slot2
   call void @ctrl_drop(i64 %t7)
-  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.311", i64 2) to i64)
+  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.305", i64 2) to i64)
 else6:
   %t8 = load i64, ptr %slot2
   call void @ctrl_drop(i64 %t8)
-  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.312", i64 2) to i64)
+  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.306", i64 2) to i64)
 }
 
 define internal tailcc i64 @"check.caseType"(i64 %ev1, i64 %ev2, i64 %arg3, i64 %arg4) {
@@ -92749,8 +92102,8 @@ entry:
   %t10 = load i64, ptr %t9
   call void @ctrl_dup(i64 %t10)
   call void @ctrl_drop(i64 %t7)
-  %t11 = call i64 @ctrl_string_equal(i64 %t10, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.136", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.136", i64 2) to i64))
+  %t11 = call i64 @ctrl_string_equal(i64 %t10, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.133", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.133", i64 2) to i64))
   call void @ctrl_drop(i64 %t10)
   %t12 = icmp ne i64 %t11, 0
   br i1 %t12, label %then13, label %else13
@@ -92787,7 +92140,7 @@ carry17:
   store i64 1, ptr %t30
   %t31 = inttoptr i64 %t28 to ptr
   %t32 = getelementptr i64, ptr %t31, i64 1
-  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.136", i64 2) to i64), ptr %t32
+  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.133", i64 2) to i64), ptr %t32
   %t33 = inttoptr i64 %t28 to ptr
   %t34 = getelementptr i64, ptr %t33, i64 2
   store i64 %t27, ptr %t34
@@ -92822,8 +92175,8 @@ done13:
   %t49 = load i64, ptr %t48
   call void @ctrl_dup(i64 %t49)
   call void @ctrl_drop(i64 %t46)
-  %t50 = call i64 @ctrl_string_equal(i64 %t49, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.140", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.140", i64 2) to i64))
+  %t50 = call i64 @ctrl_string_equal(i64 %t49, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.137", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.137", i64 2) to i64))
   call void @ctrl_drop(i64 %t49)
   %t51 = icmp ne i64 %t50, 0
   br i1 %t51, label %then52, label %else52
@@ -92860,7 +92213,7 @@ carry56:
   store i64 1, ptr %t69
   %t70 = inttoptr i64 %t67 to ptr
   %t71 = getelementptr i64, ptr %t70, i64 1
-  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.140", i64 2) to i64), ptr %t71
+  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.137", i64 2) to i64), ptr %t71
   %t72 = inttoptr i64 %t67 to ptr
   %t73 = getelementptr i64, ptr %t72, i64 2
   store i64 %t66, ptr %t73
@@ -94087,12 +93440,12 @@ entry:
   %slot6 = alloca i64
   store i64 %arg2, ptr %slot5
   store i64 %arg4, ptr %slot6
-  %t7 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.313", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.313", i64 2) to i64))
-  %t8 = call i64 @ctrl_list_push_owned(i64 %t7, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.218", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.218", i64 2) to i64))
-  %t9 = call i64 @ctrl_list_push_owned(i64 %t8, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.148", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.148", i64 2) to i64))
+  %t7 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.307", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.307", i64 2) to i64))
+  %t8 = call i64 @ctrl_list_push_owned(i64 %t7, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.213", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.213", i64 2) to i64))
+  %t9 = call i64 @ctrl_list_push_owned(i64 %t8, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.145", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.145", i64 2) to i64))
   %t10 = load i64, ptr %slot6
   call void @ctrl_dup(i64 %t10)
   %t11 = call i64 @ctrl_list_contains(i64 %t9, i64 %t10, i64 2)
@@ -94162,8 +93515,8 @@ done13:
   call void @ctrl_drop(i64 %t41)
   %t45 = load i64, ptr %slot6
   store i64 0, ptr %slot6
-  %t46 = call i64 @ctrl_string_append(i64 %t45, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.151", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.151", i64 2) to i64))
+  %t46 = call i64 @ctrl_string_append(i64 %t45, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.148", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.148", i64 2) to i64))
   %t47 = inttoptr i64 %ev1 to ptr
   %t48 = getelementptr i64, ptr %t47, i64 1
   %t49 = load i64, ptr %t48
@@ -94499,13 +93852,13 @@ then31:
   %t39 = load i64, ptr %t38
   call void @ctrl_dup(i64 %t39)
   call void @ctrl_drop(i64 %t36)
-  %t40 = call i64 @ctrl_string_append(i64 %t39, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.156", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.156", i64 2) to i64))
+  %t40 = call i64 @ctrl_string_append(i64 %t39, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.153", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.153", i64 2) to i64))
   %t41 = call i64 @ctrl_integer_to_string(i64 %t19)
   %t42 = call i64 @ctrl_string_append(i64 %t40, i64 %t41)
   call void @ctrl_drop(i64 %t41)
-  %t43 = call i64 @ctrl_string_append(i64 %t42, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.314", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.314", i64 2) to i64))
+  %t43 = call i64 @ctrl_string_append(i64 %t42, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.308", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.308", i64 2) to i64))
   %t44 = call tailcc i64 @"util.plural"(i64 %t19)
   %t45 = call i64 @ctrl_string_append(i64 %t43, i64 %t44)
   call void @ctrl_drop(i64 %t44)
@@ -94798,8 +94151,8 @@ fits46:
   call void @ctrl_drop(i64 %t47)
   %t51 = load i64, ptr %slot10
   store i64 0, ptr %slot10
-  %t52 = call i64 @ctrl_string_append(i64 %t51, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.151", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.151", i64 2) to i64))
+  %t52 = call i64 @ctrl_string_append(i64 %t51, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.148", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.148", i64 2) to i64))
   %t53 = inttoptr i64 %ev3 to ptr
   %t54 = getelementptr i64, ptr %t53, i64 1
   %t55 = load i64, ptr %t54
@@ -95230,8 +94583,8 @@ then38:
   call void @ctrl_drop(i64 %t39)
   %t43 = load i64, ptr %slot11
   store i64 0, ptr %slot11
-  %t44 = call i64 @ctrl_string_append(i64 %t43, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.275", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.275", i64 2) to i64))
+  %t44 = call i64 @ctrl_string_append(i64 %t43, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.270", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.270", i64 2) to i64))
   %t45 = load i64, ptr %slot12
   store i64 0, ptr %slot12
   %t46 = call i64 @ctrl_string_append(i64 %t44, i64 %t45)
@@ -96011,7 +95364,7 @@ then9:
   %t18 = getelementptr i64, ptr %t17, i64 0
   %t19 = load i64, ptr %t18
   %t20 = inttoptr i64 %t19 to ptr
-  %t21 = call tailcc i64 %t20(i64 %t16, i64 %t13, i64 %arg3, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.315", i64 2) to i64))
+  %t21 = call tailcc i64 %t20(i64 %t16, i64 %t13, i64 %arg3, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.309", i64 2) to i64))
   %t22 = load i64, ptr @ctrl_unwinding
   %t23 = icmp ne i64 %t22, 0
   br i1 %t23, label %leave24, label %carry24
@@ -96051,7 +95404,7 @@ else9:
   call void @ctrl_drop(i64 %t35)
   %t39 = load i64, ptr %slot7
   store i64 0, ptr %slot7
-  %t40 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.316", i64 2) to i64), i64 %t39)
+  %t40 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.310", i64 2) to i64), i64 %t39)
   call void @ctrl_drop(i64 %t39)
   %t41 = inttoptr i64 %ev1 to ptr
   %t42 = getelementptr i64, ptr %t41, i64 1
@@ -96127,7 +95480,7 @@ then17:
   call void @ctrl_drop(i64 %t18)
   %t22 = load i64, ptr %slot11
   store i64 0, ptr %slot11
-  %t23 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.316", i64 2) to i64), i64 %t22)
+  %t23 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.310", i64 2) to i64), i64 %t22)
   call void @ctrl_drop(i64 %t22)
   %t24 = inttoptr i64 %ev1 to ptr
   %t25 = getelementptr i64, ptr %t24, i64 1
@@ -96663,8 +96016,8 @@ then40:
   %t52 = load i64, ptr %t51
   call void @ctrl_dup(i64 %t52)
   call void @ctrl_drop(i64 %t49)
-  %t53 = call i64 @ctrl_string_append(i64 %t52, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.152", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.152", i64 2) to i64))
+  %t53 = call i64 @ctrl_string_append(i64 %t52, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.149", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.149", i64 2) to i64))
   %t54 = inttoptr i64 %ev1 to ptr
   %t55 = getelementptr i64, ptr %t54, i64 1
   %t56 = load i64, ptr %t55
@@ -97478,7 +96831,7 @@ arm41:
   %t76 = getelementptr i64, ptr %t75, i64 0
   %t77 = load i64, ptr %t76
   %t78 = inttoptr i64 %t77 to ptr
-  %t79 = call tailcc i64 %t78(i64 %t74, i64 %t71, i64 %arg5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.317", i64 2) to i64))
+  %t79 = call tailcc i64 %t78(i64 %t74, i64 %t71, i64 %arg5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.311", i64 2) to i64))
   %t80 = load i64, ptr @ctrl_unwinding
   %t81 = icmp ne i64 %t80, 0
   br i1 %t81, label %leave82, label %carry82
@@ -97833,7 +97186,7 @@ fits18:
   %t30 = load i64, ptr %t29
   call void @ctrl_dup(i64 %t30)
   call void @ctrl_drop(i64 %t27)
-  %t31 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.316", i64 2) to i64), i64 %t30)
+  %t31 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.310", i64 2) to i64), i64 %t30)
   call void @ctrl_drop(i64 %t30)
   %t32 = inttoptr i64 %ev3 to ptr
   %t33 = getelementptr i64, ptr %t32, i64 1
@@ -98058,7 +97411,7 @@ then35:
   call void @ctrl_drop(i64 %t36)
   %t40 = load i64, ptr %slot26
   store i64 0, ptr %slot26
-  %t41 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.318", i64 2) to i64), i64 %t40)
+  %t41 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.312", i64 2) to i64), i64 %t40)
   call void @ctrl_drop(i64 %t40)
   %t42 = inttoptr i64 %ev1 to ptr
   %t43 = getelementptr i64, ptr %t42, i64 1
@@ -98844,7 +98197,7 @@ fits31:
   %t43 = load i64, ptr %t42
   call void @ctrl_dup(i64 %t43)
   call void @ctrl_drop(i64 %t40)
-  %t44 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.316", i64 2) to i64), i64 %t43)
+  %t44 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.310", i64 2) to i64), i64 %t43)
   call void @ctrl_drop(i64 %t43)
   %t45 = inttoptr i64 %ev1 to ptr
   %t46 = getelementptr i64, ptr %t45, i64 1
@@ -99140,8 +98493,8 @@ entry:
   store i64 %arg3, ptr %slot5
   %t6 = load i64, ptr %slot4
   store i64 0, ptr %slot4
-  %t7 = call i64 @ctrl_string_equal(i64 %t6, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.122", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.122", i64 2) to i64))
+  %t7 = call i64 @ctrl_string_equal(i64 %t6, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.119", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.119", i64 2) to i64))
   call void @ctrl_drop(i64 %t6)
   %t8 = icmp ne i64 %t7, 0
   br i1 %t8, label %then9, label %else9
@@ -100179,10 +99532,10 @@ then35:
   %t44 = call i64 @ctrl_list_length(i64 %t43)
   call void @ctrl_drop(i64 %t43)
   %t45 = call i64 @ctrl_integer_to_string(i64 %t44)
-  %t46 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.319", i64 2) to i64), i64 %t45)
+  %t46 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.313", i64 2) to i64), i64 %t45)
   call void @ctrl_drop(i64 %t45)
-  %t47 = call i64 @ctrl_string_append(i64 %t46, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.279", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.279", i64 2) to i64))
+  %t47 = call i64 @ctrl_string_append(i64 %t46, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.274", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.274", i64 2) to i64))
   %t48 = inttoptr i64 %ev1 to ptr
   %t49 = getelementptr i64, ptr %t48, i64 1
   %t50 = load i64, ptr %t49
@@ -101942,8 +101295,8 @@ then67:
   call void @ctrl_drop(i64 %t68)
   %t72 = load i64, ptr %slot9
   store i64 0, ptr %slot9
-  %t73 = call i64 @ctrl_string_append(i64 %t72, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.309", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.309", i64 2) to i64))
+  %t73 = call i64 @ctrl_string_append(i64 %t72, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.303", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.303", i64 2) to i64))
   %t74 = load i64, ptr %slot10
   store i64 0, ptr %slot10
   %t75 = call tailcc i64 @"check.alternatives"(i64 %t74)
@@ -102042,11 +101395,11 @@ else8:
   %t12 = load i64, ptr %slot2
   call void @ctrl_dup(i64 %t12)
   %t13 = call tailcc i64 @"check.firstOf"(i64 %t12, i64 0)
-  %t14 = call i64 @ctrl_string_join(i64 %t13, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.126", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.126", i64 2) to i64))
+  %t14 = call i64 @ctrl_string_join(i64 %t13, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.123", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.123", i64 2) to i64))
   call void @ctrl_drop(i64 %t13)
-  %t15 = call i64 @ctrl_string_append(i64 %t14, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.132", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.132", i64 2) to i64))
+  %t15 = call i64 @ctrl_string_append(i64 %t14, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.129", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.129", i64 2) to i64))
   %t16 = load i64, ptr %slot2
   call void @ctrl_dup(i64 %t16)
   %t17 = load i64, ptr %slot2
@@ -102172,8 +101525,8 @@ carry10:
   store i64 %t7, ptr %slot13
   %t14 = load i64, ptr %slot13
   call void @ctrl_dup(i64 %t14)
-  %t15 = call i64 @ctrl_string_equal(i64 %t14, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.136", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.136", i64 2) to i64))
+  %t15 = call i64 @ctrl_string_equal(i64 %t14, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.133", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.133", i64 2) to i64))
   call void @ctrl_drop(i64 %t14)
   %t16 = icmp ne i64 %t15, 0
   br i1 %t16, label %then17, label %else17
@@ -102533,7 +101886,7 @@ then149:
   %t160 = getelementptr i64, ptr %t159, i64 0
   %t161 = load i64, ptr %t160
   %t162 = inttoptr i64 %t161 to ptr
-  %t163 = call tailcc i64 %t162(i64 %t158, i64 %t153, i64 %t155, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.320", i64 2) to i64))
+  %t163 = call tailcc i64 %t162(i64 %t158, i64 %t153, i64 %t155, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.314", i64 2) to i64))
   %t164 = load i64, ptr @ctrl_unwinding
   %t165 = icmp ne i64 %t164, 0
   br i1 %t165, label %leave166, label %carry166
@@ -102596,7 +101949,7 @@ done149:
   store i64 12, ptr %t191
   %t192 = inttoptr i64 %t189 to ptr
   %t193 = getelementptr i64, ptr %t192, i64 1
-  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.179", i64 2) to i64), ptr %t193
+  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.175", i64 2) to i64), ptr %t193
   %t194 = inttoptr i64 %t189 to ptr
   %t195 = getelementptr i64, ptr %t194, i64 2
   store i64 %t184, ptr %t195
@@ -103070,7 +102423,7 @@ then50:
   %t59 = getelementptr i64, ptr %t58, i64 0
   %t60 = load i64, ptr %t59
   %t61 = inttoptr i64 %t60 to ptr
-  %t62 = call tailcc i64 %t61(i64 %t57, i64 %t54, i64 %arg5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.321", i64 2) to i64))
+  %t62 = call tailcc i64 %t61(i64 %t57, i64 %t54, i64 %arg5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.315", i64 2) to i64))
   %t63 = load i64, ptr @ctrl_unwinding
   %t64 = icmp ne i64 %t63, 0
   br i1 %t64, label %leave65, label %carry65
@@ -104399,7 +103752,7 @@ fits36:
   %t49 = call i64 @ctrl_list_get(i64 %t48, i64 0)
   call void @ctrl_drop(i64 %t48)
   %t50 = call tailcc i64 @"exhaust.render"(i64 %t49)
-  %t51 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.322", i64 2) to i64), i64 %t50)
+  %t51 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.316", i64 2) to i64), i64 %t50)
   call void @ctrl_drop(i64 %t50)
   %t52 = inttoptr i64 %ev1 to ptr
   %t53 = getelementptr i64, ptr %t52, i64 1
@@ -104560,7 +103913,7 @@ fits36:
   %t50 = getelementptr i64, ptr %t49, i64 0
   %t51 = load i64, ptr %t50
   %t52 = inttoptr i64 %t51 to ptr
-  %t53 = call tailcc i64 %t52(i64 %t48, i64 %t40, i64 %t45, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.323", i64 2) to i64))
+  %t53 = call tailcc i64 %t52(i64 %t48, i64 %t40, i64 %t45, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.317", i64 2) to i64))
   %t54 = load i64, ptr @ctrl_unwinding
   %t55 = icmp ne i64 %t54, 0
   br i1 %t55, label %leave56, label %carry56
@@ -104672,7 +104025,7 @@ entry:
   store i64 0, ptr %t3
   %t4 = inttoptr i64 %t1 to ptr
   %t5 = getelementptr i64, ptr %t4, i64 1
-  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.324", i64 2) to i64), ptr %t5
+  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.318", i64 2) to i64), ptr %t5
   %t6 = call i64 @ctrl_list_push_owned(i64 0, i64 %t1, i64 1)
   call void @ctrl_drop(i64 %t1)
   %t7 = call i64 @ctrl_object(i64 16, i64 2)
@@ -104681,7 +104034,7 @@ entry:
   store i64 2, ptr %t9
   %t10 = inttoptr i64 %t7 to ptr
   %t11 = getelementptr i64, ptr %t10, i64 1
-  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.231", i64 2) to i64), ptr %t11
+  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.226", i64 2) to i64), ptr %t11
   %t12 = call i64 @ctrl_list_push_owned(i64 %t6, i64 %t7, i64 1)
   call void @ctrl_drop(i64 %t7)
   ret i64 %t12
@@ -105108,8 +104461,8 @@ leave36:
 carry36:
   %t40 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.89", i64 2) to i64), i64 %t33)
   call void @ctrl_drop(i64 %t33)
-  %t41 = call i64 @ctrl_string_append(i64 %t40, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.325", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.325", i64 2) to i64))
+  %t41 = call i64 @ctrl_string_append(i64 %t40, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.319", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.319", i64 2) to i64))
   %t42 = inttoptr i64 %ev2 to ptr
   %t43 = getelementptr i64, ptr %t42, i64 1
   %t44 = load i64, ptr %t43
@@ -105202,7 +104555,7 @@ carry13:
   store i64 1, ptr %t20
   %t21 = inttoptr i64 %t18 to ptr
   %t22 = getelementptr i64, ptr %t21, i64 1
-  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.324", i64 2) to i64), ptr %t22
+  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.318", i64 2) to i64), ptr %t22
   %t23 = inttoptr i64 %t18 to ptr
   %t24 = getelementptr i64, ptr %t23, i64 2
   store i64 0, ptr %t24
@@ -105367,7 +104720,7 @@ carry46:
   store i64 1, ptr %t71
   %t72 = inttoptr i64 %t69 to ptr
   %t73 = getelementptr i64, ptr %t72, i64 1
-  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.231", i64 2) to i64), ptr %t73
+  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.226", i64 2) to i64), ptr %t73
   %t74 = inttoptr i64 %t69 to ptr
   %t75 = getelementptr i64, ptr %t74, i64 2
   store i64 %t67, ptr %t75
@@ -105541,8 +104894,8 @@ fits57:
   call void @ctrl_drop(i64 %t58)
   %t62 = load i64, ptr %slot11
   store i64 0, ptr %slot11
-  %t63 = call i64 @ctrl_string_append(i64 %t62, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.151", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.151", i64 2) to i64))
+  %t63 = call i64 @ctrl_string_append(i64 %t62, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.148", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.148", i64 2) to i64))
   %t64 = inttoptr i64 %ev3 to ptr
   %t65 = getelementptr i64, ptr %t64, i64 1
   %t66 = load i64, ptr %t65
@@ -105804,8 +105157,8 @@ then40:
   %t48 = load i64, ptr %t47
   call void @ctrl_dup(i64 %t48)
   call void @ctrl_drop(i64 %t45)
-  %t49 = call i64 @ctrl_string_append(i64 %t48, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.326", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.326", i64 2) to i64))
+  %t49 = call i64 @ctrl_string_append(i64 %t48, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.320", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.320", i64 2) to i64))
   %t50 = load i64, ptr %slot10
   store i64 0, ptr %slot10
   call void @ctrl_dup(i64 %ev2)
@@ -105920,13 +105273,13 @@ then98:
   %t106 = load i64, ptr %t105
   call void @ctrl_dup(i64 %t106)
   call void @ctrl_drop(i64 %t103)
-  %t107 = call i64 @ctrl_string_append(i64 %t106, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.156", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.156", i64 2) to i64))
+  %t107 = call i64 @ctrl_string_append(i64 %t106, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.153", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.153", i64 2) to i64))
   %t108 = call i64 @ctrl_integer_to_string(i64 %t92)
   %t109 = call i64 @ctrl_string_append(i64 %t107, i64 %t108)
   call void @ctrl_drop(i64 %t108)
-  %t110 = call i64 @ctrl_string_append(i64 %t109, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.314", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.314", i64 2) to i64))
+  %t110 = call i64 @ctrl_string_append(i64 %t109, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.308", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.308", i64 2) to i64))
   %t111 = call tailcc i64 @"util.plural"(i64 %t92)
   %t112 = call i64 @ctrl_string_append(i64 %t110, i64 %t111)
   call void @ctrl_drop(i64 %t111)
@@ -106370,12 +105723,12 @@ entry:
   store i64 0, ptr %slot14
   %t22 = load i64, ptr %slot6
   store i64 0, ptr %slot6
-  %t23 = call tailcc i64 @"load.fileIn"(i64 %t22, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.250", i64 2) to i64))
+  %t23 = call tailcc i64 @"load.fileIn"(i64 %t22, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.245", i64 2) to i64))
   %t24 = load i64, ptr %slot20
   store i64 0, ptr %slot20
   call void @ctrl_dup(i64 %ev1)
   call void @ctrl_dup(i64 %ev2)
-  %t25 = call tailcc i64 @"load.visit"(i64 %ev1, i64 %ev2, i64 %t21, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.250", i64 2) to i64), i64 %t23, i64 1, i64 0, i64 %t24)
+  %t25 = call tailcc i64 @"load.visit"(i64 %ev1, i64 %ev2, i64 %t21, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.245", i64 2) to i64), i64 %t23, i64 1, i64 0, i64 %t24)
   %t26 = load i64, ptr @ctrl_unwinding
   %t27 = icmp ne i64 %t26, 0
   br i1 %t27, label %leave28, label %carry28
@@ -106447,8 +105800,8 @@ done11:
 then17:
   %t18 = load i64, ptr %slot4
   store i64 0, ptr %slot4
-  %t19 = call i64 @ctrl_string_append(i64 %t18, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.327", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.327", i64 2) to i64))
+  %t19 = call i64 @ctrl_string_append(i64 %t18, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.321", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.321", i64 2) to i64))
   %t20 = load i64, ptr %slot7
   call void @ctrl_drop(i64 %t20)
   %t21 = load i64, ptr %slot4
@@ -106467,8 +105820,8 @@ done17:
   store i64 0, ptr %slot4
   %t26 = call i64 @ctrl_string_append(i64 %t24, i64 %t25)
   call void @ctrl_drop(i64 %t25)
-  %t27 = call i64 @ctrl_string_append(i64 %t26, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.327", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.327", i64 2) to i64))
+  %t27 = call i64 @ctrl_string_append(i64 %t26, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.321", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.321", i64 2) to i64))
   %t28 = load i64, ptr %slot7
   call void @ctrl_drop(i64 %t28)
   %t29 = load i64, ptr %slot4
@@ -106632,10 +105985,10 @@ then18:
   store i64 0, ptr %slot10
   %t22 = call i64 @ctrl_list_push_owned(i64 %t20, i64 %t21, i64 1)
   call void @ctrl_drop(i64 %t21)
-  %t23 = call i64 @ctrl_string_join(i64 %t22, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.329", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.329", i64 2) to i64))
+  %t23 = call i64 @ctrl_string_join(i64 %t22, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.323", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.323", i64 2) to i64))
   call void @ctrl_drop(i64 %t22)
-  %t24 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.328", i64 2) to i64), i64 %t23)
+  %t24 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.322", i64 2) to i64), i64 %t23)
   call void @ctrl_drop(i64 %t23)
   %t25 = inttoptr i64 %ev2 to ptr
   %t26 = getelementptr i64, ptr %t25, i64 1
@@ -106715,7 +106068,7 @@ else54:
 done54:
   %t61 = load i64, ptr %slot10
   call void @ctrl_dup(i64 %t61)
-  %t62 = call tailcc i64 @"standard/string.startsWith"(i64 %t61, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.330", i64 2) to i64))
+  %t62 = call tailcc i64 @"standard/string.startsWith"(i64 %t61, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.324", i64 2) to i64))
   %t63 = icmp ne i64 %t62, 0
   br i1 %t63, label %then64, label %else64
 then64:
@@ -106801,7 +106154,7 @@ fits108:
   store i64 0, ptr %slot11
   %t110 = load i64, ptr %slot10
   store i64 0, ptr %slot10
-  %t111 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.331", i64 2) to i64), i64 %t110)
+  %t111 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.325", i64 2) to i64), i64 %t110)
   call void @ctrl_drop(i64 %t110)
   %t112 = inttoptr i64 %ev2 to ptr
   %t113 = getelementptr i64, ptr %t112, i64 1
@@ -107056,8 +106409,8 @@ fits51:
   store i64 0, ptr %slot9
   %t56 = load i64, ptr %slot8
   store i64 0, ptr %slot8
-  %t57 = call i64 @ctrl_string_append(i64 %t56, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.332", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.332", i64 2) to i64))
+  %t57 = call i64 @ctrl_string_append(i64 %t56, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.326", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.326", i64 2) to i64))
   %t58 = inttoptr i64 %ev2 to ptr
   %t59 = getelementptr i64, ptr %t58, i64 1
   %t60 = load i64, ptr %t59
@@ -107164,7 +106517,7 @@ then10:
   %t16 = getelementptr i64, ptr %t15, i64 0
   %t17 = load i64, ptr %t16
   %t18 = inttoptr i64 %t17 to ptr
-  %t19 = call tailcc i64 %t18(i64 %t14, i64 %t11, i64 1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.333", i64 2) to i64))
+  %t19 = call tailcc i64 %t18(i64 %t14, i64 %t11, i64 1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.327", i64 2) to i64))
   %t20 = load i64, ptr @ctrl_unwinding
   %t21 = icmp ne i64 %t20, 0
   br i1 %t21, label %leave22, label %carry22
@@ -107510,7 +106863,7 @@ entry:
   store i64 %arg2, ptr %slot4
   %t5 = load i64, ptr %slot4
   store i64 0, ptr %slot4
-  %t6 = call tailcc i64 @"standard/string.startsWith"(i64 %t5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.330", i64 2) to i64))
+  %t6 = call tailcc i64 @"standard/string.startsWith"(i64 %t5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.324", i64 2) to i64))
   %t7 = icmp ne i64 %t6, 0
   br i1 %t7, label %then8, label %else8
 then8:
@@ -107759,7 +107112,7 @@ then134:
   store i64 0, ptr %slot11
   %t136 = load i64, ptr %slot10
   store i64 0, ptr %slot10
-  %t137 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.334", i64 2) to i64), i64 %t136)
+  %t137 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.328", i64 2) to i64), i64 %t136)
   call void @ctrl_drop(i64 %t136)
   %t138 = inttoptr i64 %ev2 to ptr
   %t139 = getelementptr i64, ptr %t138, i64 1
@@ -108143,7 +107496,7 @@ entry:
   store i64 %arg1, ptr %slot2
   %t3 = load i64, ptr %slot2
   store i64 0, ptr %slot2
-  %t4 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.335", i64 2) to i64), i64 %t3)
+  %t4 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.329", i64 2) to i64), i64 %t3)
   call void @ctrl_drop(i64 %t3)
   %t5 = call i64 @ctrl_string_append(i64 %t4, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.53", i64 2) to i64))
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.53", i64 2) to i64))
@@ -108159,10 +107512,10 @@ entry:
   %t3 = load i64, ptr %slot2
   store i64 0, ptr %slot2
   %t4 = call tailcc i64 @"lower.symbol"(i64 %t3)
-  %t5 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.336", i64 2) to i64), i64 %t4)
+  %t5 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.330", i64 2) to i64), i64 %t4)
   call void @ctrl_drop(i64 %t4)
-  %t6 = call i64 @ctrl_string_append(i64 %t5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.337", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.337", i64 2) to i64))
+  %t6 = call i64 @ctrl_string_append(i64 %t5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.331", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.331", i64 2) to i64))
   %t7 = load i64, ptr %slot2
   call void @ctrl_drop(i64 %t7)
   ret i64 %t6
@@ -108175,10 +107528,10 @@ entry:
   %t3 = load i64, ptr %slot2
   store i64 0, ptr %slot2
   %t4 = call tailcc i64 @"lower.symbol"(i64 %t3)
-  %t5 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.338", i64 2) to i64), i64 %t4)
+  %t5 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.332", i64 2) to i64), i64 %t4)
   call void @ctrl_drop(i64 %t4)
-  %t6 = call i64 @ctrl_string_append(i64 %t5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.339", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.339", i64 2) to i64))
+  %t6 = call i64 @ctrl_string_append(i64 %t5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.333", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.333", i64 2) to i64))
   %t7 = load i64, ptr %slot2
   call void @ctrl_drop(i64 %t7)
   ret i64 %t6
@@ -108190,7 +107543,7 @@ entry:
   store i64 %arg1, ptr %slot2
   %t3 = load i64, ptr %slot2
   store i64 0, ptr %slot2
-  %t4 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.340", i64 2) to i64), i64 %t3)
+  %t4 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.334", i64 2) to i64), i64 %t3)
   call void @ctrl_drop(i64 %t3)
   %t5 = load i64, ptr %slot2
   call void @ctrl_drop(i64 %t5)
@@ -108210,8 +107563,8 @@ entry:
   %t3 = load i64, ptr %slot2
   store i64 0, ptr %slot2
   %t4 = call tailcc i64 @"standard/list.map$oo"(i64 %t3, i64 ptrtoint (ptr getelementptr (i64, ptr @"lower.typed$cell", i64 2) to i64))
-  %t5 = call i64 @ctrl_string_join(i64 %t4, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.126", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.126", i64 2) to i64))
+  %t5 = call i64 @ctrl_string_join(i64 %t4, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.123", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.123", i64 2) to i64))
   call void @ctrl_drop(i64 %t4)
   %t6 = load i64, ptr %slot2
   call void @ctrl_drop(i64 %t6)
@@ -109032,145 +108385,143 @@ arm18:
 
 define internal tailcc i64 @"lower.runtimeNames"() {
 entry:
-  %t1 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.341", i64 2) to i64), i64 1)
+  %t1 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.335", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.335", i64 2) to i64))
+  %t2 = call i64 @ctrl_list_push_owned(i64 %t1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.336", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.336", i64 2) to i64))
+  %t3 = call i64 @ctrl_list_push_owned(i64 %t2, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.337", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.337", i64 2) to i64))
+  %t4 = call i64 @ctrl_list_push_owned(i64 %t3, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.338", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.338", i64 2) to i64))
+  %t5 = call i64 @ctrl_list_push_owned(i64 %t4, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.339", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.339", i64 2) to i64))
+  %t6 = call i64 @ctrl_list_push_owned(i64 %t5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.340", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.340", i64 2) to i64))
+  %t7 = call i64 @ctrl_list_push_owned(i64 %t6, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.341", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.341", i64 2) to i64))
-  %t2 = call i64 @ctrl_list_push_owned(i64 %t1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.342", i64 2) to i64), i64 1)
+  %t8 = call i64 @ctrl_list_push_owned(i64 %t7, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.342", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.342", i64 2) to i64))
-  %t3 = call i64 @ctrl_list_push_owned(i64 %t2, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.343", i64 2) to i64), i64 1)
+  %t9 = call i64 @ctrl_list_push_owned(i64 %t8, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.343", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.343", i64 2) to i64))
-  %t4 = call i64 @ctrl_list_push_owned(i64 %t3, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.344", i64 2) to i64), i64 1)
+  %t10 = call i64 @ctrl_list_push_owned(i64 %t9, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.344", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.344", i64 2) to i64))
-  %t5 = call i64 @ctrl_list_push_owned(i64 %t4, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.345", i64 2) to i64), i64 1)
+  %t11 = call i64 @ctrl_list_push_owned(i64 %t10, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.345", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.345", i64 2) to i64))
-  %t6 = call i64 @ctrl_list_push_owned(i64 %t5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.346", i64 2) to i64), i64 1)
+  %t12 = call i64 @ctrl_list_push_owned(i64 %t11, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.346", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.346", i64 2) to i64))
-  %t7 = call i64 @ctrl_list_push_owned(i64 %t6, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.347", i64 2) to i64), i64 1)
+  %t13 = call i64 @ctrl_list_push_owned(i64 %t12, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.347", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.347", i64 2) to i64))
-  %t8 = call i64 @ctrl_list_push_owned(i64 %t7, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.348", i64 2) to i64), i64 1)
+  %t14 = call i64 @ctrl_list_push_owned(i64 %t13, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.348", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.348", i64 2) to i64))
-  %t9 = call i64 @ctrl_list_push_owned(i64 %t8, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.349", i64 2) to i64), i64 1)
+  %t15 = call i64 @ctrl_list_push_owned(i64 %t14, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.349", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.349", i64 2) to i64))
-  %t10 = call i64 @ctrl_list_push_owned(i64 %t9, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.350", i64 2) to i64), i64 1)
+  %t16 = call i64 @ctrl_list_push_owned(i64 %t15, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.350", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.350", i64 2) to i64))
-  %t11 = call i64 @ctrl_list_push_owned(i64 %t10, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.351", i64 2) to i64), i64 1)
+  %t17 = call i64 @ctrl_list_push_owned(i64 %t16, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.351", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.351", i64 2) to i64))
-  %t12 = call i64 @ctrl_list_push_owned(i64 %t11, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.352", i64 2) to i64), i64 1)
+  %t18 = call i64 @ctrl_list_push_owned(i64 %t17, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.352", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.352", i64 2) to i64))
-  %t13 = call i64 @ctrl_list_push_owned(i64 %t12, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.353", i64 2) to i64), i64 1)
+  %t19 = call i64 @ctrl_list_push_owned(i64 %t18, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.353", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.353", i64 2) to i64))
-  %t14 = call i64 @ctrl_list_push_owned(i64 %t13, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.354", i64 2) to i64), i64 1)
+  %t20 = call i64 @ctrl_list_push_owned(i64 %t19, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.354", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.354", i64 2) to i64))
-  %t15 = call i64 @ctrl_list_push_owned(i64 %t14, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.355", i64 2) to i64), i64 1)
+  %t21 = call i64 @ctrl_list_push_owned(i64 %t20, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.355", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.355", i64 2) to i64))
-  %t16 = call i64 @ctrl_list_push_owned(i64 %t15, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.356", i64 2) to i64), i64 1)
+  %t22 = call i64 @ctrl_list_push_owned(i64 %t21, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.356", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.356", i64 2) to i64))
-  %t17 = call i64 @ctrl_list_push_owned(i64 %t16, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.357", i64 2) to i64), i64 1)
+  %t23 = call i64 @ctrl_list_push_owned(i64 %t22, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.357", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.357", i64 2) to i64))
-  %t18 = call i64 @ctrl_list_push_owned(i64 %t17, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.358", i64 2) to i64), i64 1)
+  %t24 = call i64 @ctrl_list_push_owned(i64 %t23, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.358", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.358", i64 2) to i64))
-  %t19 = call i64 @ctrl_list_push_owned(i64 %t18, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.359", i64 2) to i64), i64 1)
+  %t25 = call i64 @ctrl_list_push_owned(i64 %t24, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.359", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.359", i64 2) to i64))
-  %t20 = call i64 @ctrl_list_push_owned(i64 %t19, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.360", i64 2) to i64), i64 1)
+  %t26 = call i64 @ctrl_list_push_owned(i64 %t25, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.360", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.360", i64 2) to i64))
-  %t21 = call i64 @ctrl_list_push_owned(i64 %t20, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.361", i64 2) to i64), i64 1)
+  %t27 = call i64 @ctrl_list_push_owned(i64 %t26, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.361", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.361", i64 2) to i64))
-  %t22 = call i64 @ctrl_list_push_owned(i64 %t21, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.362", i64 2) to i64), i64 1)
+  %t28 = call i64 @ctrl_list_push_owned(i64 %t27, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.362", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.362", i64 2) to i64))
-  %t23 = call i64 @ctrl_list_push_owned(i64 %t22, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.363", i64 2) to i64), i64 1)
+  %t29 = call i64 @ctrl_list_push_owned(i64 %t28, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.363", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.363", i64 2) to i64))
-  %t24 = call i64 @ctrl_list_push_owned(i64 %t23, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.364", i64 2) to i64), i64 1)
+  %t30 = call i64 @ctrl_list_push_owned(i64 %t29, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.364", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.364", i64 2) to i64))
-  %t25 = call i64 @ctrl_list_push_owned(i64 %t24, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.365", i64 2) to i64), i64 1)
+  %t31 = call i64 @ctrl_list_push_owned(i64 %t30, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.365", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.365", i64 2) to i64))
-  %t26 = call i64 @ctrl_list_push_owned(i64 %t25, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.366", i64 2) to i64), i64 1)
+  %t32 = call i64 @ctrl_list_push_owned(i64 %t31, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.366", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.366", i64 2) to i64))
-  %t27 = call i64 @ctrl_list_push_owned(i64 %t26, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.367", i64 2) to i64), i64 1)
+  %t33 = call i64 @ctrl_list_push_owned(i64 %t32, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.367", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.367", i64 2) to i64))
-  %t28 = call i64 @ctrl_list_push_owned(i64 %t27, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.368", i64 2) to i64), i64 1)
+  %t34 = call i64 @ctrl_list_push_owned(i64 %t33, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.368", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.368", i64 2) to i64))
-  %t29 = call i64 @ctrl_list_push_owned(i64 %t28, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.369", i64 2) to i64), i64 1)
+  %t35 = call i64 @ctrl_list_push_owned(i64 %t34, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.369", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.369", i64 2) to i64))
-  %t30 = call i64 @ctrl_list_push_owned(i64 %t29, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.370", i64 2) to i64), i64 1)
+  %t36 = call i64 @ctrl_list_push_owned(i64 %t35, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.370", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.370", i64 2) to i64))
-  %t31 = call i64 @ctrl_list_push_owned(i64 %t30, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.371", i64 2) to i64), i64 1)
+  %t37 = call i64 @ctrl_list_push_owned(i64 %t36, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.371", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.371", i64 2) to i64))
-  %t32 = call i64 @ctrl_list_push_owned(i64 %t31, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.372", i64 2) to i64), i64 1)
+  %t38 = call i64 @ctrl_list_push_owned(i64 %t37, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.372", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.372", i64 2) to i64))
-  %t33 = call i64 @ctrl_list_push_owned(i64 %t32, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.373", i64 2) to i64), i64 1)
+  %t39 = call i64 @ctrl_list_push_owned(i64 %t38, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.373", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.373", i64 2) to i64))
-  %t34 = call i64 @ctrl_list_push_owned(i64 %t33, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.374", i64 2) to i64), i64 1)
+  %t40 = call i64 @ctrl_list_push_owned(i64 %t39, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.374", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.374", i64 2) to i64))
-  %t35 = call i64 @ctrl_list_push_owned(i64 %t34, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.375", i64 2) to i64), i64 1)
+  %t41 = call i64 @ctrl_list_push_owned(i64 %t40, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.375", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.375", i64 2) to i64))
-  %t36 = call i64 @ctrl_list_push_owned(i64 %t35, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.376", i64 2) to i64), i64 1)
+  %t42 = call i64 @ctrl_list_push_owned(i64 %t41, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.376", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.376", i64 2) to i64))
-  %t37 = call i64 @ctrl_list_push_owned(i64 %t36, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.377", i64 2) to i64), i64 1)
+  %t43 = call i64 @ctrl_list_push_owned(i64 %t42, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.377", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.377", i64 2) to i64))
-  %t38 = call i64 @ctrl_list_push_owned(i64 %t37, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.378", i64 2) to i64), i64 1)
+  %t44 = call i64 @ctrl_list_push_owned(i64 %t43, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.378", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.378", i64 2) to i64))
-  %t39 = call i64 @ctrl_list_push_owned(i64 %t38, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.379", i64 2) to i64), i64 1)
+  %t45 = call i64 @ctrl_list_push_owned(i64 %t44, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.379", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.379", i64 2) to i64))
-  %t40 = call i64 @ctrl_list_push_owned(i64 %t39, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.380", i64 2) to i64), i64 1)
+  %t46 = call i64 @ctrl_list_push_owned(i64 %t45, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.380", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.380", i64 2) to i64))
-  %t41 = call i64 @ctrl_list_push_owned(i64 %t40, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.381", i64 2) to i64), i64 1)
+  %t47 = call i64 @ctrl_list_push_owned(i64 %t46, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.381", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.381", i64 2) to i64))
-  %t42 = call i64 @ctrl_list_push_owned(i64 %t41, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.382", i64 2) to i64), i64 1)
+  %t48 = call i64 @ctrl_list_push_owned(i64 %t47, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.382", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.382", i64 2) to i64))
-  %t43 = call i64 @ctrl_list_push_owned(i64 %t42, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.383", i64 2) to i64), i64 1)
+  %t49 = call i64 @ctrl_list_push_owned(i64 %t48, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.383", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.383", i64 2) to i64))
-  %t44 = call i64 @ctrl_list_push_owned(i64 %t43, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.384", i64 2) to i64), i64 1)
+  %t50 = call i64 @ctrl_list_push_owned(i64 %t49, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.384", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.384", i64 2) to i64))
-  %t45 = call i64 @ctrl_list_push_owned(i64 %t44, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.385", i64 2) to i64), i64 1)
+  %t51 = call i64 @ctrl_list_push_owned(i64 %t50, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.385", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.385", i64 2) to i64))
-  %t46 = call i64 @ctrl_list_push_owned(i64 %t45, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.386", i64 2) to i64), i64 1)
+  %t52 = call i64 @ctrl_list_push_owned(i64 %t51, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.386", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.386", i64 2) to i64))
-  %t47 = call i64 @ctrl_list_push_owned(i64 %t46, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.387", i64 2) to i64), i64 1)
+  %t53 = call i64 @ctrl_list_push_owned(i64 %t52, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.387", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.387", i64 2) to i64))
-  %t48 = call i64 @ctrl_list_push_owned(i64 %t47, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.388", i64 2) to i64), i64 1)
+  %t54 = call i64 @ctrl_list_push_owned(i64 %t53, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.388", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.388", i64 2) to i64))
-  %t49 = call i64 @ctrl_list_push_owned(i64 %t48, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.389", i64 2) to i64), i64 1)
+  %t55 = call i64 @ctrl_list_push_owned(i64 %t54, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.389", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.389", i64 2) to i64))
-  %t50 = call i64 @ctrl_list_push_owned(i64 %t49, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.390", i64 2) to i64), i64 1)
+  %t56 = call i64 @ctrl_list_push_owned(i64 %t55, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.390", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.390", i64 2) to i64))
-  %t51 = call i64 @ctrl_list_push_owned(i64 %t50, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.391", i64 2) to i64), i64 1)
+  %t57 = call i64 @ctrl_list_push_owned(i64 %t56, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.391", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.391", i64 2) to i64))
-  %t52 = call i64 @ctrl_list_push_owned(i64 %t51, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.392", i64 2) to i64), i64 1)
+  %t58 = call i64 @ctrl_list_push_owned(i64 %t57, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.392", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.392", i64 2) to i64))
-  %t53 = call i64 @ctrl_list_push_owned(i64 %t52, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.393", i64 2) to i64), i64 1)
+  %t59 = call i64 @ctrl_list_push_owned(i64 %t58, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.393", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.393", i64 2) to i64))
-  %t54 = call i64 @ctrl_list_push_owned(i64 %t53, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.394", i64 2) to i64), i64 1)
+  %t60 = call i64 @ctrl_list_push_owned(i64 %t59, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.394", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.394", i64 2) to i64))
-  %t55 = call i64 @ctrl_list_push_owned(i64 %t54, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.395", i64 2) to i64), i64 1)
+  %t61 = call i64 @ctrl_list_push_owned(i64 %t60, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.395", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.395", i64 2) to i64))
-  %t56 = call i64 @ctrl_list_push_owned(i64 %t55, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.396", i64 2) to i64), i64 1)
+  %t62 = call i64 @ctrl_list_push_owned(i64 %t61, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.396", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.396", i64 2) to i64))
-  %t57 = call i64 @ctrl_list_push_owned(i64 %t56, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.397", i64 2) to i64), i64 1)
+  %t63 = call i64 @ctrl_list_push_owned(i64 %t62, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.397", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.397", i64 2) to i64))
-  %t58 = call i64 @ctrl_list_push_owned(i64 %t57, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.398", i64 2) to i64), i64 1)
+  %t64 = call i64 @ctrl_list_push_owned(i64 %t63, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.398", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.398", i64 2) to i64))
-  %t59 = call i64 @ctrl_list_push_owned(i64 %t58, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.399", i64 2) to i64), i64 1)
+  %t65 = call i64 @ctrl_list_push_owned(i64 %t64, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.399", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.399", i64 2) to i64))
-  %t60 = call i64 @ctrl_list_push_owned(i64 %t59, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.400", i64 2) to i64), i64 1)
+  %t66 = call i64 @ctrl_list_push_owned(i64 %t65, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.400", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.400", i64 2) to i64))
-  %t61 = call i64 @ctrl_list_push_owned(i64 %t60, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.401", i64 2) to i64), i64 1)
+  %t67 = call i64 @ctrl_list_push_owned(i64 %t66, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.401", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.401", i64 2) to i64))
-  %t62 = call i64 @ctrl_list_push_owned(i64 %t61, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.402", i64 2) to i64), i64 1)
+  %t68 = call i64 @ctrl_list_push_owned(i64 %t67, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.402", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.402", i64 2) to i64))
-  %t63 = call i64 @ctrl_list_push_owned(i64 %t62, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.403", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.403", i64 2) to i64))
-  %t64 = call i64 @ctrl_list_push_owned(i64 %t63, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.404", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.404", i64 2) to i64))
-  %t65 = call i64 @ctrl_list_push_owned(i64 %t64, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.405", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.405", i64 2) to i64))
-  %t66 = call i64 @ctrl_list_push_owned(i64 %t65, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.406", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.406", i64 2) to i64))
-  %t67 = call i64 @ctrl_list_push_owned(i64 %t66, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.407", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.407", i64 2) to i64))
-  %t68 = call i64 @ctrl_list_push_owned(i64 %t67, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.408", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.408", i64 2) to i64))
-  %t69 = call i64 @ctrl_list_push_owned(i64 %t68, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.409", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.409", i64 2) to i64))
-  ret i64 %t69
+  ret i64 %t68
 }
 
 define internal tailcc i64 @"lower.declarationOf"(i64 %arg1) {
@@ -109213,13 +108564,13 @@ carry18:
   store i64 0, ptr %slot2
   %t20 = call i64 @ctrl_string_slice(i64 %t19, i64 0, i64 %t6)
   call void @ctrl_drop(i64 %t19)
-  %t21 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.410", i64 2) to i64), i64 %t20)
+  %t21 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.403", i64 2) to i64), i64 %t20)
   call void @ctrl_drop(i64 %t20)
   %t22 = call i64 @ctrl_string_append(i64 %t21, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.68", i64 2) to i64))
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.68", i64 2) to i64))
   %t23 = call tailcc i64 @"lower.words"(i64 %t16)
-  %t24 = call i64 @ctrl_string_join(i64 %t23, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.126", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.126", i64 2) to i64))
+  %t24 = call i64 @ctrl_string_join(i64 %t23, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.123", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.123", i64 2) to i64))
   call void @ctrl_drop(i64 %t23)
   %t25 = call i64 @ctrl_string_append(i64 %t22, i64 %t24)
   call void @ctrl_drop(i64 %t24)
@@ -109239,8 +108590,8 @@ entry:
 then5:
   ret i64 0
 else5:
-  %t6 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.411", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.411", i64 2) to i64))
+  %t6 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.404", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.404", i64 2) to i64))
   %t7 = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 %arg1, i64 1)
   %t8 = extractvalue { i64, i1 } %t7, 0
   %t9 = extractvalue { i64, i1 } %t7, 1
@@ -109261,10 +108612,10 @@ entry:
   store i64 %arg1, ptr %slot2
   %t3 = load i64, ptr %slot2
   store i64 0, ptr %slot2
-  %t4 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.412", i64 2) to i64), i64 %t3)
+  %t4 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.405", i64 2) to i64), i64 %t3)
   call void @ctrl_drop(i64 %t3)
-  %t5 = call i64 @ctrl_string_append(i64 %t4, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.413", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.413", i64 2) to i64))
+  %t5 = call i64 @ctrl_string_append(i64 %t4, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.406", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.406", i64 2) to i64))
   %t6 = load i64, ptr %slot2
   call void @ctrl_drop(i64 %t6)
   ret i64 %t5
@@ -109286,26 +108637,26 @@ define internal tailcc i64 @"lower.declarations"() {
 entry:
   %t1 = call tailcc i64 @"lower.runtimeNames"()
   %t2 = call tailcc i64 @"standard/list.map$oo"(i64 %t1, i64 ptrtoint (ptr getelementptr (i64, ptr @"lower.declarationOf$cell", i64 2) to i64))
-  %t3 = call i64 @ctrl_list_push_owned(i64 %t2, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.414", i64 2) to i64), i64 1)
+  %t3 = call i64 @ctrl_list_push_owned(i64 %t2, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.407", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.407", i64 2) to i64))
+  %t4 = call i64 @ctrl_list_push_owned(i64 %t3, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.408", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.408", i64 2) to i64))
+  %t5 = call i64 @ctrl_list_push_owned(i64 %t4, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.409", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.409", i64 2) to i64))
+  %t6 = call i64 @ctrl_list_push_owned(i64 %t5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.410", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.410", i64 2) to i64))
+  %t7 = call i64 @ctrl_list_push_owned(i64 %t6, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.411", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.411", i64 2) to i64))
+  %t8 = call i64 @ctrl_list_push_owned(i64 %t7, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.412", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.412", i64 2) to i64))
+  %t9 = call i64 @ctrl_list_push_owned(i64 %t8, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.413", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.413", i64 2) to i64))
+  %t10 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.414", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.414", i64 2) to i64))
-  %t4 = call i64 @ctrl_list_push_owned(i64 %t3, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.415", i64 2) to i64), i64 1)
+  %t11 = call i64 @ctrl_list_push_owned(i64 %t10, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.415", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.415", i64 2) to i64))
-  %t5 = call i64 @ctrl_list_push_owned(i64 %t4, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.416", i64 2) to i64), i64 1)
+  %t12 = call i64 @ctrl_list_push_owned(i64 %t11, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.416", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.416", i64 2) to i64))
-  %t6 = call i64 @ctrl_list_push_owned(i64 %t5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.417", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.417", i64 2) to i64))
-  %t7 = call i64 @ctrl_list_push_owned(i64 %t6, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.418", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.418", i64 2) to i64))
-  %t8 = call i64 @ctrl_list_push_owned(i64 %t7, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.419", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.419", i64 2) to i64))
-  %t9 = call i64 @ctrl_list_push_owned(i64 %t8, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.420", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.420", i64 2) to i64))
-  %t10 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.421", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.421", i64 2) to i64))
-  %t11 = call i64 @ctrl_list_push_owned(i64 %t10, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.422", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.422", i64 2) to i64))
-  %t12 = call i64 @ctrl_list_push_owned(i64 %t11, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.423", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.423", i64 2) to i64))
   %t13 = call tailcc i64 @"standard/list.map$oo"(i64 %t12, i64 ptrtoint (ptr getelementptr (i64, ptr @"lower.overflowDeclaration$cell", i64 2) to i64))
   %t14 = call i64 @ctrl_list_concat_owned(i64 %t9, i64 %t13)
   call void @ctrl_drop(i64 %t13)
@@ -109550,7 +108901,7 @@ carry68:
   %t71 = load i64, ptr %slot23
   call void @ctrl_dup(i64 %t71)
   call void @ctrl_dup(i64 %ev3)
-  %t72 = call tailcc i64 @"world.scopeOf"(i64 %ev3, i64 %t71, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.250", i64 2) to i64))
+  %t72 = call tailcc i64 @"world.scopeOf"(i64 %ev3, i64 %t71, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.245", i64 2) to i64))
   %t73 = load i64, ptr @ctrl_unwinding
   %t74 = icmp ne i64 %t73, 0
   br i1 %t74, label %leave75, label %carry75
@@ -109577,7 +108928,7 @@ carry75:
   %t85 = load i64, ptr %t84
   call void @ctrl_dup(i64 %t85)
   call void @ctrl_drop(i64 %t82)
-  %t86 = call tailcc i64 @"lower.lookup"(i64 %t85, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.250", i64 2) to i64))
+  %t86 = call tailcc i64 @"lower.lookup"(i64 %t85, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.245", i64 2) to i64))
   store i64 %t86, ptr %slot87
   %t88 = load i64, ptr %slot23
   call void @ctrl_dup(i64 %t88)
@@ -109658,7 +109009,7 @@ carry120:
   %t128 = load i64, ptr %slot87
   store i64 0, ptr %slot87
   %t129 = call tailcc i64 @"lower.symbol"(i64 %t128)
-  %t130 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.424", i64 2) to i64), i64 %t129)
+  %t130 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.417", i64 2) to i64), i64 %t129)
   call void @ctrl_drop(i64 %t129)
   %t131 = call i64 @ctrl_string_append(i64 %t130, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.68", i64 2) to i64))
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.68", i64 2) to i64))
@@ -109667,8 +109018,8 @@ carry120:
   %t133 = call tailcc i64 @"lower.parameters"(i64 %t132)
   %t134 = call i64 @ctrl_string_append(i64 %t131, i64 %t133)
   call void @ctrl_drop(i64 %t133)
-  %t135 = call i64 @ctrl_string_append(i64 %t134, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.425", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.425", i64 2) to i64))
+  %t135 = call i64 @ctrl_string_append(i64 %t134, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.418", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.418", i64 2) to i64))
   %t136 = load i64, ptr %slot127
   call void @ctrl_drop(i64 %t136)
   %t137 = load i64, ptr %slot103
@@ -109693,20 +109044,20 @@ unwind:
 
 define internal tailcc i64 @"lower.fiberStart"() {
 entry:
-  %t1 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.426", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.426", i64 2) to i64))
-  %t2 = call i64 @ctrl_list_push_owned(i64 %t1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.427", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.427", i64 2) to i64))
-  %t3 = call i64 @ctrl_list_push_owned(i64 %t2, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.428", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.428", i64 2) to i64))
-  %t4 = call i64 @ctrl_list_push_owned(i64 %t3, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.429", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.429", i64 2) to i64))
-  %t5 = call i64 @ctrl_list_push_owned(i64 %t4, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.430", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.430", i64 2) to i64))
-  %t6 = call i64 @ctrl_list_push_owned(i64 %t5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.431", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.431", i64 2) to i64))
-  %t7 = call i64 @ctrl_list_push_owned(i64 %t6, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.432", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.432", i64 2) to i64))
+  %t1 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.419", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.419", i64 2) to i64))
+  %t2 = call i64 @ctrl_list_push_owned(i64 %t1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.420", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.420", i64 2) to i64))
+  %t3 = call i64 @ctrl_list_push_owned(i64 %t2, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.421", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.421", i64 2) to i64))
+  %t4 = call i64 @ctrl_list_push_owned(i64 %t3, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.422", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.422", i64 2) to i64))
+  %t5 = call i64 @ctrl_list_push_owned(i64 %t4, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.423", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.423", i64 2) to i64))
+  %t6 = call i64 @ctrl_list_push_owned(i64 %t5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.424", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.424", i64 2) to i64))
+  %t7 = call i64 @ctrl_list_push_owned(i64 %t6, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.425", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.425", i64 2) to i64))
   %t8 = call i64 @ctrl_list_push_owned(i64 %t7, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.67", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.67", i64 2) to i64))
   %t9 = call i64 @ctrl_list_push_owned(i64 %t8, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.0", i64 2) to i64), i64 1)
@@ -109728,8 +109079,8 @@ entry:
   %t6 = load i64, ptr %t5
   call void @ctrl_dup(i64 %t6)
   call void @ctrl_drop(i64 %t3)
-  %t7 = call i64 @ctrl_list_contains(i64 %t6, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.117", i64 2) to i64), i64 2)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.117", i64 2) to i64))
+  %t7 = call i64 @ctrl_list_contains(i64 %t6, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.114", i64 2) to i64), i64 2)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.114", i64 2) to i64))
   call void @ctrl_drop(i64 %t6)
   %t8 = load i64, ptr %slot2
   call void @ctrl_drop(i64 %t8)
@@ -109738,18 +109089,18 @@ entry:
 
 define internal tailcc i64 @"lower.taskCall"() {
 entry:
-  %t1 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.433", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.433", i64 2) to i64))
-  %t2 = call i64 @ctrl_list_push_owned(i64 %t1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.427", i64 2) to i64), i64 1)
+  %t1 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.426", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.426", i64 2) to i64))
+  %t2 = call i64 @ctrl_list_push_owned(i64 %t1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.420", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.420", i64 2) to i64))
+  %t3 = call i64 @ctrl_list_push_owned(i64 %t2, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.421", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.421", i64 2) to i64))
+  %t4 = call i64 @ctrl_list_push_owned(i64 %t3, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.422", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.422", i64 2) to i64))
+  %t5 = call i64 @ctrl_list_push_owned(i64 %t4, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.423", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.423", i64 2) to i64))
+  %t6 = call i64 @ctrl_list_push_owned(i64 %t5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.427", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.427", i64 2) to i64))
-  %t3 = call i64 @ctrl_list_push_owned(i64 %t2, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.428", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.428", i64 2) to i64))
-  %t4 = call i64 @ctrl_list_push_owned(i64 %t3, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.429", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.429", i64 2) to i64))
-  %t5 = call i64 @ctrl_list_push_owned(i64 %t4, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.430", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.430", i64 2) to i64))
-  %t6 = call i64 @ctrl_list_push_owned(i64 %t5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.434", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.434", i64 2) to i64))
   %t7 = call i64 @ctrl_list_push_owned(i64 %t6, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.67", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.67", i64 2) to i64))
   %t8 = call i64 @ctrl_list_push_owned(i64 %t7, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.0", i64 2) to i64), i64 1)
@@ -110840,9 +110191,9 @@ entry:
   %t2 = icmp ne i64 %arg1, 0
   br i1 %t2, label %then3, label %else3
 then3:
-  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.435", i64 2) to i64)
+  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.428", i64 2) to i64)
 else3:
-  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.436", i64 2) to i64)
+  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.429", i64 2) to i64)
 }
 
 define internal tailcc i64 @"lower.maskOf"(i64 %arg1, i64 %arg2, i64 %arg3) {
@@ -111545,7 +110896,7 @@ entry:
   %t15 = load i64, ptr %slot13
   call void @ctrl_dup(i64 %t15)
   call void @ctrl_dup(i64 %ev1)
-  %t16 = call tailcc i64 @"lower.temps"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.437", i64 2) to i64), i64 %t15)
+  %t16 = call tailcc i64 @"lower.temps"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.430", i64 2) to i64), i64 %t15)
   %t17 = load i64, ptr @ctrl_unwinding
   %t18 = icmp ne i64 %t17, 0
   br i1 %t18, label %leave19, label %carry19
@@ -111570,7 +110921,7 @@ carry19:
   %t26 = load i64, ptr %slot11
   call void @ctrl_dup(i64 %t26)
   call void @ctrl_dup(i64 %ev1)
-  %t27 = call tailcc i64 @"lower.temps"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.438", i64 2) to i64), i64 %t26)
+  %t27 = call tailcc i64 @"lower.temps"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.431", i64 2) to i64), i64 %t26)
   %t28 = load i64, ptr @ctrl_unwinding
   %t29 = icmp ne i64 %t28, 0
   br i1 %t29, label %leave30, label %carry30
@@ -112116,7 +111467,7 @@ entry:
   %t6 = call i64 @ctrl_object(i64 24, i64 7)
   %t7 = inttoptr i64 %t6 to ptr
   %t8 = getelementptr i64, ptr %t7, i64 0
-  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.439", i64 2) to i64), ptr %t8
+  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.432", i64 2) to i64), ptr %t8
   %t9 = inttoptr i64 %t6 to ptr
   %t10 = getelementptr i64, ptr %t9, i64 1
   store i64 0, ptr %t10
@@ -113344,7 +112695,7 @@ entry:
 then7:
   %t8 = load i64, ptr %slot5
   store i64 0, ptr %slot5
-  %t9 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.440", i64 2) to i64), i64 %t8)
+  %t9 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.433", i64 2) to i64), i64 %t8)
   call void @ctrl_drop(i64 %t8)
   %t10 = call i64 @ctrl_string_append(i64 %t9, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.69", i64 2) to i64))
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.69", i64 2) to i64))
@@ -113356,7 +112707,7 @@ then7:
 else7:
   %t13 = load i64, ptr %slot4
   store i64 0, ptr %slot4
-  %t14 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.441", i64 2) to i64), i64 %t13)
+  %t14 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.434", i64 2) to i64), i64 %t13)
   call void @ctrl_drop(i64 %t13)
   %t15 = load i64, ptr %slot5
   call void @ctrl_drop(i64 %t15)
@@ -113482,7 +112833,7 @@ entry:
   call void @ctrl_dup(i64 %t12)
   %t13 = load i64, ptr %slot9
   store i64 0, ptr %slot9
-  %t14 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.442", i64 2) to i64), i64 %t13)
+  %t14 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.435", i64 2) to i64), i64 %t13)
   call void @ctrl_drop(i64 %t13)
   %t15 = call i64 @ctrl_list_push_owned(i64 %t12, i64 %t14, i64 1)
   call void @ctrl_drop(i64 %t14)
@@ -113781,7 +113132,7 @@ entry:
   store i64 0, ptr %t11
   %t12 = inttoptr i64 %t9 to ptr
   %t13 = getelementptr i64, ptr %t12, i64 1
-  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.439", i64 2) to i64), ptr %t13
+  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.432", i64 2) to i64), ptr %t13
   %t14 = call i64 @ctrl_list_push_owned(i64 0, i64 %t9, i64 1)
   call void @ctrl_drop(i64 %t9)
   %t15 = call i64 @ctrl_object(i64 8, i64 1)
@@ -114141,16 +113492,16 @@ entry:
   store i64 %arg2, ptr %slot3
   %t4 = load i64, ptr %slot3
   call void @ctrl_dup(i64 %t4)
-  %t5 = call i64 @ctrl_string_equal(i64 %t4, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.246", i64 2) to i64))
+  %t5 = call i64 @ctrl_string_equal(i64 %t4, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.241", i64 2) to i64))
   %t6 = xor i64 %t5, 1
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.246", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.241", i64 2) to i64))
   call void @ctrl_drop(i64 %t4)
   %t7 = icmp ne i64 %t6, 0
   br i1 %t7, label %then8, label %else8
 then8:
   %t9 = load i64, ptr %slot3
   store i64 0, ptr %slot3
-  %t10 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.443", i64 2) to i64), i64 %t9)
+  %t10 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.436", i64 2) to i64), i64 %t9)
   call void @ctrl_drop(i64 %t9)
   %t11 = call i64 @ctrl_string_append(i64 %t10, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.69", i64 2) to i64))
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.69", i64 2) to i64))
@@ -114182,16 +113533,16 @@ entry:
   store i64 %arg2, ptr %slot3
   %t4 = load i64, ptr %slot3
   call void @ctrl_dup(i64 %t4)
-  %t5 = call i64 @ctrl_string_equal(i64 %t4, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.246", i64 2) to i64))
+  %t5 = call i64 @ctrl_string_equal(i64 %t4, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.241", i64 2) to i64))
   %t6 = xor i64 %t5, 1
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.246", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.241", i64 2) to i64))
   call void @ctrl_drop(i64 %t4)
   %t7 = icmp ne i64 %t6, 0
   br i1 %t7, label %then8, label %else8
 then8:
   %t9 = load i64, ptr %slot3
   store i64 0, ptr %slot3
-  %t10 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.444", i64 2) to i64), i64 %t9)
+  %t10 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.437", i64 2) to i64), i64 %t9)
   call void @ctrl_drop(i64 %t9)
   %t11 = call i64 @ctrl_string_append(i64 %t10, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.69", i64 2) to i64))
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.69", i64 2) to i64))
@@ -114457,7 +113808,7 @@ fits31:
   store i64 %t37, ptr %slot38
   %t39 = load i64, ptr %slot35
   store i64 0, ptr %slot35
-  %t40 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.445", i64 2) to i64), i64 %t39)
+  %t40 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.438", i64 2) to i64), i64 %t39)
   call void @ctrl_drop(i64 %t39)
   call void @ctrl_dup(i64 %ev1)
   %t41 = call tailcc i64 @"lower.value"(i64 %ev1, i64 %t40)
@@ -114694,8 +114045,8 @@ entry:
   %t2 = icmp ne i64 %arg1, 0
   br i1 %t2, label %then3, label %else3
 then3:
-  %t4 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.446", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.446", i64 2) to i64))
+  %t4 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.439", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.439", i64 2) to i64))
   ret i64 %t4
 else3:
   ret i64 0
@@ -114706,10 +114057,10 @@ entry:
   %t2 = icmp ne i64 %arg1, 0
   br i1 %t2, label %then3, label %else3
 then3:
-  %t4 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.447", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.447", i64 2) to i64))
-  %t5 = call i64 @ctrl_list_push_owned(i64 %t4, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.448", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.448", i64 2) to i64))
+  %t4 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.440", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.440", i64 2) to i64))
+  %t5 = call i64 @ctrl_list_push_owned(i64 %t4, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.441", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.441", i64 2) to i64))
   ret i64 %t5
 else3:
   ret i64 0
@@ -114726,7 +114077,7 @@ entry:
   %t8 = load i64, ptr %slot5
   store i64 0, ptr %slot5
   %t9 = call tailcc i64 @"lower.symbol"(i64 %t8)
-  %t10 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.449", i64 2) to i64), i64 %t9)
+  %t10 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.442", i64 2) to i64), i64 %t9)
   call void @ctrl_drop(i64 %t9)
   %t11 = call i64 @ctrl_string_append(i64 %t10, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.68", i64 2) to i64))
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.68", i64 2) to i64))
@@ -114740,10 +114091,10 @@ entry:
   %t16 = call i64 @ctrl_string_join(i64 %t15, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.48", i64 2) to i64))
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.48", i64 2) to i64))
   call void @ctrl_drop(i64 %t15)
-  %t17 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.450", i64 2) to i64), i64 %t16)
+  %t17 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.443", i64 2) to i64), i64 %t16)
   call void @ctrl_drop(i64 %t16)
-  %t18 = call i64 @ctrl_string_append(i64 %t17, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.451", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.451", i64 2) to i64))
+  %t18 = call i64 @ctrl_string_append(i64 %t17, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.444", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.444", i64 2) to i64))
   %t19 = call i64 @ctrl_string_append(i64 %t14, i64 %t18)
   call void @ctrl_drop(i64 %t18)
   %t20 = inttoptr i64 %ev1 to ptr
@@ -114806,7 +114157,7 @@ fits24:
   %t29 = call i64 @ctrl_reuse(i64 %t28)
   store i64 %t29, ptr %slot30
   %t31 = call i64 @ctrl_integer_to_string(i64 %t27)
-  %t32 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.452", i64 2) to i64), i64 %t31)
+  %t32 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.445", i64 2) to i64), i64 %t31)
   call void @ctrl_drop(i64 %t31)
   %t33 = load i64, ptr %slot30
   call void @ctrl_drop(i64 %t33)
@@ -114861,14 +114212,14 @@ entry:
   %t14 = icmp ne i64 %t13, 0
   br i1 %t14, label %leave15, label %carry15
 leave15:
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.452", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.445", i64 2) to i64))
   %t16 = load i64, ptr %slot3
   call void @ctrl_drop(i64 %t16)
   call void @ctrl_drop(i64 %ev1)
   br label %unwind
 carry15:
   %t17 = call i64 @ctrl_integer_to_string(i64 %t12)
-  %t18 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.452", i64 2) to i64), i64 %t17)
+  %t18 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.445", i64 2) to i64), i64 %t17)
   call void @ctrl_drop(i64 %t17)
   store i64 %t18, ptr %slot19
   %t20 = load i64, ptr %slot3
@@ -114888,8 +114239,8 @@ carry25:
   %t28 = load i64, ptr %slot19
   call void @ctrl_dup(i64 %t28)
   %t29 = call tailcc i64 @"lower.symbol"(i64 %t28)
-  %t30 = call i64 @ctrl_string_append(i64 %t29, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.453", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.453", i64 2) to i64))
+  %t30 = call i64 @ctrl_string_append(i64 %t29, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.446", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.446", i64 2) to i64))
   %t31 = load i64, ptr %slot27
   call void @ctrl_dup(i64 %t31)
   %t32 = call i64 @ctrl_string_append(i64 %t30, i64 %t31)
@@ -114899,16 +114250,16 @@ carry25:
   %t34 = call i64 @ctrl_string_length(i64 %t33)
   call void @ctrl_drop(i64 %t33)
   %t35 = call i64 @ctrl_integer_to_string(i64 %t34)
-  %t36 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.454", i64 2) to i64), i64 %t35)
+  %t36 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.447", i64 2) to i64), i64 %t35)
   call void @ctrl_drop(i64 %t35)
-  %t37 = call i64 @ctrl_string_append(i64 %t36, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.455", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.455", i64 2) to i64))
+  %t37 = call i64 @ctrl_string_append(i64 %t36, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.448", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.448", i64 2) to i64))
   %t38 = load i64, ptr %slot27
   store i64 0, ptr %slot27
   %t39 = call i64 @ctrl_string_append(i64 %t37, i64 %t38)
   call void @ctrl_drop(i64 %t38)
-  %t40 = call i64 @ctrl_string_append(i64 %t39, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.456", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.456", i64 2) to i64))
+  %t40 = call i64 @ctrl_string_append(i64 %t39, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.449", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.449", i64 2) to i64))
   %t41 = call i64 @ctrl_string_append(i64 %t32, i64 %t40)
   call void @ctrl_drop(i64 %t40)
   %t42 = load i64, ptr %slot3
@@ -114917,8 +114268,8 @@ carry25:
   %t44 = call i64 @ctrl_string_join(i64 %t43, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.0", i64 2) to i64))
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.0", i64 2) to i64))
   call void @ctrl_drop(i64 %t43)
-  %t45 = call i64 @ctrl_string_append(i64 %t44, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.457", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.457", i64 2) to i64))
+  %t45 = call i64 @ctrl_string_append(i64 %t44, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.450", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.450", i64 2) to i64))
   %t46 = call i64 @ctrl_string_append(i64 %t41, i64 %t45)
   call void @ctrl_drop(i64 %t45)
   %t47 = inttoptr i64 %ev1 to ptr
@@ -115113,8 +114464,8 @@ stop5:
   call void @ctrl_overflow()
   unreachable
 carry5:
-  %t6 = call i64 @ctrl_string_slice(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.458", i64 2) to i64), i64 %arg1, i64 %t3)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.458", i64 2) to i64))
+  %t6 = call i64 @ctrl_string_slice(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.451", i64 2) to i64), i64 %arg1, i64 %t3)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.451", i64 2) to i64))
   ret i64 %t6
 }
 
@@ -115175,8 +114526,8 @@ carry34:
   %t37 = load i64, ptr %slot4
   call void @ctrl_dup(i64 %t37)
   %t38 = call tailcc i64 @"lower.symbol"(i64 %t37)
-  %t39 = call i64 @ctrl_string_append(i64 %t38, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.459", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.459", i64 2) to i64))
+  %t39 = call i64 @ctrl_string_append(i64 %t38, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.452", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.452", i64 2) to i64))
   %t40 = load i64, ptr %slot5
   call void @ctrl_dup(i64 %t40)
   %t41 = call i64 @ctrl_list_length(i64 %t40)
@@ -115192,12 +114543,12 @@ carry45:
   %t46 = call i64 @ctrl_integer_to_string(i64 %t43)
   %t47 = call i64 @ctrl_string_append(i64 %t39, i64 %t46)
   call void @ctrl_drop(i64 %t46)
-  %t48 = call i64 @ctrl_string_append(i64 %t47, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.460", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.460", i64 2) to i64))
-  %t49 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.461", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.461", i64 2) to i64))
-  %t50 = call i64 @ctrl_list_push_owned(i64 %t49, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.246", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.246", i64 2) to i64))
+  %t48 = call i64 @ctrl_string_append(i64 %t47, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.453", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.453", i64 2) to i64))
+  %t49 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.454", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.454", i64 2) to i64))
+  %t50 = call i64 @ctrl_list_push_owned(i64 %t49, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.241", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.241", i64 2) to i64))
   %t51 = load i64, ptr %slot5
   store i64 0, ptr %slot5
   %t52 = call i64 @ctrl_list_concat_owned(i64 %t50, i64 %t51)
@@ -115254,7 +114605,7 @@ then6:
   ret i64 0
 else6:
   %t7 = call i64 @ctrl_integer_to_string(i64 %arg1)
-  %t8 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.462", i64 2) to i64), i64 %t7)
+  %t8 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.455", i64 2) to i64), i64 %t7)
   call void @ctrl_drop(i64 %t7)
   %t9 = call i64 @ctrl_list_push_owned(i64 0, i64 %t8, i64 1)
   call void @ctrl_drop(i64 %t8)
@@ -115282,8 +114633,8 @@ entry:
   store i64 %arg3, ptr %slot5
   %t6 = load i64, ptr %slot5
   call void @ctrl_dup(i64 %t6)
-  %t7 = call i64 @ctrl_string_append(i64 %t6, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.463", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.463", i64 2) to i64))
+  %t7 = call i64 @ctrl_string_append(i64 %t6, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.456", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.456", i64 2) to i64))
   store i64 %t7, ptr %slot8
   %t9 = load i64, ptr %slot8
   call void @ctrl_dup(i64 %t9)
@@ -115345,8 +114696,8 @@ carry42:
   store i64 %t43, ptr %slot44
   %t45 = load i64, ptr %slot8
   call void @ctrl_dup(i64 %t45)
-  %t46 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.464", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.464", i64 2) to i64))
+  %t46 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.457", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.457", i64 2) to i64))
   %t47 = load i64, ptr %slot44
   call void @ctrl_dup(i64 %t47)
   %t48 = call i64 @ctrl_list_concat_owned(i64 %t46, i64 %t47)
@@ -115354,7 +114705,7 @@ carry42:
   %t49 = load i64, ptr %slot5
   call void @ctrl_dup(i64 %t49)
   %t50 = call tailcc i64 @"lower.symbol"(i64 %t49)
-  %t51 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.465", i64 2) to i64), i64 %t50)
+  %t51 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.458", i64 2) to i64), i64 %t50)
   call void @ctrl_drop(i64 %t50)
   %t52 = call i64 @ctrl_string_append(i64 %t51, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.68", i64 2) to i64))
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.68", i64 2) to i64))
@@ -115367,8 +114718,8 @@ carry42:
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.69", i64 2) to i64))
   %t57 = call i64 @ctrl_list_push_owned(i64 0, i64 %t56, i64 1)
   call void @ctrl_drop(i64 %t56)
-  %t58 = call i64 @ctrl_list_push_owned(i64 %t57, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.466", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.466", i64 2) to i64))
+  %t58 = call i64 @ctrl_list_push_owned(i64 %t57, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.459", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.459", i64 2) to i64))
   call void @ctrl_dup(i64 %ev1)
   %t59 = call tailcc i64 @"lower.emitDefinition"(i64 %ev1, i64 %t45, i64 %t48, i64 %t58)
   %t60 = load i64, ptr @ctrl_unwinding
@@ -115420,8 +114771,8 @@ else26:
 done26:
   %t84 = load i64, ptr %slot5
   store i64 0, ptr %slot5
-  %t85 = call i64 @ctrl_string_append(i64 %t84, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.467", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.467", i64 2) to i64))
+  %t85 = call i64 @ctrl_string_append(i64 %t84, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.460", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.460", i64 2) to i64))
   %t86 = load i64, ptr %slot8
   store i64 0, ptr %slot8
   %t87 = call tailcc i64 @"lower.codeAddress"(i64 %t86)
@@ -115585,15 +114936,15 @@ else9:
   br label %done9
 done9:
   %t11 = call i64 @ctrl_integer_to_string(i64 %arg2)
-  %t12 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.468", i64 2) to i64), i64 %t11)
+  %t12 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.461", i64 2) to i64), i64 %t11)
   call void @ctrl_drop(i64 %t11)
   store i64 %t12, ptr %slot13
   %t14 = load i64, ptr %slot13
   call void @ctrl_dup(i64 %t14)
-  %t15 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.442", i64 2) to i64), i64 %t14)
+  %t15 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.435", i64 2) to i64), i64 %t14)
   call void @ctrl_drop(i64 %t14)
-  %t16 = call i64 @ctrl_string_append(i64 %t15, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.469", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.469", i64 2) to i64))
+  %t16 = call i64 @ctrl_string_append(i64 %t15, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.462", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.462", i64 2) to i64))
   %t17 = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %arg2, i64 1)
   %t18 = extractvalue { i64, i1 } %t17, 0
   %t19 = extractvalue { i64, i1 } %t17, 1
@@ -115611,10 +114962,10 @@ carry20:
   call void @ctrl_dup(i64 %t24)
   %t25 = call i64 @ctrl_list_get(i64 %t24, i64 %arg2)
   call void @ctrl_drop(i64 %t24)
-  %t26 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.470", i64 2) to i64), i64 %t25)
+  %t26 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.463", i64 2) to i64), i64 %t25)
   call void @ctrl_drop(i64 %t25)
-  %t27 = call i64 @ctrl_string_append(i64 %t26, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.471", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.471", i64 2) to i64))
+  %t27 = call i64 @ctrl_string_append(i64 %t26, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.464", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.464", i64 2) to i64))
   %t28 = load i64, ptr %slot13
   store i64 0, ptr %slot13
   %t29 = call i64 @ctrl_string_append(i64 %t27, i64 %t28)
@@ -115653,10 +115004,10 @@ entry:
   %t6 = call i64 @ctrl_list_length(i64 %t5)
   call void @ctrl_drop(i64 %t5)
   %t7 = call i64 @ctrl_integer_to_string(i64 %arg2)
-  %t8 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.472", i64 2) to i64), i64 %t7)
+  %t8 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.465", i64 2) to i64), i64 %t7)
   call void @ctrl_drop(i64 %t7)
-  %t9 = call i64 @ctrl_string_append(i64 %t8, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.473", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.473", i64 2) to i64))
+  %t9 = call i64 @ctrl_string_append(i64 %t8, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.466", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.466", i64 2) to i64))
   %t10 = load i64, ptr %slot4
   call void @ctrl_dup(i64 %t10)
   %t11 = call tailcc i64 @"lower.flagLetters"(i64 %t10)
@@ -115665,8 +115016,8 @@ entry:
   store i64 %t12, ptr %slot13
   %t14 = load i64, ptr %slot13
   call void @ctrl_dup(i64 %t14)
-  %t15 = call i64 @ctrl_string_append(i64 %t14, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.463", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.463", i64 2) to i64))
+  %t15 = call i64 @ctrl_string_append(i64 %t14, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.456", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.456", i64 2) to i64))
   store i64 %t15, ptr %slot16
   %t17 = load i64, ptr %slot16
   call void @ctrl_dup(i64 %t17)
@@ -115724,8 +115075,8 @@ carry46:
   store i64 %t50, ptr %slot51
   %t52 = load i64, ptr %slot16
   call void @ctrl_dup(i64 %t52)
-  %t53 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.464", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.464", i64 2) to i64))
+  %t53 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.457", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.457", i64 2) to i64))
   %t54 = load i64, ptr %slot51
   call void @ctrl_dup(i64 %t54)
   %t55 = call i64 @ctrl_list_concat_owned(i64 %t53, i64 %t54)
@@ -115747,10 +115098,10 @@ stop63:
   unreachable
 carry63:
   %t64 = call i64 @ctrl_integer_to_string(i64 %t61)
-  %t65 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.474", i64 2) to i64), i64 %t64)
+  %t65 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.467", i64 2) to i64), i64 %t64)
   call void @ctrl_drop(i64 %t64)
-  %t66 = call i64 @ctrl_string_append(i64 %t65, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.475", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.475", i64 2) to i64))
+  %t66 = call i64 @ctrl_string_append(i64 %t65, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.468", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.468", i64 2) to i64))
   %t67 = load i64, ptr %slot4
   store i64 0, ptr %slot4
   %t68 = call tailcc i64 @"lower.maskOf"(i64 %t67, i64 2, i64 0)
@@ -115761,13 +115112,13 @@ carry63:
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.69", i64 2) to i64))
   %t72 = call i64 @ctrl_list_push_owned(i64 0, i64 %t71, i64 1)
   call void @ctrl_drop(i64 %t71)
-  %t73 = call i64 @ctrl_list_push_owned(i64 %t72, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.476", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.476", i64 2) to i64))
+  %t73 = call i64 @ctrl_list_push_owned(i64 %t72, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.469", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.469", i64 2) to i64))
   %t74 = call i64 @ctrl_integer_to_string(i64 %arg2)
-  %t75 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.470", i64 2) to i64), i64 %t74)
+  %t75 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.463", i64 2) to i64), i64 %t74)
   call void @ctrl_drop(i64 %t74)
-  %t76 = call i64 @ctrl_string_append(i64 %t75, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.477", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.477", i64 2) to i64))
+  %t76 = call i64 @ctrl_string_append(i64 %t75, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.470", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.470", i64 2) to i64))
   %t77 = call i64 @ctrl_list_push_owned(i64 %t73, i64 %t76, i64 1)
   call void @ctrl_drop(i64 %t76)
   %t78 = load i64, ptr %slot51
@@ -115775,8 +115126,8 @@ carry63:
   %t79 = call tailcc i64 @"lower.fieldStores"(i64 %t78, i64 0)
   %t80 = call i64 @ctrl_list_concat_owned(i64 %t77, i64 %t79)
   call void @ctrl_drop(i64 %t79)
-  %t81 = call i64 @ctrl_list_push_owned(i64 %t80, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.478", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.478", i64 2) to i64))
+  %t81 = call i64 @ctrl_list_push_owned(i64 %t80, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.471", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.471", i64 2) to i64))
   call void @ctrl_dup(i64 %ev1)
   %t82 = call tailcc i64 @"lower.emitDefinition"(i64 %ev1, i64 %t52, i64 %t55, i64 %t81)
   %t83 = load i64, ptr @ctrl_unwinding
@@ -115802,8 +115153,8 @@ else34:
 done34:
   %t91 = load i64, ptr %slot13
   store i64 0, ptr %slot13
-  %t92 = call i64 @ctrl_string_append(i64 %t91, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.467", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.467", i64 2) to i64))
+  %t92 = call i64 @ctrl_string_append(i64 %t91, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.460", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.460", i64 2) to i64))
   %t93 = load i64, ptr %slot16
   store i64 0, ptr %slot16
   %t94 = call tailcc i64 @"lower.codeAddress"(i64 %t93)
@@ -115831,15 +115182,15 @@ entry:
   store i64 %arg2, ptr %slot4
   %t5 = load i64, ptr %slot3
   call void @ctrl_dup(i64 %t5)
-  %t6 = call i64 @ctrl_string_equal(i64 %t5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.479", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.479", i64 2) to i64))
+  %t6 = call i64 @ctrl_string_equal(i64 %t5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.472", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.472", i64 2) to i64))
   call void @ctrl_drop(i64 %t5)
   %t7 = icmp ne i64 %t6, 0
   br i1 %t7, label %then8, label %else8
 then8:
   %t9 = load i64, ptr %slot4
   store i64 0, ptr %slot4
-  %t10 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.480", i64 2) to i64), i64 %t9)
+  %t10 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.473", i64 2) to i64), i64 %t9)
   call void @ctrl_drop(i64 %t9)
   %t11 = load i64, ptr %slot4
   call void @ctrl_drop(i64 %t11)
@@ -115850,16 +115201,16 @@ else8:
   br label %done8
 done8:
   %t13 = load i64, ptr %slot3
-  store i64 0, ptr %slot3
-  %t14 = call i64 @ctrl_string_equal(i64 %t13, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.481", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.481", i64 2) to i64))
+  call void @ctrl_dup(i64 %t13)
+  %t14 = call i64 @ctrl_string_equal(i64 %t13, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.474", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.474", i64 2) to i64))
   call void @ctrl_drop(i64 %t13)
   %t15 = icmp ne i64 %t14, 0
   br i1 %t15, label %then16, label %else16
 then16:
   %t17 = load i64, ptr %slot4
   store i64 0, ptr %slot4
-  %t18 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.482", i64 2) to i64), i64 %t17)
+  %t18 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.475", i64 2) to i64), i64 %t17)
   call void @ctrl_drop(i64 %t17)
   %t19 = load i64, ptr %slot4
   call void @ctrl_drop(i64 %t19)
@@ -115869,15 +115220,35 @@ then16:
 else16:
   br label %done16
 done16:
-  %t21 = load i64, ptr %slot4
-  store i64 0, ptr %slot4
-  %t22 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.483", i64 2) to i64), i64 %t21)
+  %t21 = load i64, ptr %slot3
+  store i64 0, ptr %slot3
+  %t22 = call i64 @ctrl_string_equal(i64 %t21, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.476", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.476", i64 2) to i64))
   call void @ctrl_drop(i64 %t21)
-  %t23 = load i64, ptr %slot4
-  call void @ctrl_drop(i64 %t23)
-  %t24 = load i64, ptr %slot3
-  call void @ctrl_drop(i64 %t24)
-  ret i64 %t22
+  %t23 = icmp ne i64 %t22, 0
+  br i1 %t23, label %then24, label %else24
+then24:
+  %t25 = load i64, ptr %slot4
+  store i64 0, ptr %slot4
+  %t26 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.477", i64 2) to i64), i64 %t25)
+  call void @ctrl_drop(i64 %t25)
+  %t27 = load i64, ptr %slot4
+  call void @ctrl_drop(i64 %t27)
+  %t28 = load i64, ptr %slot3
+  call void @ctrl_drop(i64 %t28)
+  ret i64 %t26
+else24:
+  br label %done24
+done24:
+  %t29 = load i64, ptr %slot4
+  store i64 0, ptr %slot4
+  %t30 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.478", i64 2) to i64), i64 %t29)
+  call void @ctrl_drop(i64 %t29)
+  %t31 = load i64, ptr %slot4
+  call void @ctrl_drop(i64 %t31)
+  %t32 = load i64, ptr %slot3
+  call void @ctrl_drop(i64 %t32)
+  ret i64 %t30
 }
 
 define internal tailcc i64 @"lower.externalEvidence"(i64 %ev1, i64 %ev2, i64 %arg3, i64 %arg4) {
@@ -115942,10 +115313,10 @@ chosen15:
   %t30 = load i64, ptr %t29
   call void @ctrl_dup(i64 %t30)
   call void @ctrl_drop(i64 %t27)
-  %t31 = call i64 @ctrl_string_append(i64 %t30, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.484", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.484", i64 2) to i64))
-  %t32 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.246", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.246", i64 2) to i64))
+  %t31 = call i64 @ctrl_string_append(i64 %t30, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.479", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.479", i64 2) to i64))
+  %t32 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.241", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.241", i64 2) to i64))
   %t33 = load i64, ptr %slot26
   store i64 0, ptr %slot26
   %t34 = call i64 @ctrl_list_concat_owned(i64 %t32, i64 %t33)
@@ -116306,15 +115677,15 @@ carry65:
   call void @ctrl_drop(i64 %t76)
   %t80 = call i64 @ctrl_string_append(i64 %t75, i64 %t79)
   call void @ctrl_drop(i64 %t79)
-  %t81 = call i64 @ctrl_string_append(i64 %t80, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.485", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.485", i64 2) to i64))
+  %t81 = call i64 @ctrl_string_append(i64 %t80, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.480", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.480", i64 2) to i64))
   %t82 = load i64, ptr %slot70
   store i64 0, ptr %slot70
   %t83 = call tailcc i64 @"lower.codeAddress"(i64 %t82)
   %t84 = call i64 @ctrl_list_push_owned(i64 0, i64 %t83, i64 1)
   call void @ctrl_drop(i64 %t83)
-  %t85 = call i64 @ctrl_list_push_owned(i64 %t84, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.246", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.246", i64 2) to i64))
+  %t85 = call i64 @ctrl_list_push_owned(i64 %t84, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.241", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.241", i64 2) to i64))
   %t86 = load i64, ptr %slot7
   call void @ctrl_dup(i64 %t86)
   %t87 = call i64 @ctrl_list_get(i64 %t86, i64 %arg5)
@@ -116540,7 +115911,7 @@ chosen8:
   %t12 = load i64, ptr %slot5
   call void @ctrl_dup(i64 %t12)
   %t13 = call tailcc i64 @"lower.flagLetters"(i64 %t12)
-  %t14 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.486", i64 2) to i64), i64 %t13)
+  %t14 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.481", i64 2) to i64), i64 %t13)
   call void @ctrl_drop(i64 %t13)
   %t15 = call i64 @ctrl_string_append(i64 %t14, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.77", i64 2) to i64))
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.77", i64 2) to i64))
@@ -116698,12 +116069,12 @@ entry:
   %t15 = load i64, ptr %slot3
   call void @ctrl_dup(i64 %t15)
   %t16 = call tailcc i64 @"lower.symbol"(i64 %t15)
-  %t17 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.487", i64 2) to i64), i64 %t16)
+  %t17 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.482", i64 2) to i64), i64 %t16)
   call void @ctrl_drop(i64 %t16)
   %t18 = call i64 @ctrl_string_append(i64 %t17, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.68", i64 2) to i64))
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.68", i64 2) to i64))
-  %t19 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.464", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.464", i64 2) to i64))
+  %t19 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.457", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.457", i64 2) to i64))
   %t20 = load i64, ptr %slot8
   call void @ctrl_dup(i64 %t20)
   %t21 = call i64 @ctrl_list_concat_owned(i64 %t19, i64 %t20)
@@ -116711,55 +116082,55 @@ entry:
   %t22 = call tailcc i64 @"lower.parameters"(i64 %t21)
   %t23 = call i64 @ctrl_string_append(i64 %t18, i64 %t22)
   call void @ctrl_drop(i64 %t22)
-  %t24 = call i64 @ctrl_string_append(i64 %t23, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.488", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.488", i64 2) to i64))
+  %t24 = call i64 @ctrl_string_append(i64 %t23, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.483", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.483", i64 2) to i64))
   %t25 = call i64 @ctrl_list_push_owned(i64 0, i64 %t24, i64 1)
   call void @ctrl_drop(i64 %t24)
-  %t26 = call i64 @ctrl_list_push_owned(i64 %t25, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.489", i64 2) to i64), i64 1)
+  %t26 = call i64 @ctrl_list_push_owned(i64 %t25, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.484", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.484", i64 2) to i64))
+  %t27 = call i64 @ctrl_list_push_owned(i64 %t26, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.485", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.485", i64 2) to i64))
+  %t28 = call i64 @ctrl_list_push_owned(i64 %t27, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.486", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.486", i64 2) to i64))
+  %t29 = call i64 @ctrl_list_push_owned(i64 %t28, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.487", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.487", i64 2) to i64))
+  %t30 = call i64 @ctrl_list_push_owned(i64 %t29, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.488", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.488", i64 2) to i64))
+  %t31 = call i64 @ctrl_list_push_owned(i64 %t30, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.489", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.489", i64 2) to i64))
-  %t27 = call i64 @ctrl_list_push_owned(i64 %t26, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.490", i64 2) to i64), i64 1)
+  %t32 = call i64 @ctrl_list_push_owned(i64 %t31, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.490", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.490", i64 2) to i64))
-  %t28 = call i64 @ctrl_list_push_owned(i64 %t27, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.491", i64 2) to i64), i64 1)
+  %t33 = call i64 @ctrl_list_push_owned(i64 %t32, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.491", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.491", i64 2) to i64))
-  %t29 = call i64 @ctrl_list_push_owned(i64 %t28, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.492", i64 2) to i64), i64 1)
+  %t34 = call i64 @ctrl_list_push_owned(i64 %t33, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.492", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.492", i64 2) to i64))
-  %t30 = call i64 @ctrl_list_push_owned(i64 %t29, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.493", i64 2) to i64), i64 1)
+  %t35 = call i64 @ctrl_list_push_owned(i64 %t34, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.493", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.493", i64 2) to i64))
-  %t31 = call i64 @ctrl_list_push_owned(i64 %t30, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.494", i64 2) to i64), i64 1)
+  %t36 = call i64 @ctrl_list_push_owned(i64 %t35, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.494", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.494", i64 2) to i64))
-  %t32 = call i64 @ctrl_list_push_owned(i64 %t31, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.495", i64 2) to i64), i64 1)
+  %t37 = call i64 @ctrl_list_push_owned(i64 %t36, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.495", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.495", i64 2) to i64))
-  %t33 = call i64 @ctrl_list_push_owned(i64 %t32, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.496", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.496", i64 2) to i64))
-  %t34 = call i64 @ctrl_list_push_owned(i64 %t33, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.497", i64 2) to i64), i64 1)
+  %t38 = call i64 @ctrl_list_push_owned(i64 %t37, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.421", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.421", i64 2) to i64))
+  %t39 = call i64 @ctrl_list_push_owned(i64 %t38, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.422", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.422", i64 2) to i64))
+  %t40 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.497", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.497", i64 2) to i64))
-  %t35 = call i64 @ctrl_list_push_owned(i64 %t34, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.498", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.498", i64 2) to i64))
-  %t36 = call i64 @ctrl_list_push_owned(i64 %t35, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.499", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.499", i64 2) to i64))
-  %t37 = call i64 @ctrl_list_push_owned(i64 %t36, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.500", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.500", i64 2) to i64))
-  %t38 = call i64 @ctrl_list_push_owned(i64 %t37, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.428", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.428", i64 2) to i64))
-  %t39 = call i64 @ctrl_list_push_owned(i64 %t38, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.429", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.429", i64 2) to i64))
-  %t40 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.502", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.502", i64 2) to i64))
   %t41 = load i64, ptr %slot8
   call void @ctrl_dup(i64 %t41)
   %t42 = call i64 @ctrl_list_concat_owned(i64 %t40, i64 %t41)
   call void @ctrl_drop(i64 %t41)
   %t43 = call tailcc i64 @"lower.parameters"(i64 %t42)
-  %t44 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.501", i64 2) to i64), i64 %t43)
+  %t44 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.496", i64 2) to i64), i64 %t43)
   call void @ctrl_drop(i64 %t43)
   %t45 = call i64 @ctrl_string_append(i64 %t44, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.69", i64 2) to i64))
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.69", i64 2) to i64))
   %t46 = call i64 @ctrl_list_push_owned(i64 %t39, i64 %t45, i64 1)
   call void @ctrl_drop(i64 %t45)
-  %t47 = call i64 @ctrl_list_push_owned(i64 %t46, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.434", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.434", i64 2) to i64))
-  %t48 = call i64 @ctrl_list_push_owned(i64 %t47, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.503", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.503", i64 2) to i64))
+  %t47 = call i64 @ctrl_list_push_owned(i64 %t46, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.427", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.427", i64 2) to i64))
+  %t48 = call i64 @ctrl_list_push_owned(i64 %t47, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.498", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.498", i64 2) to i64))
   %t49 = load i64, ptr %slot4
   store i64 0, ptr %slot4
   %t50 = call i64 @ctrl_list_length(i64 %t49)
@@ -116781,10 +116152,10 @@ stop58:
   unreachable
 carry58:
   %t59 = call i64 @ctrl_integer_to_string(i64 %t56)
-  %t60 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.504", i64 2) to i64), i64 %t59)
+  %t60 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.499", i64 2) to i64), i64 %t59)
   call void @ctrl_drop(i64 %t59)
-  %t61 = call i64 @ctrl_string_append(i64 %t60, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.475", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.475", i64 2) to i64))
+  %t61 = call i64 @ctrl_string_append(i64 %t60, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.468", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.468", i64 2) to i64))
   %t62 = call i64 @ctrl_integer_to_string(i64 %t14)
   %t63 = call i64 @ctrl_string_append(i64 %t61, i64 %t62)
   call void @ctrl_drop(i64 %t62)
@@ -116792,26 +116163,26 @@ carry58:
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.69", i64 2) to i64))
   %t65 = call i64 @ctrl_list_push_owned(i64 %t48, i64 %t64, i64 1)
   call void @ctrl_drop(i64 %t64)
-  %t66 = call i64 @ctrl_list_push_owned(i64 %t65, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.505", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.505", i64 2) to i64))
-  %t67 = call i64 @ctrl_list_push_owned(i64 %t66, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.506", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.506", i64 2) to i64))
+  %t66 = call i64 @ctrl_list_push_owned(i64 %t65, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.500", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.500", i64 2) to i64))
+  %t67 = call i64 @ctrl_list_push_owned(i64 %t66, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.501", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.501", i64 2) to i64))
   %t68 = load i64, ptr %slot3
   store i64 0, ptr %slot3
-  %t69 = call i64 @ctrl_string_append(i64 %t68, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.507", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.507", i64 2) to i64))
+  %t69 = call i64 @ctrl_string_append(i64 %t68, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.502", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.502", i64 2) to i64))
   %t70 = call tailcc i64 @"lower.symbol"(i64 %t69)
-  %t71 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.336", i64 2) to i64), i64 %t70)
+  %t71 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.330", i64 2) to i64), i64 %t70)
   call void @ctrl_drop(i64 %t70)
-  %t72 = call i64 @ctrl_string_append(i64 %t71, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.337", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.337", i64 2) to i64))
+  %t72 = call i64 @ctrl_string_append(i64 %t71, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.331", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.331", i64 2) to i64))
   %t73 = call tailcc i64 @"lower.stored"(i64 0, i64 %t72)
   %t74 = call i64 @ctrl_list_concat_owned(i64 %t67, i64 %t73)
   call void @ctrl_drop(i64 %t73)
-  %t75 = call tailcc i64 @"lower.stored"(i64 1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.464", i64 2) to i64))
+  %t75 = call tailcc i64 @"lower.stored"(i64 1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.457", i64 2) to i64))
   %t76 = call i64 @ctrl_list_concat_owned(i64 %t74, i64 %t75)
   call void @ctrl_drop(i64 %t75)
-  %t77 = call tailcc i64 @"lower.stored"(i64 2, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.508", i64 2) to i64))
+  %t77 = call tailcc i64 @"lower.stored"(i64 2, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.503", i64 2) to i64))
   %t78 = call i64 @ctrl_list_concat_owned(i64 %t76, i64 %t77)
   call void @ctrl_drop(i64 %t77)
   %t79 = load i64, ptr %slot8
@@ -116819,10 +116190,10 @@ carry58:
   %t80 = call tailcc i64 @"lower.storedAll"(i64 %t79, i64 0)
   %t81 = call i64 @ctrl_list_concat_owned(i64 %t78, i64 %t80)
   call void @ctrl_drop(i64 %t80)
-  %t82 = call i64 @ctrl_list_push_owned(i64 %t81, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.509", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.509", i64 2) to i64))
-  %t83 = call i64 @ctrl_list_push_owned(i64 %t82, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.510", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.510", i64 2) to i64))
+  %t82 = call i64 @ctrl_list_push_owned(i64 %t81, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.504", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.504", i64 2) to i64))
+  %t83 = call i64 @ctrl_list_push_owned(i64 %t82, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.505", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.505", i64 2) to i64))
   %t84 = call i64 @ctrl_list_push_owned(i64 %t83, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.67", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.67", i64 2) to i64))
   %t85 = call i64 @ctrl_list_push_owned(i64 %t84, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.0", i64 2) to i64), i64 1)
@@ -116849,10 +116220,10 @@ entry:
   %slot3 = alloca i64
   store i64 %arg2, ptr %slot3
   %t4 = call i64 @ctrl_integer_to_string(i64 %arg1)
-  %t5 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.511", i64 2) to i64), i64 %t4)
+  %t5 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.506", i64 2) to i64), i64 %t4)
   call void @ctrl_drop(i64 %t4)
-  %t6 = call i64 @ctrl_string_append(i64 %t5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.512", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.512", i64 2) to i64))
+  %t6 = call i64 @ctrl_string_append(i64 %t5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.507", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.507", i64 2) to i64))
   %t7 = call i64 @ctrl_integer_to_string(i64 %arg1)
   %t8 = call i64 @ctrl_string_append(i64 %t6, i64 %t7)
   call void @ctrl_drop(i64 %t7)
@@ -116860,10 +116231,10 @@ entry:
   call void @ctrl_drop(i64 %t8)
   %t10 = load i64, ptr %slot3
   store i64 0, ptr %slot3
-  %t11 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.470", i64 2) to i64), i64 %t10)
+  %t11 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.463", i64 2) to i64), i64 %t10)
   call void @ctrl_drop(i64 %t10)
-  %t12 = call i64 @ctrl_string_append(i64 %t11, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.513", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.513", i64 2) to i64))
+  %t12 = call i64 @ctrl_string_append(i64 %t11, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.508", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.508", i64 2) to i64))
   %t13 = call i64 @ctrl_integer_to_string(i64 %arg1)
   %t14 = call i64 @ctrl_string_append(i64 %t12, i64 %t13)
   call void @ctrl_drop(i64 %t13)
@@ -116940,21 +116311,21 @@ entry:
   store i64 %t9, ptr %slot10
   %t11 = load i64, ptr %slot5
   call void @ctrl_dup(i64 %t11)
-  %t12 = call i64 @ctrl_string_append(i64 %t11, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.507", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.507", i64 2) to i64))
+  %t12 = call i64 @ctrl_string_append(i64 %t11, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.502", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.502", i64 2) to i64))
   %t13 = call tailcc i64 @"lower.symbol"(i64 %t12)
-  %t14 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.487", i64 2) to i64), i64 %t13)
+  %t14 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.482", i64 2) to i64), i64 %t13)
   call void @ctrl_drop(i64 %t13)
-  %t15 = call i64 @ctrl_string_append(i64 %t14, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.514", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.514", i64 2) to i64))
+  %t15 = call i64 @ctrl_string_append(i64 %t14, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.509", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.509", i64 2) to i64))
   %t16 = call i64 @ctrl_list_push_owned(i64 0, i64 %t15, i64 1)
   call void @ctrl_drop(i64 %t15)
-  %t17 = call i64 @ctrl_list_push_owned(i64 %t16, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.505", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.505", i64 2) to i64))
-  %t18 = call tailcc i64 @"lower.loaded"(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.464", i64 2) to i64), i64 1)
+  %t17 = call i64 @ctrl_list_push_owned(i64 %t16, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.500", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.500", i64 2) to i64))
+  %t18 = call tailcc i64 @"lower.loaded"(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.457", i64 2) to i64), i64 1)
   %t19 = call i64 @ctrl_list_concat_owned(i64 %t17, i64 %t18)
   call void @ctrl_drop(i64 %t18)
-  %t20 = call tailcc i64 @"lower.loaded"(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.508", i64 2) to i64), i64 2)
+  %t20 = call tailcc i64 @"lower.loaded"(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.503", i64 2) to i64), i64 2)
   %t21 = call i64 @ctrl_list_concat_owned(i64 %t19, i64 %t20)
   call void @ctrl_drop(i64 %t20)
   %t22 = load i64, ptr %slot10
@@ -116962,8 +116333,8 @@ entry:
   %t23 = call tailcc i64 @"lower.loadedAll"(i64 %t22, i64 0)
   %t24 = call i64 @ctrl_list_concat_owned(i64 %t21, i64 %t23)
   call void @ctrl_drop(i64 %t23)
-  %t25 = call i64 @ctrl_list_push_owned(i64 %t24, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.515", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.515", i64 2) to i64))
+  %t25 = call i64 @ctrl_list_push_owned(i64 %t24, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.510", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.510", i64 2) to i64))
   %t26 = load i64, ptr %slot10
   call void @ctrl_dup(i64 %t26)
   %t27 = load i64, ptr %slot6
@@ -116971,23 +116342,23 @@ entry:
   %t28 = call tailcc i64 @"lower.dupLines"(i64 %t26, i64 %t27, i64 0)
   %t29 = call i64 @ctrl_list_concat_owned(i64 %t25, i64 %t28)
   call void @ctrl_drop(i64 %t28)
-  %t30 = call i64 @ctrl_list_push_owned(i64 %t29, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.516", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.516", i64 2) to i64))
-  %t31 = call i64 @ctrl_list_push_owned(i64 %t30, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.489", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.489", i64 2) to i64))
-  %t32 = call i64 @ctrl_list_push_owned(i64 %t31, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.490", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.490", i64 2) to i64))
-  %t33 = call i64 @ctrl_list_push_owned(i64 %t32, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.491", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.491", i64 2) to i64))
+  %t30 = call i64 @ctrl_list_push_owned(i64 %t29, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.511", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.511", i64 2) to i64))
+  %t31 = call i64 @ctrl_list_push_owned(i64 %t30, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.484", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.484", i64 2) to i64))
+  %t32 = call i64 @ctrl_list_push_owned(i64 %t31, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.485", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.485", i64 2) to i64))
+  %t33 = call i64 @ctrl_list_push_owned(i64 %t32, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.486", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.486", i64 2) to i64))
   %t34 = load i64, ptr %slot5
   store i64 0, ptr %slot5
   %t35 = call tailcc i64 @"lower.symbol"(i64 %t34)
-  %t36 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.517", i64 2) to i64), i64 %t35)
+  %t36 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.512", i64 2) to i64), i64 %t35)
   call void @ctrl_drop(i64 %t35)
   %t37 = call i64 @ctrl_string_append(i64 %t36, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.68", i64 2) to i64))
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.68", i64 2) to i64))
-  %t38 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.464", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.464", i64 2) to i64))
+  %t38 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.457", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.457", i64 2) to i64))
   %t39 = load i64, ptr %slot10
   store i64 0, ptr %slot10
   %t40 = call i64 @ctrl_list_concat_owned(i64 %t38, i64 %t39)
@@ -116999,25 +116370,25 @@ entry:
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.69", i64 2) to i64))
   %t44 = call i64 @ctrl_list_push_owned(i64 %t33, i64 %t43, i64 1)
   call void @ctrl_drop(i64 %t43)
-  %t45 = call i64 @ctrl_list_push_owned(i64 %t44, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.518", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.518", i64 2) to i64))
-  %t46 = call i64 @ctrl_list_push_owned(i64 %t45, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.519", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.519", i64 2) to i64))
-  %t47 = call i64 @ctrl_list_push_owned(i64 %t46, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.520", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.520", i64 2) to i64))
-  %t48 = call i64 @ctrl_list_push_owned(i64 %t47, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.521", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.521", i64 2) to i64))
+  %t45 = call i64 @ctrl_list_push_owned(i64 %t44, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.513", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.513", i64 2) to i64))
+  %t46 = call i64 @ctrl_list_push_owned(i64 %t45, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.514", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.514", i64 2) to i64))
+  %t47 = call i64 @ctrl_list_push_owned(i64 %t46, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.515", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.515", i64 2) to i64))
+  %t48 = call i64 @ctrl_list_push_owned(i64 %t47, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.516", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.516", i64 2) to i64))
   %t49 = call tailcc i64 @"lower.answer"(i64 %arg3, i64 %arg4)
   %t50 = call i64 @ctrl_list_concat_owned(i64 %t48, i64 %t49)
   call void @ctrl_drop(i64 %t49)
-  %t51 = call i64 @ctrl_list_push_owned(i64 %t50, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.448", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.448", i64 2) to i64))
-  %t52 = call i64 @ctrl_list_push_owned(i64 %t51, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.522", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.522", i64 2) to i64))
-  %t53 = call i64 @ctrl_list_push_owned(i64 %t52, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.523", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.523", i64 2) to i64))
-  %t54 = call i64 @ctrl_list_push_owned(i64 %t53, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.448", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.448", i64 2) to i64))
+  %t51 = call i64 @ctrl_list_push_owned(i64 %t50, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.441", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.441", i64 2) to i64))
+  %t52 = call i64 @ctrl_list_push_owned(i64 %t51, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.517", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.517", i64 2) to i64))
+  %t53 = call i64 @ctrl_list_push_owned(i64 %t52, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.518", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.518", i64 2) to i64))
+  %t54 = call i64 @ctrl_list_push_owned(i64 %t53, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.441", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.441", i64 2) to i64))
   %t55 = call i64 @ctrl_list_push_owned(i64 %t54, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.67", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.67", i64 2) to i64))
   %t56 = call i64 @ctrl_list_push_owned(i64 %t55, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.0", i64 2) to i64), i64 1)
@@ -117046,7 +116417,7 @@ entry:
   br i1 %t4, label %then5, label %else5
 then5:
   %t6 = call tailcc i64 @"lower.flagText"(i64 %arg1)
-  %t7 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.524", i64 2) to i64), i64 %t6)
+  %t7 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.519", i64 2) to i64), i64 %t6)
   call void @ctrl_drop(i64 %t6)
   %t8 = call i64 @ctrl_string_append(i64 %t7, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.69", i64 2) to i64))
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.69", i64 2) to i64))
@@ -117056,12 +116427,12 @@ then5:
 else5:
   br label %done5
 done5:
-  %t10 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.525", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.525", i64 2) to i64))
-  %t11 = call i64 @ctrl_list_push_owned(i64 %t10, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.526", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.526", i64 2) to i64))
-  %t12 = call i64 @ctrl_list_push_owned(i64 %t11, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.523", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.523", i64 2) to i64))
+  %t10 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.520", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.520", i64 2) to i64))
+  %t11 = call i64 @ctrl_list_push_owned(i64 %t10, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.521", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.521", i64 2) to i64))
+  %t12 = call i64 @ctrl_list_push_owned(i64 %t11, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.518", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.518", i64 2) to i64))
   ret i64 %t12
 }
 
@@ -117070,10 +116441,10 @@ entry:
   %slot3 = alloca i64
   store i64 %arg1, ptr %slot3
   %t4 = call i64 @ctrl_integer_to_string(i64 %arg2)
-  %t5 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.527", i64 2) to i64), i64 %t4)
+  %t5 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.522", i64 2) to i64), i64 %t4)
   call void @ctrl_drop(i64 %t4)
-  %t6 = call i64 @ctrl_string_append(i64 %t5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.512", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.512", i64 2) to i64))
+  %t6 = call i64 @ctrl_string_append(i64 %t5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.507", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.507", i64 2) to i64))
   %t7 = call i64 @ctrl_integer_to_string(i64 %arg2)
   %t8 = call i64 @ctrl_string_append(i64 %t6, i64 %t7)
   call void @ctrl_drop(i64 %t7)
@@ -117081,10 +116452,10 @@ entry:
   call void @ctrl_drop(i64 %t8)
   %t10 = load i64, ptr %slot3
   store i64 0, ptr %slot3
-  %t11 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.442", i64 2) to i64), i64 %t10)
+  %t11 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.435", i64 2) to i64), i64 %t10)
   call void @ctrl_drop(i64 %t10)
-  %t12 = call i64 @ctrl_string_append(i64 %t11, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.528", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.528", i64 2) to i64))
+  %t12 = call i64 @ctrl_string_append(i64 %t11, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.523", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.523", i64 2) to i64))
   %t13 = call i64 @ctrl_integer_to_string(i64 %arg2)
   %t14 = call i64 @ctrl_string_append(i64 %t12, i64 %t13)
   call void @ctrl_drop(i64 %t13)
@@ -117194,7 +116565,7 @@ then25:
   store i64 0, ptr %slot4
   %t27 = call i64 @ctrl_list_get(i64 %t26, i64 %arg3)
   call void @ctrl_drop(i64 %t26)
-  %t28 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.440", i64 2) to i64), i64 %t27)
+  %t28 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.433", i64 2) to i64), i64 %t27)
   call void @ctrl_drop(i64 %t27)
   %t29 = call i64 @ctrl_string_append(i64 %t28, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.69", i64 2) to i64))
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.69", i64 2) to i64))
@@ -117245,8 +116616,8 @@ entry:
   call void @ctrl_drop(i64 %t9)
   %t13 = call i64 @ctrl_string_append(i64 %t8, i64 %t12)
   call void @ctrl_drop(i64 %t12)
-  %t14 = call i64 @ctrl_string_append(i64 %t13, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.529", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.529", i64 2) to i64))
+  %t14 = call i64 @ctrl_string_append(i64 %t13, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.524", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.524", i64 2) to i64))
   store i64 %t14, ptr %slot15
   %t16 = load i64, ptr %slot6
   call void @ctrl_dup(i64 %t16)
@@ -117287,8 +116658,8 @@ carry30:
   store i64 %t27, ptr %slot35
   %t36 = load i64, ptr %slot15
   call void @ctrl_dup(i64 %t36)
-  %t37 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.464", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.464", i64 2) to i64))
+  %t37 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.457", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.457", i64 2) to i64))
   %t38 = load i64, ptr %slot22
   call void @ctrl_dup(i64 %t38)
   %t39 = call i64 @ctrl_list_concat_owned(i64 %t37, i64 %t38)
@@ -117303,7 +116674,7 @@ carry30:
   call void @ctrl_dup(i64 %t44)
   call void @ctrl_drop(i64 %t41)
   %t45 = call tailcc i64 @"lower.externalName"(i64 %t40, i64 %t44)
-  %t46 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.530", i64 2) to i64), i64 %t45)
+  %t46 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.525", i64 2) to i64), i64 %t45)
   call void @ctrl_drop(i64 %t45)
   %t47 = call i64 @ctrl_string_append(i64 %t46, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.68", i64 2) to i64))
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.68", i64 2) to i64))
@@ -117323,8 +116694,8 @@ carry30:
   %t55 = call tailcc i64 @"lower.releases"(i64 %t53, i64 %t54, i64 0)
   %t56 = call i64 @ctrl_list_concat_owned(i64 %t52, i64 %t55)
   call void @ctrl_drop(i64 %t55)
-  %t57 = call i64 @ctrl_list_push_owned(i64 %t56, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.466", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.466", i64 2) to i64))
+  %t57 = call i64 @ctrl_list_push_owned(i64 %t56, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.459", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.459", i64 2) to i64))
   call void @ctrl_dup(i64 %ev1)
   %t58 = call tailcc i64 @"lower.emitDefinition"(i64 %ev1, i64 %t36, i64 %t39, i64 %t57)
   %t59 = load i64, ptr @ctrl_unwinding
@@ -117347,8 +116718,8 @@ leave61:
 carry61:
   %t67 = load i64, ptr %slot15
   call void @ctrl_dup(i64 %t67)
-  %t68 = call i64 @ctrl_string_append(i64 %t67, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.467", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.467", i64 2) to i64))
+  %t68 = call i64 @ctrl_string_append(i64 %t67, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.460", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.460", i64 2) to i64))
   %t69 = load i64, ptr %slot15
   store i64 0, ptr %slot15
   %t70 = call tailcc i64 @"lower.codeAddress"(i64 %t69)
@@ -117422,7 +116793,7 @@ then25:
   store i64 0, ptr %slot4
   %t27 = call i64 @ctrl_list_get(i64 %t26, i64 %arg3)
   call void @ctrl_drop(i64 %t26)
-  %t28 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.531", i64 2) to i64), i64 %t27)
+  %t28 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.526", i64 2) to i64), i64 %t27)
   call void @ctrl_drop(i64 %t27)
   %t29 = call i64 @ctrl_string_append(i64 %t28, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.69", i64 2) to i64))
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.69", i64 2) to i64))
@@ -117510,8 +116881,8 @@ carry7:
   store i64 %t4, ptr %slot9
   %t10 = load i64, ptr %slot9
   call void @ctrl_dup(i64 %t10)
-  %t11 = call i64 @ctrl_string_append(i64 %t10, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.532", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.532", i64 2) to i64))
+  %t11 = call i64 @ctrl_string_append(i64 %t10, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.527", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.527", i64 2) to i64))
   %t12 = load i64, ptr %slot3
   store i64 0, ptr %slot3
   %t13 = call i64 @ctrl_string_append(i64 %t11, i64 %t12)
@@ -117655,7 +117026,7 @@ carry14:
 then17:
   %t18 = load i64, ptr %slot3
   call void @ctrl_dup(i64 %t18)
-  %t19 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.533", i64 2) to i64), i64 %t18)
+  %t19 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.528", i64 2) to i64), i64 %t18)
   call void @ctrl_drop(i64 %t18)
   %t20 = inttoptr i64 %ev1 to ptr
   %t21 = getelementptr i64, ptr %t20, i64 4
@@ -117738,16 +117109,16 @@ entry:
   store i64 %arg4, ptr %slot7
   %t8 = load i64, ptr %slot5
   store i64 0, ptr %slot5
-  %t9 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.534", i64 2) to i64), i64 %t8)
+  %t9 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.529", i64 2) to i64), i64 %t8)
   call void @ctrl_drop(i64 %t8)
-  %t10 = call i64 @ctrl_string_append(i64 %t9, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.535", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.535", i64 2) to i64))
+  %t10 = call i64 @ctrl_string_append(i64 %t9, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.530", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.530", i64 2) to i64))
   %t11 = load i64, ptr %slot6
   call void @ctrl_dup(i64 %t11)
   %t12 = call i64 @ctrl_string_append(i64 %t10, i64 %t11)
   call void @ctrl_drop(i64 %t11)
-  %t13 = call i64 @ctrl_string_append(i64 %t12, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.535", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.535", i64 2) to i64))
+  %t13 = call i64 @ctrl_string_append(i64 %t12, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.530", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.530", i64 2) to i64))
   %t14 = load i64, ptr %slot7
   call void @ctrl_dup(i64 %t14)
   %t15 = call i64 @ctrl_string_append(i64 %t13, i64 %t14)
@@ -117870,7 +117241,7 @@ leave21:
 carry21:
   %t23 = load i64, ptr %slot3
   store i64 0, ptr %slot3
-  %t24 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.536", i64 2) to i64), i64 %t23)
+  %t24 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.531", i64 2) to i64), i64 %t23)
   call void @ctrl_drop(i64 %t23)
   %t25 = inttoptr i64 %ev1 to ptr
   %t26 = getelementptr i64, ptr %t25, i64 4
@@ -117978,8 +117349,8 @@ carry12:
   %t14 = icmp ne i64 %t13, 0
   br i1 %t14, label %then15, label %else15
 then15:
-  %t16 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.537", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.537", i64 2) to i64))
+  %t16 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.532", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.532", i64 2) to i64))
   call void @ctrl_dup(i64 %ev1)
   %t17 = call tailcc i64 @"lower.labels"(i64 %ev1, i64 %t16)
   %t18 = load i64, ptr @ctrl_unwinding
@@ -118024,7 +117395,7 @@ entry:
   store i64 %arg3, ptr %slot5
   %t6 = load i64, ptr %slot4
   store i64 0, ptr %slot4
-  %t7 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.538", i64 2) to i64), i64 %t6)
+  %t7 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.533", i64 2) to i64), i64 %t6)
   call void @ctrl_drop(i64 %t6)
   %t8 = call i64 @ctrl_string_append(i64 %t7, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.68", i64 2) to i64))
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.68", i64 2) to i64))
@@ -118051,10 +117422,10 @@ entry:
   store i64 %arg2, ptr %slot3
   %t4 = load i64, ptr %slot3
   store i64 0, ptr %slot3
-  %t5 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.539", i64 2) to i64), i64 %t4)
+  %t5 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.534", i64 2) to i64), i64 %t4)
   call void @ctrl_drop(i64 %t4)
-  %t6 = call i64 @ctrl_string_append(i64 %t5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.540", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.540", i64 2) to i64))
+  %t6 = call i64 @ctrl_string_append(i64 %t5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.535", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.535", i64 2) to i64))
   call void @ctrl_dup(i64 %ev1)
   %t7 = load i64, ptr %slot3
   call void @ctrl_drop(i64 %t7)
@@ -118084,10 +117455,10 @@ carry9:
   store i64 %t6, ptr %slot11
   %t12 = load i64, ptr %slot11
   store i64 0, ptr %slot11
-  %t13 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.541", i64 2) to i64), i64 %t12)
+  %t13 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.536", i64 2) to i64), i64 %t12)
   call void @ctrl_drop(i64 %t12)
-  %t14 = call i64 @ctrl_string_append(i64 %t13, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.475", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.475", i64 2) to i64))
+  %t14 = call i64 @ctrl_string_append(i64 %t13, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.468", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.468", i64 2) to i64))
   %t15 = call i64 @ctrl_integer_to_string(i64 %arg3)
   %t16 = call i64 @ctrl_string_append(i64 %t14, i64 %t15)
   call void @ctrl_drop(i64 %t15)
@@ -118124,7 +117495,7 @@ carry9:
   store i64 %t6, ptr %slot11
   %t12 = load i64, ptr %slot11
   store i64 0, ptr %slot11
-  %t13 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.445", i64 2) to i64), i64 %t12)
+  %t13 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.438", i64 2) to i64), i64 %t12)
   call void @ctrl_drop(i64 %t12)
   call void @ctrl_dup(i64 %ev1)
   %t14 = load i64, ptr %slot11
@@ -118163,10 +117534,10 @@ carry11:
   store i64 %t8, ptr %slot14
   %t15 = load i64, ptr %slot6
   store i64 0, ptr %slot6
-  %t16 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.542", i64 2) to i64), i64 %t15)
+  %t16 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.537", i64 2) to i64), i64 %t15)
   call void @ctrl_drop(i64 %t15)
-  %t17 = call i64 @ctrl_string_append(i64 %t16, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.471", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.471", i64 2) to i64))
+  %t17 = call i64 @ctrl_string_append(i64 %t16, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.464", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.464", i64 2) to i64))
   %t18 = load i64, ptr %slot14
   store i64 0, ptr %slot14
   %t19 = call i64 @ctrl_string_append(i64 %t17, i64 %t18)
@@ -118288,7 +117659,7 @@ carry11:
   %t17 = call i64 @ctrl_list_push_owned(i64 %t13, i64 %t16, i64 1)
   call void @ctrl_drop(i64 %t16)
   call void @ctrl_dup(i64 %ev1)
-  %t18 = call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.543", i64 2) to i64), i64 %t17)
+  %t18 = call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.538", i64 2) to i64), i64 %t17)
   %t19 = load i64, ptr @ctrl_unwinding
   %t20 = icmp ne i64 %t19, 0
   br i1 %t20, label %leave21, label %carry21
@@ -118338,7 +117709,7 @@ define internal tailcc i64 @"lower.resultSlot"(i64 %ev1) {
 entry:
   %slot6 = alloca i64
   call void @ctrl_dup(i64 %ev1)
-  %t2 = call tailcc i64 @"lower.temp"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.544", i64 2) to i64))
+  %t2 = call tailcc i64 @"lower.temp"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.539", i64 2) to i64))
   %t3 = load i64, ptr @ctrl_unwinding
   %t4 = icmp ne i64 %t3, 0
   br i1 %t4, label %leave5, label %carry5
@@ -118349,10 +117720,10 @@ carry5:
   store i64 %t2, ptr %slot6
   %t7 = load i64, ptr %slot6
   call void @ctrl_dup(i64 %t7)
-  %t8 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.442", i64 2) to i64), i64 %t7)
+  %t8 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.435", i64 2) to i64), i64 %t7)
   call void @ctrl_drop(i64 %t7)
-  %t9 = call i64 @ctrl_string_append(i64 %t8, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.545", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.545", i64 2) to i64))
+  %t9 = call i64 @ctrl_string_append(i64 %t8, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.540", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.540", i64 2) to i64))
   %t10 = inttoptr i64 %ev1 to ptr
   %t11 = getelementptr i64, ptr %t10, i64 8
   %t12 = load i64, ptr %t11
@@ -118387,7 +117758,7 @@ entry:
   %slot15 = alloca i64
   %slot24 = alloca i64
   call void @ctrl_dup(i64 %ev1)
-  %t2 = call tailcc i64 @"lower.value"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.546", i64 2) to i64))
+  %t2 = call tailcc i64 @"lower.value"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.541", i64 2) to i64))
   %t3 = load i64, ptr @ctrl_unwinding
   %t4 = icmp ne i64 %t3, 0
   br i1 %t4, label %leave5, label %carry5
@@ -118398,10 +117769,10 @@ carry5:
   store i64 %t2, ptr %slot6
   %t7 = load i64, ptr %slot6
   store i64 0, ptr %slot6
-  %t8 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.547", i64 2) to i64), i64 %t7)
+  %t8 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.542", i64 2) to i64), i64 %t7)
   call void @ctrl_drop(i64 %t7)
-  %t9 = call i64 @ctrl_string_append(i64 %t8, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.548", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.548", i64 2) to i64))
+  %t9 = call i64 @ctrl_string_append(i64 %t8, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.543", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.543", i64 2) to i64))
   call void @ctrl_dup(i64 %ev1)
   %t10 = call tailcc i64 @"lower.value"(i64 %ev1, i64 %t9)
   %t11 = load i64, ptr @ctrl_unwinding
@@ -118414,10 +117785,10 @@ leave13:
   br label %unwind
 carry13:
   store i64 %t10, ptr %slot15
-  %t16 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.549", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.549", i64 2) to i64))
-  %t17 = call i64 @ctrl_list_push_owned(i64 %t16, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.550", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.550", i64 2) to i64))
+  %t16 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.544", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.544", i64 2) to i64))
+  %t17 = call i64 @ctrl_list_push_owned(i64 %t16, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.545", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.545", i64 2) to i64))
   call void @ctrl_dup(i64 %ev1)
   %t18 = call tailcc i64 @"lower.labels"(i64 %ev1, i64 %t17)
   %t19 = load i64, ptr @ctrl_unwinding
@@ -118481,7 +117852,7 @@ then49:
   %t52 = call i64 @ctrl_list_get(i64 %t51, i64 0)
   call void @ctrl_drop(i64 %t51)
   call void @ctrl_dup(i64 %ev1)
-  %t53 = call tailcc i64 @"lower.branch"(i64 %ev1, i64 %t50, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.551", i64 2) to i64), i64 %t52)
+  %t53 = call tailcc i64 @"lower.branch"(i64 %ev1, i64 %t50, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.546", i64 2) to i64), i64 %t52)
   %t54 = load i64, ptr @ctrl_unwinding
   %t55 = icmp ne i64 %t54, 0
   br i1 %t55, label %leave56, label %carry56
@@ -118602,7 +117973,7 @@ leave5:
   br label %unwind
 carry5:
   call void @ctrl_dup(i64 %ev1)
-  %t6 = call tailcc i64 @"lower.stopWith"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.552", i64 2) to i64))
+  %t6 = call tailcc i64 @"lower.stopWith"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.547", i64 2) to i64))
   %t7 = load i64, ptr @ctrl_unwinding
   %t8 = icmp ne i64 %t7, 0
   br i1 %t8, label %leave9, label %carry9
@@ -118651,7 +118022,7 @@ leave13:
 carry13:
   %t16 = load i64, ptr %slot6
   store i64 0, ptr %slot6
-  %t17 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.553", i64 2) to i64), i64 %t16)
+  %t17 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.548", i64 2) to i64), i64 %t16)
   call void @ctrl_drop(i64 %t16)
   %t18 = call i64 @ctrl_string_append(i64 %t17, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.68", i64 2) to i64))
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.68", i64 2) to i64))
@@ -118678,7 +118049,7 @@ carry26:
   store i64 %t23, ptr %slot29
   %t30 = load i64, ptr %slot29
   store i64 0, ptr %slot29
-  %t31 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.536", i64 2) to i64), i64 %t30)
+  %t31 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.531", i64 2) to i64), i64 %t30)
   call void @ctrl_drop(i64 %t30)
   %t32 = inttoptr i64 %ev1 to ptr
   %t33 = getelementptr i64, ptr %t32, i64 4
@@ -118731,13 +118102,13 @@ carry56:
   %t62 = load i64, ptr %slot6
   call void @ctrl_drop(i64 %t62)
   call void @ctrl_drop(i64 %ev1)
-  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.246", i64 2) to i64)
+  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.241", i64 2) to i64)
 else9:
   br label %done9
 done9:
   %t63 = load i64, ptr %slot6
   store i64 0, ptr %slot6
-  %t64 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.554", i64 2) to i64), i64 %t63)
+  %t64 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.549", i64 2) to i64), i64 %t63)
   call void @ctrl_drop(i64 %t63)
   %t65 = call i64 @ctrl_string_append(i64 %t64, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.68", i64 2) to i64))
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.68", i64 2) to i64))
@@ -120844,7 +120215,7 @@ fits37:
   store i64 ptrtoint (ptr getelementptr (i64, ptr @"case.0", i64 2) to i64), ptr %t42
   %t43 = inttoptr i64 %t38 to ptr
   %t44 = getelementptr i64, ptr %t43, i64 2
-  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.246", i64 2) to i64), ptr %t44
+  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.241", i64 2) to i64), ptr %t44
   %t45 = inttoptr i64 %t38 to ptr
   %t46 = getelementptr i64, ptr %t45, i64 3
   store i64 0, ptr %t46
@@ -120940,7 +120311,7 @@ arm33:
 fits51:
   %t52 = load i64, ptr %slot15
   store i64 0, ptr %slot15
-  %t53 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.445", i64 2) to i64), i64 %t52)
+  %t53 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.438", i64 2) to i64), i64 %t52)
   call void @ctrl_drop(i64 %t52)
   call void @ctrl_dup(i64 %ev1)
   call void @ctrl_drop(i64 %t19)
@@ -121295,7 +120666,7 @@ carry40:
   %t51 = load i64, ptr %slot4
   call void @ctrl_drop(i64 %t51)
   call void @ctrl_drop(i64 %ev1)
-  %t52 = musttail call tailcc i64 %t49(i64 %t45, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.555", i64 2) to i64))
+  %t52 = musttail call tailcc i64 %t49(i64 %t45, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.550", i64 2) to i64))
   ret i64 %t52
 unwind:
   ret i64 0
@@ -121434,10 +120805,10 @@ entry:
   store i64 %arg3, ptr %slot5
   %t6 = load i64, ptr %slot5
   store i64 0, ptr %slot5
-  %t7 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.542", i64 2) to i64), i64 %t6)
+  %t7 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.537", i64 2) to i64), i64 %t6)
   call void @ctrl_drop(i64 %t6)
-  %t8 = call i64 @ctrl_string_append(i64 %t7, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.471", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.471", i64 2) to i64))
+  %t8 = call i64 @ctrl_string_append(i64 %t7, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.464", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.464", i64 2) to i64))
   %t9 = load i64, ptr %slot4
   call void @ctrl_dup(i64 %t9)
   %t10 = call i64 @ctrl_string_append(i64 %t8, i64 %t9)
@@ -123134,8 +122505,8 @@ carry181:
 then208:
   %t209 = load i64, ptr %slot48
   store i64 0, ptr %slot48
-  %t210 = call i64 @ctrl_string_append(i64 %t209, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.467", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.467", i64 2) to i64))
+  %t210 = call i64 @ctrl_string_append(i64 %t209, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.460", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.460", i64 2) to i64))
   %t211 = load i64, ptr %slot202
   store i64 0, ptr %slot202
   call void @ctrl_dup(i64 %ev2)
@@ -123295,7 +122666,7 @@ entry:
   store i64 %arg12, ptr %slot21
   store i64 %arg13, ptr %slot22
   call void @ctrl_dup(i64 %ev1)
-  %t23 = call tailcc i64 @"lower.temp"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.556", i64 2) to i64))
+  %t23 = call tailcc i64 @"lower.temp"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.551", i64 2) to i64))
   %t24 = load i64, ptr @ctrl_unwinding
   %t25 = icmp ne i64 %t24, 0
   br i1 %t25, label %leave26, label %carry26
@@ -123328,7 +122699,7 @@ carry26:
   %t37 = load i64, ptr %slot18
   call void @ctrl_dup(i64 %t37)
   call void @ctrl_dup(i64 %ev1)
-  %t38 = call tailcc i64 @"lower.temps"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.437", i64 2) to i64), i64 %t37)
+  %t38 = call tailcc i64 @"lower.temps"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.430", i64 2) to i64), i64 %t37)
   %t39 = load i64, ptr @ctrl_unwinding
   %t40 = icmp ne i64 %t39, 0
   br i1 %t40, label %leave41, label %carry41
@@ -123617,7 +122988,7 @@ carry159:
   %t174 = load i64, ptr %slot16
   call void @ctrl_dup(i64 %t174)
   call void @ctrl_dup(i64 %ev1)
-  %t175 = call tailcc i64 @"lower.temps"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.438", i64 2) to i64), i64 %t174)
+  %t175 = call tailcc i64 @"lower.temps"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.431", i64 2) to i64), i64 %t174)
   %t176 = load i64, ptr @ctrl_unwinding
   %t177 = icmp ne i64 %t176, 0
   br i1 %t177, label %leave178, label %carry178
@@ -124107,7 +123478,7 @@ carry54:
   %t71 = icmp ne i64 %t70, 0
   br i1 %t71, label %leave72, label %carry72
 leave72:
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.557", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.552", i64 2) to i64))
   %t73 = load i64, ptr %slot48
   call void @ctrl_drop(i64 %t73)
   %t74 = load i64, ptr %slot31
@@ -124129,7 +123500,7 @@ leave72:
   br label %unwind
 carry72:
   %t80 = call i64 @ctrl_integer_to_string(i64 %t69)
-  %t81 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.557", i64 2) to i64), i64 %t80)
+  %t81 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.552", i64 2) to i64), i64 %t80)
   call void @ctrl_drop(i64 %t80)
   store i64 %t81, ptr %slot82
   %t83 = load i64, ptr %slot10
@@ -124441,8 +123812,8 @@ fits48:
   %t53 = load i64, ptr %slot20
   store i64 0, ptr %slot20
   %t54 = call tailcc i64 @"util.shortName"(i64 %t53)
-  %t55 = call i64 @ctrl_string_append(i64 %t54, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.558", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.558", i64 2) to i64))
+  %t55 = call i64 @ctrl_string_append(i64 %t54, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.553", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.553", i64 2) to i64))
   %t56 = inttoptr i64 %ev1 to ptr
   %t57 = getelementptr i64, ptr %t56, i64 1
   %t58 = load i64, ptr %t57
@@ -124648,7 +124019,7 @@ entry:
   store i64 %arg4, ptr %slot8
   store i64 %arg5, ptr %slot9
   call void @ctrl_dup(i64 %ev1)
-  %t10 = call tailcc i64 @"lower.temp"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.556", i64 2) to i64))
+  %t10 = call tailcc i64 @"lower.temp"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.551", i64 2) to i64))
   %t11 = load i64, ptr @ctrl_unwinding
   %t12 = icmp ne i64 %t11, 0
   br i1 %t12, label %leave13, label %carry13
@@ -124668,7 +124039,7 @@ carry13:
   %t19 = load i64, ptr %slot7
   call void @ctrl_dup(i64 %t19)
   call void @ctrl_dup(i64 %ev1)
-  %t20 = call tailcc i64 @"lower.temps"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.437", i64 2) to i64), i64 %t19)
+  %t20 = call tailcc i64 @"lower.temps"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.430", i64 2) to i64), i64 %t19)
   %t21 = load i64, ptr @ctrl_unwinding
   %t22 = icmp ne i64 %t21, 0
   br i1 %t22, label %leave23, label %carry23
@@ -124691,7 +124062,7 @@ carry23:
   store i64 0, ptr %slot9
   %t31 = call tailcc i64 @"lower.counted"(i64 %t30)
   call void @ctrl_dup(i64 %ev1)
-  %t32 = call tailcc i64 @"lower.temps"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.438", i64 2) to i64), i64 %t31)
+  %t32 = call tailcc i64 @"lower.temps"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.431", i64 2) to i64), i64 %t31)
   %t33 = load i64, ptr @ctrl_unwinding
   %t34 = icmp ne i64 %t33, 0
   br i1 %t34, label %leave35, label %carry35
@@ -125092,7 +124463,7 @@ carry30:
   call void @ctrl_drop(i64 %ev3)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  %t41 = musttail call tailcc i64 @"lower.ret"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.246", i64 2) to i64))
+  %t41 = musttail call tailcc i64 @"lower.ret"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.241", i64 2) to i64))
   ret i64 %t41
 arm12:
   %t43 = inttoptr i64 %t9 to ptr
@@ -125760,7 +125131,7 @@ arm13:
   br i1 %t43, label %fits44, label %arm39
 fits44:
   call void @ctrl_dup(i64 %ev1)
-  %t45 = call tailcc i64 @"lower.ret"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.246", i64 2) to i64))
+  %t45 = call tailcc i64 @"lower.ret"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.241", i64 2) to i64))
   %t46 = load i64, ptr @ctrl_unwinding
   %t47 = icmp ne i64 %t46, 0
   br i1 %t47, label %leave48, label %carry48
@@ -126723,7 +126094,7 @@ carry73:
   %t83 = load i64, ptr %slot28
   store i64 0, ptr %slot28
   call void @ctrl_dup(i64 %ev1)
-  %t84 = call tailcc i64 @"lower.store"(i64 %ev1, i64 %t83, i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.246", i64 2) to i64))
+  %t84 = call tailcc i64 @"lower.store"(i64 %ev1, i64 %t83, i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.241", i64 2) to i64))
   %t85 = load i64, ptr @ctrl_unwinding
   %t86 = icmp ne i64 %t85, 0
   br i1 %t86, label %leave87, label %carry87
@@ -126913,8 +126284,8 @@ fits24:
   store i64 %t34, ptr %slot35
   %t38 = load i64, ptr %slot28
   store i64 0, ptr %slot28
-  %t39 = call i64 @ctrl_string_equal(i64 %t38, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.172", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.172", i64 2) to i64))
+  %t39 = call i64 @ctrl_string_equal(i64 %t38, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.168", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.168", i64 2) to i64))
   call void @ctrl_drop(i64 %t38)
   store i64 %t39, ptr %slot37
   %t41 = icmp ne i64 %t39, 0
@@ -127713,10 +127084,10 @@ arm58:
 fits82:
   %t83 = load i64, ptr %slot5
   store i64 0, ptr %slot5
-  %t84 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.542", i64 2) to i64), i64 %t83)
+  %t84 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.537", i64 2) to i64), i64 %t83)
   call void @ctrl_drop(i64 %t83)
-  %t85 = call i64 @ctrl_string_append(i64 %t84, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.471", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.471", i64 2) to i64))
+  %t85 = call i64 @ctrl_string_append(i64 %t84, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.464", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.464", i64 2) to i64))
   %t86 = load i64, ptr %slot17
   store i64 0, ptr %slot17
   %t87 = call i64 @ctrl_string_append(i64 %t85, i64 %t86)
@@ -127804,7 +127175,7 @@ else6:
   %t10 = load i64, ptr %slot4
   call void @ctrl_drop(i64 %t10)
   call void @ctrl_drop(i64 %ev1)
-  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.246", i64 2) to i64)
+  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.241", i64 2) to i64)
 }
 
 define internal tailcc i64 @"lower.truth"(i64 %ev1, i64 %arg2) {
@@ -127813,10 +127184,10 @@ entry:
   store i64 %arg2, ptr %slot3
   %t4 = load i64, ptr %slot3
   store i64 0, ptr %slot3
-  %t5 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.547", i64 2) to i64), i64 %t4)
+  %t5 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.542", i64 2) to i64), i64 %t4)
   call void @ctrl_drop(i64 %t4)
-  %t6 = call i64 @ctrl_string_append(i64 %t5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.548", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.548", i64 2) to i64))
+  %t6 = call i64 @ctrl_string_append(i64 %t5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.543", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.543", i64 2) to i64))
   call void @ctrl_dup(i64 %ev1)
   %t7 = load i64, ptr %slot3
   call void @ctrl_drop(i64 %t7)
@@ -127955,8 +127326,8 @@ carry29:
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.40", i64 2) to i64))
   %t37 = call i64 @ctrl_list_push_owned(i64 %t36, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.38", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.38", i64 2) to i64))
-  %t38 = call i64 @ctrl_list_push_owned(i64 %t37, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.559", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.559", i64 2) to i64))
+  %t38 = call i64 @ctrl_list_push_owned(i64 %t37, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.554", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.554", i64 2) to i64))
   call void @ctrl_dup(i64 %ev1)
   %t39 = call tailcc i64 @"lower.labels"(i64 %ev1, i64 %t38)
   %t40 = load i64, ptr @ctrl_unwinding
@@ -128489,8 +127860,8 @@ carry39:
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.40", i64 2) to i64))
   %t48 = call i64 @ctrl_list_push_owned(i64 %t47, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.38", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.38", i64 2) to i64))
-  %t49 = call i64 @ctrl_list_push_owned(i64 %t48, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.560", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.560", i64 2) to i64))
+  %t49 = call i64 @ctrl_list_push_owned(i64 %t48, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.555", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.555", i64 2) to i64))
   call void @ctrl_dup(i64 %ev1)
   %t50 = call tailcc i64 @"lower.labels"(i64 %ev1, i64 %t49)
   %t51 = load i64, ptr @ctrl_unwinding
@@ -128734,7 +128105,7 @@ then162:
   br i1 %t164, label %then165, label %else165
 then165:
   call void @ctrl_dup(i64 %ev1)
-  %t166 = call tailcc i64 @"lower.stopWith"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.561", i64 2) to i64))
+  %t166 = call tailcc i64 @"lower.stopWith"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.556", i64 2) to i64))
   %t167 = load i64, ptr @ctrl_unwinding
   %t168 = icmp ne i64 %t167, 0
   br i1 %t168, label %leave169, label %carry169
@@ -128785,7 +128156,7 @@ done165:
   call void @ctrl_drop(i64 %ev3)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.246", i64 2) to i64)
+  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.241", i64 2) to i64)
 else162:
   br label %done162
 done162:
@@ -128830,7 +128201,7 @@ leave198:
 carry198:
   %t207 = load i64, ptr %slot46
   store i64 0, ptr %slot46
-  %t208 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.445", i64 2) to i64), i64 %t207)
+  %t208 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.438", i64 2) to i64), i64 %t207)
   call void @ctrl_drop(i64 %t207)
   call void @ctrl_dup(i64 %ev1)
   %t209 = load i64, ptr %slot61
@@ -130265,7 +129636,7 @@ then73:
   call void @ctrl_drop(i64 %ev3)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  %t97 = musttail call tailcc i64 @"lower.closure"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %ev4, i64 %t74, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.562", i64 2) to i64), i64 %t76, i64 %t78, i64 0, i64 %t79, i64 1, i64 %t81)
+  %t97 = musttail call tailcc i64 @"lower.closure"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %ev4, i64 %t74, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.557", i64 2) to i64), i64 %t76, i64 %t78, i64 0, i64 %t79, i64 1, i64 %t81)
   ret i64 %t97
 else73:
   br label %done73
@@ -130336,7 +129707,7 @@ done73:
   call void @ctrl_drop(i64 %ev3)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  %t130 = musttail call tailcc i64 @"lower.closure"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %ev4, i64 %t108, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.562", i64 2) to i64), i64 %t109, i64 %t110, i64 0, i64 %t111, i64 1, i64 %t113)
+  %t130 = musttail call tailcc i64 @"lower.closure"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %ev4, i64 %t108, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.557", i64 2) to i64), i64 %t109, i64 %t110, i64 0, i64 %t111, i64 1, i64 %t113)
   ret i64 %t130
 arm12:
   unreachable
@@ -130706,12 +130077,12 @@ entry:
   store i64 %arg6, ptr %slot10
   store i64 %arg7, ptr %slot11
   store i64 %arg8, ptr %slot12
-  %t13 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.563", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.563", i64 2) to i64))
-  %t14 = call i64 @ctrl_list_push_owned(i64 %t13, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.246", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.246", i64 2) to i64))
+  %t13 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.558", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.558", i64 2) to i64))
+  %t14 = call i64 @ctrl_list_push_owned(i64 %t13, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.241", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.241", i64 2) to i64))
   call void @ctrl_dup(i64 %ev1)
-  %t15 = call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.543", i64 2) to i64), i64 %t14)
+  %t15 = call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.538", i64 2) to i64), i64 %t14)
   %t16 = load i64, ptr @ctrl_unwinding
   %t17 = icmp ne i64 %t16, 0
   br i1 %t17, label %leave18, label %carry18
@@ -130783,7 +130154,7 @@ then51:
   %t53 = call i64 @ctrl_list_push_owned(i64 0, i64 %t52, i64 1)
   call void @ctrl_drop(i64 %t52)
   call void @ctrl_dup(i64 %ev1)
-  %t54 = call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.564", i64 2) to i64), i64 %t53)
+  %t54 = call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.559", i64 2) to i64), i64 %t53)
   %t55 = load i64, ptr @ctrl_unwinding
   %t56 = icmp ne i64 %t55, 0
   br i1 %t56, label %leave57, label %carry57
@@ -130981,7 +130352,7 @@ leave132:
   br label %unwind
 carry132:
   call void @ctrl_dup(i64 %ev1)
-  %t141 = call tailcc i64 @"lower.ret"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.246", i64 2) to i64))
+  %t141 = call tailcc i64 @"lower.ret"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.241", i64 2) to i64))
   %t142 = load i64, ptr @ctrl_unwinding
   %t143 = icmp ne i64 %t142, 0
   br i1 %t143, label %leave144, label %carry144
@@ -131204,7 +130575,7 @@ leave32:
 carry32:
   store i64 %t29, ptr %slot37
   call void @ctrl_dup(i64 %ev1)
-  %t38 = call tailcc i64 @"lower.value"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.546", i64 2) to i64))
+  %t38 = call tailcc i64 @"lower.value"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.541", i64 2) to i64))
   %t39 = load i64, ptr @ctrl_unwinding
   %t40 = icmp ne i64 %t39, 0
   br i1 %t40, label %leave41, label %carry41
@@ -131228,10 +130599,10 @@ carry41:
   store i64 %t38, ptr %slot47
   %t48 = load i64, ptr %slot47
   call void @ctrl_dup(i64 %t48)
-  %t49 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.547", i64 2) to i64), i64 %t48)
+  %t49 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.542", i64 2) to i64), i64 %t48)
   call void @ctrl_drop(i64 %t48)
-  %t50 = call i64 @ctrl_string_append(i64 %t49, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.548", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.548", i64 2) to i64))
+  %t50 = call i64 @ctrl_string_append(i64 %t49, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.543", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.543", i64 2) to i64))
   call void @ctrl_dup(i64 %ev1)
   %t51 = call tailcc i64 @"lower.value"(i64 %ev1, i64 %t50)
   %t52 = load i64, ptr @ctrl_unwinding
@@ -131257,14 +130628,14 @@ leave54:
   br label %unwind
 carry54:
   store i64 %t51, ptr %slot61
-  %t62 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.565", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.565", i64 2) to i64))
-  %t63 = call i64 @ctrl_list_push_owned(i64 %t62, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.566", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.566", i64 2) to i64))
-  %t64 = call i64 @ctrl_list_push_owned(i64 %t63, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.567", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.567", i64 2) to i64))
-  %t65 = call i64 @ctrl_list_push_owned(i64 %t64, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.568", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.568", i64 2) to i64))
+  %t62 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.560", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.560", i64 2) to i64))
+  %t63 = call i64 @ctrl_list_push_owned(i64 %t62, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.561", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.561", i64 2) to i64))
+  %t64 = call i64 @ctrl_list_push_owned(i64 %t63, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.562", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.562", i64 2) to i64))
+  %t65 = call i64 @ctrl_list_push_owned(i64 %t64, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.563", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.563", i64 2) to i64))
   call void @ctrl_dup(i64 %ev1)
   %t66 = call tailcc i64 @"lower.labels"(i64 %ev1, i64 %t65)
   %t67 = load i64, ptr @ctrl_unwinding
@@ -131440,10 +130811,10 @@ leave141:
 carry141:
   %t150 = load i64, ptr %slot47
   store i64 0, ptr %slot47
-  %t151 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.569", i64 2) to i64), i64 %t150)
+  %t151 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.564", i64 2) to i64), i64 %t150)
   call void @ctrl_drop(i64 %t150)
-  %t152 = call i64 @ctrl_string_append(i64 %t151, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.126", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.126", i64 2) to i64))
+  %t152 = call i64 @ctrl_string_append(i64 %t151, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.123", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.123", i64 2) to i64))
   %t153 = load i64, ptr %slot9
   store i64 0, ptr %slot9
   %t154 = call i64 @ctrl_string_append(i64 %t152, i64 %t153)
@@ -131637,7 +131008,7 @@ carry233:
   %t247 = getelementptr i64, ptr %t246, i64 0
   %t248 = load i64, ptr %t247
   %t249 = inttoptr i64 %t248 to ptr
-  %t250 = call tailcc i64 %t249(i64 %t245, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.570", i64 2) to i64))
+  %t250 = call tailcc i64 %t249(i64 %t245, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.565", i64 2) to i64))
   %t251 = load i64, ptr @ctrl_unwinding
   %t252 = icmp ne i64 %t251, 0
   br i1 %t252, label %leave253, label %carry253
@@ -131667,7 +131038,7 @@ leave253:
   br label %unwind
 carry253:
   call void @ctrl_dup(i64 %ev1)
-  %t263 = call tailcc i64 @"lower.value"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.571", i64 2) to i64))
+  %t263 = call tailcc i64 @"lower.value"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.566", i64 2) to i64))
   %t264 = load i64, ptr @ctrl_unwinding
   %t265 = icmp ne i64 %t264, 0
   br i1 %t265, label %leave266, label %carry266
@@ -131768,7 +131139,7 @@ carry14:
   call void @ctrl_drop(i64 %ev3)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  %t19 = musttail call tailcc i64 @"lower.ret"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.246", i64 2) to i64))
+  %t19 = musttail call tailcc i64 @"lower.ret"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.241", i64 2) to i64))
   ret i64 %t19
 unwind:
   ret i64 0
@@ -131916,7 +131287,7 @@ entry:
   store i64 %arg8, ptr %slot13
   store i64 %arg9, ptr %slot14
   call void @ctrl_dup(i64 %ev1)
-  %t15 = call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.572", i64 2) to i64), i64 0)
+  %t15 = call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.567", i64 2) to i64), i64 0)
   %t16 = load i64, ptr @ctrl_unwinding
   %t17 = icmp ne i64 %t16, 0
   br i1 %t17, label %leave18, label %carry18
@@ -131983,7 +131354,7 @@ carry41:
   %t49 = call i64 @ctrl_list_push_owned(i64 0, i64 %t48, i64 1)
   call void @ctrl_drop(i64 %t48)
   call void @ctrl_dup(i64 %ev1)
-  %t50 = call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.573", i64 2) to i64), i64 %t49)
+  %t50 = call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.568", i64 2) to i64), i64 %t49)
   %t51 = load i64, ptr @ctrl_unwinding
   %t52 = icmp ne i64 %t51, 0
   br i1 %t52, label %leave53, label %carry53
@@ -132161,7 +131532,7 @@ carry117:
   %t132 = call i64 @ctrl_list_push_owned(i64 %t130, i64 %t131, i64 1)
   call void @ctrl_drop(i64 %t131)
   call void @ctrl_dup(i64 %ev1)
-  %t133 = call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.574", i64 2) to i64), i64 %t132)
+  %t133 = call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.569", i64 2) to i64), i64 %t132)
   %t134 = load i64, ptr @ctrl_unwinding
   %t135 = icmp ne i64 %t134, 0
   br i1 %t135, label %leave136, label %carry136
@@ -132202,8 +131573,8 @@ carry136:
   %t151 = load i64, ptr %t150
   call void @ctrl_dup(i64 %t151)
   call void @ctrl_drop(i64 %t148)
-  %t152 = call i64 @ctrl_string_append(i64 %t151, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.575", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.575", i64 2) to i64))
+  %t152 = call i64 @ctrl_string_append(i64 %t151, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.570", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.570", i64 2) to i64))
   %t153 = inttoptr i64 %ev2 to ptr
   %t154 = getelementptr i64, ptr %t153, i64 5
   %t155 = load i64, ptr %t154
@@ -132252,8 +131623,8 @@ carry163:
   store i64 %t176, ptr %slot177
   %t178 = load i64, ptr %slot177
   call void @ctrl_dup(i64 %t178)
-  %t179 = call i64 @ctrl_string_append(i64 %t178, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.576", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.576", i64 2) to i64))
+  %t179 = call i64 @ctrl_string_append(i64 %t178, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.571", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.571", i64 2) to i64))
   %t180 = load i64, ptr %slot177
   call void @ctrl_dup(i64 %t180)
   %t181 = load i64, ptr %slot74
@@ -132318,8 +131689,8 @@ leave198:
 carry198:
   %t211 = load i64, ptr %slot177
   call void @ctrl_dup(i64 %t211)
-  %t212 = call i64 @ctrl_string_append(i64 %t211, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.577", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.577", i64 2) to i64))
+  %t212 = call i64 @ctrl_string_append(i64 %t211, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.572", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.572", i64 2) to i64))
   %t213 = load i64, ptr %slot177
   call void @ctrl_dup(i64 %t213)
   %t214 = load i64, ptr %slot74
@@ -132503,8 +131874,8 @@ leave285:
 carry285:
   %t298 = load i64, ptr %slot177
   store i64 0, ptr %slot177
-  %t299 = call i64 @ctrl_string_append(i64 %t298, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.577", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.577", i64 2) to i64))
+  %t299 = call i64 @ctrl_string_append(i64 %t298, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.572", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.572", i64 2) to i64))
   %t300 = call tailcc i64 @"lower.codeAddress"(i64 %t299)
   %t301 = call i64 @ctrl_list_push_owned(i64 0, i64 %t300, i64 1)
   call void @ctrl_drop(i64 %t300)
@@ -132516,8 +131887,8 @@ carry285:
   store i64 0, ptr %slot11
   %t305 = call i64 @ctrl_list_push_owned(i64 %t303, i64 %t304, i64 1)
   call void @ctrl_drop(i64 %t304)
-  %t306 = call i64 @ctrl_list_push_owned(i64 %t305, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.246", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.246", i64 2) to i64))
+  %t306 = call i64 @ctrl_list_push_owned(i64 %t305, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.241", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.241", i64 2) to i64))
   %t307 = load i64, ptr %slot74
   call void @ctrl_dup(i64 %t307)
   %t308 = inttoptr i64 %t307 to ptr
@@ -133893,8 +133264,8 @@ entry:
   %t26 = load i64, ptr %t25
   call void @ctrl_dup(i64 %t26)
   call void @ctrl_drop(i64 %t23)
-  %t27 = call i64 @ctrl_string_append(i64 %t26, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.578", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.578", i64 2) to i64))
+  %t27 = call i64 @ctrl_string_append(i64 %t26, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.573", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.573", i64 2) to i64))
   %t28 = inttoptr i64 %ev2 to ptr
   %t29 = getelementptr i64, ptr %t28, i64 5
   %t30 = load i64, ptr %t29
@@ -133939,34 +133310,34 @@ carry38:
   store i64 %t50, ptr %slot51
   %t52 = load i64, ptr %slot47
   call void @ctrl_dup(i64 %t52)
-  %t53 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.464", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.464", i64 2) to i64))
+  %t53 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.457", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.457", i64 2) to i64))
   %t54 = load i64, ptr %slot51
   call void @ctrl_dup(i64 %t54)
   %t55 = call i64 @ctrl_list_concat_owned(i64 %t53, i64 %t54)
   call void @ctrl_drop(i64 %t54)
-  %t56 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.489", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.489", i64 2) to i64))
-  %t57 = call i64 @ctrl_list_push_owned(i64 %t56, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.579", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.579", i64 2) to i64))
-  %t58 = call i64 @ctrl_list_push_owned(i64 %t57, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.580", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.580", i64 2) to i64))
+  %t56 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.484", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.484", i64 2) to i64))
+  %t57 = call i64 @ctrl_list_push_owned(i64 %t56, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.574", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.574", i64 2) to i64))
+  %t58 = call i64 @ctrl_list_push_owned(i64 %t57, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.575", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.575", i64 2) to i64))
   %t59 = load i64, ptr %slot51
   store i64 0, ptr %slot51
   %t60 = call tailcc i64 @"lower.passing"(i64 %t59, i64 0)
   %t61 = call i64 @ctrl_list_concat_owned(i64 %t58, i64 %t60)
   call void @ctrl_drop(i64 %t60)
-  %t62 = call i64 @ctrl_list_push_owned(i64 %t61, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.499", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.499", i64 2) to i64))
+  %t62 = call i64 @ctrl_list_push_owned(i64 %t61, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.494", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.494", i64 2) to i64))
   %t63 = call i64 @ctrl_integer_to_string(i64 %arg8)
-  %t64 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.581", i64 2) to i64), i64 %t63)
+  %t64 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.576", i64 2) to i64), i64 %t63)
   call void @ctrl_drop(i64 %t63)
   %t65 = call i64 @ctrl_string_append(i64 %t64, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.69", i64 2) to i64))
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.69", i64 2) to i64))
   %t66 = call i64 @ctrl_list_push_owned(i64 %t62, i64 %t65, i64 1)
   call void @ctrl_drop(i64 %t65)
-  %t67 = call i64 @ctrl_list_push_owned(i64 %t66, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.510", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.510", i64 2) to i64))
+  %t67 = call i64 @ctrl_list_push_owned(i64 %t66, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.505", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.505", i64 2) to i64))
   call void @ctrl_dup(i64 %ev2)
   %t68 = call tailcc i64 @"lower.emitDefinition"(i64 %ev2, i64 %t52, i64 %t55, i64 %t67)
   %t69 = load i64, ptr @ctrl_unwinding
@@ -134056,10 +133427,10 @@ else9:
   br label %done9
 done9:
   %t11 = call i64 @ctrl_integer_to_string(i64 %arg2)
-  %t12 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.582", i64 2) to i64), i64 %t11)
+  %t12 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.577", i64 2) to i64), i64 %t11)
   call void @ctrl_drop(i64 %t11)
-  %t13 = call i64 @ctrl_string_append(i64 %t12, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.475", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.475", i64 2) to i64))
+  %t13 = call i64 @ctrl_string_append(i64 %t12, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.468", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.468", i64 2) to i64))
   %t14 = load i64, ptr %slot3
   call void @ctrl_dup(i64 %t14)
   %t15 = call i64 @ctrl_list_get(i64 %t14, i64 %arg2)
@@ -134109,7 +133480,7 @@ entry:
   store i64 %arg3, ptr %slot6
   store i64 %arg4, ptr %slot7
   call void @ctrl_dup(i64 %ev1)
-  %t8 = call tailcc i64 @"lower.temp"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.556", i64 2) to i64))
+  %t8 = call tailcc i64 @"lower.temp"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.551", i64 2) to i64))
   %t9 = load i64, ptr @ctrl_unwinding
   %t10 = icmp ne i64 %t9, 0
   br i1 %t10, label %leave11, label %carry11
@@ -134254,7 +133625,7 @@ carry68:
   %t81 = call i64 @ctrl_list_push_owned(i64 %t79, i64 %t80, i64 1)
   call void @ctrl_drop(i64 %t80)
   call void @ctrl_dup(i64 %ev1)
-  %t82 = call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.583", i64 2) to i64), i64 %t81)
+  %t82 = call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.578", i64 2) to i64), i64 %t81)
   %t83 = load i64, ptr @ctrl_unwinding
   %t84 = icmp ne i64 %t83, 0
   br i1 %t84, label %leave85, label %carry85
@@ -134280,10 +133651,10 @@ carry85:
   store i64 %t82, ptr %slot93
   %t94 = load i64, ptr %slot93
   store i64 0, ptr %slot93
-  %t95 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.547", i64 2) to i64), i64 %t94)
+  %t95 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.542", i64 2) to i64), i64 %t94)
   call void @ctrl_drop(i64 %t94)
-  %t96 = call i64 @ctrl_string_append(i64 %t95, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.548", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.548", i64 2) to i64))
+  %t96 = call i64 @ctrl_string_append(i64 %t95, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.543", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.543", i64 2) to i64))
   call void @ctrl_dup(i64 %ev1)
   %t97 = call tailcc i64 @"lower.value"(i64 %ev1, i64 %t96)
   %t98 = load i64, ptr @ctrl_unwinding
@@ -134311,10 +133682,10 @@ leave100:
   br label %unwind
 carry100:
   store i64 %t97, ptr %slot109
-  %t110 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.584", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.584", i64 2) to i64))
-  %t111 = call i64 @ctrl_list_push_owned(i64 %t110, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.585", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.585", i64 2) to i64))
+  %t110 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.579", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.579", i64 2) to i64))
+  %t111 = call i64 @ctrl_list_push_owned(i64 %t110, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.580", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.580", i64 2) to i64))
   call void @ctrl_dup(i64 %ev1)
   %t112 = call tailcc i64 @"lower.labels"(i64 %ev1, i64 %t111)
   %t113 = load i64, ptr @ctrl_unwinding
@@ -134505,7 +133876,7 @@ carry196:
   %t208 = call i64 @ctrl_list_push_owned(i64 0, i64 %t207, i64 1)
   call void @ctrl_drop(i64 %t207)
   call void @ctrl_dup(i64 %ev1)
-  %t209 = call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.586", i64 2) to i64), i64 %t208)
+  %t209 = call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.581", i64 2) to i64), i64 %t208)
   %t210 = load i64, ptr @ctrl_unwinding
   %t211 = icmp ne i64 %t210, 0
   br i1 %t211, label %leave212, label %carry212
@@ -134659,11 +134030,11 @@ entry:
 then4:
   call void @ctrl_dup(i64 %ev1)
   call void @ctrl_drop(i64 %ev1)
-  %t5 = musttail call tailcc i64 @"lower.temp"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.587", i64 2) to i64))
+  %t5 = musttail call tailcc i64 @"lower.temp"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.582", i64 2) to i64))
   ret i64 %t5
 else4:
   call void @ctrl_drop(i64 %ev1)
-  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.246", i64 2) to i64)
+  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.241", i64 2) to i64)
 }
 
 define internal tailcc i64 @"lower.blockEnded"(i64 %ev1, i64 %arg2, i64 %arg3) {
@@ -134679,7 +134050,7 @@ entry:
   store i64 %arg2, ptr %slot4
   store i64 %arg3, ptr %slot5
   call void @ctrl_dup(i64 %ev1)
-  %t6 = call tailcc i64 @"lower.value"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.546", i64 2) to i64))
+  %t6 = call tailcc i64 @"lower.value"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.541", i64 2) to i64))
   %t7 = load i64, ptr @ctrl_unwinding
   %t8 = icmp ne i64 %t7, 0
   br i1 %t8, label %leave9, label %carry9
@@ -134694,10 +134065,10 @@ carry9:
   store i64 %t6, ptr %slot12
   %t13 = load i64, ptr %slot12
   call void @ctrl_dup(i64 %t13)
-  %t14 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.547", i64 2) to i64), i64 %t13)
+  %t14 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.542", i64 2) to i64), i64 %t13)
   call void @ctrl_drop(i64 %t13)
-  %t15 = call i64 @ctrl_string_append(i64 %t14, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.548", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.548", i64 2) to i64))
+  %t15 = call i64 @ctrl_string_append(i64 %t14, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.543", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.543", i64 2) to i64))
   call void @ctrl_dup(i64 %ev1)
   %t16 = call tailcc i64 @"lower.value"(i64 %ev1, i64 %t15)
   %t17 = load i64, ptr @ctrl_unwinding
@@ -134714,14 +134085,14 @@ leave19:
   br label %unwind
 carry19:
   store i64 %t16, ptr %slot23
-  %t24 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.565", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.565", i64 2) to i64))
-  %t25 = call i64 @ctrl_list_push_owned(i64 %t24, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.566", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.566", i64 2) to i64))
-  %t26 = call i64 @ctrl_list_push_owned(i64 %t25, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.567", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.567", i64 2) to i64))
-  %t27 = call i64 @ctrl_list_push_owned(i64 %t26, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.568", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.568", i64 2) to i64))
+  %t24 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.560", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.560", i64 2) to i64))
+  %t25 = call i64 @ctrl_list_push_owned(i64 %t24, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.561", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.561", i64 2) to i64))
+  %t26 = call i64 @ctrl_list_push_owned(i64 %t25, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.562", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.562", i64 2) to i64))
+  %t27 = call i64 @ctrl_list_push_owned(i64 %t26, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.563", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.563", i64 2) to i64))
   call void @ctrl_dup(i64 %ev1)
   %t28 = call tailcc i64 @"lower.labels"(i64 %ev1, i64 %t27)
   %t29 = load i64, ptr @ctrl_unwinding
@@ -134804,7 +134175,7 @@ carry63:
   %t70 = call i64 @ctrl_list_push_owned(i64 0, i64 %t69, i64 1)
   call void @ctrl_drop(i64 %t69)
   call void @ctrl_dup(i64 %ev1)
-  %t71 = call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.588", i64 2) to i64), i64 %t70)
+  %t71 = call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.583", i64 2) to i64), i64 %t70)
   %t72 = load i64, ptr @ctrl_unwinding
   %t73 = icmp ne i64 %t72, 0
   br i1 %t73, label %leave74, label %carry74
@@ -134880,10 +134251,10 @@ leave104:
 carry104:
   %t111 = load i64, ptr %slot12
   store i64 0, ptr %slot12
-  %t112 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.569", i64 2) to i64), i64 %t111)
+  %t112 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.564", i64 2) to i64), i64 %t111)
   call void @ctrl_drop(i64 %t111)
-  %t113 = call i64 @ctrl_string_append(i64 %t112, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.126", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.126", i64 2) to i64))
+  %t113 = call i64 @ctrl_string_append(i64 %t112, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.123", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.123", i64 2) to i64))
   %t114 = load i64, ptr %slot4
   store i64 0, ptr %slot4
   %t115 = call i64 @ctrl_string_append(i64 %t113, i64 %t114)
@@ -135042,7 +134413,7 @@ carry186:
   %t198 = getelementptr i64, ptr %t197, i64 0
   %t199 = load i64, ptr %t198
   %t200 = inttoptr i64 %t199 to ptr
-  %t201 = call tailcc i64 %t200(i64 %t196, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.570", i64 2) to i64))
+  %t201 = call tailcc i64 %t200(i64 %t196, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.565", i64 2) to i64))
   %t202 = load i64, ptr @ctrl_unwinding
   %t203 = icmp ne i64 %t202, 0
   br i1 %t203, label %leave204, label %carry204
@@ -135065,7 +134436,7 @@ leave204:
   br label %unwind
 carry204:
   call void @ctrl_dup(i64 %ev1)
-  %t212 = call tailcc i64 @"lower.value"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.571", i64 2) to i64))
+  %t212 = call tailcc i64 @"lower.value"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.566", i64 2) to i64))
   %t213 = load i64, ptr @ctrl_unwinding
   %t214 = icmp ne i64 %t213, 0
   br i1 %t214, label %leave215, label %carry215
@@ -135145,7 +134516,7 @@ entry:
   br i1 %t23, label %then24, label %else24
 then24:
   call void @ctrl_dup(i64 %ev1)
-  %t25 = call tailcc i64 @"lower.stopWith"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.561", i64 2) to i64))
+  %t25 = call tailcc i64 @"lower.stopWith"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.556", i64 2) to i64))
   %t26 = load i64, ptr @ctrl_unwinding
   %t27 = icmp ne i64 %t26, 0
   br i1 %t27, label %leave28, label %carry28
@@ -135186,10 +134557,10 @@ else24:
 done24:
   %t41 = load i64, ptr %slot15
   call void @ctrl_dup(i64 %t41)
-  %t42 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.569", i64 2) to i64), i64 %t41)
+  %t42 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.564", i64 2) to i64), i64 %t41)
   call void @ctrl_drop(i64 %t41)
-  %t43 = call i64 @ctrl_string_append(i64 %t42, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.126", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.126", i64 2) to i64))
+  %t43 = call i64 @ctrl_string_append(i64 %t42, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.123", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.123", i64 2) to i64))
   %t44 = call i64 @ctrl_integer_to_string(i64 %arg9)
   %t45 = call i64 @ctrl_string_append(i64 %t43, i64 %t44)
   call void @ctrl_drop(i64 %t44)
@@ -135216,10 +134587,10 @@ leave49:
   br label %unwind
 carry49:
   store i64 %t46, ptr %slot56
-  %t57 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.562", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.562", i64 2) to i64))
-  %t58 = call i64 @ctrl_list_push_owned(i64 %t57, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.589", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.589", i64 2) to i64))
+  %t57 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.557", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.557", i64 2) to i64))
+  %t58 = call i64 @ctrl_list_push_owned(i64 %t57, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.584", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.584", i64 2) to i64))
   call void @ctrl_dup(i64 %ev1)
   %t59 = call tailcc i64 @"lower.labels"(i64 %ev1, i64 %t58)
   %t60 = load i64, ptr @ctrl_unwinding
@@ -135493,7 +134864,7 @@ carry23:
   %t31 = call i64 @ctrl_list_push_owned(i64 0, i64 %t30, i64 1)
   call void @ctrl_drop(i64 %t30)
   call void @ctrl_dup(i64 %ev1)
-  %t32 = call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.590", i64 2) to i64), i64 %t31)
+  %t32 = call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.585", i64 2) to i64), i64 %t31)
   %t33 = load i64, ptr @ctrl_unwinding
   %t34 = icmp ne i64 %t33, 0
   br i1 %t34, label %leave35, label %carry35
@@ -135823,9 +135194,9 @@ entry:
   %t2 = icmp ne i64 %arg1, 0
   br i1 %t2, label %then3, label %else3
 then3:
-  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.576", i64 2) to i64)
+  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.571", i64 2) to i64)
 else3:
-  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.577", i64 2) to i64)
+  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.572", i64 2) to i64)
 }
 
 define internal tailcc i64 @"lower.loadClauses"(i64 %ev1, i64 %arg2, i64 %arg3, i64 %arg4) {
@@ -135932,7 +135303,7 @@ done9:
   %t14 = call i64 @ctrl_list_push_owned(i64 %t12, i64 %t13, i64 1)
   call void @ctrl_drop(i64 %t13)
   call void @ctrl_dup(i64 %ev1)
-  %t15 = call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.591", i64 2) to i64), i64 %t14)
+  %t15 = call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.586", i64 2) to i64), i64 %t14)
   %t16 = load i64, ptr @ctrl_unwinding
   %t17 = icmp ne i64 %t16, 0
   br i1 %t17, label %leave18, label %carry18
@@ -136582,10 +135953,10 @@ entry:
   store i64 %arg2, ptr %slot3
   %t4 = load i64, ptr %slot3
   store i64 0, ptr %slot3
-  %t5 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.592", i64 2) to i64), i64 %t4)
+  %t5 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.587", i64 2) to i64), i64 %t4)
   call void @ctrl_drop(i64 %t4)
-  %t6 = call i64 @ctrl_string_append(i64 %t5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.593", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.593", i64 2) to i64))
+  %t6 = call i64 @ctrl_string_append(i64 %t5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.588", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.588", i64 2) to i64))
   call void @ctrl_dup(i64 %ev1)
   %t7 = load i64, ptr %slot3
   call void @ctrl_drop(i64 %t7)
@@ -136624,8 +135995,8 @@ carry11:
 then16:
   %t17 = load i64, ptr %slot5
   store i64 0, ptr %slot5
-  %t18 = call i64 @ctrl_string_append(i64 %t17, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.594", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.594", i64 2) to i64))
+  %t18 = call i64 @ctrl_string_append(i64 %t17, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.589", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.589", i64 2) to i64))
   call void @ctrl_dup(i64 %ev1)
   %t19 = load i64, ptr %slot6
   call void @ctrl_drop(i64 %t19)
@@ -136654,9 +136025,9 @@ entry:
   %t2 = icmp ne i64 %arg1, 0
   br i1 %t2, label %then3, label %else3
 then3:
-  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.245", i64 2) to i64)
+  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.240", i64 2) to i64)
 else3:
-  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.246", i64 2) to i64)
+  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.241", i64 2) to i64)
 }
 
 define internal tailcc i64 @"lower.evidenceFor$lambda.175"(i64 %env1, i64 %arg9) {
@@ -137092,10 +136463,10 @@ fits153:
   %t161 = load i64, ptr %slot157
   store i64 0, ptr %slot157
   %t162 = call tailcc i64 @"lower.symbol"(i64 %t161)
-  %t163 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.554", i64 2) to i64), i64 %t162)
+  %t163 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.549", i64 2) to i64), i64 %t162)
   call void @ctrl_drop(i64 %t162)
-  %t164 = call i64 @ctrl_string_append(i64 %t163, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.595", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.595", i64 2) to i64))
+  %t164 = call i64 @ctrl_string_append(i64 %t163, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.590", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.590", i64 2) to i64))
   call void @ctrl_dup(i64 %ev1)
   %t165 = load i64, ptr %slot160
   call void @ctrl_drop(i64 %t165)
@@ -137808,7 +137179,7 @@ fits551:
   %t565 = icmp ne i64 %t564, 0
   br i1 %t565, label %leave566, label %carry566
 leave566:
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.246", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.241", i64 2) to i64))
   call void @ctrl_drop(i64 %t560)
   call void @ctrl_drop(i64 %t559)
   %t567 = load i64, ptr %slot558
@@ -137849,7 +137220,7 @@ carry566:
   call void @ctrl_drop(i64 %ev3)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  %t579 = musttail call tailcc i64 @"lower.listCode"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %ev4, i64 %t559, i64 %t560, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.246", i64 2) to i64), i64 %t563)
+  %t579 = musttail call tailcc i64 @"lower.listCode"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %ev4, i64 %t559, i64 %t560, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.241", i64 2) to i64), i64 %t563)
   ret i64 %t579
 arm546:
   %t581 = inttoptr i64 %t13 to ptr
@@ -138344,7 +137715,7 @@ fits843:
   %t848 = call i64 @ctrl_reuse(i64 %t847)
   store i64 %t848, ptr %slot849
   %t850 = call i64 @ctrl_integer_to_string(i64 %t846)
-  %t851 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.596", i64 2) to i64), i64 %t850)
+  %t851 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.591", i64 2) to i64), i64 %t850)
   call void @ctrl_drop(i64 %t850)
   %t852 = call tailcc i64 @"util.number"(i64 %t846)
   %t853 = call i64 @ctrl_list_push_owned(i64 0, i64 %t852, i64 1)
@@ -138685,7 +138056,7 @@ carry38:
   call void @ctrl_drop(i64 %ev3)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  %t63 = musttail call tailcc i64 @"lower.closure"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %ev4, i64 %t45, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.597", i64 2) to i64), i64 %t46, i64 %t47, i64 %t48, i64 %t50, i64 0, i64 %t52)
+  %t63 = musttail call tailcc i64 @"lower.closure"(i64 %ev1, i64 %ev2, i64 %ev3, i64 %ev4, i64 %t45, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.592", i64 2) to i64), i64 %t46, i64 %t47, i64 %t48, i64 %t50, i64 0, i64 %t52)
   ret i64 %t63
 unwind:
   ret i64 0
@@ -138816,10 +138187,10 @@ carry51:
   store i64 %t48, ptr %slot57
   %t58 = load i64, ptr %slot23
   call void @ctrl_dup(i64 %t58)
-  %t59 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.598", i64 2) to i64), i64 %t58)
+  %t59 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.593", i64 2) to i64), i64 %t58)
   call void @ctrl_drop(i64 %t58)
-  %t60 = call i64 @ctrl_string_append(i64 %t59, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.126", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.126", i64 2) to i64))
+  %t60 = call i64 @ctrl_string_append(i64 %t59, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.123", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.123", i64 2) to i64))
   %t61 = load i64, ptr %slot57
   call void @ctrl_dup(i64 %t61)
   %t62 = call i64 @ctrl_list_get(i64 %t61, i64 0)
@@ -138853,10 +138224,10 @@ carry67:
   store i64 %t64, ptr %slot74
   %t75 = load i64, ptr %slot23
   store i64 0, ptr %slot23
-  %t76 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.599", i64 2) to i64), i64 %t75)
+  %t76 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.594", i64 2) to i64), i64 %t75)
   call void @ctrl_drop(i64 %t75)
-  %t77 = call i64 @ctrl_string_append(i64 %t76, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.126", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.126", i64 2) to i64))
+  %t77 = call i64 @ctrl_string_append(i64 %t76, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.123", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.123", i64 2) to i64))
   %t78 = load i64, ptr %slot57
   store i64 0, ptr %slot57
   %t79 = call i64 @ctrl_list_get(i64 %t78, i64 1)
@@ -138892,10 +138263,10 @@ carry84:
   store i64 %t81, ptr %slot92
   %t93 = load i64, ptr %slot74
   store i64 0, ptr %slot74
-  %t94 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.600", i64 2) to i64), i64 %t93)
+  %t94 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.595", i64 2) to i64), i64 %t93)
   call void @ctrl_drop(i64 %t93)
-  %t95 = call i64 @ctrl_string_append(i64 %t94, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.126", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.126", i64 2) to i64))
+  %t95 = call i64 @ctrl_string_append(i64 %t94, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.123", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.123", i64 2) to i64))
   %t96 = load i64, ptr %slot92
   store i64 0, ptr %slot92
   %t97 = call i64 @ctrl_string_append(i64 %t95, i64 %t96)
@@ -138931,10 +138302,10 @@ carry101:
   store i64 %t98, ptr %slot110
   %t111 = load i64, ptr %slot110
   store i64 0, ptr %slot110
-  %t112 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.601", i64 2) to i64), i64 %t111)
+  %t112 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.596", i64 2) to i64), i64 %t111)
   call void @ctrl_drop(i64 %t111)
-  %t113 = call i64 @ctrl_string_append(i64 %t112, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.593", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.593", i64 2) to i64))
+  %t113 = call i64 @ctrl_string_append(i64 %t112, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.588", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.588", i64 2) to i64))
   call void @ctrl_dup(i64 %ev1)
   %t114 = load i64, ptr %slot110
   call void @ctrl_drop(i64 %t114)
@@ -139031,7 +138402,7 @@ carry23:
   br i1 %t33, label %leave34, label %carry34
 leave34:
   call void @ctrl_drop(i64 %t29)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.602", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.597", i64 2) to i64))
   %t35 = load i64, ptr %slot27
   call void @ctrl_drop(i64 %t35)
   %t36 = load i64, ptr %slot10
@@ -139049,7 +138420,7 @@ carry34:
   %t39 = call i64 @ctrl_list_push_owned(i64 %t29, i64 %t31, i64 1)
   call void @ctrl_drop(i64 %t31)
   call void @ctrl_dup(i64 %ev1)
-  %t40 = call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.602", i64 2) to i64), i64 %t39)
+  %t40 = call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.597", i64 2) to i64), i64 %t39)
   %t41 = load i64, ptr @ctrl_unwinding
   %t42 = icmp ne i64 %t41, 0
   br i1 %t42, label %leave43, label %carry43
@@ -139179,7 +138550,7 @@ carry23:
   br i1 %t33, label %leave34, label %carry34
 leave34:
   call void @ctrl_drop(i64 %t29)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.603", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.598", i64 2) to i64))
   %t35 = load i64, ptr %slot27
   call void @ctrl_drop(i64 %t35)
   %t36 = load i64, ptr %slot10
@@ -139197,7 +138568,7 @@ carry34:
   %t39 = call i64 @ctrl_list_push_owned(i64 %t29, i64 %t31, i64 1)
   call void @ctrl_drop(i64 %t31)
   call void @ctrl_dup(i64 %ev1)
-  %t40 = call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.603", i64 2) to i64), i64 %t39)
+  %t40 = call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.598", i64 2) to i64), i64 %t39)
   %t41 = load i64, ptr @ctrl_unwinding
   %t42 = icmp ne i64 %t41, 0
   br i1 %t42, label %leave43, label %carry43
@@ -139285,8 +138656,8 @@ entry:
   %t11 = icmp eq i64 %t10, 0
   br i1 %t11, label %fits12, label %arm7
 fits12:
-  %t13 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.246", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.246", i64 2) to i64))
+  %t13 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.241", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.241", i64 2) to i64))
   call void @ctrl_dup(i64 %ev1)
   %t14 = load i64, ptr %slot5
   call void @ctrl_drop(i64 %t14)
@@ -139302,8 +138673,8 @@ arm7:
   %t21 = icmp eq i64 %t20, 1
   br i1 %t21, label %fits22, label %arm17
 fits22:
-  %t23 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.245", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.245", i64 2) to i64))
+  %t23 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.240", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.240", i64 2) to i64))
   call void @ctrl_dup(i64 %ev1)
   %t24 = load i64, ptr %slot5
   call void @ctrl_drop(i64 %t24)
@@ -139319,8 +138690,8 @@ arm17:
   %t31 = icmp eq i64 %t30, 2
   br i1 %t31, label %fits32, label %arm27
 fits32:
-  %t33 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.604", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.604", i64 2) to i64))
+  %t33 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.599", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.599", i64 2) to i64))
   call void @ctrl_dup(i64 %ev1)
   %t34 = load i64, ptr %slot5
   call void @ctrl_drop(i64 %t34)
@@ -139336,8 +138707,8 @@ arm27:
   %t41 = icmp eq i64 %t40, 3
   br i1 %t41, label %fits42, label %arm37
 fits42:
-  %t43 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.605", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.605", i64 2) to i64))
+  %t43 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.600", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.600", i64 2) to i64))
   call void @ctrl_dup(i64 %ev1)
   %t44 = load i64, ptr %slot5
   call void @ctrl_drop(i64 %t44)
@@ -139367,8 +138738,8 @@ fits52:
   store i64 0, ptr %slot5
   %t62 = call i64 @ctrl_reuse(i64 %t61)
   store i64 %t62, ptr %slot63
-  %t64 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.606", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.606", i64 2) to i64))
+  %t64 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.601", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.601", i64 2) to i64))
   %t65 = load i64, ptr %slot56
   store i64 0, ptr %slot56
   %t66 = call i64 @ctrl_list_push_owned(i64 %t64, i64 %t65, i64 1)
@@ -139455,8 +138826,8 @@ fits111:
   store i64 0, ptr %slot5
   %t117 = call i64 @ctrl_reuse(i64 %t116)
   store i64 %t117, ptr %slot118
-  %t119 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.607", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.607", i64 2) to i64))
+  %t119 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.602", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.602", i64 2) to i64))
   %t120 = load i64, ptr %slot115
   store i64 0, ptr %slot115
   call void @ctrl_dup(i64 %ev1)
@@ -139507,8 +138878,8 @@ fits140:
   store i64 0, ptr %slot5
   %t146 = call i64 @ctrl_reuse(i64 %t145)
   store i64 %t146, ptr %slot147
-  %t148 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.608", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.608", i64 2) to i64))
+  %t148 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.603", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.603", i64 2) to i64))
   %t149 = load i64, ptr %slot144
   call void @ctrl_dup(i64 %t149)
   %t150 = call i64 @ctrl_list_length(i64 %t149)
@@ -139573,14 +138944,14 @@ entry:
   %t13 = icmp ne i64 %t12, 0
   br i1 %t13, label %leave14, label %carry14
 leave14:
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.609", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.604", i64 2) to i64))
   %t15 = load i64, ptr %slot3
   call void @ctrl_drop(i64 %t15)
   call void @ctrl_drop(i64 %ev1)
   br label %unwind
 carry14:
   %t16 = call i64 @ctrl_integer_to_string(i64 %t11)
-  %t17 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.609", i64 2) to i64), i64 %t16)
+  %t17 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.604", i64 2) to i64), i64 %t16)
   call void @ctrl_drop(i64 %t16)
   %t18 = load i64, ptr %slot3
   store i64 0, ptr %slot3
@@ -139763,8 +139134,8 @@ entry:
   store i64 %arg4, ptr %slot7
   %t8 = load i64, ptr %slot5
   call void @ctrl_dup(i64 %t8)
-  %t9 = call i64 @ctrl_string_append(i64 %t8, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.610", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.610", i64 2) to i64))
+  %t9 = call i64 @ctrl_string_append(i64 %t8, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.605", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.605", i64 2) to i64))
   %t10 = load i64, ptr %slot7
   call void @ctrl_dup(i64 %t10)
   %t11 = call tailcc i64 @"lower.isHeldShape"(i64 %t10)
@@ -139836,10 +139207,10 @@ carry45:
   %t54 = load i64, ptr %slot14
   call void @ctrl_dup(i64 %t54)
   %t55 = call tailcc i64 @"lower.symbol"(i64 %t54)
-  %t56 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.611", i64 2) to i64), i64 %t55)
+  %t56 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.606", i64 2) to i64), i64 %t55)
   call void @ctrl_drop(i64 %t55)
-  %t57 = call i64 @ctrl_string_append(i64 %t56, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.612", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.612", i64 2) to i64))
+  %t57 = call i64 @ctrl_string_append(i64 %t56, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.607", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.607", i64 2) to i64))
   %t58 = call i64 @ctrl_list_push_owned(i64 0, i64 %t57, i64 1)
   call void @ctrl_drop(i64 %t57)
   %t59 = load i64, ptr %slot53
@@ -139849,14 +139220,14 @@ carry45:
   %t61 = load i64, ptr %slot5
   store i64 0, ptr %slot5
   %t62 = call tailcc i64 @"lower.symbol"(i64 %t61)
-  %t63 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.613", i64 2) to i64), i64 %t62)
+  %t63 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.608", i64 2) to i64), i64 %t62)
   call void @ctrl_drop(i64 %t62)
-  %t64 = call i64 @ctrl_string_append(i64 %t63, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.614", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.614", i64 2) to i64))
+  %t64 = call i64 @ctrl_string_append(i64 %t63, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.609", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.609", i64 2) to i64))
   %t65 = call i64 @ctrl_list_push_owned(i64 %t60, i64 %t64, i64 1)
   call void @ctrl_drop(i64 %t64)
-  %t66 = call i64 @ctrl_list_push_owned(i64 %t65, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.466", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.466", i64 2) to i64))
+  %t66 = call i64 @ctrl_list_push_owned(i64 %t65, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.459", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.459", i64 2) to i64))
   %t67 = call i64 @ctrl_list_push_owned(i64 %t66, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.67", i64 2) to i64), i64 1)
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.67", i64 2) to i64))
   %t68 = call i64 @ctrl_list_push_owned(i64 %t67, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.0", i64 2) to i64), i64 1)
@@ -139896,8 +139267,8 @@ carry80:
 else33:
   br label %done33
 done33:
-  %t87 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.615", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.615", i64 2) to i64))
+  %t87 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.610", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.610", i64 2) to i64))
   %t88 = load i64, ptr %slot14
   store i64 0, ptr %slot14
   %t89 = call tailcc i64 @"lower.codeAddress"(i64 %t88)
@@ -139968,8 +139339,8 @@ entry:
   %t2 = icmp ne i64 %arg1, 0
   br i1 %t2, label %then3, label %else3
 then3:
-  %t4 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.616", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.616", i64 2) to i64))
+  %t4 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.611", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.611", i64 2) to i64))
   ret i64 %t4
 else3:
   ret i64 0
@@ -140245,7 +139616,7 @@ fits69:
   call void @ctrl_drop(i64 %ev3)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.246", i64 2) to i64)
+  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.241", i64 2) to i64)
 arm64:
   unreachable
 arm33:
@@ -141126,10 +140497,10 @@ carry133:
   store i64 %t130, ptr %slot142
   %t143 = load i64, ptr %slot142
   store i64 0, ptr %slot142
-  %t144 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.542", i64 2) to i64), i64 %t143)
+  %t144 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.537", i64 2) to i64), i64 %t143)
   call void @ctrl_drop(i64 %t143)
-  %t145 = call i64 @ctrl_string_append(i64 %t144, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.617", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.617", i64 2) to i64))
+  %t145 = call i64 @ctrl_string_append(i64 %t144, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.612", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.612", i64 2) to i64))
   %t146 = inttoptr i64 %ev1 to ptr
   %t147 = getelementptr i64, ptr %t146, i64 4
   %t148 = load i64, ptr %t147
@@ -141169,10 +140540,10 @@ leave156:
 carry156:
   %t166 = load i64, ptr %slot128
   store i64 0, ptr %slot128
-  %t167 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.542", i64 2) to i64), i64 %t166)
+  %t167 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.537", i64 2) to i64), i64 %t166)
   call void @ctrl_drop(i64 %t166)
-  %t168 = call i64 @ctrl_string_append(i64 %t167, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.618", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.618", i64 2) to i64))
+  %t168 = call i64 @ctrl_string_append(i64 %t167, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.613", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.613", i64 2) to i64))
   %t169 = inttoptr i64 %ev1 to ptr
   %t170 = getelementptr i64, ptr %t169, i64 4
   %t171 = load i64, ptr %t170
@@ -141292,7 +140663,7 @@ carry205:
   call void @ctrl_drop(i64 %ev3)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.246", i64 2) to i64)
+  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.241", i64 2) to i64)
 unwind:
   ret i64 0
 }
@@ -141313,8 +140684,8 @@ entry:
   store i64 %arg9, ptr %slot14
   %t15 = load i64, ptr %slot11
   call void @ctrl_dup(i64 %t15)
-  %t16 = call i64 @ctrl_string_equal(i64 %t15, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.172", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.172", i64 2) to i64))
+  %t16 = call i64 @ctrl_string_equal(i64 %t15, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.168", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.168", i64 2) to i64))
   call void @ctrl_drop(i64 %t15)
   %t17 = icmp ne i64 %t16, 0
   br i1 %t17, label %then18, label %else18
@@ -141931,8 +141302,8 @@ leave13:
   call void @ctrl_drop(i64 %ev1)
   br label %unwind
 carry13:
-  %t17 = call i64 @ctrl_string_equal(i64 %t10, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.122", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.122", i64 2) to i64))
+  %t17 = call i64 @ctrl_string_equal(i64 %t10, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.119", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.119", i64 2) to i64))
   call void @ctrl_drop(i64 %t10)
   %t18 = icmp ne i64 %t17, 0
   br i1 %t18, label %then19, label %else19
@@ -141950,7 +141321,7 @@ then19:
   br i1 %t25, label %leave26, label %carry26
 leave26:
   call void @ctrl_drop(i64 %t20)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.619", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.614", i64 2) to i64))
   %t27 = load i64, ptr %slot8
   call void @ctrl_drop(i64 %t27)
   %t28 = load i64, ptr %slot7
@@ -141973,7 +141344,7 @@ carry26:
   call void @ctrl_drop(i64 %t34)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  %t35 = musttail call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.619", i64 2) to i64), i64 %t31)
+  %t35 = musttail call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.614", i64 2) to i64), i64 %t31)
   ret i64 %t35
 else19:
   br label %done19
@@ -142014,7 +141385,7 @@ carry40:
   br i1 %t52, label %leave53, label %carry53
 leave53:
   call void @ctrl_drop(i64 %t47)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.620", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.615", i64 2) to i64))
   %t54 = load i64, ptr %slot44
   call void @ctrl_drop(i64 %t54)
   %t55 = load i64, ptr %slot8
@@ -142041,7 +141412,7 @@ carry53:
   call void @ctrl_drop(i64 %t63)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  %t64 = musttail call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.620", i64 2) to i64), i64 %t59)
+  %t64 = musttail call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.615", i64 2) to i64), i64 %t59)
   ret i64 %t64
 unwind:
   ret i64 0
@@ -142060,8 +141431,8 @@ entry:
   store i64 %arg6, ptr %slot10
   %t11 = load i64, ptr %slot8
   call void @ctrl_dup(i64 %t11)
-  %t12 = call i64 @ctrl_string_equal(i64 %t11, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.175", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.175", i64 2) to i64))
+  %t12 = call i64 @ctrl_string_equal(i64 %t11, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.171", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.171", i64 2) to i64))
   call void @ctrl_drop(i64 %t11)
   %t13 = icmp ne i64 %t12, 0
   br i1 %t13, label %then14, label %else14
@@ -142079,15 +141450,15 @@ then14:
   call void @ctrl_drop(i64 %t19)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  %t20 = musttail call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.621", i64 2) to i64), i64 %t15)
+  %t20 = musttail call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.616", i64 2) to i64), i64 %t15)
   ret i64 %t20
 else14:
   br label %done14
 done14:
   %t21 = load i64, ptr %slot8
   call void @ctrl_dup(i64 %t21)
-  %t22 = call i64 @ctrl_string_equal(i64 %t21, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.173", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.173", i64 2) to i64))
+  %t22 = call i64 @ctrl_string_equal(i64 %t21, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.169", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.169", i64 2) to i64))
   call void @ctrl_drop(i64 %t21)
   %t23 = icmp ne i64 %t22, 0
   br i1 %t23, label %then24, label %else24
@@ -142105,15 +141476,15 @@ then24:
   call void @ctrl_drop(i64 %t29)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  %t30 = musttail call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.622", i64 2) to i64), i64 %t25)
+  %t30 = musttail call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.617", i64 2) to i64), i64 %t25)
   ret i64 %t30
 else24:
   br label %done24
 done24:
   %t31 = load i64, ptr %slot8
   call void @ctrl_dup(i64 %t31)
-  %t32 = call i64 @ctrl_string_equal(i64 %t31, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.176", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.176", i64 2) to i64))
+  %t32 = call i64 @ctrl_string_equal(i64 %t31, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.172", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.172", i64 2) to i64))
   call void @ctrl_drop(i64 %t31)
   %t33 = icmp ne i64 %t32, 0
   br i1 %t33, label %then34, label %else34
@@ -142131,15 +141502,15 @@ then34:
   call void @ctrl_drop(i64 %t39)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  %t40 = musttail call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.623", i64 2) to i64), i64 %t35)
+  %t40 = musttail call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.618", i64 2) to i64), i64 %t35)
   ret i64 %t40
 else34:
   br label %done34
 done34:
   %t41 = load i64, ptr %slot8
   call void @ctrl_dup(i64 %t41)
-  %t42 = call i64 @ctrl_string_equal(i64 %t41, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.177", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.177", i64 2) to i64))
+  %t42 = call i64 @ctrl_string_equal(i64 %t41, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.173", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.173", i64 2) to i64))
   call void @ctrl_drop(i64 %t41)
   %t43 = icmp ne i64 %t42, 0
   br i1 %t43, label %then44, label %else44
@@ -142157,15 +141528,15 @@ then44:
   call void @ctrl_drop(i64 %t49)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  %t50 = musttail call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.624", i64 2) to i64), i64 %t45)
+  %t50 = musttail call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.619", i64 2) to i64), i64 %t45)
   ret i64 %t50
 else44:
   br label %done44
 done44:
   %t51 = load i64, ptr %slot8
   call void @ctrl_dup(i64 %t51)
-  %t52 = call i64 @ctrl_string_equal(i64 %t51, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.181", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.181", i64 2) to i64))
+  %t52 = call i64 @ctrl_string_equal(i64 %t51, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.177", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.177", i64 2) to i64))
   call void @ctrl_drop(i64 %t51)
   %t53 = icmp ne i64 %t52, 0
   br i1 %t53, label %then54, label %else54
@@ -142183,15 +141554,15 @@ then54:
   call void @ctrl_drop(i64 %t59)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  %t60 = musttail call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.625", i64 2) to i64), i64 %t55)
+  %t60 = musttail call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.620", i64 2) to i64), i64 %t55)
   ret i64 %t60
 else54:
   br label %done54
 done54:
   %t61 = load i64, ptr %slot8
   call void @ctrl_dup(i64 %t61)
-  %t62 = call i64 @ctrl_string_equal(i64 %t61, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.169", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.169", i64 2) to i64))
+  %t62 = call i64 @ctrl_string_equal(i64 %t61, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.165", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.165", i64 2) to i64))
   call void @ctrl_drop(i64 %t61)
   %t63 = icmp ne i64 %t62, 0
   br i1 %t63, label %then64, label %else64
@@ -142204,7 +141575,7 @@ then64:
   %t68 = icmp ne i64 %t67, 0
   br i1 %t68, label %leave69, label %carry69
 leave69:
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.626", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.621", i64 2) to i64))
   %t70 = load i64, ptr %slot10
   call void @ctrl_drop(i64 %t70)
   %t71 = load i64, ptr %slot9
@@ -142218,10 +141589,10 @@ leave69:
   br label %unwind
 carry69:
   %t74 = call tailcc i64 @"lower.sequence"(i64 %t66)
-  %t75 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.626", i64 2) to i64), i64 %t74)
+  %t75 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.621", i64 2) to i64), i64 %t74)
   call void @ctrl_drop(i64 %t74)
-  %t76 = call i64 @ctrl_string_append(i64 %t75, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.627", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.627", i64 2) to i64))
+  %t76 = call i64 @ctrl_string_append(i64 %t75, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.622", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.622", i64 2) to i64))
   %t77 = load i64, ptr %slot9
   store i64 0, ptr %slot9
   call void @ctrl_dup(i64 %ev1)
@@ -142242,8 +141613,8 @@ else64:
 done64:
   %t83 = load i64, ptr %slot8
   call void @ctrl_dup(i64 %t83)
-  %t84 = call i64 @ctrl_string_equal(i64 %t83, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.179", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.179", i64 2) to i64))
+  %t84 = call i64 @ctrl_string_equal(i64 %t83, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.175", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.175", i64 2) to i64))
   call void @ctrl_drop(i64 %t83)
   %t85 = icmp ne i64 %t84, 0
   br i1 %t85, label %then86, label %else86
@@ -142256,7 +141627,7 @@ then86:
   %t90 = icmp ne i64 %t89, 0
   br i1 %t90, label %leave91, label %carry91
 leave91:
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.626", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.621", i64 2) to i64))
   %t92 = load i64, ptr %slot10
   call void @ctrl_drop(i64 %t92)
   %t93 = load i64, ptr %slot9
@@ -142269,10 +141640,10 @@ leave91:
   call void @ctrl_drop(i64 %ev1)
   br label %unwind
 carry91:
-  %t96 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.626", i64 2) to i64), i64 %t88)
+  %t96 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.621", i64 2) to i64), i64 %t88)
   call void @ctrl_drop(i64 %t88)
-  %t97 = call i64 @ctrl_string_append(i64 %t96, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.628", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.628", i64 2) to i64))
+  %t97 = call i64 @ctrl_string_append(i64 %t96, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.623", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.623", i64 2) to i64))
   %t98 = load i64, ptr %slot9
   store i64 0, ptr %slot9
   call void @ctrl_dup(i64 %ev1)
@@ -142293,8 +141664,8 @@ else86:
 done86:
   %t104 = load i64, ptr %slot8
   call void @ctrl_dup(i64 %t104)
-  %t105 = call i64 @ctrl_string_equal(i64 %t104, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.180", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.180", i64 2) to i64))
+  %t105 = call i64 @ctrl_string_equal(i64 %t104, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.176", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.176", i64 2) to i64))
   call void @ctrl_drop(i64 %t104)
   %t106 = icmp ne i64 %t105, 0
   br i1 %t106, label %then107, label %else107
@@ -142303,10 +141674,10 @@ then107:
   store i64 0, ptr %slot9
   %t109 = call i64 @ctrl_list_get(i64 %t108, i64 0)
   call void @ctrl_drop(i64 %t108)
-  %t110 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.629", i64 2) to i64), i64 %t109)
+  %t110 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.624", i64 2) to i64), i64 %t109)
   call void @ctrl_drop(i64 %t109)
-  %t111 = call i64 @ctrl_string_append(i64 %t110, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.630", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.630", i64 2) to i64))
+  %t111 = call i64 @ctrl_string_append(i64 %t110, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.625", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.625", i64 2) to i64))
   call void @ctrl_dup(i64 %ev1)
   %t112 = call tailcc i64 @"lower.value"(i64 %ev1, i64 %t111)
   %t113 = load i64, ptr @ctrl_unwinding
@@ -142328,10 +141699,10 @@ carry115:
   store i64 %t112, ptr %slot120
   %t121 = load i64, ptr %slot120
   store i64 0, ptr %slot120
-  %t122 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.592", i64 2) to i64), i64 %t121)
+  %t122 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.587", i64 2) to i64), i64 %t121)
   call void @ctrl_drop(i64 %t121)
-  %t123 = call i64 @ctrl_string_append(i64 %t122, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.593", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.593", i64 2) to i64))
+  %t123 = call i64 @ctrl_string_append(i64 %t122, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.588", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.588", i64 2) to i64))
   call void @ctrl_dup(i64 %ev1)
   %t124 = load i64, ptr %slot120
   call void @ctrl_drop(i64 %t124)
@@ -142352,8 +141723,8 @@ else107:
 done107:
   %t130 = load i64, ptr %slot8
   call void @ctrl_dup(i64 %t130)
-  %t131 = call i64 @ctrl_string_equal(i64 %t130, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.183", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.183", i64 2) to i64))
+  %t131 = call i64 @ctrl_string_equal(i64 %t130, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.179", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.179", i64 2) to i64))
   call void @ctrl_drop(i64 %t130)
   %t132 = icmp ne i64 %t131, 0
   br i1 %t132, label %then133, label %else133
@@ -142368,13 +141739,13 @@ then133:
   call void @ctrl_drop(i64 %t137)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.246", i64 2) to i64)
+  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.241", i64 2) to i64)
 else133:
   br label %done133
 done133:
   %t138 = load i64, ptr %slot8
   call void @ctrl_dup(i64 %t138)
-  %t139 = call tailcc i64 @"standard/string.startsWith"(i64 %t138, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.305", i64 2) to i64))
+  %t139 = call tailcc i64 @"standard/string.startsWith"(i64 %t138, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.299", i64 2) to i64))
   %t140 = icmp ne i64 %t139, 0
   br i1 %t140, label %then141, label %else141
 then141:
@@ -142405,8 +141776,8 @@ else141:
 done141:
   %t151 = load i64, ptr %slot8
   call void @ctrl_dup(i64 %t151)
-  %t152 = call i64 @ctrl_string_equal(i64 %t151, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.170", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.170", i64 2) to i64))
+  %t152 = call i64 @ctrl_string_equal(i64 %t151, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.166", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.166", i64 2) to i64))
   call void @ctrl_drop(i64 %t151)
   %t153 = icmp ne i64 %t152, 0
   br i1 %t153, label %then154, label %else154
@@ -142419,7 +141790,7 @@ then154:
   %t158 = icmp ne i64 %t157, 0
   br i1 %t158, label %leave159, label %carry159
 leave159:
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.631", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.626", i64 2) to i64))
   %t160 = load i64, ptr %slot10
   call void @ctrl_drop(i64 %t160)
   %t161 = load i64, ptr %slot9
@@ -142432,7 +141803,7 @@ leave159:
   call void @ctrl_drop(i64 %ev1)
   br label %unwind
 carry159:
-  %t164 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.631", i64 2) to i64), i64 %t156)
+  %t164 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.626", i64 2) to i64), i64 %t156)
   call void @ctrl_drop(i64 %t156)
   %t165 = load i64, ptr %slot9
   store i64 0, ptr %slot9
@@ -142454,8 +141825,8 @@ else154:
 done154:
   %t171 = load i64, ptr %slot8
   call void @ctrl_dup(i64 %t171)
-  %t172 = call i64 @ctrl_string_equal(i64 %t171, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.171", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.171", i64 2) to i64))
+  %t172 = call i64 @ctrl_string_equal(i64 %t171, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.167", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.167", i64 2) to i64))
   call void @ctrl_drop(i64 %t171)
   %t173 = icmp ne i64 %t172, 0
   br i1 %t173, label %then174, label %else174
@@ -142471,7 +141842,7 @@ then174:
   br i1 %t179, label %leave180, label %carry180
 leave180:
   call void @ctrl_drop(i64 %t175)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.632", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.627", i64 2) to i64))
   %t181 = load i64, ptr %slot10
   call void @ctrl_drop(i64 %t181)
   %t182 = load i64, ptr %slot9
@@ -142497,15 +141868,15 @@ carry180:
   call void @ctrl_drop(i64 %t189)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  %t190 = musttail call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.632", i64 2) to i64), i64 %t185)
+  %t190 = musttail call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.627", i64 2) to i64), i64 %t185)
   ret i64 %t190
 else174:
   br label %done174
 done174:
   %t191 = load i64, ptr %slot8
   call void @ctrl_dup(i64 %t191)
-  %t192 = call i64 @ctrl_string_equal(i64 %t191, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.186", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.186", i64 2) to i64))
+  %t192 = call i64 @ctrl_string_equal(i64 %t191, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.182", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.182", i64 2) to i64))
   call void @ctrl_drop(i64 %t191)
   %t193 = icmp ne i64 %t192, 0
   br i1 %t193, label %then194, label %else194
@@ -142523,14 +141894,14 @@ then194:
   call void @ctrl_drop(i64 %t199)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  %t200 = musttail call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.633", i64 2) to i64), i64 %t195)
+  %t200 = musttail call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.628", i64 2) to i64), i64 %t195)
   ret i64 %t200
 else194:
   br label %done194
 done194:
   %t201 = load i64, ptr %slot8
   store i64 0, ptr %slot8
-  %t202 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.634", i64 2) to i64), i64 %t201)
+  %t202 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.629", i64 2) to i64), i64 %t201)
   call void @ctrl_drop(i64 %t201)
   %t203 = load i64, ptr %slot9
   store i64 0, ptr %slot9
@@ -142587,261 +141958,179 @@ entry:
   store i64 %arg6, ptr %slot10
   %t11 = load i64, ptr %slot8
   call void @ctrl_dup(i64 %t11)
-  %t12 = call i64 @ctrl_string_equal(i64 %t11, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.189", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.189", i64 2) to i64))
+  %t12 = call i64 @ctrl_string_equal(i64 %t11, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.185", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.185", i64 2) to i64))
   call void @ctrl_drop(i64 %t11)
   %t13 = icmp ne i64 %t12, 0
   br i1 %t13, label %then14, label %else14
 then14:
-  call void @ctrl_dup(i64 %ev1)
-  %t15 = load i64, ptr %slot10
-  call void @ctrl_drop(i64 %t15)
-  %t16 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t16)
-  %t17 = load i64, ptr %slot8
-  call void @ctrl_drop(i64 %t17)
-  %t18 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t18)
-  call void @ctrl_drop(i64 %ev2)
-  call void @ctrl_drop(i64 %ev1)
-  %t19 = musttail call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.635", i64 2) to i64), i64 0)
-  ret i64 %t19
-else14:
-  br label %done14
-done14:
-  %t20 = load i64, ptr %slot8
-  call void @ctrl_dup(i64 %t20)
-  %t21 = call i64 @ctrl_string_equal(i64 %t20, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.190", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.190", i64 2) to i64))
-  call void @ctrl_drop(i64 %t20)
-  %t22 = icmp ne i64 %t21, 0
-  br i1 %t22, label %then23, label %else23
-then23:
-  %t24 = load i64, ptr %slot9
+  %t15 = load i64, ptr %slot9
   store i64 0, ptr %slot9
-  %t25 = load i64, ptr %slot7
+  %t16 = load i64, ptr %slot7
   store i64 0, ptr %slot7
-  %t26 = inttoptr i64 %t25 to ptr
-  %t27 = getelementptr i64, ptr %t26, i64 5
-  %t28 = load i64, ptr %t27
-  call void @ctrl_dup(i64 %t28)
-  call void @ctrl_drop(i64 %t25)
-  %t29 = load i64, ptr %slot10
+  %t17 = inttoptr i64 %t16 to ptr
+  %t18 = getelementptr i64, ptr %t17, i64 5
+  %t19 = load i64, ptr %t18
+  call void @ctrl_dup(i64 %t19)
+  call void @ctrl_drop(i64 %t16)
+  %t20 = load i64, ptr %slot10
   store i64 0, ptr %slot10
   call void @ctrl_dup(i64 %ev2)
-  %t30 = call tailcc i64 @"lower.boxed"(i64 %ev2, i64 %t28, i64 %t29)
-  %t31 = load i64, ptr @ctrl_unwinding
-  %t32 = icmp ne i64 %t31, 0
-  br i1 %t32, label %leave33, label %carry33
-leave33:
-  call void @ctrl_drop(i64 %t24)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.636", i64 2) to i64))
-  %t34 = load i64, ptr %slot10
-  call void @ctrl_drop(i64 %t34)
-  %t35 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t35)
-  %t36 = load i64, ptr %slot8
-  call void @ctrl_drop(i64 %t36)
-  %t37 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t37)
+  %t21 = call tailcc i64 @"lower.boxed"(i64 %ev2, i64 %t19, i64 %t20)
+  %t22 = load i64, ptr @ctrl_unwinding
+  %t23 = icmp ne i64 %t22, 0
+  br i1 %t23, label %leave24, label %carry24
+leave24:
+  call void @ctrl_drop(i64 %t15)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.630", i64 2) to i64))
+  %t25 = load i64, ptr %slot10
+  call void @ctrl_drop(i64 %t25)
+  %t26 = load i64, ptr %slot9
+  call void @ctrl_drop(i64 %t26)
+  %t27 = load i64, ptr %slot8
+  call void @ctrl_drop(i64 %t27)
+  %t28 = load i64, ptr %slot7
+  call void @ctrl_drop(i64 %t28)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
   br label %unwind
-carry33:
-  %t38 = call tailcc i64 @"lower.flagText"(i64 %t30)
-  %t39 = call i64 @ctrl_list_push_owned(i64 %t24, i64 %t38, i64 1)
-  call void @ctrl_drop(i64 %t38)
+carry24:
+  %t29 = call tailcc i64 @"lower.flagText"(i64 %t21)
+  %t30 = call i64 @ctrl_list_push_owned(i64 %t15, i64 %t29, i64 1)
+  call void @ctrl_drop(i64 %t29)
   call void @ctrl_dup(i64 %ev1)
-  %t40 = load i64, ptr %slot10
-  call void @ctrl_drop(i64 %t40)
-  %t41 = load i64, ptr %slot9
+  %t31 = load i64, ptr %slot10
+  call void @ctrl_drop(i64 %t31)
+  %t32 = load i64, ptr %slot9
+  call void @ctrl_drop(i64 %t32)
+  %t33 = load i64, ptr %slot8
+  call void @ctrl_drop(i64 %t33)
+  %t34 = load i64, ptr %slot7
+  call void @ctrl_drop(i64 %t34)
+  call void @ctrl_drop(i64 %ev2)
+  call void @ctrl_drop(i64 %ev1)
+  %t35 = musttail call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.630", i64 2) to i64), i64 %t30)
+  ret i64 %t35
+else14:
+  br label %done14
+done14:
+  %t36 = load i64, ptr %slot8
+  call void @ctrl_dup(i64 %t36)
+  %t37 = call i64 @ctrl_string_equal(i64 %t36, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.186", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.186", i64 2) to i64))
+  call void @ctrl_drop(i64 %t36)
+  %t38 = icmp ne i64 %t37, 0
+  br i1 %t38, label %then39, label %else39
+then39:
+  %t40 = load i64, ptr %slot9
+  store i64 0, ptr %slot9
+  call void @ctrl_dup(i64 %ev1)
+  %t41 = load i64, ptr %slot10
   call void @ctrl_drop(i64 %t41)
-  %t42 = load i64, ptr %slot8
+  %t42 = load i64, ptr %slot9
   call void @ctrl_drop(i64 %t42)
-  %t43 = load i64, ptr %slot7
+  %t43 = load i64, ptr %slot8
   call void @ctrl_drop(i64 %t43)
+  %t44 = load i64, ptr %slot7
+  call void @ctrl_drop(i64 %t44)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  %t44 = musttail call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.636", i64 2) to i64), i64 %t39)
-  ret i64 %t44
-else23:
-  br label %done23
-done23:
-  %t45 = load i64, ptr %slot8
-  call void @ctrl_dup(i64 %t45)
-  %t46 = call i64 @ctrl_string_equal(i64 %t45, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.191", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.191", i64 2) to i64))
-  call void @ctrl_drop(i64 %t45)
-  %t47 = icmp ne i64 %t46, 0
-  br i1 %t47, label %then48, label %else48
-then48:
-  %t49 = load i64, ptr %slot9
+  %t45 = musttail call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.631", i64 2) to i64), i64 %t40)
+  ret i64 %t45
+else39:
+  br label %done39
+done39:
+  %t46 = load i64, ptr %slot8
+  call void @ctrl_dup(i64 %t46)
+  %t47 = call i64 @ctrl_string_equal(i64 %t46, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.187", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.187", i64 2) to i64))
+  call void @ctrl_drop(i64 %t46)
+  %t48 = icmp ne i64 %t47, 0
+  br i1 %t48, label %then49, label %else49
+then49:
+  %t50 = load i64, ptr %slot9
   store i64 0, ptr %slot9
   call void @ctrl_dup(i64 %ev1)
-  %t50 = load i64, ptr %slot10
-  call void @ctrl_drop(i64 %t50)
-  %t51 = load i64, ptr %slot9
+  %t51 = load i64, ptr %slot10
   call void @ctrl_drop(i64 %t51)
-  %t52 = load i64, ptr %slot8
+  %t52 = load i64, ptr %slot9
   call void @ctrl_drop(i64 %t52)
-  %t53 = load i64, ptr %slot7
+  %t53 = load i64, ptr %slot8
   call void @ctrl_drop(i64 %t53)
+  %t54 = load i64, ptr %slot7
+  call void @ctrl_drop(i64 %t54)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  %t54 = musttail call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.637", i64 2) to i64), i64 %t49)
-  ret i64 %t54
-else48:
-  br label %done48
-done48:
-  %t55 = load i64, ptr %slot8
-  call void @ctrl_dup(i64 %t55)
-  %t56 = call i64 @ctrl_string_equal(i64 %t55, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.192", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.192", i64 2) to i64))
-  call void @ctrl_drop(i64 %t55)
-  %t57 = icmp ne i64 %t56, 0
-  br i1 %t57, label %then58, label %else58
-then58:
-  %t59 = load i64, ptr %slot9
+  %t55 = musttail call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.632", i64 2) to i64), i64 %t50)
+  ret i64 %t55
+else49:
+  br label %done49
+done49:
+  %t56 = load i64, ptr %slot8
+  call void @ctrl_dup(i64 %t56)
+  %t57 = call i64 @ctrl_string_equal(i64 %t56, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.190", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.190", i64 2) to i64))
+  call void @ctrl_drop(i64 %t56)
+  %t58 = icmp ne i64 %t57, 0
+  br i1 %t58, label %then59, label %else59
+then59:
+  %t60 = load i64, ptr %slot9
   store i64 0, ptr %slot9
-  %t60 = call i64 @ctrl_list_get(i64 %t59, i64 0)
-  call void @ctrl_drop(i64 %t59)
-  %t61 = call i64 @ctrl_list_push_owned(i64 0, i64 %t60, i64 1)
-  call void @ctrl_drop(i64 %t60)
   call void @ctrl_dup(i64 %ev1)
-  %t62 = load i64, ptr %slot10
+  %t61 = load i64, ptr %slot10
+  call void @ctrl_drop(i64 %t61)
+  %t62 = load i64, ptr %slot9
   call void @ctrl_drop(i64 %t62)
-  %t63 = load i64, ptr %slot9
+  %t63 = load i64, ptr %slot8
   call void @ctrl_drop(i64 %t63)
-  %t64 = load i64, ptr %slot8
+  %t64 = load i64, ptr %slot7
   call void @ctrl_drop(i64 %t64)
-  %t65 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t65)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  %t66 = musttail call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.638", i64 2) to i64), i64 %t61)
-  ret i64 %t66
-else58:
-  br label %done58
-done58:
-  %t67 = load i64, ptr %slot8
-  call void @ctrl_dup(i64 %t67)
-  %t68 = call i64 @ctrl_string_equal(i64 %t67, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.193", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.193", i64 2) to i64))
-  call void @ctrl_drop(i64 %t67)
-  %t69 = icmp ne i64 %t68, 0
-  br i1 %t69, label %then70, label %else70
-then70:
-  %t71 = load i64, ptr %slot9
-  store i64 0, ptr %slot9
-  call void @ctrl_dup(i64 %ev1)
-  %t72 = load i64, ptr %slot10
-  call void @ctrl_drop(i64 %t72)
-  %t73 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t73)
-  %t74 = load i64, ptr %slot8
-  call void @ctrl_drop(i64 %t74)
-  %t75 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t75)
-  call void @ctrl_drop(i64 %ev2)
-  call void @ctrl_drop(i64 %ev1)
-  %t76 = musttail call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.639", i64 2) to i64), i64 %t71)
-  ret i64 %t76
-else70:
-  br label %done70
-done70:
-  %t77 = load i64, ptr %slot8
-  call void @ctrl_dup(i64 %t77)
-  %t78 = call i64 @ctrl_string_equal(i64 %t77, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.194", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.194", i64 2) to i64))
-  call void @ctrl_drop(i64 %t77)
-  %t79 = icmp ne i64 %t78, 0
-  br i1 %t79, label %then80, label %else80
-then80:
-  %t81 = load i64, ptr %slot9
-  store i64 0, ptr %slot9
-  call void @ctrl_dup(i64 %ev1)
-  %t82 = load i64, ptr %slot10
-  call void @ctrl_drop(i64 %t82)
-  %t83 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t83)
-  %t84 = load i64, ptr %slot8
-  call void @ctrl_drop(i64 %t84)
-  %t85 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t85)
-  call void @ctrl_drop(i64 %ev2)
-  call void @ctrl_drop(i64 %ev1)
-  %t86 = musttail call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.640", i64 2) to i64), i64 %t81)
-  ret i64 %t86
-else80:
-  br label %done80
-done80:
-  %t87 = load i64, ptr %slot8
-  call void @ctrl_dup(i64 %t87)
-  %t88 = call i64 @ctrl_string_equal(i64 %t87, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.195", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.195", i64 2) to i64))
-  call void @ctrl_drop(i64 %t87)
-  %t89 = icmp ne i64 %t88, 0
-  br i1 %t89, label %then90, label %else90
-then90:
-  %t91 = load i64, ptr %slot9
-  store i64 0, ptr %slot9
-  call void @ctrl_dup(i64 %ev1)
-  %t92 = load i64, ptr %slot10
-  call void @ctrl_drop(i64 %t92)
-  %t93 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t93)
-  %t94 = load i64, ptr %slot8
-  call void @ctrl_drop(i64 %t94)
-  %t95 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t95)
-  call void @ctrl_drop(i64 %ev2)
-  call void @ctrl_drop(i64 %ev1)
-  %t96 = musttail call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.641", i64 2) to i64), i64 %t91)
-  ret i64 %t96
-else90:
-  br label %done90
-done90:
-  %t97 = load i64, ptr %slot8
+  %t65 = musttail call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.633", i64 2) to i64), i64 %t60)
+  ret i64 %t65
+else59:
+  br label %done59
+done59:
+  %t66 = load i64, ptr %slot8
   store i64 0, ptr %slot8
-  %t98 = call i64 @ctrl_string_equal(i64 %t97, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.196", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.196", i64 2) to i64))
-  call void @ctrl_drop(i64 %t97)
-  %t99 = icmp ne i64 %t98, 0
-  br i1 %t99, label %then100, label %else100
-then100:
-  %t101 = load i64, ptr %slot9
-  store i64 0, ptr %slot9
+  %t67 = call i64 @ctrl_string_equal(i64 %t66, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.191", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.191", i64 2) to i64))
+  call void @ctrl_drop(i64 %t66)
+  %t68 = icmp ne i64 %t67, 0
+  br i1 %t68, label %then69, label %else69
+then69:
   call void @ctrl_dup(i64 %ev1)
-  %t102 = load i64, ptr %slot10
-  call void @ctrl_drop(i64 %t102)
-  %t103 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t103)
-  %t104 = load i64, ptr %slot8
-  call void @ctrl_drop(i64 %t104)
-  %t105 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t105)
+  %t70 = load i64, ptr %slot10
+  call void @ctrl_drop(i64 %t70)
+  %t71 = load i64, ptr %slot9
+  call void @ctrl_drop(i64 %t71)
+  %t72 = load i64, ptr %slot8
+  call void @ctrl_drop(i64 %t72)
+  %t73 = load i64, ptr %slot7
+  call void @ctrl_drop(i64 %t73)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  %t106 = musttail call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.642", i64 2) to i64), i64 %t101)
-  ret i64 %t106
-else100:
-  br label %done100
-done100:
-  %t107 = load i64, ptr %slot9
+  %t74 = musttail call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.634", i64 2) to i64), i64 0)
+  ret i64 %t74
+else69:
+  br label %done69
+done69:
+  %t75 = load i64, ptr %slot9
   store i64 0, ptr %slot9
   call void @ctrl_dup(i64 %ev1)
-  %t108 = load i64, ptr %slot10
-  call void @ctrl_drop(i64 %t108)
-  %t109 = load i64, ptr %slot9
-  call void @ctrl_drop(i64 %t109)
-  %t110 = load i64, ptr %slot8
-  call void @ctrl_drop(i64 %t110)
-  %t111 = load i64, ptr %slot7
-  call void @ctrl_drop(i64 %t111)
+  %t76 = load i64, ptr %slot10
+  call void @ctrl_drop(i64 %t76)
+  %t77 = load i64, ptr %slot9
+  call void @ctrl_drop(i64 %t77)
+  %t78 = load i64, ptr %slot8
+  call void @ctrl_drop(i64 %t78)
+  %t79 = load i64, ptr %slot7
+  call void @ctrl_drop(i64 %t79)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  %t112 = musttail call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.643", i64 2) to i64), i64 %t107)
-  ret i64 %t112
+  %t80 = musttail call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.635", i64 2) to i64), i64 %t75)
+  ret i64 %t80
 unwind:
   ret i64 0
 }
@@ -143146,7 +142435,7 @@ then6:
 else6:
   %t8 = load i64, ptr %slot2
   call void @ctrl_drop(i64 %t8)
-  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.644", i64 2) to i64)
+  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.636", i64 2) to i64)
 }
 
 define internal tailcc i64 @"lower.equalityKind"(i64 %ev1, i64 %arg2) {
@@ -143181,7 +142470,7 @@ then14:
   %t16 = load i64, ptr %slot3
   call void @ctrl_drop(i64 %t16)
   call void @ctrl_drop(i64 %ev1)
-  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.245", i64 2) to i64)
+  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.240", i64 2) to i64)
 else14:
   br label %done14
 done14:
@@ -143198,7 +142487,7 @@ then20:
   %t22 = load i64, ptr %slot3
   call void @ctrl_drop(i64 %t22)
   call void @ctrl_drop(i64 %ev1)
-  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.604", i64 2) to i64)
+  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.599", i64 2) to i64)
 else20:
   br label %done20
 done20:
@@ -143207,7 +142496,7 @@ done20:
   %t24 = load i64, ptr %slot3
   call void @ctrl_drop(i64 %t24)
   call void @ctrl_drop(i64 %ev1)
-  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.246", i64 2) to i64)
+  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.241", i64 2) to i64)
 unwind:
   ret i64 0
 }
@@ -143506,7 +142795,7 @@ carry33:
   %t42 = call i64 @ctrl_list_push_owned(i64 %t40, i64 %t41, i64 1)
   call void @ctrl_drop(i64 %t41)
   call void @ctrl_dup(i64 %ev1)
-  %t43 = call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.645", i64 2) to i64), i64 %t42)
+  %t43 = call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.637", i64 2) to i64), i64 %t42)
   %t44 = load i64, ptr @ctrl_unwinding
   %t45 = icmp ne i64 %t44, 0
   br i1 %t45, label %leave46, label %carry46
@@ -144156,7 +143445,7 @@ done27:
   store i64 %t39, ptr %slot40
   %t41 = load i64, ptr %slot40
   call void @ctrl_dup(i64 %t41)
-  %t42 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.445", i64 2) to i64), i64 %t41)
+  %t42 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.438", i64 2) to i64), i64 %t41)
   call void @ctrl_drop(i64 %t41)
   call void @ctrl_dup(i64 %ev1)
   %t43 = call tailcc i64 @"lower.value"(i64 %ev1, i64 %t42)
@@ -144180,7 +143469,7 @@ carry46:
   store i64 %t43, ptr %slot52
   %t53 = load i64, ptr %slot40
   store i64 0, ptr %slot40
-  %t54 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.646", i64 2) to i64), i64 %t53)
+  %t54 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.638", i64 2) to i64), i64 %t53)
   call void @ctrl_drop(i64 %t53)
   %t55 = inttoptr i64 %ev1 to ptr
   %t56 = getelementptr i64, ptr %t55, i64 4
@@ -144236,7 +143525,7 @@ carry79:
   %t85 = call i64 @ctrl_list_push_owned(i64 %t81, i64 %t84, i64 1)
   call void @ctrl_drop(i64 %t84)
   call void @ctrl_dup(i64 %ev1)
-  %t86 = call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.647", i64 2) to i64), i64 %t85)
+  %t86 = call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.639", i64 2) to i64), i64 %t85)
   %t87 = load i64, ptr @ctrl_unwinding
   %t88 = icmp ne i64 %t87, 0
   br i1 %t88, label %leave89, label %carry89
@@ -144900,7 +144189,7 @@ carry91:
   %t122 = call i64 @ctrl_list_push_owned(i64 %t118, i64 %t121, i64 1)
   call void @ctrl_drop(i64 %t121)
   call void @ctrl_dup(i64 %ev1)
-  %t123 = call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.648", i64 2) to i64), i64 %t122)
+  %t123 = call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.640", i64 2) to i64), i64 %t122)
   %t124 = load i64, ptr @ctrl_unwinding
   %t125 = icmp ne i64 %t124, 0
   br i1 %t125, label %leave126, label %carry126
@@ -145311,7 +144600,7 @@ arm21:
   %t41 = icmp eq i64 %t40, 0
   br i1 %t41, label %fits42, label %arm37
 fits42:
-  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.246", i64 2) to i64), ptr %slot19
+  store i64 ptrtoint (ptr getelementptr (i64, ptr @"str.241", i64 2) to i64), ptr %slot19
   br label %matched20
 arm37:
   unreachable
@@ -145406,8 +144695,8 @@ fits25:
 more38:
   %t40 = load i64, ptr %slot11
   call void @ctrl_dup(i64 %t40)
-  %t41 = call i64 @ctrl_string_equal(i64 %t40, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.246", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.246", i64 2) to i64))
+  %t41 = call i64 @ctrl_string_equal(i64 %t40, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.241", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.241", i64 2) to i64))
   call void @ctrl_drop(i64 %t40)
   store i64 %t41, ptr %slot37
   br label %done38
@@ -145507,9 +144796,9 @@ leave69:
 carry69:
   %t76 = load i64, ptr %slot11
   call void @ctrl_dup(i64 %t76)
-  %t77 = call i64 @ctrl_string_equal(i64 %t76, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.246", i64 2) to i64))
+  %t77 = call i64 @ctrl_string_equal(i64 %t76, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.241", i64 2) to i64))
   %t78 = xor i64 %t77, 1
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.246", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.241", i64 2) to i64))
   call void @ctrl_drop(i64 %t76)
   %t79 = load i64, ptr %slot11
   call void @ctrl_dup(i64 %t79)
@@ -145755,7 +145044,7 @@ then9:
   %t15 = load i64, ptr %slot6
   call void @ctrl_drop(i64 %t15)
   call void @ctrl_drop(i64 %ev1)
-  %t16 = musttail call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.649", i64 2) to i64), i64 %t13)
+  %t16 = musttail call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.641", i64 2) to i64), i64 %t13)
   ret i64 %t16
 else9:
   %t17 = load i64, ptr %slot6
@@ -145775,7 +145064,7 @@ else9:
   %t24 = load i64, ptr %slot6
   call void @ctrl_drop(i64 %t24)
   call void @ctrl_drop(i64 %ev1)
-  %t25 = musttail call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.650", i64 2) to i64), i64 %t22)
+  %t25 = musttail call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.642", i64 2) to i64), i64 %t22)
   ret i64 %t25
 }
 
@@ -146005,10 +145294,10 @@ carry14:
   store i64 %t11, ptr %slot17
   %t18 = load i64, ptr %slot17
   store i64 0, ptr %slot17
-  %t19 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.651", i64 2) to i64), i64 %t18)
+  %t19 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.643", i64 2) to i64), i64 %t18)
   call void @ctrl_drop(i64 %t18)
-  %t20 = call i64 @ctrl_string_append(i64 %t19, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.652", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.652", i64 2) to i64))
+  %t20 = call i64 @ctrl_string_append(i64 %t19, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.644", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.644", i64 2) to i64))
   call void @ctrl_dup(i64 %ev1)
   %t21 = load i64, ptr %slot17
   call void @ctrl_drop(i64 %t21)
@@ -146116,7 +145405,7 @@ carry37:
   store i64 %t34, ptr %slot42
   %t43 = load i64, ptr %slot42
   store i64 0, ptr %slot42
-  %t44 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.653", i64 2) to i64), i64 %t43)
+  %t44 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.645", i64 2) to i64), i64 %t43)
   call void @ctrl_drop(i64 %t43)
   call void @ctrl_dup(i64 %ev1)
   %t45 = call tailcc i64 @"lower.value"(i64 %ev1, i64 %t44)
@@ -146143,10 +145432,10 @@ carry48:
   store i64 %t45, ptr %slot54
   %t55 = load i64, ptr %slot54
   store i64 0, ptr %slot54
-  %t56 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.592", i64 2) to i64), i64 %t55)
+  %t56 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.587", i64 2) to i64), i64 %t55)
   call void @ctrl_drop(i64 %t55)
-  %t57 = call i64 @ctrl_string_append(i64 %t56, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.593", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.593", i64 2) to i64))
+  %t57 = call i64 @ctrl_string_append(i64 %t56, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.588", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.588", i64 2) to i64))
   call void @ctrl_dup(i64 %ev1)
   %t58 = load i64, ptr %slot54
   call void @ctrl_drop(i64 %t58)
@@ -146184,7 +145473,7 @@ done32:
   call void @ctrl_drop(i64 %ev3)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  %t70 = musttail call tailcc i64 @"lower.checked"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.422", i64 2) to i64), i64 ptrtoint (ptr getelementptr (i64, ptr @"str.246", i64 2) to i64), i64 %t65)
+  %t70 = musttail call tailcc i64 @"lower.checked"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.415", i64 2) to i64), i64 ptrtoint (ptr getelementptr (i64, ptr @"str.241", i64 2) to i64), i64 %t65)
   ret i64 %t70
 unwind:
   ret i64 0
@@ -146196,10 +145485,10 @@ entry:
   store i64 %arg2, ptr %slot3
   %t4 = load i64, ptr %slot3
   store i64 0, ptr %slot3
-  %t5 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.654", i64 2) to i64), i64 %t4)
+  %t5 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.646", i64 2) to i64), i64 %t4)
   call void @ctrl_drop(i64 %t4)
-  %t6 = call i64 @ctrl_string_append(i64 %t5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.630", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.630", i64 2) to i64))
+  %t6 = call i64 @ctrl_string_append(i64 %t5, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.625", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.625", i64 2) to i64))
   call void @ctrl_dup(i64 %ev1)
   %t7 = load i64, ptr %slot3
   call void @ctrl_drop(i64 %t7)
@@ -146221,16 +145510,16 @@ entry:
   store i64 %arg4, ptr %slot7
   %t8 = load i64, ptr %slot5
   store i64 0, ptr %slot5
-  %t9 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.655", i64 2) to i64), i64 %t8)
+  %t9 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.647", i64 2) to i64), i64 %t8)
   call void @ctrl_drop(i64 %t8)
-  %t10 = call i64 @ctrl_string_append(i64 %t9, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.656", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.656", i64 2) to i64))
+  %t10 = call i64 @ctrl_string_append(i64 %t9, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.648", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.648", i64 2) to i64))
   %t11 = load i64, ptr %slot6
   store i64 0, ptr %slot6
   %t12 = call i64 @ctrl_string_append(i64 %t10, i64 %t11)
   call void @ctrl_drop(i64 %t11)
-  %t13 = call i64 @ctrl_string_append(i64 %t12, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.475", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.475", i64 2) to i64))
+  %t13 = call i64 @ctrl_string_append(i64 %t12, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.468", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.468", i64 2) to i64))
   %t14 = load i64, ptr %slot7
   store i64 0, ptr %slot7
   %t15 = call i64 @ctrl_string_append(i64 %t13, i64 %t14)
@@ -146255,10 +145544,10 @@ carry20:
   store i64 %t17, ptr %slot24
   %t25 = load i64, ptr %slot24
   call void @ctrl_dup(i64 %t25)
-  %t26 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.657", i64 2) to i64), i64 %t25)
+  %t26 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.649", i64 2) to i64), i64 %t25)
   call void @ctrl_drop(i64 %t25)
-  %t27 = call i64 @ctrl_string_append(i64 %t26, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.548", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.548", i64 2) to i64))
+  %t27 = call i64 @ctrl_string_append(i64 %t26, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.543", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.543", i64 2) to i64))
   call void @ctrl_dup(i64 %ev1)
   %t28 = call tailcc i64 @"lower.value"(i64 %ev1, i64 %t27)
   %t29 = load i64, ptr @ctrl_unwinding
@@ -146279,10 +145568,10 @@ carry31:
   store i64 %t28, ptr %slot36
   %t37 = load i64, ptr %slot24
   store i64 0, ptr %slot24
-  %t38 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.657", i64 2) to i64), i64 %t37)
+  %t38 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.649", i64 2) to i64), i64 %t37)
   call void @ctrl_drop(i64 %t37)
-  %t39 = call i64 @ctrl_string_append(i64 %t38, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.652", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.652", i64 2) to i64))
+  %t39 = call i64 @ctrl_string_append(i64 %t38, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.644", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.644", i64 2) to i64))
   call void @ctrl_dup(i64 %ev1)
   %t40 = call tailcc i64 @"lower.value"(i64 %ev1, i64 %t39)
   %t41 = load i64, ptr @ctrl_unwinding
@@ -146306,7 +145595,7 @@ carry43:
   %t50 = load i64, ptr %slot49
   store i64 0, ptr %slot49
   call void @ctrl_dup(i64 %ev1)
-  %t51 = call tailcc i64 @"lower.stopIf"(i64 %ev1, i64 %t50, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.658", i64 2) to i64))
+  %t51 = call tailcc i64 @"lower.stopIf"(i64 %ev1, i64 %t50, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.650", i64 2) to i64))
   %t52 = load i64, ptr @ctrl_unwinding
   %t53 = icmp ne i64 %t52, 0
   br i1 %t53, label %leave54, label %carry54
@@ -146353,10 +145642,10 @@ entry:
   %slot14 = alloca i64
   store i64 %arg2, ptr %slot4
   store i64 %arg3, ptr %slot5
-  %t6 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.659", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.659", i64 2) to i64))
-  %t7 = call i64 @ctrl_list_push_owned(i64 %t6, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.549", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.549", i64 2) to i64))
+  %t6 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.651", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.651", i64 2) to i64))
+  %t7 = call i64 @ctrl_list_push_owned(i64 %t6, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.544", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.544", i64 2) to i64))
   call void @ctrl_dup(i64 %ev1)
   %t8 = call tailcc i64 @"lower.labels"(i64 %ev1, i64 %t7)
   %t9 = load i64, ptr @ctrl_unwinding
@@ -146424,10 +145713,10 @@ leave39:
 carry39:
   %t43 = load i64, ptr %slot5
   store i64 0, ptr %slot5
-  %t44 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.660", i64 2) to i64), i64 %t43)
+  %t44 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.652", i64 2) to i64), i64 %t43)
   call void @ctrl_drop(i64 %t43)
-  %t45 = call i64 @ctrl_string_append(i64 %t44, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.595", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.595", i64 2) to i64))
+  %t45 = call i64 @ctrl_string_append(i64 %t44, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.590", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.590", i64 2) to i64))
   %t46 = inttoptr i64 %ev1 to ptr
   %t47 = getelementptr i64, ptr %t46, i64 4
   %t48 = load i64, ptr %t47
@@ -146451,7 +145740,7 @@ leave56:
   br label %unwind
 carry56:
   call void @ctrl_dup(i64 %ev1)
-  %t60 = call tailcc i64 @"lower.stopWith"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.561", i64 2) to i64))
+  %t60 = call tailcc i64 @"lower.stopWith"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.556", i64 2) to i64))
   %t61 = load i64, ptr @ctrl_unwinding
   %t62 = icmp ne i64 %t61, 0
   br i1 %t62, label %leave63, label %carry63
@@ -146924,7 +146213,7 @@ carry33:
   %t42 = call i64 @ctrl_list_push_owned(i64 %t40, i64 %t41, i64 1)
   call void @ctrl_drop(i64 %t41)
   call void @ctrl_dup(i64 %ev1)
-  %t43 = call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.661", i64 2) to i64), i64 %t42)
+  %t43 = call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.653", i64 2) to i64), i64 %t42)
   %t44 = load i64, ptr @ctrl_unwinding
   %t45 = icmp ne i64 %t44, 0
   br i1 %t45, label %leave46, label %carry46
@@ -147265,10 +146554,10 @@ carry27:
   store i64 %t24, ptr %slot33
   %t34 = load i64, ptr %slot33
   call void @ctrl_dup(i64 %t34)
-  %t35 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.542", i64 2) to i64), i64 %t34)
+  %t35 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.537", i64 2) to i64), i64 %t34)
   call void @ctrl_drop(i64 %t34)
-  %t36 = call i64 @ctrl_string_append(i64 %t35, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.471", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.471", i64 2) to i64))
+  %t36 = call i64 @ctrl_string_append(i64 %t35, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.464", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.464", i64 2) to i64))
   %t37 = load i64, ptr %slot21
   call void @ctrl_dup(i64 %t37)
   %t38 = call i64 @ctrl_string_append(i64 %t36, i64 %t37)
@@ -147304,10 +146593,10 @@ leave49:
   call void @ctrl_drop(i64 %ev1)
   br label %unwind
 carry49:
-  %t56 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.662", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.662", i64 2) to i64))
-  %t57 = call i64 @ctrl_list_push_owned(i64 %t56, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.559", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.559", i64 2) to i64))
+  %t56 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.654", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.654", i64 2) to i64))
+  %t57 = call i64 @ctrl_list_push_owned(i64 %t56, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.554", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.554", i64 2) to i64))
   call void @ctrl_dup(i64 %ev1)
   %t58 = call tailcc i64 @"lower.labels"(i64 %ev1, i64 %t57)
   %t59 = load i64, ptr @ctrl_unwinding
@@ -147479,10 +146768,10 @@ carry126:
   store i64 %t123, ptr %slot135
   %t136 = load i64, ptr %slot135
   store i64 0, ptr %slot135
-  %t137 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.542", i64 2) to i64), i64 %t136)
+  %t137 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.537", i64 2) to i64), i64 %t136)
   call void @ctrl_drop(i64 %t136)
-  %t138 = call i64 @ctrl_string_append(i64 %t137, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.471", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.471", i64 2) to i64))
+  %t138 = call i64 @ctrl_string_append(i64 %t137, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.464", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.464", i64 2) to i64))
   %t139 = load i64, ptr %slot21
   call void @ctrl_dup(i64 %t139)
   %t140 = call i64 @ctrl_string_append(i64 %t138, i64 %t139)
@@ -147601,7 +146890,7 @@ leave188:
 carry188:
   %t198 = load i64, ptr %slot21
   store i64 0, ptr %slot21
-  %t199 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.445", i64 2) to i64), i64 %t198)
+  %t199 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.438", i64 2) to i64), i64 %t198)
   call void @ctrl_drop(i64 %t198)
   call void @ctrl_dup(i64 %ev1)
   %t200 = load i64, ptr %slot135
@@ -147718,7 +147007,7 @@ entry:
   %t11 = call i64 @ctrl_list_push_owned(i64 %t9, i64 %t10, i64 1)
   call void @ctrl_drop(i64 %t10)
   call void @ctrl_dup(i64 %ev1)
-  %t12 = call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.663", i64 2) to i64), i64 %t11)
+  %t12 = call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.655", i64 2) to i64), i64 %t11)
   %t13 = load i64, ptr @ctrl_unwinding
   %t14 = icmp ne i64 %t13, 0
   br i1 %t14, label %leave15, label %carry15
@@ -147758,10 +147047,10 @@ else23:
 done23:
   %t29 = load i64, ptr %slot19
   store i64 0, ptr %slot19
-  %t30 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.651", i64 2) to i64), i64 %t29)
+  %t30 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.643", i64 2) to i64), i64 %t29)
   call void @ctrl_drop(i64 %t29)
-  %t31 = call i64 @ctrl_string_append(i64 %t30, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.652", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.652", i64 2) to i64))
+  %t31 = call i64 @ctrl_string_append(i64 %t30, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.644", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.644", i64 2) to i64))
   call void @ctrl_dup(i64 %ev1)
   %t32 = load i64, ptr %slot19
   call void @ctrl_drop(i64 %t32)
@@ -147792,7 +147081,7 @@ entry:
 then6:
   %t7 = load i64, ptr %slot2
   call void @ctrl_drop(i64 %t7)
-  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.664", i64 2) to i64)
+  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.656", i64 2) to i64)
 else6:
   br label %done6
 done6:
@@ -147806,7 +147095,7 @@ done6:
 then11:
   %t12 = load i64, ptr %slot2
   call void @ctrl_drop(i64 %t12)
-  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.665", i64 2) to i64)
+  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.657", i64 2) to i64)
 else11:
   br label %done11
 done11:
@@ -147820,7 +147109,7 @@ done11:
 then16:
   %t17 = load i64, ptr %slot2
   call void @ctrl_drop(i64 %t17)
-  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.666", i64 2) to i64)
+  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.658", i64 2) to i64)
 else16:
   br label %done16
 done16:
@@ -147834,7 +147123,7 @@ done16:
 then21:
   %t22 = load i64, ptr %slot2
   call void @ctrl_drop(i64 %t22)
-  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.667", i64 2) to i64)
+  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.659", i64 2) to i64)
 else21:
   br label %done21
 done21:
@@ -147848,7 +147137,7 @@ done21:
 then26:
   %t27 = load i64, ptr %slot2
   call void @ctrl_drop(i64 %t27)
-  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.668", i64 2) to i64)
+  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.660", i64 2) to i64)
 else26:
   br label %done26
 done26:
@@ -147862,7 +147151,7 @@ done26:
 then31:
   %t32 = load i64, ptr %slot2
   call void @ctrl_drop(i64 %t32)
-  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.669", i64 2) to i64)
+  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.661", i64 2) to i64)
 else31:
   br label %done31
 done31:
@@ -147885,7 +147174,7 @@ entry:
 then6:
   %t7 = load i64, ptr %slot2
   call void @ctrl_drop(i64 %t7)
-  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.670", i64 2) to i64)
+  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.662", i64 2) to i64)
 else6:
   br label %done6
 done6:
@@ -147899,7 +147188,7 @@ done6:
 then11:
   %t12 = load i64, ptr %slot2
   call void @ctrl_drop(i64 %t12)
-  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.671", i64 2) to i64)
+  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.663", i64 2) to i64)
 else11:
   br label %done11
 done11:
@@ -147913,13 +147202,13 @@ done11:
 then16:
   %t17 = load i64, ptr %slot2
   call void @ctrl_drop(i64 %t17)
-  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.672", i64 2) to i64)
+  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.664", i64 2) to i64)
 else16:
   br label %done16
 done16:
   %t18 = load i64, ptr %slot2
   call void @ctrl_drop(i64 %t18)
-  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.673", i64 2) to i64)
+  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.665", i64 2) to i64)
 }
 
 define internal tailcc i64 @"lower.numberOperator"(i64 %ev1, i64 %arg2, i64 %arg3, i64 %arg4) {
@@ -147988,16 +147277,16 @@ carry21:
 then34:
   %t35 = load i64, ptr %slot29
   store i64 0, ptr %slot29
-  %t36 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.674", i64 2) to i64), i64 %t35)
+  %t36 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.666", i64 2) to i64), i64 %t35)
   call void @ctrl_drop(i64 %t35)
-  %t37 = call i64 @ctrl_string_append(i64 %t36, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.675", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.675", i64 2) to i64))
+  %t37 = call i64 @ctrl_string_append(i64 %t36, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.667", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.667", i64 2) to i64))
   %t38 = load i64, ptr %slot16
   store i64 0, ptr %slot16
   %t39 = call i64 @ctrl_string_append(i64 %t37, i64 %t38)
   call void @ctrl_drop(i64 %t38)
-  %t40 = call i64 @ctrl_string_append(i64 %t39, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.126", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.126", i64 2) to i64))
+  %t40 = call i64 @ctrl_string_append(i64 %t39, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.123", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.123", i64 2) to i64))
   %t41 = load i64, ptr %slot26
   store i64 0, ptr %slot26
   %t42 = call i64 @ctrl_string_append(i64 %t40, i64 %t41)
@@ -148026,10 +147315,10 @@ carry46:
   store i64 %t43, ptr %slot53
   %t54 = load i64, ptr %slot53
   store i64 0, ptr %slot53
-  %t55 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.601", i64 2) to i64), i64 %t54)
+  %t55 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.596", i64 2) to i64), i64 %t54)
   call void @ctrl_drop(i64 %t54)
-  %t56 = call i64 @ctrl_string_append(i64 %t55, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.593", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.593", i64 2) to i64))
+  %t56 = call i64 @ctrl_string_append(i64 %t55, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.588", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.588", i64 2) to i64))
   call void @ctrl_dup(i64 %ev1)
   %t57 = load i64, ptr %slot53
   call void @ctrl_drop(i64 %t57)
@@ -148054,14 +147343,14 @@ done34:
   %t65 = load i64, ptr %slot5
   store i64 0, ptr %slot5
   %t66 = call tailcc i64 @"lower.numberInstruction"(i64 %t65)
-  %t67 = call i64 @ctrl_string_append(i64 %t66, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.675", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.675", i64 2) to i64))
+  %t67 = call i64 @ctrl_string_append(i64 %t66, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.667", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.667", i64 2) to i64))
   %t68 = load i64, ptr %slot16
   store i64 0, ptr %slot16
   %t69 = call i64 @ctrl_string_append(i64 %t67, i64 %t68)
   call void @ctrl_drop(i64 %t68)
-  %t70 = call i64 @ctrl_string_append(i64 %t69, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.126", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.126", i64 2) to i64))
+  %t70 = call i64 @ctrl_string_append(i64 %t69, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.123", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.123", i64 2) to i64))
   %t71 = load i64, ptr %slot26
   store i64 0, ptr %slot26
   %t72 = call i64 @ctrl_string_append(i64 %t70, i64 %t71)
@@ -148090,10 +147379,10 @@ carry76:
   store i64 %t73, ptr %slot83
   %t84 = load i64, ptr %slot83
   store i64 0, ptr %slot83
-  %t85 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.592", i64 2) to i64), i64 %t84)
+  %t85 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.587", i64 2) to i64), i64 %t84)
   call void @ctrl_drop(i64 %t84)
-  %t86 = call i64 @ctrl_string_append(i64 %t85, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.593", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.593", i64 2) to i64))
+  %t86 = call i64 @ctrl_string_append(i64 %t85, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.588", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.588", i64 2) to i64))
   call void @ctrl_dup(i64 %ev1)
   %t87 = load i64, ptr %slot83
   call void @ctrl_drop(i64 %t87)
@@ -148130,7 +147419,7 @@ entry:
 then6:
   %t7 = load i64, ptr %slot2
   call void @ctrl_drop(i64 %t7)
-  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.676", i64 2) to i64)
+  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.668", i64 2) to i64)
 else6:
   br label %done6
 done6:
@@ -148144,7 +147433,7 @@ done6:
 then11:
   %t12 = load i64, ptr %slot2
   call void @ctrl_drop(i64 %t12)
-  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.677", i64 2) to i64)
+  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.669", i64 2) to i64)
 else11:
   br label %done11
 done11:
@@ -148158,7 +147447,7 @@ done11:
 then16:
   %t17 = load i64, ptr %slot2
   call void @ctrl_drop(i64 %t17)
-  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.678", i64 2) to i64)
+  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.670", i64 2) to i64)
 else16:
   br label %done16
 done16:
@@ -148172,7 +147461,7 @@ done16:
 then21:
   %t22 = load i64, ptr %slot2
   call void @ctrl_drop(i64 %t22)
-  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.679", i64 2) to i64)
+  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.671", i64 2) to i64)
 else21:
   br label %done21
 done21:
@@ -148186,7 +147475,7 @@ done21:
 then26:
   %t27 = load i64, ptr %slot2
   call void @ctrl_drop(i64 %t27)
-  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.680", i64 2) to i64)
+  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.672", i64 2) to i64)
 else26:
   br label %done26
 done26:
@@ -148200,7 +147489,7 @@ done26:
 then31:
   %t32 = load i64, ptr %slot2
   call void @ctrl_drop(i64 %t32)
-  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.681", i64 2) to i64)
+  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.673", i64 2) to i64)
 else31:
   br label %done31
 done31:
@@ -148223,7 +147512,7 @@ entry:
 then6:
   %t7 = load i64, ptr %slot2
   call void @ctrl_drop(i64 %t7)
-  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.421", i64 2) to i64)
+  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.414", i64 2) to i64)
 else6:
   br label %done6
 done6:
@@ -148237,7 +147526,7 @@ done6:
 then11:
   %t12 = load i64, ptr %slot2
   call void @ctrl_drop(i64 %t12)
-  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.422", i64 2) to i64)
+  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.415", i64 2) to i64)
 else11:
   br label %done11
 done11:
@@ -148251,7 +147540,7 @@ done11:
 then16:
   %t17 = load i64, ptr %slot2
   call void @ctrl_drop(i64 %t17)
-  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.423", i64 2) to i64)
+  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.416", i64 2) to i64)
 else16:
   br label %done16
 done16:
@@ -148291,16 +147580,16 @@ entry:
 then15:
   %t16 = load i64, ptr %slot10
   store i64 0, ptr %slot10
-  %t17 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.682", i64 2) to i64), i64 %t16)
+  %t17 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.674", i64 2) to i64), i64 %t16)
   call void @ctrl_drop(i64 %t16)
-  %t18 = call i64 @ctrl_string_append(i64 %t17, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.683", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.683", i64 2) to i64))
+  %t18 = call i64 @ctrl_string_append(i64 %t17, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.675", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.675", i64 2) to i64))
   %t19 = load i64, ptr %slot6
   store i64 0, ptr %slot6
   %t20 = call i64 @ctrl_string_append(i64 %t18, i64 %t19)
   call void @ctrl_drop(i64 %t19)
-  %t21 = call i64 @ctrl_string_append(i64 %t20, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.126", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.126", i64 2) to i64))
+  %t21 = call i64 @ctrl_string_append(i64 %t20, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.123", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.123", i64 2) to i64))
   %t22 = load i64, ptr %slot7
   store i64 0, ptr %slot7
   %t23 = call i64 @ctrl_string_append(i64 %t21, i64 %t22)
@@ -148325,10 +147614,10 @@ carry27:
   store i64 %t24, ptr %slot32
   %t33 = load i64, ptr %slot32
   store i64 0, ptr %slot32
-  %t34 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.601", i64 2) to i64), i64 %t33)
+  %t34 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.596", i64 2) to i64), i64 %t33)
   call void @ctrl_drop(i64 %t33)
-  %t35 = call i64 @ctrl_string_append(i64 %t34, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.593", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.593", i64 2) to i64))
+  %t35 = call i64 @ctrl_string_append(i64 %t34, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.588", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.588", i64 2) to i64))
   call void @ctrl_dup(i64 %ev1)
   %t36 = load i64, ptr %slot32
   call void @ctrl_drop(i64 %t36)
@@ -148384,10 +147673,10 @@ else49:
 done49:
   %t59 = load i64, ptr %slot7
   call void @ctrl_dup(i64 %t59)
-  %t60 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.569", i64 2) to i64), i64 %t59)
+  %t60 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.564", i64 2) to i64), i64 %t59)
   call void @ctrl_drop(i64 %t59)
-  %t61 = call i64 @ctrl_string_append(i64 %t60, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.548", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.548", i64 2) to i64))
+  %t61 = call i64 @ctrl_string_append(i64 %t60, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.543", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.543", i64 2) to i64))
   call void @ctrl_dup(i64 %ev1)
   %t62 = call tailcc i64 @"lower.value"(i64 %ev1, i64 %t61)
   %t63 = load i64, ptr @ctrl_unwinding
@@ -148411,7 +147700,7 @@ carry65:
   %t72 = load i64, ptr %slot71
   store i64 0, ptr %slot71
   call void @ctrl_dup(i64 %ev1)
-  %t73 = call tailcc i64 @"lower.stopIf"(i64 %ev1, i64 %t72, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.684", i64 2) to i64))
+  %t73 = call tailcc i64 @"lower.stopIf"(i64 %ev1, i64 %t72, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.676", i64 2) to i64))
   %t74 = load i64, ptr @ctrl_unwinding
   %t75 = icmp ne i64 %t74, 0
   br i1 %t75, label %leave76, label %carry76
@@ -148433,10 +147722,10 @@ leave76:
 carry76:
   %t83 = load i64, ptr %slot7
   call void @ctrl_dup(i64 %t83)
-  %t84 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.569", i64 2) to i64), i64 %t83)
+  %t84 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.564", i64 2) to i64), i64 %t83)
   call void @ctrl_drop(i64 %t83)
-  %t85 = call i64 @ctrl_string_append(i64 %t84, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.685", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.685", i64 2) to i64))
+  %t85 = call i64 @ctrl_string_append(i64 %t84, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.677", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.677", i64 2) to i64))
   call void @ctrl_dup(i64 %ev1)
   %t86 = call tailcc i64 @"lower.value"(i64 %ev1, i64 %t85)
   %t87 = load i64, ptr @ctrl_unwinding
@@ -148469,10 +147758,10 @@ carry89:
 then100:
   %t101 = load i64, ptr %slot6
   call void @ctrl_dup(i64 %t101)
-  %t102 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.569", i64 2) to i64), i64 %t101)
+  %t102 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.564", i64 2) to i64), i64 %t101)
   call void @ctrl_drop(i64 %t101)
-  %t103 = call i64 @ctrl_string_append(i64 %t102, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.686", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.686", i64 2) to i64))
+  %t103 = call i64 @ctrl_string_append(i64 %t102, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.678", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.678", i64 2) to i64))
   call void @ctrl_dup(i64 %ev1)
   %t104 = call tailcc i64 @"lower.value"(i64 %ev1, i64 %t103)
   %t105 = load i64, ptr @ctrl_unwinding
@@ -148499,10 +147788,10 @@ carry107:
   store i64 %t104, ptr %slot115
   %t116 = load i64, ptr %slot96
   store i64 0, ptr %slot96
-  %t117 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.600", i64 2) to i64), i64 %t116)
+  %t117 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.595", i64 2) to i64), i64 %t116)
   call void @ctrl_drop(i64 %t116)
-  %t118 = call i64 @ctrl_string_append(i64 %t117, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.126", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.126", i64 2) to i64))
+  %t118 = call i64 @ctrl_string_append(i64 %t117, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.123", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.123", i64 2) to i64))
   %t119 = load i64, ptr %slot115
   store i64 0, ptr %slot115
   %t120 = call i64 @ctrl_string_append(i64 %t118, i64 %t119)
@@ -148536,7 +147825,7 @@ carry124:
   %t134 = load i64, ptr %slot133
   store i64 0, ptr %slot133
   call void @ctrl_dup(i64 %ev1)
-  %t135 = call tailcc i64 @"lower.stopIf"(i64 %ev1, i64 %t134, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.658", i64 2) to i64))
+  %t135 = call tailcc i64 @"lower.stopIf"(i64 %ev1, i64 %t134, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.650", i64 2) to i64))
   %t136 = load i64, ptr @ctrl_unwinding
   %t137 = icmp ne i64 %t136, 0
   br i1 %t137, label %leave138, label %carry138
@@ -148564,10 +147853,10 @@ leave138:
 carry138:
   %t148 = load i64, ptr %slot6
   store i64 0, ptr %slot6
-  %t149 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.687", i64 2) to i64), i64 %t148)
+  %t149 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.679", i64 2) to i64), i64 %t148)
   call void @ctrl_drop(i64 %t148)
-  %t150 = call i64 @ctrl_string_append(i64 %t149, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.126", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.126", i64 2) to i64))
+  %t150 = call i64 @ctrl_string_append(i64 %t149, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.123", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.123", i64 2) to i64))
   %t151 = load i64, ptr %slot7
   store i64 0, ptr %slot7
   %t152 = call i64 @ctrl_string_append(i64 %t150, i64 %t151)
@@ -148599,10 +147888,10 @@ else100:
 done100:
   %t163 = load i64, ptr %slot96
   store i64 0, ptr %slot96
-  %t164 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.688", i64 2) to i64), i64 %t163)
+  %t164 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.680", i64 2) to i64), i64 %t163)
   call void @ctrl_drop(i64 %t163)
-  %t165 = call i64 @ctrl_string_append(i64 %t164, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.689", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.689", i64 2) to i64))
+  %t165 = call i64 @ctrl_string_append(i64 %t164, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.681", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.681", i64 2) to i64))
   %t166 = load i64, ptr %slot7
   store i64 0, ptr %slot7
   %t167 = call i64 @ctrl_string_append(i64 %t165, i64 %t166)
@@ -148633,10 +147922,10 @@ carry171:
   store i64 %t168, ptr %slot179
   %t180 = load i64, ptr %slot6
   store i64 0, ptr %slot6
-  %t181 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.690", i64 2) to i64), i64 %t180)
+  %t181 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.682", i64 2) to i64), i64 %t180)
   call void @ctrl_drop(i64 %t180)
-  %t182 = call i64 @ctrl_string_append(i64 %t181, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.126", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.126", i64 2) to i64))
+  %t182 = call i64 @ctrl_string_append(i64 %t181, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.123", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.123", i64 2) to i64))
   %t183 = load i64, ptr %slot179
   store i64 0, ptr %slot179
   %t184 = call i64 @ctrl_string_append(i64 %t182, i64 %t183)
@@ -148818,8 +148107,8 @@ leave62:
   br label %unwind
 carry62:
   store i64 %t59, ptr %slot68
-  %t69 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.691", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.691", i64 2) to i64))
+  %t69 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.683", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.683", i64 2) to i64))
   call void @ctrl_dup(i64 %ev1)
   %t70 = call tailcc i64 @"lower.labels"(i64 %ev1, i64 %t69)
   %t71 = load i64, ptr @ctrl_unwinding
@@ -148889,7 +148178,7 @@ leave91:
   br label %unwind
 carry91:
   call void @ctrl_dup(i64 %ev1)
-  %t99 = call tailcc i64 @"lower.stopWith"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.561", i64 2) to i64))
+  %t99 = call tailcc i64 @"lower.stopWith"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.556", i64 2) to i64))
   %t100 = load i64, ptr @ctrl_unwinding
   %t101 = icmp ne i64 %t100, 0
   br i1 %t101, label %leave102, label %carry102
@@ -148969,7 +148258,7 @@ carry123:
   call void @ctrl_drop(i64 %ev3)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.246", i64 2) to i64)
+  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.241", i64 2) to i64)
 else112:
   br label %done112
 done112:
@@ -149012,7 +148301,7 @@ leave150:
 carry150:
   %t158 = load i64, ptr %slot68
   store i64 0, ptr %slot68
-  %t159 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.445", i64 2) to i64), i64 %t158)
+  %t159 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.438", i64 2) to i64), i64 %t158)
   call void @ctrl_drop(i64 %t158)
   call void @ctrl_dup(i64 %ev1)
   %t160 = call tailcc i64 @"lower.value"(i64 %ev1, i64 %t159)
@@ -149129,10 +148418,10 @@ carry7:
   store i64 %t4, ptr %slot9
   %t10 = load i64, ptr %slot3
   store i64 0, ptr %slot3
-  %t11 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.542", i64 2) to i64), i64 %t10)
+  %t11 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.537", i64 2) to i64), i64 %t10)
   call void @ctrl_drop(i64 %t10)
-  %t12 = call i64 @ctrl_string_append(i64 %t11, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.471", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.471", i64 2) to i64))
+  %t12 = call i64 @ctrl_string_append(i64 %t11, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.464", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.464", i64 2) to i64))
   %t13 = load i64, ptr %slot9
   call void @ctrl_dup(i64 %t13)
   %t14 = call i64 @ctrl_string_append(i64 %t12, i64 %t13)
@@ -149648,8 +148937,8 @@ fits35:
   store i64 0, ptr %slot21
   %t46 = call i64 @ctrl_list_tail_owned(i64 %t45)
   store i64 %t46, ptr %slot47
-  %t48 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.692", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.692", i64 2) to i64))
+  %t48 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.684", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.684", i64 2) to i64))
   call void @ctrl_dup(i64 %ev1)
   %t49 = call tailcc i64 @"lower.labels"(i64 %ev1, i64 %t48)
   %t50 = load i64, ptr @ctrl_unwinding
@@ -150127,7 +149416,7 @@ else10:
 done10:
   %t14 = load i64, ptr %slot6
   call void @ctrl_dup(i64 %t14)
-  %t15 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.445", i64 2) to i64), i64 %t14)
+  %t15 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.438", i64 2) to i64), i64 %t14)
   call void @ctrl_drop(i64 %t14)
   call void @ctrl_dup(i64 %ev1)
   %t16 = call tailcc i64 @"lower.value"(i64 %ev1, i64 %t15)
@@ -150145,7 +149434,7 @@ carry19:
   store i64 %t16, ptr %slot22
   %t23 = load i64, ptr %slot6
   store i64 0, ptr %slot6
-  %t24 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.646", i64 2) to i64), i64 %t23)
+  %t24 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.638", i64 2) to i64), i64 %t23)
   call void @ctrl_drop(i64 %t23)
   %t25 = inttoptr i64 %ev1 to ptr
   %t26 = getelementptr i64, ptr %t25, i64 4
@@ -150174,7 +149463,7 @@ carry35:
   %t40 = call i64 @ctrl_list_push_owned(i64 0, i64 %t39, i64 1)
   call void @ctrl_drop(i64 %t39)
   call void @ctrl_dup(i64 %ev1)
-  %t41 = call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.693", i64 2) to i64), i64 %t40)
+  %t41 = call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.685", i64 2) to i64), i64 %t40)
   %t42 = load i64, ptr @ctrl_unwinding
   %t43 = icmp ne i64 %t42, 0
   br i1 %t43, label %leave44, label %carry44
@@ -150209,10 +149498,10 @@ carry52:
   store i64 %t49, ptr %slot57
   %t58 = load i64, ptr %slot48
   store i64 0, ptr %slot48
-  %t59 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.542", i64 2) to i64), i64 %t58)
+  %t59 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.537", i64 2) to i64), i64 %t58)
   call void @ctrl_drop(i64 %t58)
-  %t60 = call i64 @ctrl_string_append(i64 %t59, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.471", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.471", i64 2) to i64))
+  %t60 = call i64 @ctrl_string_append(i64 %t59, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.464", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.464", i64 2) to i64))
   %t61 = load i64, ptr %slot57
   call void @ctrl_dup(i64 %t61)
   %t62 = call i64 @ctrl_string_append(i64 %t60, i64 %t61)
@@ -150380,7 +149669,7 @@ fits27:
   store i64 %t33, ptr %slot34
   %t35 = load i64, ptr %slot6
   call void @ctrl_dup(i64 %t35)
-  %t36 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.445", i64 2) to i64), i64 %t35)
+  %t36 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.438", i64 2) to i64), i64 %t35)
   call void @ctrl_drop(i64 %t35)
   call void @ctrl_dup(i64 %ev1)
   %t37 = call tailcc i64 @"lower.value"(i64 %ev1, i64 %t36)
@@ -150406,7 +149695,7 @@ carry40:
   store i64 %t37, ptr %slot47
   %t48 = load i64, ptr %slot6
   store i64 0, ptr %slot6
-  %t49 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.646", i64 2) to i64), i64 %t48)
+  %t49 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.638", i64 2) to i64), i64 %t48)
   call void @ctrl_drop(i64 %t48)
   %t50 = inttoptr i64 %ev1 to ptr
   %t51 = getelementptr i64, ptr %t50, i64 4
@@ -150443,7 +149732,7 @@ carry60:
   %t69 = call i64 @ctrl_list_push_owned(i64 0, i64 %t68, i64 1)
   call void @ctrl_drop(i64 %t68)
   call void @ctrl_dup(i64 %ev1)
-  %t70 = call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.694", i64 2) to i64), i64 %t69)
+  %t70 = call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.686", i64 2) to i64), i64 %t69)
   %t71 = load i64, ptr @ctrl_unwinding
   %t72 = icmp ne i64 %t71, 0
   br i1 %t72, label %leave73, label %carry73
@@ -150772,7 +150061,7 @@ carry69:
   call void @ctrl_drop(i64 %ev3)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.246", i64 2) to i64)
+  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.241", i64 2) to i64)
 else64:
   br label %done64
 done64:
@@ -150830,7 +150119,7 @@ carry15:
   call void @ctrl_drop(i64 %ev3)
   call void @ctrl_drop(i64 %ev2)
   call void @ctrl_drop(i64 %ev1)
-  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.246", i64 2) to i64)
+  ret i64 ptrtoint (ptr getelementptr (i64, ptr @"str.241", i64 2) to i64)
 unwind:
   ret i64 0
 }
@@ -150976,10 +150265,10 @@ else31:
 done31:
   %t43 = load i64, ptr %slot7
   store i64 0, ptr %slot7
-  %t44 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.542", i64 2) to i64), i64 %t43)
+  %t44 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.537", i64 2) to i64), i64 %t43)
   call void @ctrl_drop(i64 %t43)
-  %t45 = call i64 @ctrl_string_append(i64 %t44, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.471", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.471", i64 2) to i64))
+  %t45 = call i64 @ctrl_string_append(i64 %t44, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.464", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.464", i64 2) to i64))
   %t46 = load i64, ptr %slot8
   store i64 0, ptr %slot8
   %t47 = call i64 @ctrl_string_append(i64 %t45, i64 %t46)
@@ -151057,10 +150346,10 @@ entry:
   %slot15 = alloca i64
   store i64 %arg2, ptr %slot5
   store i64 %arg3, ptr %slot6
-  %t7 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.695", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.695", i64 2) to i64))
-  %t8 = call i64 @ctrl_list_push_owned(i64 %t7, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.696", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.696", i64 2) to i64))
+  %t7 = call i64 @ctrl_list_push_owned(i64 0, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.687", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.687", i64 2) to i64))
+  %t8 = call i64 @ctrl_list_push_owned(i64 %t7, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.688", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.688", i64 2) to i64))
   call void @ctrl_dup(i64 %ev1)
   %t9 = call tailcc i64 @"lower.labels"(i64 %ev1, i64 %t8)
   %t10 = load i64, ptr @ctrl_unwinding
@@ -151579,10 +150868,10 @@ entry:
   store i64 %arg4, ptr %slot8
   %t9 = load i64, ptr %slot7
   store i64 0, ptr %slot7
-  %t10 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.569", i64 2) to i64), i64 %t9)
+  %t10 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.564", i64 2) to i64), i64 %t9)
   call void @ctrl_drop(i64 %t9)
-  %t11 = call i64 @ctrl_string_append(i64 %t10, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.548", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.548", i64 2) to i64))
+  %t11 = call i64 @ctrl_string_append(i64 %t10, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.543", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.543", i64 2) to i64))
   call void @ctrl_dup(i64 %ev1)
   %t12 = call tailcc i64 @"lower.value"(i64 %ev1, i64 %t11)
   %t13 = load i64, ptr @ctrl_unwinding
@@ -151816,10 +151105,10 @@ done17:
   store i64 0, ptr %slot12
   %t25 = call i64 @ctrl_list_push_owned(i64 0, i64 %t24, i64 1)
   call void @ctrl_drop(i64 %t24)
-  %t26 = call i64 @ctrl_list_push_owned(i64 %t25, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.246", i64 2) to i64), i64 1)
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.246", i64 2) to i64))
+  %t26 = call i64 @ctrl_list_push_owned(i64 %t25, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.241", i64 2) to i64), i64 1)
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.241", i64 2) to i64))
   call void @ctrl_dup(i64 %ev1)
-  %t27 = call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.645", i64 2) to i64), i64 %t26)
+  %t27 = call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.637", i64 2) to i64), i64 %t26)
   %t28 = load i64, ptr @ctrl_unwinding
   %t29 = icmp ne i64 %t28, 0
   br i1 %t29, label %leave30, label %carry30
@@ -151962,7 +151251,7 @@ done15:
   %t22 = call i64 @ctrl_list_push_owned(i64 0, i64 %t21, i64 1)
   call void @ctrl_drop(i64 %t21)
   call void @ctrl_dup(i64 %ev1)
-  %t23 = call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.697", i64 2) to i64), i64 %t22)
+  %t23 = call tailcc i64 @"lower.runtime"(i64 %ev1, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.689", i64 2) to i64), i64 %t22)
   %t24 = load i64, ptr @ctrl_unwinding
   %t25 = icmp ne i64 %t24, 0
   br i1 %t25, label %leave26, label %carry26
@@ -152109,10 +151398,10 @@ carry22:
   store i64 %t19, ptr %slot27
   %t28 = load i64, ptr %slot27
   store i64 0, ptr %slot27
-  %t29 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.569", i64 2) to i64), i64 %t28)
+  %t29 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.564", i64 2) to i64), i64 %t28)
   call void @ctrl_drop(i64 %t28)
-  %t30 = call i64 @ctrl_string_append(i64 %t29, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.126", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.126", i64 2) to i64))
+  %t30 = call i64 @ctrl_string_append(i64 %t29, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.123", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.123", i64 2) to i64))
   %t31 = call i64 @ctrl_integer_to_string(i64 %arg4)
   %t32 = call i64 @ctrl_string_append(i64 %t30, i64 %t31)
   call void @ctrl_drop(i64 %t31)
@@ -152466,7 +151755,7 @@ entry:
   %t6 = getelementptr i64, ptr %t5, i64 0
   %t7 = load i64, ptr %t6
   %t8 = inttoptr i64 %t7 to ptr
-  %t9 = call tailcc i64 %t8(i64 %t4, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.698", i64 2) to i64))
+  %t9 = call tailcc i64 %t8(i64 %t4, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.690", i64 2) to i64))
   %t10 = load i64, ptr @ctrl_unwinding
   %t11 = icmp ne i64 %t10, 0
   br i1 %t11, label %leave12, label %carry12
@@ -152513,8 +151802,8 @@ entry:
   store i64 %arg4, ptr %slot6
   %t8 = load i64, ptr %slot5
   store i64 0, ptr %slot5
-  %t9 = call i64 @ctrl_string_equal(i64 %t8, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.699", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.699", i64 2) to i64))
+  %t9 = call i64 @ctrl_string_equal(i64 %t8, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.691", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.691", i64 2) to i64))
   call void @ctrl_drop(i64 %t8)
   store i64 %t9, ptr %slot7
   %t11 = icmp ne i64 %t9, 0
@@ -152605,8 +151894,8 @@ entry:
   %t15 = call i64 @ctrl_integer_to_string(i64 %arg9)
   %t16 = call i64 @ctrl_string_append(i64 %t14, i64 %t15)
   call void @ctrl_drop(i64 %t15)
-  %t17 = call i64 @ctrl_string_append(i64 %t16, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.133", i64 2) to i64))
-  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.133", i64 2) to i64))
+  %t17 = call i64 @ctrl_string_append(i64 %t16, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.130", i64 2) to i64))
+  call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.130", i64 2) to i64))
   %t18 = load i64, ptr %slot12
   store i64 0, ptr %slot12
   %t19 = call i64 @ctrl_string_append(i64 %t17, i64 %t18)
@@ -153004,7 +152293,7 @@ carry19:
 then24:
   %t25 = load i64, ptr %slot5
   store i64 0, ptr %slot5
-  %t26 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.700", i64 2) to i64), i64 %t25)
+  %t26 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.692", i64 2) to i64), i64 %t25)
   call void @ctrl_drop(i64 %t25)
   %t27 = call i64 @ctrl_string_append(i64 %t26, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.48", i64 2) to i64))
   call void @ctrl_drop(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.48", i64 2) to i64))
@@ -153235,7 +152524,7 @@ then14:
   %t23 = getelementptr i64, ptr %t22, i64 0
   %t24 = load i64, ptr %t23
   %t25 = inttoptr i64 %t24 to ptr
-  %t26 = call tailcc i64 %t25(i64 %t21, i64 %t18, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.701", i64 2) to i64))
+  %t26 = call tailcc i64 %t25(i64 %t21, i64 %t18, i64 ptrtoint (ptr getelementptr (i64, ptr @"str.693", i64 2) to i64))
   %t27 = load i64, ptr @ctrl_unwinding
   %t28 = icmp ne i64 %t27, 0
   br i1 %t28, label %leave29, label %carry29
@@ -153278,7 +152567,7 @@ done14:
   %t44 = load i64, ptr %t43
   call void @ctrl_dup(i64 %t44)
   call void @ctrl_drop(i64 %t41)
-  %t45 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.702", i64 2) to i64), i64 %t44)
+  %t45 = call i64 @ctrl_string_append(i64 ptrtoint (ptr getelementptr (i64, ptr @"str.694", i64 2) to i64), i64 %t44)
   call void @ctrl_drop(i64 %t44)
   %t46 = inttoptr i64 %ev2 to ptr
   %t47 = getelementptr i64, ptr %t46, i64 1

@@ -19,7 +19,7 @@ check = (name, n) => {
 
 // the first to fail in the order they are awaited wins, however long it takes
 two: () => integer uses {Fail, Process}
-two = () => scope {
+two = () => {
   slow = spawn check("slow", 3000);
   fast = spawn check("fast", 1);
   never = spawn check("never", 1);
@@ -27,15 +27,15 @@ two = () => scope {
 };
 
 deeper: () => integer uses {Fail, Process}
-deeper = () => scope {
+deeper = () => {
   a = spawn check("fine", 0);
   b = spawn two();
   return await(a) + await(b);
 };
 
-// found when the scope ends
+// a task nobody awaits is cancelled, so it does not fail
 left: () => integer uses {Fail, Process}
-left = () => scope {
+left = () => {
   a = spawn check("left behind", 1);
   return 5;
 };

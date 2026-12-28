@@ -1,0 +1,55 @@
+shell module main exports { main };
+
+import { Process } from shell module standard/system;
+import { toString } from pure module standard/number;
+import { await } from pure module standard/task;
+
+effect Fail { final fail: (string) => never; }
+
+busy: (integer, integer) => integer
+busy = (n, total) => if (n == 0) then total else busy(n - 1, (total + n) % 1000003);
+
+noisy: (integer) => integer uses Process
+noisy = (n) => {
+  value = busy(n, 0);
+  Process.print("noisy " + toString(n) + "\n");
+  return value;
+};
+
+// a task that is dropped never does what it had to do outside itself
+unused: () => integer uses Process
+unused = () => {
+  a = spawn noisy(1);
+  b = spawn noisy(2000000);
+  return 5;
+};
+
+kept: (boolean) => integer uses Process
+kept = (wanted) => {
+  a = spawn noisy(3);
+  if (wanted) { return await(a); }
+  return 0;
+};
+
+failing: (integer) => integer uses Fail
+failing = (n) => Fail.fail("task " + toString(n));
+
+// the second is cancelled as the failure of the first passes
+first: () => integer uses {Fail, Process}
+first = () => {
+  a = spawn failing(1);
+  b = spawn noisy(4);
+  return await(a) + await(b);
+};
+
+main: () => void uses Process
+main = () => {
+  Process.print(toString(unused()) + "\n");
+  Process.print(toString(kept(false)) + "\n");
+  Process.print(toString(kept(true)) + "\n");
+  try {
+    Process.print(toString(first()) + "\n");
+  } handle {
+    on Fail.fail do (why) => Process.print(why + " failed\n");
+  }
+};

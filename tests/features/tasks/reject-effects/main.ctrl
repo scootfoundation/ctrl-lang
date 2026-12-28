@@ -6,7 +6,7 @@ import { await } from pure module standard/task;
 effect Log { mutation log: (string) => void; }
 
 quiet: () => void
-quiet = () => scope {
+quiet = () => {
   a = spawn Log.log("hello");   // error: the task's effects are the function's
 };
 

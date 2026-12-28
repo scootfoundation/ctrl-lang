@@ -90,7 +90,9 @@ The value holds the paused code. Dropping it unrun unwinds that code the way a `
 
 ## Tasks
 
-`scope { ... }` and `spawn x` are read by the parser as calls to `scoped` and `started` in `library/standard/task.ctrl`, under the names `scope$` and `spawn$`, which a program cannot write. The rest of the feature is that module, a few built-in operations on a group and a task, and the runtime.
+`spawn x` is read by the parser as a call to `started` in `library/standard/task.ctrl`, under the name `spawn$`, which a program cannot write. The rest of the feature is that module, `standard/race`, a few built-in operations on a task, and the runtime.
+
+A `Task` holds the runtime's handle for its task, a counted object. Releasing the last reference cancels the task, so cancellation needs nothing from the compiler beyond what it does for any value. The task itself is allocated apart from the handle, and is freed by whichever of the handle and its thread is done with it last.
 
 The runtime has a thread for each core but one, which take tasks from a queue. A task no thread has taken when it is awaited runs there, as an ordinary call, so `CTRL_THREADS=0` and the web need no threads at all.
 

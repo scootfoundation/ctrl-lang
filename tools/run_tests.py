@@ -72,7 +72,7 @@ def run_test(test, runtime, scratch):
     status = int(status.read_text()) if status.exists() else 0
     # where there are tasks, the program has to behave the same however many
     # threads take them
-    tasks = any("standard/task" in path.read_text() or "scope {" in path.read_text() for path in test.rglob("*.ctrl"))
+    tasks = any("standard/task" in path.read_text() or "standard/race" in path.read_text() for path in test.rglob("*.ctrl"))
     for threads in ("0", "1", "3") if tasks else ("",):
         env = {**os.environ, "CTRL_CHECK_MEMORY": "1", **({"CTRL_THREADS": threads} if threads else {})}
         try:

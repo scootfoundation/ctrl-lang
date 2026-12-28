@@ -7,7 +7,7 @@ one: () => integer
 one = () => 1;
 
 passed: () => integer
-passed = () => scope {
+passed = () => {
   a = spawn one();
   b = spawn await(a);   // error: a task stays where it was spawned
   return await(b);

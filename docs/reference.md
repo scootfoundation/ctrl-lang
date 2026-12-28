@@ -344,7 +344,7 @@ This keeps decisions in code that can be tested without a world around it.
 - Types, functions and effects are all exported the same way.
 - A module name can have a path, as in `native/memory`.
 - An import names the role of the module it takes from, as in `from pure module geometry`.
-- No function is available without an import. The ones that come with ctrl are in the modules `standard/list`, `standard/string`, `standard/number`, `standard/map`, `standard/json`, `standard/task` and `standard/system`, and on the web `standard/html` and `standard/browser`. No other module can have a name that starts with `standard/`. Types such as `List`, `Map` and `Option`, and their cases, need no import.
+- No function is available without an import. The ones that come with ctrl are in the modules `standard/list`, `standard/string`, `standard/number`, `standard/map`, `standard/json`, `standard/task`, `standard/race` and `standard/system`, and on the web `standard/html` and `standard/browser`. No other module can have a name that starts with `standard/`. Types such as `List`, `Map` and `Option`, and their cases, need no import.
 
 ## Types
 
@@ -902,7 +902,7 @@ apply = (f, a) => f(a);
 
 ## Tasks
 
-`spawn` starts a task inside a `scope`, and `await` waits for its value. The scope ends only when every task spawned in it has ended.
+`spawn` starts a task, and `await` waits for its value.
 
 ```typescript
 pure module totals exports { both };
@@ -913,7 +913,7 @@ sumTo: (integer, integer) => integer
 sumTo = (n, total) => if (n == 0) then total else sumTo(n - 1, total + n);
 
 both: () => integer
-both = () => scope {
+both = () => {
   small = spawn sumTo(1000, 0);
   large = spawn sumTo(1000000, 0);
   return await(small) + await(large);
@@ -922,24 +922,27 @@ both = () => scope {
 
 | Construct | Meaning |
 | --- | --- |
-| `scope { ... }` | a block with a value, given by `return`. It waits for the tasks nobody awaited. |
-| `spawn call` | starts a task and gives a `Task`. Written in a scope, not in a function inside it. |
-| `await(task)` | the task's value. A `Task` is a `once` value. |
-| `cancel(task)` | gives the task up |
+| `spawn call` | starts a task and gives a `Task`, a `once` value |
+| `await(task)` | the task's value |
+| `awaitAll(tasks)` | the values of a list of tasks, in its order |
 | `parallelMap(list, f)` | `map`, with the items shared among the cores |
+| `race(tasks)` | the value of the first task to end. It `uses Concurrent`. |
 
-A program does the same things in the same order however many threads run it.
+A program does the same things in the same order however many threads run it, unless it uses `race`.
 
 - Values never change, so tasks share them without locks.
+- A task that is dropped is cancelled, as dropping `resume` cancels paused code. What it had still to do outside itself never happens. A `spawn` whose task nothing keeps does not compile.
 - A task's effects are its function's effects. An operation whose handler is outside the task is performed by whoever awaits the task, at the `await`. Handlers need no locks, and a test fakes what a task talks to as it would for any call.
-- A `final` operation unwinds from the `await`, which cancels the other tasks of the scope. Of several failures, the first to be awaited wins.
+- A `final` operation unwinds from the `await`, and the tasks dropped on the way are cancelled. Of several failures, the first to be awaited wins.
 - A task cannot give back a `once` value.
 
-Because nothing observable depends on timing, `uses` says nothing about tasks.
+`race` is in the shell module `standard/race`, because timing changes what it gives. It asks `Concurrent.winner` how many tasks there are and which wins: `-1`, the answer without a handler, lets them run for it, and a test's handler names one. While they run, what they ask for is performed as they ask.
 
-### Proposed: what depends on timing
+Nothing else depends on timing, so `uses` says nothing about other tasks.
 
-Timers, channels and `race` are not built. They let timing change a result, so a function that uses them would say `uses Concurrent`. They would also let tasks overlap their waiting for input and output, which needs a task to perform external operations itself.
+### Proposed: timers and channels
+
+Timers and channels are not built. They too would say `uses Concurrent`. They would also let tasks overlap their waiting for input and output, which needs a task to perform external operations itself.
 
 ## Worked example: handling errors
 
@@ -2085,7 +2088,7 @@ The list functions are in `standard/list`.
 | `map`, `filter`, `fold`, `sum` | transform and combine |
 | `contains`, `all` | ask a question |
 
-**Keywords:** `module` `exports` `import` `from` `type` `trusted` `external` `effect` `query` `mutation` `pause` `final` `uses` `once` `try` `handle` `resume` `using` `mutable` `on` `do` `if` `else` `match` `then` `return` `true` `false` `where` `is`, `pure` `state` `shell` before `module`, `scope` before `{`, and `spawn` before a name
+**Keywords:** `module` `exports` `import` `from` `type` `trusted` `external` `effect` `query` `mutation` `pause` `final` `uses` `once` `try` `handle` `resume` `using` `mutable` `on` `do` `if` `else` `match` `then` `return` `true` `false` `where` `is`, `pure` `state` `shell` before `module`, and `spawn` before a name
 
 **Built-in types:** `number`, `boolean`, `string`, `void`, `never`, `List<T>`, `integer`, `Map<K, V>`, `Option<T>`, `Pointer<T>`, `Reference<h, T>`, `Integer<a, b>`, `Reply<T>`, `Ack`, `Decoded<T>`
 
@@ -2148,7 +2151,7 @@ The first compiler covers a subset: no `pause`, no work after `resume`, no memor
 - How closures and strings are allocated and released.
 - How the effects of `onRelease` show up in `uses`.
 - The handler for `Heap`, and how `h` stops cells escaping.
-- Timers, channels and `race`. Geometry, set aside for now.
+- Timers and channels. Geometry, set aside for now.
 - How releasing a very deep structure avoids deep recursion.
 - Whether a named shape can refer to itself.
 - Renaming imports.
