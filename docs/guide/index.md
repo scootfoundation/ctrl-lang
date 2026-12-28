@@ -484,8 +484,14 @@ main = () => {
 
 ## 7. A worked example {#a-worked-example}
 {: .wide}
-Book a flight, a hotel and a car, or none of them. `main` is the only `shell` module: it starts the page with the [web UI library](ui.html). `screen` is `pure` and holds the page's state and drawing. `booking` is `pure`: it asks for what it needs through the `Desk` effect, spawns a task for each part, and handles the effect two ways, one that books and one that only plans.
+Book a flight, a hotel and a car, or none of them. Make a desk full and book: the list shows each state the trip went through.
 
-<div class="demo" data-app="booking" data-files="main.trl screen.trl booking.trl"></div>
+- `main` (shell) turns what each desk says into an event.
+- `booking` (shell) has the `Desk` effect and a task for each part, and stops at a part that is sold out.
+- `trip` (state) lists every state there is and what each event does to it.
+- `screen` (state) draws them. A new state does not compile until it is drawn.
+- `parts` (pure) has the names and prices, bounded so the total fits.
+
+<div class="demo" data-app="booking" data-files="main.trl booking.trl trip.trl screen.trl parts.trl"></div>
 
 <p class="actions"><a class="primary" href="playground.html">Try it in the playground</a></p>

@@ -2,8 +2,34 @@ shell module main exports main;
 
 import Page from shell module standard/browser;
 import run from shell module web/app;
-import start, update, view from pure module screen;
+import Desk, book from shell module booking;
+import Trip, Event, Book, Held, SoldOut, Confirmed, start, step from state module trip;
+import view from state module screen;
+import has from pure module parts;
 
-// everything else is pure: this is where the program meets the page
 main: () => void uses Page
 main = () => { run(start, view, update); };
+
+// booking is the one event with work to do
+update: (Trip, Event) => Trip
+update = (trip, event) => match event {
+  Book then booked(step(trip, Book))
+  _ then step(trip, event)
+};
+
+// each thing the booking asks or does becomes a step of the state
+booked: (Trip) => Trip
+booked = (first) => {
+  mutable trip = first;
+  try {
+    book();
+    return step(trip, Confirmed);
+  } handle {
+    on Desk.full do (part) => resume(has(trip.full, part));
+    on Desk.hold do (part) => {
+      trip = step(trip, Held(part));
+      return resume();
+    };
+    on Desk.soldOut do (part) => step(trip, SoldOut(part));
+  }
+};
