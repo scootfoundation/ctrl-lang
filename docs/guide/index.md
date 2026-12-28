@@ -9,8 +9,6 @@ Trellis is a language for code written by LLMs. They write a lot of code quickly
 
 The cost is more verbose code, which matters less when an LLM writes it.
 
-<p class="actions"><a class="primary" href="#modules-and-functions">Start the tour</a> <a href="playground.html">Playground</a></p>
-
 You can run and edit the examples. The first run downloads the compiler, about 25 MB. Outlined code has a note: point at it or tap it. In the drawings, the trellis is the source code and the plant is that code running.
 
 ## 1. Modules and functions {#modules-and-functions}
@@ -537,127 +535,10 @@ main = () => Process.print(toString(sum(parallelMap([6, 7, 27, 97], steps))) + "
 ```
 
 ## 13. A worked example {#a-worked-example}
-Book a flight, a hotel and a car, or none of them. The booking is one `pure` module: it asks for what it needs through the `Desk` effect, and handles that effect itself in two ways, one that books and one that only plans.
+{: .wide}
+Book a flight, a hotel and a car, or none of them. `main` is the only `shell` module: it starts the page with the [web UI library](ui.html). `screen` is `pure` and holds the page's state and drawing. `booking` is `pure`: it asks for what it needs through the `Desk` effect, spawns a task for each part, and handles the effect two ways, one that books and one that only plans.
 
-<!-- note: «type Part» match on this cannot miss a part. -->
-<!-- note: «effect Desk» Everything the booking needs from outside. -->
-<!-- note: «on Desk.giveUp» Cancel whatever is already held. -->
-<!-- note: «spawn reserve(Flight)» One task per part. -->
-<!-- note: «return await» The bounds on Price guarantee the sum fits Total. -->
-
-```typescript
-pure module booking exports Part, Flight, Hotel, Car, name, booked, planned;
-
-import contains, map from pure module standard/list;
-import toString from pure module standard/number;
-import await from pure module standard/task;
-
-type Part = Flight | Hotel | Car;
-type Price: Integer<0, 500>;
-type Total: Integer<0, 1500>;
-
-// what the booking needs from the outside, and nothing about how it happens
-effect Desk {
-  query full: (Part) => boolean;
-  mutation book: (Part) => void;
-  final giveUp: (Part) => never;
-}
-
-// books for real, and cancels what it holds if anything is full
-booked: (List<string>) => List<string>
-booked = (full) => {
-  mutable held = [];
-  mutable log = [];
-  try {
-    total = trip();
-    return [...log, "All yours for $" + toString(total) + "."];
-  } handle {
-    on Desk.full do (part) => resume(contains(full, name(part)));
-    on Desk.book do (part) => {
-      held = [name(part), ...held];
-      log = [...log, "Booked the " + name(part) + "."];
-      return resume();
-    };
-    on Desk.giveUp do (part) => {
-      cancelled = map(held, (other) => "Cancelled the " + other + ".");
-      return [...log, "No " + name(part) + " left.", ...cancelled, "Nothing to pay."];
-    };
-  }
-};
-
-// the same trip, with a handler that books nothing
-planned: () => List<string>
-planned = () => {
-  mutable log = [];
-  try {
-    total = trip();
-    return [...log, "It would cost $" + toString(total) + "."];
-  } handle {
-    on Desk.full do (part) => resume(false);
-    on Desk.book do (part) => {
-      log = [...log, "Would book the " + name(part) + "."];
-      return resume();
-    };
-    on Desk.giveUp do (part) => { return log; };
-  }
-};
-
-// a task for each part of the trip, awaited in order
-trip: () => Total uses Desk
-trip = () => {
-  flight = spawn reserve(Flight);
-  hotel = spawn reserve(Hotel);
-  car = spawn reserve(Car);
-  return await(flight) + await(hotel) + await(car);
-};
-
-reserve: (Part) => Price uses Desk
-reserve = (part) => {
-  if (Desk.full(part)) { Desk.giveUp(part); }
-  Desk.book(part);
-  return price(part);
-};
-
-price: (Part) => Price
-price = (part) => match part {
-  Flight then 320
-  Hotel then 450
-  Car then 90
-};
-
-name: (Part) => string
-name = (part) => match part {
-  Flight then "flight"
-  Hotel then "hotel"
-  Car then "car"
-};
-```
-
-```typescript
-shell module main exports main;
-
-import Process from shell module standard/system;
-import booked from pure module booking;
-import join from pure module standard/string;
-
-main: () => void uses Process
-main = () => { Process.print(join(booked(["car"]), "\n") + "\n"); };
-```
-
-```text
-Booked the flight.
-Booked the hotel.
-No car left.
-Cancelled the hotel.
-Cancelled the flight.
-Nothing to pay.
-```
-
-### The same module on a web page {#on-a-web-page}
-
-The booking does not change. Another `pure` module holds the page's state and draws it, and `main` passes both to the [web UI library](ui.html).
-
-<div class="demo" data-app="booking" data-file="screen.trl"></div>
+<div class="demo" data-app="booking" data-files="main.trl screen.trl booking.trl"></div>
 
 ## Try it
 
@@ -693,4 +574,4 @@ Build and run:
 ./hello-program
 ```
 
-The [reference pages](basics.html) cover what works today. The [language reference](https://github.com/scootfoundation/trellis-lang/blob/main/docs/reference.md) is the full design, [much of it unbuilt](limits.html). Also: [book search](books/), an app written in Trellis.
+The [reference pages](basics.html) cover what works today. The [language reference](https://github.com/scootfoundation/trellis-lang/blob/main/docs/reference.md) is the full design, [much of it unbuilt](limits.html). You can also write Trellis in the [playground](playground.html), with nothing to install. Also: [book search](books/), an app written in Trellis.
