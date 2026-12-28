@@ -28,11 +28,9 @@ effect Counter {
   mutation add: (integer) => void;
 }
 
-work: () => integer uses Counter
-work = () => {
-  Counter.add(3);
-  Counter.add(4);
-  return Counter.current();
+main: () => void uses Process
+main = () => {
+  Process.print(toString(counted()) + "\\n");
 };
 
 counted: () => integer
@@ -49,9 +47,11 @@ counted = () => {
   }
 };
 
-main: () => void uses Process
-main = () => {
-  Process.print(toString(counted()) + "\\n");
+work: () => integer uses Counter
+work = () => {
+  Counter.add(3);
+  Counter.add(4);
+  return Counter.current();
 };
 `,
   'Records and unions': `shell module main exports main;
@@ -62,16 +62,16 @@ import toString from pure module standard/number;
 
 type Shape = Square(number) | Circle(number);
 
-area: Shape => number
-area = shape => match shape {
-  Square(side)   then side * side
-  Circle(radius) then 3.14 * radius * radius
-};
-
 main: () => void uses Process
 main = () => {
   shapes = [Square(2.0), Circle(1.0)];
   Process.print(toString(sum(map(shapes, area))) + "\\n");
+};
+
+area: Shape => number
+area = shape => match shape {
+  Square(side)   then side * side
+  Circle(radius) then 3.14 * radius * radius
 };
 `,
 };

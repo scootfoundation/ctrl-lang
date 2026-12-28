@@ -19,15 +19,6 @@ type Msg = Typed(string) | Found(string, Option<string>) | Saved(Book) | Removed
 start: (Option<string>) => State
 start = (kept) => { search: Blank, saved: restored(kept) };
 
-restored: (Option<string>) => List<Book>
-restored = (kept) => match kept {
-  Some(text) then match decode<List<Book>>(text) {
-    Valid(books) then books
-    Invalid(problems) then []
-  }
-  None then []
-};
-
 update: (State, Msg) => Next<State, Msg>
 update = (state, message) => match message {
   Typed(term) then typed(state, term)
@@ -66,6 +57,15 @@ read = (state, term, text) => match decode<List<Book>>(text) {
   Invalid(problems) then stay(withSearch(state, Broken("The list of books is not as expected.")))
 };
 
+restored: (Option<string>) => List<Book>
+restored = (kept) => match kept {
+  Some(text) then match decode<List<Book>>(text) {
+    Valid(books) then books
+    Invalid(problems) then []
+  }
+  None then []
+};
+
 keeping: (State, List<Book>) => Next<State, Msg>
 keeping = (state, saved) => {
   return { state: { search: state.search, saved: saved }, requests: [Keep("list", encode(saved))] };
@@ -74,8 +74,8 @@ keeping = (state, saved) => {
 has: (List<Book>, Book) => boolean
 has = (books, wanted) => length(filter(books, (book) => book.id == wanted.id)) > 0;
 
-withSearch: (State, Search) => State
-withSearch = (state, search) => { search: search, saved: state.saved };
-
 stay: (State) => Next<State, Msg>
 stay = (state) => { state: state, requests: [] };
+
+withSearch: (State, Search) => State
+withSearch = (state, search) => { search: search, saved: state.saved };

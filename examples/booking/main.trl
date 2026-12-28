@@ -13,6 +13,20 @@ effect Desk {
 
 type State: { full: List<string>, log: List<string> };
 
+main: () => void uses Page
+main = () => { loop({ full: ["car"], log: [] }); };
+
+loop: (State) => void uses Page
+loop = (state) => {
+  show(view(state));
+  changed = match next() {
+    Clicked(name) then press(state, name)
+    Changed(name, text) then state
+    Received(tag, reply) then state
+  };
+  return loop(changed);
+};
+
 // the whole booking, with nothing here about undoing it
 trip: () => void uses Desk
 trip = () => {
@@ -64,20 +78,6 @@ planned = () => {
     };
     on Desk.giveUp do (what) => { return log; };
   }
-};
-
-main: () => void uses Page
-main = () => { loop({ full: ["car"], log: [] }); };
-
-loop: (State) => void uses Page
-loop = (state) => {
-  show(view(state));
-  changed = match next() {
-    Clicked(name) then press(state, name)
-    Changed(name, text) then state
-    Received(tag, reply) then state
-  };
-  return loop(changed);
 };
 
 press: (State, string) => State

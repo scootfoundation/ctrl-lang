@@ -24,14 +24,14 @@ import Process from shell module standard/system;
 import sum, map, filter from pure module standard/list;
 import toString from pure module standard/number;
 
-double: (integer) => integer
-double = n => n * 2;
-
 main: () => void uses Process
 main = () => {
   picked = [3, 12, 7, 20] |> filter((n) => n > 5) |> map(double);
   Process.print(toString(sum(picked)) + "\n");
 };
+
+double: (integer) => integer
+double = n => n * 2;
 ```
 
 ```text
@@ -55,17 +55,17 @@ import toString from pure module standard/number;
 
 type Fruit = Apple(integer) | Pear(integer) | Quince;
 
+main: () => void uses Process
+main = () => {
+  Process.print(use(Pear(4)) + "\n");
+  Process.print(use(Quince) + "\n");
+};
+
 use: (Fruit) => string
 use = (fruit) => match fruit {
   Apple(count) then toString(count) + " apples for pressing"
   Pear(count) then toString(count) + " pears for the table"
   Quince then "quince for jam"
-};
-
-main: () => void uses Process
-main = () => {
-  Process.print(use(Pear(4)) + "\n");
-  Process.print(use(Quince) + "\n");
 };
 ```
 
@@ -94,11 +94,11 @@ type Price: Integer<0, 20>;
 type Quantity: Integer<0, 5>;
 type Money: Integer<0, 100>;
 
-total: (Price, Quantity) => Money
-total = (price, quantity) => price * quantity;
-
 main: () => void uses Process
 main = () => Process.print(toString(total(9, 3)) + "\n");
+
+total: (Price, Quantity) => Money
+total = (price, quantity) => price * quantity;
 ```
 
 ```text
@@ -120,16 +120,16 @@ shell module main exports main;
 import Process from shell module standard/system;
 import toString from pure module standard/number;
 
-double: (integer) => integer
-double = (n) => {
-  return n * 2;
-};
+main: () => void uses Process
+main = () => report(21);
 
 report: (integer) => void uses Process
 report = (n) => Process.print(toString(double(n)) + "\n");
 
-main: () => void uses Process
-main = () => report(21);
+double: (integer) => integer
+double = (n) => {
+  return n * 2;
+};
 ```
 
 ```text
@@ -171,12 +171,15 @@ effect Counter {
 
 effect Fail { final fail: (string) => never; }
 
-work: () => string uses {Counter, Fail}
-work = () => {
-  Counter.add(3);
-  Counter.add(4);
-  if (Counter.current() > 5) { Fail.fail("too big"); }
-  return "ok";
+main: () => void uses Process
+main = () => {
+  try {
+    Process.print(counted() + "\n");
+  } handle {
+    on Fail.fail do (reason) => {
+      Process.print(reason + "\n");
+    };
+  }
 };
 
 counted: () => string uses Fail
@@ -193,15 +196,12 @@ counted = () => {
   }
 };
 
-main: () => void uses Process
-main = () => {
-  try {
-    Process.print(counted() + "\n");
-  } handle {
-    on Fail.fail do (reason) => {
-      Process.print(reason + "\n");
-    };
-  }
+work: () => string uses {Counter, Fail}
+work = () => {
+  Counter.add(3);
+  Counter.add(4);
+  if (Counter.current() > 5) { Fail.fail("too big"); }
+  return "ok";
 };
 ```
 
@@ -228,8 +228,8 @@ import Process from shell module standard/system;
 
 effect Weather { query rain: () => integer; }
 
-plan: () => string uses Weather
-plan = () => if (Weather.rain() > 2) then "stay in" else "prune the pear";
+main: () => void uses Process
+main = () => Process.print(forecast(0) + " / " + forecast(9) + "\n");
 
 forecast: (integer) => string
 forecast = (millimetres) => {
@@ -240,8 +240,8 @@ forecast = (millimetres) => {
   }
 };
 
-main: () => void uses Process
-main = () => Process.print(forecast(0) + " / " + forecast(9) + "\n");
+plan: () => string uses Weather
+plan = () => if (Weather.rain() > 2) then "stay in" else "prune the pear";
 ```
 
 ```text
@@ -272,17 +272,18 @@ effect Desk {
   final giveUp: () => never;
 }
 
-trip: () => void uses Desk
-trip = () => {
-  reserve("flight");
-  reserve("hotel");
-  reserve("car");
+main: () => void uses Process
+main = () => {
+  Process.print(check([
+    [], ["flight"], ["hotel"], ["car"], ["flight", "hotel"],
+    ["flight", "car"], ["hotel", "car"], ["flight", "hotel", "car"]
+  ]) + "\n");
 };
 
-reserve: (string) => void uses Desk
-reserve = (what) => {
-  if (Desk.full(what)) { Desk.giveUp(); }
-  Desk.book(what);
+check: (List<List<string>>) => string
+check = (ways) => {
+  bad = filter(ways, (full) => leftOver(full) > 0);
+  return `${length(ways)} ways tried, ${length(bad)} leave something booked`;
 };
 
 // how many bookings are left over when these desks are full
@@ -305,18 +306,17 @@ leftOver = (full) => {
   }
 };
 
-check: (List<List<string>>) => string
-check = (ways) => {
-  bad = filter(ways, (full) => leftOver(full) > 0);
-  return `${length(ways)} ways tried, ${length(bad)} leave something booked`;
+trip: () => void uses Desk
+trip = () => {
+  reserve("flight");
+  reserve("hotel");
+  reserve("car");
 };
 
-main: () => void uses Process
-main = () => {
-  Process.print(check([
-    [], ["flight"], ["hotel"], ["car"], ["flight", "hotel"],
-    ["flight", "car"], ["hotel", "car"], ["flight", "hotel", "car"]
-  ]) + "\n");
+reserve: (string) => void uses Desk
+reserve = (what) => {
+  if (Desk.full(what)) { Desk.giveUp(); }
+  Desk.book(what);
 };
 ```
 
@@ -372,19 +372,6 @@ import await from pure module standard/task;
 
 effect Log { mutation log: (string) => void; }
 
-work: (string) => integer uses Log
-work = (name) => {
-  Log.log(name + " done");
-  return 1;
-};
-
-both: () => integer uses Log
-both = () => {
-  a = spawn work("a");
-  b = spawn work("b");
-  return await(b) + await(a);
-};
-
 main: () => void uses Process
 main = () => {
   mutable count = 0;
@@ -398,6 +385,19 @@ main = () => {
       return resume();
     };
   }
+};
+
+both: () => integer uses Log
+both = () => {
+  a = spawn work("a");
+  b = spawn work("b");
+  return await(b) + await(a);
+};
+
+work: (string) => integer uses Log
+work = (name) => {
+  Log.log(name + " done");
+  return 1;
 };
 ```
 

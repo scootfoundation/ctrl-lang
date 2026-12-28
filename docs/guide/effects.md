@@ -34,12 +34,15 @@ effect Counter {
 
 effect Fail { final fail: (string) => never; }
 
-work: () => string uses {Counter, Fail}
-work = () => {
-  Counter.add(3);
-  Counter.add(4);
-  if (Counter.current() > 5) { Fail.fail("too big"); }
-  return "ok";
+main: () => void uses Process
+main = () => {
+  try {
+    Process.print(counted() + "\n");
+  } handle {
+    on Fail.fail do (reason) => {
+      Process.print(reason + "\n");
+    };
+  }
 };
 
 counted: () => string uses Fail
@@ -56,15 +59,12 @@ counted = () => {
   }
 };
 
-main: () => void uses Process
-main = () => {
-  try {
-    Process.print(counted() + "\n");
-  } handle {
-    on Fail.fail do (reason) => {
-      Process.print(reason + "\n");
-    };
-  }
+work: () => string uses {Counter, Fail}
+work = () => {
+  Counter.add(3);
+  Counter.add(4);
+  if (Counter.current() > 5) { Fail.fail("too big"); }
+  return "ok";
 };
 ```
 
@@ -83,6 +83,11 @@ import Process from shell module standard/system;
 
 effect Log { mutation log: (string) => void; }
 
+main: () => void uses Process
+main = () => {
+  Process.print(traced() + "\n");
+};
+
 traced: () => string
 traced = () => {
   try {
@@ -95,11 +100,6 @@ traced = () => {
       return rest + ", " + text;
     };
   }
-};
-
-main: () => void uses Process
-main = () => {
-  Process.print(traced() + "\n");
 };
 ```
 
@@ -122,14 +122,9 @@ type Step<E> = Done | Paused(once () => Step<E> uses E);
 
 type Task<E>: () => void uses {Yield, E};
 
-start<E>: (Task<E>) => Step<E> uses E
-start = (task) => {
-  try {
-    task();
-    return Done;
-  } handle {
-    on Yield.yield do () => Paused(resume);
-  }
+main: () => void uses Process
+main = () => {
+  run([start(() => worker("a")), start(() => worker("b"))]);
 };
 
 run<E>: (List<Step<E>>) => void uses E
@@ -141,16 +136,21 @@ run = (queue) => match queue {
   }
 };
 
+start<E>: (Task<E>) => Step<E> uses E
+start = (task) => {
+  try {
+    task();
+    return Done;
+  } handle {
+    on Yield.yield do () => Paused(resume);
+  }
+};
+
 worker: (string) => void uses {Yield, Process}
 worker = (name) => {
   Process.print(name + " starts\n");
   Yield.yield();
   Process.print(name + " ends\n");
-};
-
-main: () => void uses Process
-main = () => {
-  run([start(() => worker("a")), start(() => worker("b"))]);
 };
 ```
 
@@ -234,6 +234,12 @@ import Process from shell module standard/system;
 import State, stateful from shell module state;
 import toString from pure module standard/number;
 
+main: () => void uses Process
+main = () => {
+  Process.print(toString(stateful(0, () => count(3))) + "\n");
+  Process.print(stateful("hello", () => greet()) + "\n");
+};
+
 count: (integer) => integer uses State<integer>
 count = (left) => {
   if (left == 0) { return State.get(); }
@@ -245,12 +251,6 @@ greet: () => string uses State<string>
 greet = () => {
   State.put(State.get() + "!");
   return State.get();
-};
-
-main: () => void uses Process
-main = () => {
-  Process.print(toString(stateful(0, () => count(3))) + "\n");
-  Process.print(stateful("hello", () => greet()) + "\n");
 };
 ```
 
@@ -271,9 +271,6 @@ import toString from pure module standard/number;
 
 effect Choose { query pick<T>: (T, T) => T; }
 
-report: () => string uses Choose
-report = () => Choose.pick("tea", "coffee") + " x " + toString(Choose.pick(1, 2));
-
 main: () => void uses Process
 main = () => {
   try {
@@ -282,6 +279,9 @@ main = () => {
     on Choose.pick do (first, second) => resume(second);
   }
 };
+
+report: () => string uses Choose
+report = () => Choose.pick("tea", "coffee") + " x " + toString(Choose.pick(1, 2));
 ```
 
 ```text

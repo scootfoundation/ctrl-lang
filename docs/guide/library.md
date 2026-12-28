@@ -73,6 +73,9 @@ import Process from shell module standard/system;
 import fold from pure module standard/list;
 import split, trim, toUpper, parseInteger from pure module standard/string;
 
+main: () => void uses Process
+main = () => Process.print(`${toUpper("total")}: ${total("3, 4, five, 5")}\n`);
+
 total: (string) => integer
 total = (line) => fold(split(line, ","), 0, add);
 
@@ -81,9 +84,6 @@ add = (sum, part) => match parseInteger(trim(part)) {
   Some(n) then sum + n
   None then sum
 };
-
-main: () => void uses Process
-main = () => Process.print(`${toUpper("total")}: ${total("3, 4, five, 5")}\n`);
 ```
 
 ```text
@@ -172,9 +172,6 @@ import Process from shell module standard/system;
 import Random from shell module standard/random;
 import toString from pure module standard/number;
 
-roll: () => integer uses Random
-roll = () => Random.between(1, 7);
-
 main: () => void uses {Process, Random}
 main = () => { loaded(); };
 
@@ -188,6 +185,9 @@ loaded = () => {
     on Random.hex do (count) => resume("");
   }
 };
+
+roll: () => integer uses Random
+roll = () => Random.between(1, 7);
 ```
 
 ```text
