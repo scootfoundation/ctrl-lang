@@ -1,5 +1,5 @@
 {
-  "name": "ctrl-playground",
+  "name": "trellis-playground",
   "private": true,
   "type": "module",
   "dependencies": {

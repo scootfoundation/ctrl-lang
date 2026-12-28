@@ -13,7 +13,7 @@ async function load() {
     return response;
   };
   const [compiler, runtime, library] = await Promise.all([
-    get('./ctrlc.wasm').then(r => r.arrayBuffer()).then(b => WebAssembly.compile(b)),
+    get('./trellisc.wasm').then(r => r.arrayBuffer()).then(b => WebAssembly.compile(b)),
     get('./runtime.o').then(r => r.arrayBuffer()).then(b => new Uint8Array(b)),
     get('./library.json').then(r => r.json()),
   ]);

@@ -77,7 +77,7 @@ main = () => {
 };
 
 for (const name of Object.keys(examples)) example.add(new Option(name));
-const saved = () => { try { return localStorage.getItem('ctrl-source'); } catch { return null; } };
+const saved = () => { try { return localStorage.getItem('trellis-source'); } catch { return null; } };
 const source = editor(saved() ?? examples.Hello, 'Source', () => { if (!run.disabled) start(); });
 source.element.dataset.file = 'main.trl';
 document.getElementById('editor').append(source.element);
@@ -91,7 +91,7 @@ watch(running => {
 });
 
 function start() {
-  try { localStorage.setItem('ctrl-source', source.value); } catch { /* not kept */ }
+  try { localStorage.setItem('trellis-source', source.value); } catch { /* not kept */ }
   output.textContent = '';
   panel.hidden = false;
   runProgram({ 'main.trl': source.value }, {

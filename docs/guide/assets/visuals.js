@@ -9,7 +9,7 @@ function element(tag, className, ...children) {
   return made;
 }
 
-// a program built with `./ctrl --web`, beside the source it was built from
+// a program built with `./trellis --web`, beside the source it was built from
 async function demo(place) {
   const app = place.dataset.app;
   const response = await fetch(`${app}/main.trl`);

@@ -1,14 +1,14 @@
-# ctrl: build plan for a self-hosting compiler
+# Trellis: build plan for a self-hosting compiler
 
-This is a brief for whoever builds the compiler. The language reference is `reference.md`, beside this file. Where the two differ, this plan wins for the subset. No ctrl code has ever been compiled or run.
+This is a brief for whoever builds the compiler. The language reference is `reference.md`, beside this file. Where the two differ, this plan wins for the subset. No Trellis code has ever been compiled or run.
 
 ## Goal
 
-A ctrl compiler written in ctrl. A throwaway Python compiler gets it started. Both emit textual LLVM IR, and `clang` turns that into a binary.
+A Trellis compiler written in Trellis. A throwaway Python compiler gets it started. Both emit textual LLVM IR, and `clang` turns that into a binary.
 
 ## Decisions already made (agreed with the language owner)
 
-1. Python bootstrap compiler first, deleted once ctrl compiles itself.
+1. Python bootstrap compiler first, deleted once Trellis compiles itself.
 2. The bootstrap compiler type checks.
 3. The bootstrap compiler never frees memory.
 4. Tail calls are automatic and guaranteed. No `become` keyword yet.
@@ -30,7 +30,7 @@ These were filled in to unblock the work. Change them if they cause trouble, and
 
 **Numbers.** `integer` is 64-bit signed. A literal without a decimal point takes `integer` or `number` from what is expected, including from how the value is used later in the same function, and is `integer` otherwise. A constant outside a function needs a type line to be a `number`. The two never mix without `toNumber` or `truncate`. `/` on integers truncates toward zero. `%` is added. Overflow and division by zero stop the program.
 
-**Strings.** Immutable bytes, UTF-8. `length(s)`, `byteAt(s, i)`, `slice(s, from, to)` (`to` excluded), `join(list, separator)`, `+` to concatenate, `toString(x)` for integers and numbers, `==`, `!=`. Parsing numbers is written in ctrl. No templates.
+**Strings.** Immutable bytes, UTF-8. `length(s)`, `byteAt(s, i)`, `slice(s, from, to)` (`to` excluded), `join(list, separator)`, `+` to concatenate, `toString(x)` for integers and numbers, `==`, `!=`. Parsing numbers is written in Trellis. No templates.
 
 **Lists.** As in the reference. An index out of range stops the program.
 
@@ -85,10 +85,10 @@ Each milestone ends with something that runs. Do them in order.
 | 3 | Python: names, types, `uses`, exhaustiveness | all must-fail tests fail correctly |
 | 4 | Small runtime in C (allocation, strings, lists, maps, files) and IR for functions, data, `match`, closures, tail calls | the tests without effects pass |
 | 5 | Effects: `final`, tail-resuming clauses, externals | all tests pass |
-| 6 | Write the compiler in ctrl, one stage at a time: lexer, parser, checker, IR output. Compile each with the Python compiler and compare its results with the Python stage | the ctrl compiler passes all tests |
+| 6 | Write the compiler in Trellis, one stage at a time: lexer, parser, checker, IR output. Compile each with the Python compiler and compare its results with the Python stage | the Trellis compiler passes all tests |
 | 7 | Bootstrap: Python builds A; A compiles the source to B; B compiles it to C | the IR from B and C is identical |
 | 8 | Save a known-good IR file to build from, then delete the Python | a clean checkout builds with only `clang` |
-| 9 | Grow in ctrl only: reference counting with reuse, role checks, the rest of effects, `where` and `decode`, `Reply`, then `check` and models | each with tests first |
+| 9 | Grow in Trellis only: reference counting with reuse, role checks, the rest of effects, `where` and `decode`, `Reply`, then `check` and models | each with tests first |
 
 For milestone 6, lay modules out by subject (syntax, names, types, lowering), with `pure` and `state` modules for the work and `shell` only at the edges. This is the first real test of whether the language's structure holds up, so write down what was awkward.
 

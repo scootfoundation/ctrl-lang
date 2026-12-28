@@ -231,9 +231,9 @@ far answered
 
 ## How many threads
 
-A program takes one thread for each core. Set `CTRL_THREADS` to change how many run tasks beside the program's own, and to `0` to run every task where it is awaited.
+A program takes one thread for each core. Set `TRELLIS_THREADS` to change how many run tasks beside the program's own, and to `0` to run every task where it is awaited.
 
-In the browser, a program has one thread, so tasks run where they are awaited, and the first task of a `race` wins. The same is so with `CTRL_THREADS` at `0`. A `race` starts more threads if its tasks need them to run at once, up to 63.
+In the browser, a program has one thread, so tasks run where they are awaited, and the first task of a `race` wins. The same is so with `TRELLIS_THREADS` at `0`. A `race` starts more threads if its tasks need them to run at once, up to 63.
 
 ## Not built yet
 

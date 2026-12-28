@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% if page.url == "/" or page.url == "/index.html" %}ctrl{% else %}{{ page.title }} · ctrl{% endif %}</title>
+  <title>{% if page.url == "/" or page.url == "/index.html" %}Trellis{% else %}{{ page.title }} · Trellis{% endif %}</title>
   <meta name="description" content="{{ site.description }}">
   <!-- every page is at the top of the site, so these paths need no prefix -->
   <link rel="stylesheet" href="assets/style.css">
@@ -12,7 +12,7 @@
 </head>
 <body>
   <header class="site-header">
-    <a class="logo" href="index.html">ctrl</a>
+    <a class="logo" href="index.html">Trellis</a>
     <nav aria-label="Pages">
       {% assign links = "index:Overview basics:Basics effects:Effects concurrency:Tasks modules:Modules web:Web_pages native:Native_code library:Standard_modules limits:What_is_missing playground:Playground" | split: " " %}
       {% for link in links %}

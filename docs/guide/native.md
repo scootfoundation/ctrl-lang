@@ -1,6 +1,6 @@
 # Native code
 
-A program can call C. An `external effect` names the functions, and the `.c` files beside `main.trl` define them. `./ctrl` compiles and links them with the program.
+A program can call C. An `external effect` names the functions, and the `.c` files beside `main.trl` define them. `./trellis` compiles and links them with the program.
 
 ## Calling C
 
@@ -68,7 +68,7 @@ When a function in a trusted module does list the effect in its `uses`, its call
 
 ## What can cross
 
-| In ctrl | In C | |
+| In Trellis | In C | |
 | --- | --- | --- |
 | `integer` | `int64_t` | |
 | `number` | `double` | |

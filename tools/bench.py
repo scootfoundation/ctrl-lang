@@ -37,18 +37,18 @@ def measure(command):
 
 def main():
     wanted = sys.argv[1:]
-    subprocess.run([ROOT / "ctrl", "--build"], check=True)
+    subprocess.run([ROOT / "trellis", "--build"], check=True)
     with tempfile.TemporaryDirectory() as folder:
         scratch = Path(folder)
         if not wanted or any(w in "compiler" for w in wanted):
-            command = [ROOT / "build/ctrlc", "build", ROOT / "library", ROOT / "compiler", scratch / "c.ll"]
+            command = [ROOT / "build/trellisc", "build", ROOT / "library", ROOT / "compiler", scratch / "c.ll"]
             seconds, memory, _ = measure(command)
             print(f"{'compiler':10} {seconds:7.2f} s {memory:7.0f} MB")
         for source in sorted((ROOT / "tools/bench").iterdir()):
             if wanted and not any(w in source.name for w in wanted):
                 continue
             program = scratch / source.name
-            subprocess.run([ROOT / "ctrl", source, program], check=True)
+            subprocess.run([ROOT / "trellis", source, program], check=True)
             seconds, memory, printed = measure([program])
             print(f"{source.name:10} {seconds:7.2f} s {memory:7.0f} MB   {printed}")
 

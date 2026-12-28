@@ -22,7 +22,7 @@ function addControls(modules) {
   const originals = Object.fromEntries(modules.map(({ name, block }) => [name + '.trl', block.textContent]));
   const reason = whyNot(originals);
   if (reason) {
-    last.after(element('p', { className: 'ctrl-note', textContent: reason }));
+    last.after(element('p', { className: 'trellis-note', textContent: reason }));
     return;
   }
 
@@ -31,8 +31,8 @@ function addControls(modules) {
     ? Object.fromEntries(modules.map(({ name }, at) => [name + '.trl', editors[at].value]))
     : originals;
 
-  const output = element('pre', { className: 'ctrl-output', hidden: true });
-  const status = element('span', { className: 'ctrl-status' });
+  const output = element('pre', { className: 'trellis-output', hidden: true });
+  const status = element('span', { className: 'trellis-status' });
   status.setAttribute('role', 'status');
 
   const start = () => {
@@ -75,12 +75,12 @@ function addControls(modules) {
   });
   resetButton.hidden = true;
 
-  const bar = element('div', { className: 'ctrl-bar' }, runButton, stopButton, editButton, resetButton, status);
+  const bar = element('div', { className: 'trellis-bar' }, runButton, stopButton, editButton, resetButton, status);
   // after the last block, and so after its editor too
   last.after(bar, output);
 }
 
-// the theme's highlighter does not know ctrl
+// the theme's highlighter does not know Trellis
 for (const code of document.querySelectorAll('div.language-typescript code')) {
   code.innerHTML = highlight(code.textContent);
   const name = code.textContent.match(/^(?:trusted )?(?:pure|state|shell) module (\w+)/)?.[1];

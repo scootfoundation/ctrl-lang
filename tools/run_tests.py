@@ -18,9 +18,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 FEATURES = ROOT / "tests/features"
-COMPILER = ROOT / "build/ctrlc"
+COMPILER = ROOT / "build/trellisc"
 LIBRARY = ROOT / "library"
-RUNTIME = ROOT / "runtime/ctrl_runtime.c"
+RUNTIME = ROOT / "runtime/trellis_runtime.c"
 CLANG = ["clang", "-O2", "-Wno-override-module"]
 
 
@@ -34,7 +34,7 @@ def marked_lines(test):
 
 
 def link(llvm, runtime, program, objects=()):
-    """The command ./ctrl links with: the runtime's bitcode is optimized with the program."""
+    """The command ./trellis links with: the runtime's bitcode is optimized with the program."""
     return [*CLANG, "-Xclang", "-mlink-bitcode-file", "-Xclang", runtime, llvm, *objects, "-o", program,
             "-lm", "-lpthread"]
 
@@ -46,7 +46,7 @@ def run_test(test, runtime, scratch):
     compiled = subprocess.run(
         [COMPILER, "build", LIBRARY, test, llvm], capture_output=True, text=True, timeout=60
     )
-    # ctrl has no way to write to standard error, so compile errors are on standard output
+    # Trellis has no way to write to standard error, so compile errors are on standard output
     errors = compiled.stdout
     expected = test / "expected.txt"
     if not expected.exists():
@@ -59,7 +59,7 @@ def run_test(test, runtime, scratch):
     if compiled.returncode:
         return "did not compile: " + (errors + compiled.stderr).strip()[-2000:]
     program = scratch / name
-    # a test's C files are compiled first, as ./ctrl does
+    # a test's C files are compiled first, as ./trellis does
     objects = []
     for source in sorted(test.glob("*.c")):
         objects.append(scratch / f"{name}-{source.stem}.o")
@@ -82,7 +82,7 @@ def run_test(test, runtime, scratch):
     # threads take them
     tasks = any("standard/task" in path.read_text() or "standard/race" in path.read_text() for path in test.rglob("*.trl"))
     for threads in ("0", "1", "3") if tasks else ("",):
-        env = {**os.environ, "CTRL_CHECK_MEMORY": "1", **({"CTRL_THREADS": threads} if threads else {})}
+        env = {**os.environ, "TRELLIS_CHECK_MEMORY": "1", **({"TRELLIS_THREADS": threads} if threads else {})}
         try:
             ran = subprocess.run([program, *arguments], cwd=folder, capture_output=True, timeout=30, env=env)
         except subprocess.TimeoutExpired:
@@ -98,7 +98,7 @@ def run_test(test, runtime, scratch):
 
 def rebuilds_itself(runtime, scratch):
     """Does the compiler, compiled by itself, give the same IR again?"""
-    first, second, again = scratch / "first.ll", scratch / "second.ll", scratch / "ctrlc"
+    first, second, again = scratch / "first.ll", scratch / "second.ll", scratch / "trellisc"
     subprocess.run([COMPILER, "build", LIBRARY, ROOT / "compiler", first], check=True)
     subprocess.run([*CLANG, runtime, first, "-o", again, "-lm", "-lpthread"], check=True)
     subprocess.run([again, "build", LIBRARY, ROOT / "compiler", second], check=True)
@@ -107,7 +107,7 @@ def rebuilds_itself(runtime, scratch):
 
 def main():
     wanted = sys.argv[1:]
-    subprocess.run([ROOT / "ctrl", "--build"], check=True)
+    subprocess.run([ROOT / "trellis", "--build"], check=True)
     tests = [
         test
         for test in sorted(FEATURES.glob("*/*"))
@@ -116,7 +116,7 @@ def main():
     with tempfile.TemporaryDirectory() as folder:
         scratch = Path(folder)
         runtime = scratch / "runtime.bc"
-        subprocess.run([*CLANG, "-DCTRL_CHECK_RELEASED", "-c", "-emit-llvm", RUNTIME, "-o", runtime], check=True)
+        subprocess.run([*CLANG, "-DTRELLIS_CHECK_RELEASED", "-c", "-emit-llvm", RUNTIME, "-o", runtime], check=True)
         plain = scratch / "plain.bc"
         subprocess.run([*CLANG, "-c", "-emit-llvm", RUNTIME, "-o", plain], check=True)
         with ThreadPoolExecutor(os.cpu_count()) as pool:

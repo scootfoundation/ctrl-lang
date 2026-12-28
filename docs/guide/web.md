@@ -3,7 +3,7 @@
 A program can run on a web page. It shows a page, waits for something to happen, and shows the next one. Build it into a folder of files that any web server can serve:
 
 ```
-./ctrl --web examples/counter out
+./trellis --web examples/counter out
 python3 -m http.server --directory out
 ```
 
@@ -68,4 +68,4 @@ A page is plain data: `Text(words)`, or `Element(tag, attributes, children)`. An
 | `Page.keep(name, text)` | Keeps text in the browser |
 | `Page.kept(name)` | What was kept, or `None` |
 
-Every operation is in the `Page` effect, so a test can handle it and drive the program with events of its own. `standard/html` and `standard/browser` come with ctrl.
+Every operation is in the `Page` effect, so a test can handle it and drive the program with events of its own. `standard/html` and `standard/browser` come with Trellis.

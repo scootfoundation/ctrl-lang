@@ -1,11 +1,11 @@
 #!/bin/sh
-# Build a ctrl program:  ./ctrl <source folder> <program>
-# Build a web page:      ./ctrl --web <source folder> <out folder>   (needs Node)
-# Build the compiler:    ./ctrl --build
+# Build a Trellis program:  ./trellis <source folder> <program>
+# Build a web page:      ./trellis --web <source folder> <out folder>   (needs Node)
+# Build the compiler:    ./trellis --build
 #
 # C files in the source folder are compiled and linked with the program.
 #
-# Needs only clang. The compiler is built as build/ctrlc from the saved IR in
+# Needs only clang. The compiler is built as build/trellisc from the saved IR in
 # seed/ and the sources in compiler/, and rebuilt when either changes.
 set -e
 web=
@@ -19,7 +19,7 @@ if [ $# -ne 2 ] && [ "${1:-}" != "--build" ]; then
 fi
 here=$(cd "$(dirname "$0")" && pwd)
 build=$here/build
-compiler=$build/ctrlc
+compiler=$build/trellisc
 
 # The runtime is joined to a program before clang optimizes it, so that the
 # calls which count references and read lists can be inlined. A large program
@@ -39,7 +39,7 @@ link() {
 }
 
 runtime_bitcode() {
-    clang -O2 -c -emit-llvm "$here/runtime/ctrl_runtime.c" -o "$1"
+    clang -O2 -c -emit-llvm "$here/runtime/trellis_runtime.c" -o "$1"
 }
 
 runtime=$build/runtime.bc
@@ -48,11 +48,11 @@ if [ ! -x "$compiler" ] || [ ! -f "$runtime" ] || [ -n "$(find "$here/compiler" 
     work=$(mktemp -d "$build/work.XXXXXX")
     trap 'rm -rf "$work"' EXIT
     runtime_bitcode "$work/runtime.bc"
-    link "$here/seed/ctrlc.ll" "$work/seed" "$work/runtime.bc"
-    "$work/seed" build "$here/library" "$here/compiler" "$work/ctrlc.ll" >&2
-    link "$work/ctrlc.ll" "$work/ctrlc" "$work/runtime.bc"
+    link "$here/seed/trellisc.ll" "$work/seed" "$work/runtime.bc"
+    "$work/seed" build "$here/library" "$here/compiler" "$work/trellisc.ll" >&2
+    link "$work/trellisc.ll" "$work/trellisc" "$work/runtime.bc"
     mv "$work/runtime.bc" "$runtime"
-    mv "$work/ctrlc" "$compiler"
+    mv "$work/trellisc" "$compiler"
 fi
 
 if [ -n "$web" ]; then
@@ -71,7 +71,7 @@ fi
 if [ "$1" != "--build" ]; then
     "$compiler" build "$here/library" "$1" "$2.ll" >&2
     # The C files beside main.trl are the program's native code. They are
-    # compiled first, so that the runtime is only joined to the ctrl program.
+    # compiled first, so that the runtime is only joined to the Trellis program.
     # native.flags, if there, holds what else clang needs, such as -lsqlite3.
     source=$1
     program=$2

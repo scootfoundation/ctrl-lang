@@ -1,4 +1,4 @@
-# Grammar of the ctrl subset
+# Grammar of the Trellis subset
 
 This is milestone 0 of [the build plan](build-plan.md): the syntax the first compiler accepts. `tools/check_grammar.py` reads the rules out of this file and runs them against every example in [the reference](reference.md) and the cases in `tests/grammar/cases.txt`, so this page is what gets tested.
 

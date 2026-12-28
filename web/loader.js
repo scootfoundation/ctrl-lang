@@ -1,4 +1,4 @@
-// Runs a ctrl program built with `./ctrl --web`. It supplies the `Page`
+// Runs a Trellis program built with `./trellis --web`. It supplies the `Page`
 // operations: showing a page, waiting for what happens next, fetching and
 // keeping text. Waiting needs JSPI, which lets WebAssembly pause in place.
 
@@ -55,7 +55,7 @@ const text = (at, length) => decoder.decode(new Uint8Array(memory.buffer, at, le
 // the strings the program is about to copy out
 let parts = [];
 const give = strings => { parts = strings.map(string => encoder.encode(string)); };
-const store = 'ctrl:' + location.pathname + ':';
+const store = 'trellis:' + location.pathname + ':';
 
 const page = {
   put(at, length) {

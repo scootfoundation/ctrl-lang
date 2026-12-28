@@ -1,6 +1,6 @@
-# Where ctrl made the compiler awkward
+# Where Trellis made the compiler awkward
 
-Notes from writing the compiler in ctrl, as the [build plan](build-plan.md) asks. This covers the whole compiler: lexer, parser, checker and code generator.
+Notes from writing the compiler in Trellis, as the [build plan](build-plan.md) asks. This covers the whole compiler: lexer, parser, checker and code generator.
 
 | Finding | What happened | A possible fix |
 | --- | --- | --- |

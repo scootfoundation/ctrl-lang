@@ -25,7 +25,7 @@ def run(modules, output, native):
         for at, source in enumerate(native):
             pathlib.Path(folder, f"native{at}.c").write_text(source)
         program = str(pathlib.Path(folder, "program"))
-        built = subprocess.run([ROOT / "ctrl", folder, program], capture_output=True, text=True)
+        built = subprocess.run([ROOT / "trellis", folder, program], capture_output=True, text=True)
         wanted = re.search(r"// error: (.*)", "".join(modules.values()))
         if wanted:
             said = built.stdout + built.stderr
@@ -68,7 +68,7 @@ def main():
     # the programs in examples/, some of which the site publishes
     for folder in sorted((ROOT / "examples").iterdir()):
         with tempfile.TemporaryDirectory() as out:
-            built = subprocess.run([ROOT / "ctrl", folder, pathlib.Path(out, "program")], capture_output=True, text=True)
+            built = subprocess.run([ROOT / "trellis", folder, pathlib.Path(out, "program")], capture_output=True, text=True)
         if built.returncode:
             problems.append(f"examples/{folder.name}: {built.stdout}{built.stderr}")
     print("\n".join(problems + [f"{count} examples, {len(problems)} problems"]))

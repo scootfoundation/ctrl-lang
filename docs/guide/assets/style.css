@@ -82,9 +82,9 @@ button.primary:hover:not(:disabled), .actions a.primary:hover { background: var(
 .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 1.5rem 0; }
 .actions a { text-decoration: none; }
 
-.bar, .ctrl-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0.75rem 0; }
-.ctrl-status, .ctrl-note, #status { color: var(--dim); font-size: 0.875rem; }
-pre.ctrl-output, #output { max-height: 20rem; overflow: auto; white-space: pre-wrap; background: var(--muted); }
+.bar, .trellis-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0.75rem 0; }
+.trellis-status, .trellis-note, #status { color: var(--dim); font-size: 0.875rem; }
+pre.trellis-output, #output { max-height: 20rem; overflow: auto; white-space: pre-wrap; background: var(--muted); }
 
 /* ---- editing: see-through text over the same text in colour */
 

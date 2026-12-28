@@ -1,7 +1,7 @@
 shell module main exports { main };
 
 // The command line:
-//   ctrlc build <library folder> <source folder> <program.ll>
+//   trellisc build <library folder> <source folder> <program.ll>
 
 import { Files, Process } from shell module standard/system;
 import { load } from shell module load;
@@ -21,7 +21,7 @@ main = () => match Process.arguments() {
 
 usage: () => void uses Process
 usage = () => {
-  Process.print("usage: ctrlc build <library folder> <source folder> <program.ll>\n");
+  Process.print("usage: trellisc build <library folder> <source folder> <program.ll>\n");
   Process.exit(2);
 };
 
