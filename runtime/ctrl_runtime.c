@@ -1219,6 +1219,96 @@ value ctrl_decode(value text, value shape) {
     return result;
 }
 
+// The text being written by `encode`.
+typedef struct {
+    char *bytes;
+    size_t length, room;
+} writer;
+
+static void put(writer *w, const char *bytes, size_t n) {
+    if (w->length + n > w->room) {
+        while (w->length + n > w->room) w->room = w->room ? 2 * w->room : 64;
+        w->bytes = realloc(w->bytes, w->room);
+        if (!w->bytes) ctrl_stop("out of memory");
+    }
+    memcpy(w->bytes + w->length, bytes, n);
+    w->length += n;
+}
+
+static void put_string(writer *w, value text) {
+    string *s = PTR(string, text);
+    put(w, "\"", 1);
+    for (value i = 0; i < s->length; i++) {
+        unsigned char c = (unsigned char)s->bytes[i];
+        if (c == '"' || c == '\\') { put(w, "\\", 1); put(w, s->bytes + i, 1); }
+        else if (c == '\n') put(w, "\\n", 2);
+        else if (c == '\r') put(w, "\\r", 2);
+        else if (c == '\t') put(w, "\\t", 2);
+        else if (c < 32) {
+            char code[8];
+            put(w, code, (size_t)snprintf(code, sizeof code, "\\u%04x", c));
+        } else put(w, s->bytes + i, 1);
+    }
+    put(w, "\"", 1);
+}
+
+static void encode_value(writer *w, value found, const value *shape) {
+    switch (shape[0]) {
+    case S_INTEGER:
+    case S_RANGE:
+    case S_NUMBER: {
+        // JSON has no infinity and nothing for "not a number"
+        if (shape[0] == S_NUMBER && !isfinite(as_double(found))) { put(w, "null", 4); return; }
+        value text = shape[0] == S_NUMBER ? ctrl_number_to_string(found) : ctrl_integer_to_string(found);
+        put(w, PTR(string, text)->bytes, (size_t)PTR(string, text)->length);
+        ctrl_drop(text);
+        return;
+    }
+    case S_BOOLEAN:
+        if (found) put(w, "true", 4);
+        else put(w, "false", 5);
+        return;
+    case S_STRING:
+        put_string(w, found);
+        return;
+    case S_WHERE:
+        encode_value(w, found, PTR(value, shape[3]));
+        return;
+    case S_LIST: {
+        value count = ctrl_list_length(found);
+        put(w, "[", 1);
+        for (value i = 0; i < count; i++) {
+            if (i) put(w, ",", 1);
+            encode_value(w, borrowed_item(PTR(list, found), i), PTR(value, shape[1]));
+        }
+        put(w, "]", 1);
+        return;
+    }
+    case S_RECORD: {
+        value *fields = PTR(value, found);
+        put(w, "{", 1);
+        for (value i = 0; i < shape[1]; i++) {
+            if (i) put(w, ",", 1);
+            put_string(w, shape[2 + 2 * i]);
+            put(w, ":", 1);
+            encode_value(w, fields[i], PTR(value, shape[3 + 2 * i]));
+        }
+        put(w, "}", 1);
+        return;
+    }
+    }
+    ctrl_stop("unknown shape");
+}
+
+// `encode(value)`, the value as JSON. The value is only borrowed.
+value ctrl_encode(value found, value shape) {
+    writer w = {0};
+    encode_value(&w, found, PTR(value, shape));
+    value text = new_string(w.bytes, (value)w.length);
+    free(w.bytes);
+    return text;
+}
+
 // ---- the outside world
 
 static int argument_count;

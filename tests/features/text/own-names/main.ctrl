@@ -1,0 +1,12 @@
+// a module's own names take the place of the ones every module has
+shell module main exports { main };
+
+import { Process } from module system;
+
+split: (integer) => integer
+split = (n) => n / 2;
+
+trim = "trimmed";
+
+main: () => void uses Process
+main = () => Process.print(`${split(10)} ${trim}\n`);

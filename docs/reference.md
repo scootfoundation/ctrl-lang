@@ -401,7 +401,11 @@ mayEnter = (hasTicket, isBanned) => hasTicket && !isBanned;
 
 ### `string`
 
-Text in double quotes. Strings are compared with `==` and `!=` and joined with `+`. `length(s)`, `byteAt(s, i)`, `slice(s, from, to)`, `join(list, separator)` and `toString(value)` are built in. Templates are not designed yet.
+Text in double quotes. Strings are compared with `==` and `!=` and joined with `+`. `length(s)`, `byteAt(s, i)`, `slice(s, from, to)`, `join(list, separator)` and `toString(value)` are built in.
+
+A template is text in backticks, which may run over lines. `${value}` puts a `string`, `integer`, `number` or `boolean` into it. In a template `\`` and `\$` are a backtick and a dollar sign, beside the escapes a string has.
+
+`split`, `find`, `replace`, `startsWith`, `endsWith`, `trim`, `toLower`, `toUpper` and `parseInteger` work on text without an import. `encode(value)` writes a value as JSON, for the types `decode` reads.
 
 ```typescript
 pure module answers exports { isYes };
@@ -2089,7 +2093,6 @@ The first compiler covers a subset: no `pause`, no work after `resume`, no memor
 ### Not yet designed
 
 - How closures and strings are allocated and released.
-- String templates.
 - How the effects of `onRelease` show up in `uses`.
 - The handler for `Heap`, and how `h` stops cells escaping.
 - Concurrency and geometry, both set aside for now.

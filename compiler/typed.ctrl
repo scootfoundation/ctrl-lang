@@ -1,6 +1,6 @@
 pure module typed exports {
   Coercion, TExpr, TNode, TInt, TNum, TStr, TBool, TLocal, TFunctionRef, TConstantRef,
-  TResume, TResumeValue, TIs, TDecode, JsonType, JInteger, JNumber, JBoolean, JString, JRange, JWhere,
+  TResume, TResumeValue, TIs, TDecode, TEncode, JsonType, JInteger, JNumber, JBoolean, JString, JRange, JWhere,
   JList, JRecord, JsonField, TBuiltin, TDirect, TClosureCall, TPerform, TField, TIndex, TRecordValue, TListValue,
   TLambda, TMatch, TBinary, TNot, TChoose, TNegate, TLiteral, TConstructValue, TNullary, TConstruct,
   TFieldValue, TItem, TStmt, TLet, TReturn, TIf, TExprStmt, TWhile, TFor, TTry, TBlock, TElse, TNoElse, TElseIf,
@@ -31,6 +31,7 @@ type TNode = TInt(string)
   | TResumeValue
   | TIs(TExpr, Type, string)
   | TDecode(TExpr, JsonType)
+  | TEncode(TExpr, JsonType)
   | TBuiltin(string, List<TExpr>, Type)
   | TDirect(string, List<Type>, List<TExpr>, List<string>, Effects)
   | TClosureCall(TExpr, List<TExpr>, List<string>, Effects)

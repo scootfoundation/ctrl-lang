@@ -10,7 +10,7 @@ import { Types, prune } from module types;
 import { World, Abort, CaseInfo, casesOf, valueInfo } from module world;
 import {
   TExpr, TNode, TInt, TNum, TStr, TBool, TLocal, TFunctionRef, TConstantRef, TResume,
-  TResumeValue, TIs, TDecode, TBuiltin, TDirect, TClosureCall, TPerform, TField, TIndex, TRecordValue,
+  TResumeValue, TIs, TDecode, TEncode, TBuiltin, TDirect, TClosureCall, TPerform, TField, TIndex, TRecordValue,
   TListValue, TLambda, TMatch, TBinary, TNot, TChoose, TNegate, TLiteral, TConstructValue, TNullary,
   TConstruct, TFieldValue, TItem, TStmt, TLet, TReturn, TIf, TExprStmt, TWhile, TFor, TTry, TBlock, TElse,
   TNoElse, TElseIf, TElseBlock, TClause, TArm, TPattern, TPAny, TPName, TPNil, TPCons, TPCase,
@@ -285,6 +285,7 @@ expr = (walk, value) => match value {
     }
     TIs(subject, _, _) then { expr(walk, subject); }
     TDecode(subject, _) then { expr(walk, subject); }
+    TEncode(subject, _) then { expr(walk, subject); }
     TNegate(operand) then { expr(walk, operand); }
     TLiteral(operand) then { expr(walk, operand); }
     TInt(_) then {}

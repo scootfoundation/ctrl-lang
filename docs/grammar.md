@@ -11,6 +11,7 @@ Notation: `"x"` is a literal token, `[ x ]` is optional, `{ x }` is zero or more
 - **`lowerName`** is `[a-z][A-Za-z0-9]*` and names values, functions, fields, operations and modules. **`upperName`** is `[A-Z][A-Za-z0-9]*` and names types, type parameters, union cases and effects. The capital matters: in a pattern, `None` is a case and `none` is a new name.
 - **`integerLiteral`** is `[0-9]+`. **`numberLiteral`** is `[0-9]+\.[0-9]+`. A minus sign is an operator, and there are no exponents.
 - **`stringLiteral`** is text in double quotes on one line. The escapes are `\n`, `\r`, `\t`, `\"` and `\\`. Any other backslash is an error.
+- **A template** is text between backticks, which may run over lines and holds values as `${ Expression }`. **`templateText`** is the text from the opening backtick, or from the `}` that ends a value, up to the next `${` or the closing backtick. It may be empty. Its escapes are those of a string, and `` \` `` and `\$`.
 - **`indexOpen`** is a `[` with nothing between it and the token before it, when that token is a `lowerName`, `)` or `]`. Every other `[` is the ordinary `"["`. So `list[0]` reads an element, and a `[` after a space or on a new line starts a list or a list pattern. Without this, `then rest` followed by an arm starting `[head, ...tail]` would read as an index.
 - **Symbols**, longest first: `...` `=>` `|>` `==` `!=` `<=` `>=` `&&` `||` and then the single characters `( ) { } [ ] < > , ; : . = | + - * / % ! _`. `>>` is always two tokens.
 
@@ -108,7 +109,8 @@ Unary        = ( "!" | "-" ) Unary | Construct | Postfix ;
 Construct    = upperName [ Arguments ] ;
 Postfix      = Primary { "." lowerName | Arguments | indexOpen Expression "]" } ;
 Primary      = integerLiteral | numberLiteral | stringLiteral | "true" | "false"
-             | lowerName | "resume" | Decode | Perform | Record | List | "(" Expression ")" ;
+             | lowerName | "resume" | Decode | Perform | Record | List | Template | "(" Expression ")" ;
+Template     = "`" templateText { "${" Expression "}" templateText } "`" ;
 Perform      = upperName "." lowerName Arguments ;
 Decode       = "decode" "<" Type ">" "(" Expression ")" ;
 Arguments    = "(" [ Argument { "," Argument } ] ")" ;

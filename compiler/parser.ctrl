@@ -815,9 +815,63 @@ primary = () => {
     expect(")");
     return value;
   }
+  if (take("`")) { return templateStart(line); }
   if (take("[")) { return listExpression(line); }
   if (take("{")) { return record(line); }
   return unexpected();
+};
+
+// a template, after its opening backtick: the texts and values are added up
+templateStart: (integer) => Expr uses {Cursor, Fail}
+templateStart = (line) => templateRest(line, Expr(line, StrLit(name("string"))));
+
+templateRest: (integer, Expr) => Expr uses {Cursor, Fail}
+templateRest = (line, done) => {
+  if (take("`")) { return done; }
+  expect("${");
+  value = expression();
+  expect("}");
+  shown = Expr(line, UnaryExpr("$", value));
+  return templateRest(line, appended(appended(done, shown), Expr(line, StrLit(name("string")))));
+};
+
+appended: (Expr, Expr) => Expr
+appended = (done, next) => {
+  if (isEmptyText(done)) { return next; }
+  if (isEmptyText(next)) { return done; }
+  return Expr(lineOfExpr(done), BinaryExpr("+", done, next));
+};
+
+isEmptyText: (Expr) => boolean
+isEmptyText = (value) => match value {
+  Expr(_, node) then match node {
+    StrLit(text) then text == ""
+    IntLit(_) then false
+    NumLit(_) then false
+    BoolLit(_) then false
+    VarRef(_) then false
+    ResumeRef then false
+    SpreadArg(_) then false
+    IsExpr(_, _) then false
+    DecodeExpr(_, _) then false
+    Construct(_, _) then false
+    Perform(_, _, _) then false
+    CallExpr(_, _) then false
+    FieldExpr(_, _) then false
+    IndexExpr(_, _) then false
+    RecordExpr(_, _) then false
+    ListExpr(_) then false
+    LambdaExpr(_, _) then false
+    MatchExpr(_, _) then false
+    BinaryExpr(_, _, _) then false
+    ChooseExpr(_, _, _) then false
+    UnaryExpr(_, _) then false
+  }
+};
+
+lineOfExpr: (Expr) => integer
+lineOfExpr = (value) => match value {
+  Expr(line, _) then line
 };
 
 // `decode<T>(text)`, after the word `decode`

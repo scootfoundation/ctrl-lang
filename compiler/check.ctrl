@@ -19,7 +19,7 @@ import {
 } from module world;
 import {
   TExpr, TNode, TBody, TStmt, TBlock, TElse, TClause, TArm, TPattern, TFieldValue, TItem,
-  Coercion, lineOf, typeOf, TExprBody, TIs, TDecode, JsonType, JInteger, JNumber, JBoolean, JString, JRange, JWhere,
+  Coercion, lineOf, typeOf, TExprBody, TIs, TDecode, TEncode, JsonType, JInteger, JNumber, JBoolean, JString, JRange, JWhere,
   JList, JRecord, JsonField
 } from module typed;
 import { Shape, Sibling, useful, render } from module exhaust;
@@ -656,6 +656,7 @@ testedType = (tree) => match tree {
   TExpr(_, _, _, node) then match node {
     TIs(_, target, _) then Some(target)
     TDecode(_, _) then None
+    TEncode(_, _) then None
     TInt(_) then None
     TNum(_) then None
     TStr(_) then None
@@ -741,7 +742,7 @@ decodeText = (context, line, written, text) => {
 
 cannotDecode: (Context, integer, Type) => JsonType uses {Types, Abort}
 cannotDecode = (context, line, found) => {
-  return Abort.abort(context.path, line, "decode cannot read " + show(found) + " yet");
+  return Abort.abort(context.path, line, "JSON cannot hold " + show(found) + " yet");
 };
 
 shapeOf: (Context, integer, Type) => JsonType uses {Types, Abort}
@@ -750,10 +751,17 @@ shapeOf = (context, line, wanted) => {
   return match found {
     TCon(name, args) then namedShape(context, line, found, name, args)
     TRecord(fields) then JRecord(shapeFields(context, line, sortedFields(fields), 0))
-    TVar(_) then cannotDecode(context, line, found)
+    TVar(_) then openShape(context, line, found)
     TRigid(_) then cannotDecode(context, line, found)
     TFun(_, _, _) then cannotDecode(context, line, found)
   };
+};
+
+// only `encode` meets a type still open, such as that of a plain number
+openShape: (Context, integer, Type) => JsonType uses {Types, Abort}
+openShape = (context, line, found) => {
+  if (unify(found, integerType)) { return JInteger; }
+  return cannotDecode(context, line, found);
 };
 
 namedShape: (Context, integer, Type, string, List<Argument>) => JsonType uses {Types, Abort}
@@ -1253,6 +1261,7 @@ exprAnswer = (value) => match value {
     TResumeValue then answeredIf(resumes(value) || isNever(found))
     TIs(_, _, _) then answeredIf(resumes(value) || isNever(found))
     TDecode(_, _) then answeredIf(resumes(value) || isNever(found))
+    TEncode(_, _) then answeredIf(resumes(value) || isNever(found))
     TBuiltin(_, _, _) then answeredIf(resumes(value) || isNever(found))
     TDirect(_, _, _, _, _) then answeredIf(resumes(value) || isNever(found))
     TClosureCall(_, _, _, _) then answeredIf(resumes(value) || isNever(found))
@@ -1312,6 +1321,7 @@ tailExpr = (context, clauseLine, value) => match value {
     TResumeValue then { mustStop(context, line, found); }
     TIs(_, _, _) then { mustStop(context, line, found); }
     TDecode(_, _) then { mustStop(context, line, found); }
+    TEncode(_, _) then { mustStop(context, line, found); }
     TMatch(subject, arms) then {
       if (resumes(subject)) { Abort.abort(context.path, line, afterResume); }
       tailArms(context, clauseLine, arms);
@@ -1443,6 +1453,7 @@ tailValue = (context, clauseLine, statements, at, value, isTail) => match value 
     TResumeValue then { plainStatement(context, clauseLine, statements, at, value, isTail); }
     TIs(_, _, _) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
     TDecode(_, _) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
+    TEncode(_, _) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
     TBuiltin(_, _, _) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
     TDirect(_, _, _, _, _) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
     TClosureCall(_, _, _, _) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
@@ -1546,6 +1557,7 @@ resumes = (value) => match value {
     TResumeValue then true
     TIs(subject, _, _) then resumes(subject)
     TDecode(subject, _) then resumes(subject)
+    TEncode(subject, _) then resumes(subject)
     TBuiltin(_, args, _)      then anyResumes(args)
     TDirect(_, _, args, _, _) then anyResumes(args)
     TClosureCall(function, args, _, _) then resumes(function) || anyResumes(args)
@@ -1803,6 +1815,7 @@ spanOf = (tree) => match tree {
       TResumeValue then None
       TIs(_, _, _) then None
       TDecode(_, _) then None
+      TEncode(_, _) then None
       TBuiltin(_, _, _) then None
       TDirect(_, _, _, _, _) then None
       TClosureCall(_, _, _, _) then None
@@ -1993,7 +2006,7 @@ checkResumption = (context, line) => match context.resumption {
 isBuiltin: (string) => boolean
 isBuiltin = (name) => contains([
   "length", "byteAt", "slice", "join", "toString", "toNumber", "truncate", "emptyMap", "get",
-  "set", "remove", "keys", "sum", "contains"
+  "set", "remove", "keys", "sum", "contains", "encode"
 ], name);
 
 variableRef: (Context, integer, string) => Checked uses {Types, Abort, Store}
@@ -2232,6 +2245,7 @@ callNode = (target, args, passed, effects) => match target {
     TResumeValue then TClosureCall(target, args, passed, effects)
     TIs(_, _, _) then TClosureCall(target, args, passed, effects)
     TDecode(_, _) then TClosureCall(target, args, passed, effects)
+    TEncode(_, _) then TClosureCall(target, args, passed, effects)
     TBuiltin(_, _, _) then TClosureCall(target, args, passed, effects)
     TDirect(_, _, _, _, _) then TClosureCall(target, args, passed, effects)
     TClosureCall(_, _, _, _) then TClosureCall(target, args, passed, effects)
@@ -2302,7 +2316,7 @@ wantsArguments = (answer) => {
 builtinCount: (string) => integer
 builtinCount = (name) => {
   if (name == "emptyMap") { return 0; }
-  if (contains(["length", "toString", "toNumber", "truncate", "keys", "sum"], name)) { return 1; }
+  if (contains(["length", "toString", "toNumber", "truncate", "keys", "sum", "encode"], name)) { return 1; }
   if (name == "slice" || name == "set") { return 3; }
   return 2;
 };
@@ -2326,6 +2340,7 @@ builtin = (context, line, name, args, expected) => {
   if (name == "toNumber") { return fixed(context, line, name, args, [integerType], numberType); }
   if (name == "truncate") { return fixed(context, line, name, args, [numberType], integerType); }
   if (name == "toString") { return toText(context, line, name, args); }
+  if (name == "encode") { return encodeValue(context, line, args[0]); }
   if (name == "emptyMap") {
     table = mapOf(freshVar(keyNames), anyVar());
     return made(line, table, TBuiltin(name, [], table));
@@ -2361,6 +2376,14 @@ toText = (context, line, name, args) => {
     Abort.abort(context.path, lineOfExpr(args[0]), "toString needs integer, number");
   }
   return made(line, stringType, TBuiltin(name, [checked.tree], checked.found));
+};
+
+// `encode(value)` writes a value as JSON, for the types `decode` reads
+encodeValue: (Context, integer, Expr) => Checked uses {Types, Abort, Store}
+encodeValue = (context, line, written) => {
+  checked = expression(context, written, None);
+  wanted = shapeOf(context, line, checked.found);
+  return made(line, stringType, TEncode(checked.tree, wanted));
 };
 
 setIn: (Context, integer, string, List<Expr>, Option<Type>) => Checked uses {Types, Abort, Store}
@@ -3044,8 +3067,36 @@ plainUnion = (world, found) => {
   return length(cases) > 0 && all(cases, (one) => length(one.fields) == 0);
 };
 
+// the value of a `${ }` in a template, as text
+inTemplate: (Context, integer, Expr) => Checked uses {Types, Abort, Store}
+inTemplate = (context, line, operand) => {
+  checked = expression(context, operand, None);
+  kind = prune(widen(checked.found));
+  if (isPlain(kind, "string")) { return { found: stringType, tree: checked.tree }; }
+  if (isPlain(kind, "boolean")) {
+    yes = TExpr(line, stringType, None, TStr("true"));
+    no = TExpr(line, stringType, None, TStr("false"));
+    return made(line, stringType, TChoose(checked.tree, yes, no));
+  }
+  if (!unify(widen(checked.found), freshVar(numericNames))) {
+    Abort.abort(context.path, lineOfExpr(operand),
+      "a template can show a string, integer, number or boolean");
+  }
+  return made(line, stringType, TBuiltin("toString", [checked.tree], checked.found));
+};
+
+isPlain: (Type, string) => boolean
+isPlain = (kind, name) => match kind {
+  TCon(found, _) then found == name
+  TVar(_) then false
+  TRigid(_) then false
+  TFun(_, _, _) then false
+  TRecord(_) then false
+};
+
 unary: (Context, integer, string, Expr) => Checked uses {Types, Abort, Store}
 unary = (context, line, operator, operand) => {
+  if (operator == "$") { return inTemplate(context, line, operand); }
   if (operator == "!") {
     checked = expression(context, operand, Some(booleanType));
     return made(line, booleanType, TNot(checked.tree));

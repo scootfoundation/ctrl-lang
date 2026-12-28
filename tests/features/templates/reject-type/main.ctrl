@@ -1,0 +1,6 @@
+shell module main exports { main };
+
+main: () => void
+main = () => {
+  x = `${[1]}`;   // error: a template can show a string, integer, number or boolean
+};

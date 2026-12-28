@@ -5,7 +5,7 @@ const keywords = new Set(('module exports import from type external effect query
   'final uses try handle resume mutable on do if else match then for while return using trusted').split(' '));
 const types = new Set('number integer boolean string void never'.split(' '));
 
-const tokens = /(\/\/.*)|("(?:\\.|[^"\\\n])*"?)|\b(\d+(?:\.\d+)?)\b|\b(?:(pure|state|shell)(?=\s+module\b)|(true|false)\b|([A-Z][A-Za-z0-9]*)|([a-z][A-Za-z0-9]*))/g;
+const tokens = /(\/\/.*)|("(?:\\.|[^"\\\n])*"?|`(?:\\.|[^`\\])*`?)|\b(\d+(?:\.\d+)?)\b|\b(?:(pure|state|shell)(?=\s+module\b)|(true|false)\b|([A-Z][A-Za-z0-9]*)|([a-z][A-Za-z0-9]*))/g;
 
 const escape = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 

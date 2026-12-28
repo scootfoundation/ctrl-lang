@@ -3,4 +3,4 @@ shell module main exports { main };
 type Shape = Round | Square;
 
 main: () => void
-main = () => { x = decode<List<Shape>>("[]"); };   // error: decode cannot read a union yet
+main = () => { x = decode<List<Shape>>("[]"); };   // error: JSON cannot hold a union yet
