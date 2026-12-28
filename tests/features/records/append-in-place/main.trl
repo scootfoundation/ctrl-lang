@@ -1,0 +1,33 @@
+shell module main exports { main };
+
+// adding to a string in place cannot be seen: not by another holder of the
+// record or of the string, nor by a value that reads the field again
+
+import { Process } from shell module standard/system;
+import { fold } from pure module standard/list;
+
+type Page: { text: string, other: string, count: integer };
+
+// built with `+`, so that it is not a constant and has room after it once added to
+grown: (Page, string) => Page
+grown = (page, more) => { ...page, text: page.text + more };
+
+show: (Page) => string
+show = (page) => `${page.text} ${page.other} ${page.count}`;
+
+main: () => void uses Process
+main = () => {
+  first = grown(grown({ text: "", other: "-", count: 0 }, "a"), "b");
+  second = grown(first, "c");
+  held = first.text;
+  Process.print(show(first) + "\n" + show(second) + "\n");
+  third = { ...first, text: first.text + "d" + "e" };
+  Process.print(show(third) + "\n" + show(first) + " " + held + "\n");
+  Process.print(show(doubled(grown(third, "f"))) + "\n");
+  Process.print(show(fold([1, 2, 3], third, (page, n) =>
+    { ...page, count: page.count + n, text: page.text + "x" + page.other, other: page.other + page.text })) + "\n");
+};
+
+// reads the field that is added to, on both sides and in another field
+doubled: (Page) => Page
+doubled = (page) => { ...page, other: page.text + "!", text: page.text + page.text };
