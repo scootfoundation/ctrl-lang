@@ -205,6 +205,20 @@ typedef struct map {
     value height, key, item;
 } map;
 
+// A map is a balanced tree ordered by key. One built up from empty by its only
+// holder starts as a hash table instead, which its root node points to, and
+// stays one while it is only read and added to by that holder. Anything else
+// (listing its keys, removing one, adding to one that is kept, or letting
+// another thread reach it) turns it into the tree where it is (`settle_map`), for
+// good. So does a key that has to be put far from where its hash points, so that
+// keys chosen to collide cost what a tree costs and no more. A table has a height of -1, its slots in place of `left`, how many are
+// used in place of `right`, how many there are in `key`, and the kind of its
+// keys in `item`.
+typedef struct { uint64_t hash; value key, item; } slot;   // a hash of 0 is empty
+#define TABLE(m) ((m)->height < 0)
+#define SLOTS(m) ((slot *)(m)->left)
+#define USED(m) ((value)(m)->right)
+
 static void abandon(value v);
 static void release_task(value v);
 
@@ -232,6 +246,16 @@ static __attribute__((noinline)) void drop_last(value v) {
             }
         } else if (KIND(h) == MAP) {
             map *m = PTR(map, next);
+            if (TABLE(m)) {
+                for (value i = 0; i < m->key; i++) {
+                    if (!SLOTS(m)[i].hash) continue;
+                    if (BOXED(h) & 1) lose(SLOTS(m)[i].key);
+                    if (BOXED(h) & 2) lose(SLOTS(m)[i].item);
+                }
+                free(SLOTS(m));
+                release(h);
+                continue;
+            }
             lose(VAL(m->left));
             lose(VAL(m->right));
             if (BOXED(h) & 1) lose(m->key);
@@ -1087,6 +1111,133 @@ static int order(value a, value b, value kind) {
     return (a > b) - (a < b);
 }
 
+// ---- the table form
+
+static uint64_t hashed(value key, value kind) {
+    static _Thread_local uint64_t seed;
+    // differs from run to run, so that keys cannot be chosen to collide
+    if (!seed) seed = ((uint64_t)(uintptr_t)&seed ^ (uint64_t)time(NULL) * 0x9E3779B97F4A7C15u) | 1;
+    uint64_t h = seed;
+    if (kind == 2) {
+        string *text = PTR(string, key);
+        for (value i = 0; i < text->length; i++) h = (h ^ (unsigned char)text->bytes[i]) * 0x100000001B3u;
+    } else {
+        h = (h ^ (uint64_t)key) * 0xBF58476D1CE4E5B9u;
+    }
+    h ^= h >> 31;
+    return h ? h : 1;
+}
+
+// No key is further than this from where its hash points.
+#define PROBES 64
+
+// The slot that holds `key`, or the empty one where it would go, or NULL if it
+// is not in the table and there is no room for it near enough.
+static slot *found_slot(map *m, value key, uint64_t hash, value kind) {
+    uint64_t mask = (uint64_t)m->key - 1;
+    for (uint64_t i = hash & mask, probes = 0; probes < PROBES; i = (i + 1) & mask, probes++) {
+        slot *at = &SLOTS(m)[i];
+        if (!at->hash) return at;
+        if (at->hash == hash && (kind == 2 ? compare_strings(at->key, key) == 0 : at->key == key)) return at;
+    }
+    return NULL;
+}
+
+static slot *new_slots(value count) {
+    slot *slots = calloc((size_t)count, sizeof(slot));
+    if (!slots) trellis_stop("out of memory");
+    return slots;
+}
+
+static map *new_table(value kind, int boxed) {
+    map *m = allocate(sizeof(map), MAP, (uint64_t)boxed);
+    m->left = (map *)new_slots(8);
+    m->right = 0;
+    m->height = -1;
+    m->key = 8;
+    m->item = kind;
+    return m;
+}
+
+// Moves the entries to twice the slots. If one would then be too far from where
+// its hash points, leaves the table as it was and says no.
+static int widened(map *m) {
+    value count = m->key * 2;
+    slot *slots = new_slots(count);
+    uint64_t mask = (uint64_t)count - 1;
+    for (value i = 0; i < m->key; i++) {
+        slot entry = SLOTS(m)[i];
+        if (!entry.hash) continue;
+        uint64_t to = entry.hash & mask, probes = 0;
+        while (slots[to].hash && ++probes < PROBES) to = (to + 1) & mask;
+        if (probes == PROBES) {
+            free(slots);
+            return 0;
+        }
+        slots[to] = entry;
+    }
+    free(SLOTS(m));
+    m->left = (map *)slots;
+    m->key = count;
+    return 1;
+}
+
+// Puts an entry that is already held into a table that is ours alone. Says no,
+// having done nothing, if it has to become a tree first.
+static int table_insert(map *m, value key, value item, value kind, int boxed) {
+    if (USED(m) * 2 >= m->key && !widened(m)) return 0;
+    uint64_t hash = hashed(key, kind);
+    slot *at = found_slot(m, key, hash, kind);
+    if (!at) return 0;
+    if (at->hash) {
+        if (boxed & 1) trellis_drop(at->key);
+        if (boxed & 2) trellis_drop(at->item);
+    } else {
+        m->right = (map *)(uintptr_t)(USED(m) + 1);
+    }
+    at->hash = hash;
+    at->key = key;
+    at->item = item;
+    return 1;
+}
+
+static int by_integer(const void *a, const void *b) {
+    value x = ((const slot *)a)->key, y = ((const slot *)b)->key;
+    return (x > y) - (x < y);
+}
+
+static int by_string(const void *a, const void *b) {
+    return compare_strings(((const slot *)a)->key, ((const slot *)b)->key);
+}
+
+static map *grown(const slot *entries, value from, value to, int boxed) {
+    if (from >= to) return NULL;
+    value middle = from + (to - from) / 2;
+    return branch(grown(entries, from, middle, boxed), entries[middle].key, entries[middle].item,
+                  grown(entries, middle + 1, to, boxed), boxed);
+}
+
+// Turns a table into the tree, without moving its root, so that all its
+// holders see the tree. They cannot tell: the entries are the same.
+static void settle_map(map *m) {
+    if (!m || !TABLE(m)) return;
+    int boxed = (int)BOXED(HEADER(VAL(m)));
+    slot *slots = SLOTS(m);
+    value count = 0;
+    for (value i = 0; i < m->key; i++)
+        if (slots[i].hash) slots[count++] = slots[i];
+    qsort(slots, (size_t)count, sizeof(slot), m->item == 2 ? by_string : by_integer);
+    value middle = count / 2;
+    map *left = grown(slots, 0, middle, boxed), *right = grown(slots, middle + 1, count, boxed);
+    m->left = left;
+    m->right = right;
+    m->key = slots[middle].key;
+    m->item = slots[middle].item;
+    value a = depth_of(left), b = depth_of(right);
+    m->height = (a > b ? a : b) + 1;
+    free(slots);
+}
+
 static map *inserted(map *m, value key, value item, value kind, int boxed) {
     if (!m) return branch(NULL, key, item, NULL, boxed);
     int side = order(key, m->key, kind);
@@ -1141,6 +1292,10 @@ static value some(value item, int boxed) {
 value trellis_map_get(value m, value key, value kind) {
     map *n = PTR(map, m);
     int boxed = (map_boxed(n) & 2) != 0;
+    if (n && TABLE(n)) {
+        slot *at = found_slot(n, key, hashed(key, kind), kind);
+        return at && at->hash ? some(at->item, boxed) : NONE;
+    }
     while (n) {
         int side = order(key, n->key, kind);
         if (!side) return some(n->item, boxed);
@@ -1151,12 +1306,16 @@ value trellis_map_get(value m, value key, value kind) {
 
 value trellis_map_insert(value m, value key, value item, value kind, value boxed) {
     value k = held(key, (int)(boxed & 1)), v = held(item, (int)(boxed & 2));
+    settle_map(PTR(map, m));
     return VAL(inserted(keep_map(PTR(map, m)), k, v, kind, (int)boxed));
 }
 
 // `key` and `item` are already held, and `m` is handed over.
 static map *inserted_owned(map *m, value key, value item, value kind, int boxed) {
-    if (!m || COUNT(HEADER(VAL(m))) != 1) return inserted(m, key, item, kind, boxed);
+    settle_map(m);
+    if (!m || COUNT(HEADER(VAL(m))) != 1) {
+        return inserted(m, key, item, kind, boxed);
+    }
     int side = order(key, m->key, kind);
     if (!side) {
         if (boxed & 1) trellis_drop(m->key);
@@ -1180,10 +1339,15 @@ static map *inserted_owned(map *m, value key, value item, value kind, int boxed)
 
 value trellis_map_insert_owned(value m, value key, value item, value kind, value boxed) {
     value k = held(key, (int)(boxed & 1)), v = held(item, (int)(boxed & 2));
-    return VAL(inserted_owned(PTR(map, m), k, v, kind, (int)boxed));
+    map *n = PTR(map, m);
+    if (!n) n = new_table(kind, (int)boxed);
+    if (TABLE(n) && COUNT(HEADER(VAL(n))) == 1 && table_insert(n, k, v, kind, (int)boxed))
+        return VAL(n);
+    return VAL(inserted_owned(n, k, v, kind, (int)boxed));
 }
 
 value trellis_map_remove(value m, value key, value kind) {
+    settle_map(PTR(map, m));
     return VAL(removed(keep_map(PTR(map, m)), key, kind, map_boxed(PTR(map, m))));
 }
 
@@ -1195,6 +1359,7 @@ static list *keys_into(map *m, list *result, int boxed) {
 }
 
 value trellis_map_keys(value m) {
+    settle_map(PTR(map, m));
     return VAL(keys_into(PTR(map, m), NULL, map_boxed(PTR(map, m)) & 1));
 }
 
@@ -2068,6 +2233,7 @@ static void share(value v) {
             }
         } else if (KIND(h) == MAP) {
             map *m = PTR(map, next);
+            settle_map(m);   // no thread may change a shared map
             VISIT(VAL(m->left));
             VISIT(VAL(m->right));
             if (BOXED(h) & 1) VISIT(m->key);
