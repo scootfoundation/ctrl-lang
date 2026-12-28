@@ -1,0 +1,177 @@
+pure module lexer exports { Token, tokenize, isDigit };
+
+// Source text to tokens. The rules are under "Tokens" in docs/grammar.md.
+
+import { Fail } from module errors;
+
+// kind is "number", "integer", "string", "lower", "upper", "word", "symbol",
+// "index" or "end"
+type Token: { kind: string, text: string, line: integer };
+
+type Scan: { at: integer, line: integer, touching: boolean, tokens: List<Token> };
+
+tokenize: (string) => List<Token> uses Fail
+tokenize = (source) => scan(source, { at: 0, line: 1, touching: false, tokens: [] });
+
+scan: (string, Scan) => List<Token> uses Fail
+scan = (source, state) => {
+  if (state.at >= length(source)) {
+    return [...state.tokens, { kind: "end", text: "end of file", line: state.line }];
+  }
+  c = byteAt(source, state.at);
+  if (c == 10) {
+    return scan(source, { ...state, at: state.at + 1, line: state.line + 1, touching: false });
+  }
+  if (c == 32 || c == 9 || c == 13) {
+    return scan(source, { ...state, at: state.at + 1, touching: false });
+  }
+  if (c == 47 && byteOr(source, state.at + 1) == 47) {
+    return scan(source, { ...state, at: endOfLine(source, state.at), touching: false });
+  }
+  if (isDigit(c)) { return scanNumber(source, state); }
+  if (c == 34) { return scanString(source, state); }
+  if (isLower(c) || isUpper(c)) { return scanName(source, state); }
+  return scanSymbol(source, state);
+};
+
+// add a token that runs from state.at to `end`
+push: (string, Scan, string, string, integer) => List<Token> uses Fail
+push = (source, state, kind, text, end) => scan(source, {
+  at: end,
+  line: state.line,
+  touching: true,
+  tokens: [...state.tokens, { kind: kind, text: text, line: state.line }]
+});
+
+scanNumber: (string, Scan) => List<Token> uses Fail
+scanNumber = (source, state) => {
+  whole = endOfDigits(source, state.at);
+  if (byteOr(source, whole) == 46 && isDigit(byteOr(source, whole + 1))) {
+    end = endOfDigits(source, whole + 1);
+    return push(source, state, "number", slice(source, state.at, end), end);
+  }
+  return push(source, state, "integer", slice(source, state.at, whole), whole);
+};
+
+scanName: (string, Scan) => List<Token> uses Fail
+scanName = (source, state) => {
+  end = endOfName(source, state.at);
+  text = slice(source, state.at, end);
+  if (isUpper(byteAt(source, state.at))) { return push(source, state, "upper", text, end); }
+  if (contains(["pause", "once", "using", "where", "is", "trusted"], text)) {
+    return Fail.fail(state.line, text + " is not supported yet");
+  }
+  reserved = ["module", "exports", "import", "from", "type", "external", "effect", "query",
+    "mutation", "final", "uses", "try", "handle", "resume", "mutable", "on", "do", "if",
+    "else", "match", "then", "return", "true", "false"];
+  if (contains(reserved, text)) { return push(source, state, "word", text, end); }
+  return push(source, state, "lower", text, end);
+};
+
+scanString: (string, Scan) => List<Token> uses Fail
+scanString = (source, state) => {
+  close = closingQuote(source, state.at + 1, state.line);
+  text = unescape(source, state.at + 1, close, state.line, "");
+  return push(source, state, "string", text, close + 1);
+};
+
+closingQuote: (string, integer, integer) => integer uses Fail
+closingQuote = (source, at, line) => {
+  c = byteOr(source, at);
+  if (c == 34) { return at; }
+  if (c == 0 || c == 10) { return Fail.fail(line, "unexpected character \""); }
+  if (c == 92) {
+    next = byteOr(source, at + 1);
+    if (next == 0 || next == 10) { return Fail.fail(line, "unexpected character \""); }
+    return closingQuote(source, at + 2, line);
+  }
+  return closingQuote(source, at + 1, line);
+};
+
+unescape: (string, integer, integer, integer, string) => string uses Fail
+unescape = (source, at, end, line, done) => {
+  if (at >= end) { return done; }
+  if (byteAt(source, at) != 92) {
+    return unescape(source, at + 1, end, line, done + slice(source, at, at + 1));
+  }
+  escape = slice(source, at + 1, at + 2);
+  meant = escaped(escape, line);
+  return unescape(source, at + 2, end, line, done + meant);
+};
+
+escaped: (string, integer) => string uses Fail
+escaped = (escape, line) => {
+  if (escape == "n") { return "\n"; }
+  if (escape == "r") { return "\r"; }
+  if (escape == "t") { return "\t"; }
+  if (escape == "\"" || escape == "\\") { return escape; }
+  return Fail.fail(line, "unknown escape \\" + escape);
+};
+
+scanSymbol: (string, Scan) => List<Token> uses Fail
+scanSymbol = (source, state) => {
+  three = sliceOr(source, state.at, 3);
+  if (three == "...") { return push(source, state, "symbol", three, state.at + 3); }
+  two = sliceOr(source, state.at, 2);
+  if (contains(["=>", "|>", "==", "!=", "<=", ">=", "&&", "||"], two)) {
+    return push(source, state, "symbol", two, state.at + 2);
+  }
+  one = slice(source, state.at, state.at + 1);
+  singles = ["(", ")", "{", "}", "[", "]", "<", ">", ",", ";", ":", ".", "=", "|", "+", "-",
+    "*", "/", "%", "!", "_"];
+  if (!contains(singles, one)) { return Fail.fail(state.line, "unexpected character " + one); }
+  if (one == "[" && state.touching && readsElement(state.tokens)) {
+    return push(source, state, "index", one, state.at + 1);
+  }
+  return push(source, state, "symbol", one, state.at + 1);
+};
+
+// `[` touching a name, `)` or `]` reads an element
+readsElement: (List<Token>) => boolean
+readsElement = (tokens) => {
+  if (length(tokens) == 0) { return false; }
+  previous = tokens[length(tokens) - 1];
+  if (previous.kind == "string") { return false; }
+  return previous.kind == "lower" || previous.text == ")" || previous.text == "]";
+};
+
+byteOr: (string, integer) => integer
+byteOr = (source, at) => {
+  if (at >= length(source)) { return 0; }
+  return byteAt(source, at);
+};
+
+sliceOr: (string, integer, integer) => string
+sliceOr = (source, at, count) => {
+  if (at + count > length(source)) { return ""; }
+  return slice(source, at, at + count);
+};
+
+isDigit: (integer) => boolean
+isDigit = (c) => c >= 48 && c <= 57;
+
+isLower: (integer) => boolean
+isLower = (c) => c >= 97 && c <= 122;
+
+isUpper: (integer) => boolean
+isUpper = (c) => c >= 65 && c <= 90;
+
+endOfLine: (string, integer) => integer
+endOfLine = (source, at) => {
+  c = byteOr(source, at);
+  if (c == 0 || c == 10) { return at; }
+  return endOfLine(source, at + 1);
+};
+
+endOfDigits: (string, integer) => integer
+endOfDigits = (source, at) => {
+  if (isDigit(byteOr(source, at))) { return endOfDigits(source, at + 1); }
+  return at;
+};
+
+endOfName: (string, integer) => integer
+endOfName = (source, at) => {
+  c = byteOr(source, at);
+  if (isLower(c) || isUpper(c) || isDigit(c)) { return endOfName(source, at + 1); }
+  return at;
+};

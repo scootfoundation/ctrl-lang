@@ -1,0 +1,57 @@
+shell module main exports { main };
+
+// The command line. For now it can only show how each file parses:
+//   ctrlc parse <file> ...
+
+import { Files, Process } from module system;
+import { Problem, Result, Ok, Err } from module errors;
+import { parse } from module parser;
+import { dumpModule } from module dump;
+import { Module } from module syntax;
+
+main: () => void uses {Files, Process}
+main = () => match Process.arguments() {
+  [] then usage()
+  [command, ...paths] then run(command, paths)
+};
+
+usage: () => void uses Process
+usage = () => {
+  Process.print("usage: ctrlc parse <file> ...\n");
+  Process.exit(2);
+};
+
+run: (string, List<string>) => void uses {Files, Process}
+run = (command, paths) => {
+  if (command != "parse") {
+    usage();
+    return;
+  }
+  parseEach(paths);
+};
+
+parseEach: (List<string>) => void uses {Files, Process}
+parseEach = (paths) => match paths {
+  [] then {}
+  [path, ...rest] then {
+    Process.print("=== " + path + "\n" + parsed(path) + "\n");
+    parseEach(rest);
+  }
+};
+
+parsed: (string) => string uses Files
+parsed = (path) => match Files.read(path) {
+  Some(source) then shown(parse(source))
+  None         then "cannot read the file"
+};
+
+shown: (Result<Module>) => string
+shown = (result) => match result {
+  Ok(tree) then dumpModule(tree)
+  Err(problem) then describe(problem)
+};
+
+describe: (Problem) => string
+describe = (problem) => match problem {
+  Problem(line, message) then "error " + toString(line) + ": " + message
+};

@@ -311,9 +311,9 @@ main = () => area(Square(3));   // 9
 | --- | --- | --- |
 | `pure module` | functions and types | pure modules |
 | `state module` | a program’s states and its `step` functions | pure and state modules |
-| `shell module` | anything that declares, uses or handles an effect | any module |
+| `shell module` | anything that exports, or lets out, the use of an effect | any module |
 
-- A pure or state module has no effects of its own. It cannot declare one, name one in `uses` or handle one. Its functions can still pass through the effects of a function given to them, as `map` does with `E`.
+- A pure or state module may use effects inside, as long as it handles them itself. Nothing it exports uses one, much as a `mutable` is invisible from outside. Its functions can also pass through the effects of a function given to them, as `map` does with `E`.
 - `pure`, `state` and `shell` are special only before `module`, so `state` is still an ordinary name.
 
 This keeps decisions in code that can be tested without a world around it.

@@ -18,6 +18,16 @@ python3 tools/run_tests.py                      # every program under tests/feat
 | `runtime/ctrl_runtime.c` | strings, lists, maps, files, stopping |
 | `library/` | `map`, `filter`, `fold` and `all` in ctrl, and the external effects |
 
+## The compiler in ctrl
+
+`compiler/` holds the compiler that will replace the Python one. It is written one stage at a time, and each stage is compared with the Python stage. So far it has the lexer and parser.
+
+```
+python3 tools/compare_stages.py     # parses every .ctrl file, and damaged copies, with both
+```
+
+[Where ctrl made this awkward](findings.md).
+
 ## How effects are compiled
 
 A function type's effects come in two kinds, and they are passed differently.
