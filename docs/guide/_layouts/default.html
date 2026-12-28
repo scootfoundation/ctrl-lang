@@ -14,7 +14,7 @@
   <header class="site-header">
     <a class="logo" href="index.html">ctrl</a>
     <nav aria-label="Pages">
-      {% assign links = "index:Overview basics:Basics effects:Effects modules:Modules web:Web_pages native:Native_code library:Standard_modules limits:What_is_missing playground:Playground" | split: " " %}
+      {% assign links = "index:Overview basics:Basics effects:Effects concurrency:Tasks modules:Modules web:Web_pages native:Native_code library:Standard_modules limits:What_is_missing playground:Playground" | split: " " %}
       {% for link in links %}
         {% assign parts = link | split: ":" %}
         {% assign file = parts[0] | append: ".html" %}

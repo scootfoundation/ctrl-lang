@@ -1792,7 +1792,9 @@ globalRef = (context, line, name) => match get(scopeOf(context.world, context.ho
     if (isIntrinsic(id)) { return Abort.abort(context.path, line, `${name} can only be called`); }
     return knownRef(context, line, valueInfo(context.world, id));
   }
-  None then missing(context, line, name)
+  None then {
+    return missing(context, line, name);
+  }
 };
 
 missing: (Context, integer, string) => Checked uses Abort
@@ -2017,7 +2019,8 @@ wantsArguments = (answer) => if (typeName(answer) == "void") then 0 else 1;
 
 builtinCount: (string) => integer
 builtinCount = (name) => {
-  if (name == "emptyMap") { return 0; }
+  if (name == "emptyMap" || name == "taskNone") { return 0; }
+  if (contains(["taskStart", "taskClaim", "taskNext", "taskResult", "taskFirst"], name)) { return 1; }
   if (contains(["length", "toString", "toNumber", "truncate", "keys", "sum", "encode"], name)) { return 1; }
   if (name == "slice" || name == "set") { return 3; }
   return 2;
@@ -2049,6 +2052,7 @@ builtin = (context, line, name, args, expected) => {
   }
   if (name == "leafAt") { return leafAt(context, line, name, args); }
   if (name == "set") { return setIn(context, line, name, args, expected); }
+  if (startsWith(name, "task")) { return taskBuiltin(context, line, name, args); }
   if (name == "get" || name == "remove" || name == "keys") { return mapRead(context, line, name, args); }
   return listScan(context, line, name, args);
 };
@@ -2060,6 +2064,44 @@ leafAt: (Context, integer, string, List<Expr>) => Checked uses {Types, Abort, St
 leafAt = (context, line, name, args) => {
   table = listOf(anyVar());
   return fixed(context, line, name, args, [table, integerType], table);
+};
+
+// What `standard/task` and `standard/race` are written with. A handle is an
+// object of the runtime, and has the type of the function its task runs.
+taskBuiltin: (Context, integer, string, List<Expr>) => Checked uses {Types, Abort, Store}
+taskBuiltin = (context, line, name, args) => {
+  if (name == "taskNone") {
+    none = anyVar();
+    return made(line, none, TBuiltin(name, [], none));
+  }
+  first = expression(context, args[0], None);
+  if (name == "taskStart") {
+    result = givenBy(prune(first.found));
+    return made(line, first.found, TBuiltin(name, [first.tree], result));
+  }
+  if (name == "taskFirst") { return made(line, integerType, TBuiltin(name, [first.tree], integerType)); }
+  held = prune(first.found);
+  found = taskType(name, held);
+  return made(line, found, TBuiltin(name, [first.tree], found));
+};
+
+taskType: (string, Type) => Type
+taskType = (name, held) => {
+  if (name == "taskClaim") { return listOf(held); }
+  if (name == "taskNext") { return listOf(TFun([], voidType, effectsOf(held))); }
+  return givenBy(held);
+};
+
+givenBy: (Type) => Type
+givenBy = (found) => match found {
+  TFun(_, result, _) then result
+  _ then voidType
+};
+
+effectsOf: (Type) => Effects
+effectsOf = (found) => match found {
+  TFun(_, _, effects) then effects
+  _ then noEffects
 };
 
 mapOf: (Type, Type) => Type

@@ -169,4 +169,8 @@ Nothing frees what a `Pointer` points at. The program calls a C function that do
 
 Put what else clang needs in `native.flags` beside `main.ctrl`, such as `-lsqlite3`. Building a program runs its C through your compiler with those flags, so only build code you would run.
 
+## Tasks
+
+A call left unsaid runs on the thread of the [task](concurrency.md) that makes it, so the C must be safe to call from several threads at once. A call that a function says `uses` is performed by whoever awaits the task, as any effect is, and so is never made by two tasks at once.
+
 A web page cannot have native code.

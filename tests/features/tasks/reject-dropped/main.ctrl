@@ -1,0 +1,11 @@
+shell module main exports { main };
+
+import { Process } from shell module standard/system;
+
+one: () => integer
+one = () => 1;
+
+main: () => void
+main = () => {
+  spawn one();   // error: nothing keeps this task
+};

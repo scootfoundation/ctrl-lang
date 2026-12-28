@@ -78,19 +78,21 @@ def run_test(test, runtime, scratch):
     arguments = arguments.read_text().splitlines() if arguments.exists() else []
     status = test / "status.txt"
     status = int(status.read_text()) if status.exists() else 0
-    try:
-        ran = subprocess.run(
-            [program, *arguments], cwd=folder, capture_output=True, timeout=30,
-            env={**os.environ, "CTRL_CHECK_MEMORY": "1"},
-        )
-    except subprocess.TimeoutExpired:
-        return "timed out"
-    if ran.returncode != status:
-        return f"status {ran.returncode}, not {status}: {ran.stderr.decode(errors='replace')[:500]}"
-    if b"leaked " in ran.stderr:
-        return ran.stderr.decode(errors="replace").strip()
-    if ran.stdout != expected.read_bytes():
-        return f"printed {ran.stdout.decode(errors='replace')[:500]!r}"
+    # where there are tasks, the program has to behave the same however many
+    # threads take them
+    tasks = any("standard/task" in path.read_text() or "standard/race" in path.read_text() for path in test.rglob("*.ctrl"))
+    for threads in ("0", "1", "3") if tasks else ("",):
+        env = {**os.environ, "CTRL_CHECK_MEMORY": "1", **({"CTRL_THREADS": threads} if threads else {})}
+        try:
+            ran = subprocess.run([program, *arguments], cwd=folder, capture_output=True, timeout=30, env=env)
+        except subprocess.TimeoutExpired:
+            return "timed out"
+        if ran.returncode != status:
+            return f"status {ran.returncode}, not {status}: {ran.stderr.decode(errors='replace')[:500]}"
+        if b"leaked " in ran.stderr:
+            return ran.stderr.decode(errors="replace").strip()
+        if ran.stdout != expected.read_bytes():
+            return f"printed {ran.stdout.decode(errors='replace')[:500]!r}"
     return None
 
 

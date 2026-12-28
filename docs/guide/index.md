@@ -14,6 +14,7 @@ This game is written in ctrl and compiled to WebAssembly. Use the buttons, or cl
 
 - [Basics](basics.html): values, functions, control flow and types
 - [Effects](effects.html): effects and handlers
+- [Tasks](concurrency.html): running work on several cores
 - [Modules](modules.html): modules and their roles
 - [Web pages](web.html): programs that run in a browser
 - [Native code](native.html): calling C

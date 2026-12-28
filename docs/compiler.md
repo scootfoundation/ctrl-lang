@@ -94,6 +94,20 @@ A clause pauses the code that asked if it is a `pause` clause, does more work af
 
 The value holds the paused code. Dropping it unrun unwinds that code the way a `final` operation does, releasing what it holds.
 
+## Tasks
+
+`spawn x` is read by the parser as a call to `started` in `library/standard/task.ctrl`, under the name `spawn$`, which a program cannot write. The rest of the feature is that module, `standard/race`, a few built-in operations on a task, and the runtime.
+
+A `Task` holds the runtime's handle for its task, a counted object. Releasing the last reference cancels the task, so cancellation needs nothing from the compiler beyond what it does for any value. The task itself is allocated apart from the handle, and is freed by whichever of the handle and its thread is done with it last.
+
+The runtime has a thread for each core but one, which take tasks from a queue. A task no thread has taken when it is awaited runs there, as an ordinary call, so `CTRL_THREADS=0` and the web need no threads at all.
+
+In a program that imports `standard/task`, each operation in a handler is wrapped. The wrapper compares the task that installed the handler with the one running. If they differ, it makes a function which performs the operation and sends that to whoever awaits the task. Programs without tasks are compiled as before.
+
+A value that crosses to another thread is marked first, with everything it reaches, by making its count negative. Marked objects are counted with atomic operations and never changed in place. The runtime's allocator, paused blocks and unwinding flag are separate for each thread.
+
+Cost on one thread: the extra test in counting and the per-thread flag made the effects benchmark about 25% slower (0.24 s to 0.30 s), and the others at most a few hundredths of a second.
+
 ## Limits
 
 - A `query` or `mutation` clause must call `resume` or keep it on every path, but what is kept may still be dropped without being called, which unwinds the paused code.

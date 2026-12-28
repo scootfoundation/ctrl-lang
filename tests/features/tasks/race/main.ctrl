@@ -1,0 +1,76 @@
+shell module main exports { main };
+
+import { Process } from shell module standard/system;
+import { toString } from pure module standard/number;
+import { Task } from pure module standard/task;
+import { race, Concurrent } from shell module standard/race;
+
+effect Log { mutation log: (string) => void; }
+effect Fail { final fail: (string) => never; }
+
+busy: (integer, integer) => integer
+busy = (n, total) => if (n == 0) then total else busy(n - 1, (total + n) % 1000003);
+
+same: (integer) => integer
+same = (n) => {
+  busy(n, 0);
+  return 7;
+};
+
+named: (string) => string uses Log
+named = (name) => {
+  Log.log(name + " ran");
+  return name;
+};
+
+failing: () => string uses Fail
+failing = () => Fail.fail("boom");
+
+// whichever wins, the value is the same
+any: () => integer uses Concurrent
+any = () => {
+  a = spawn same(3000000);
+  b = spawn same(10);
+  c = spawn same(1000);
+  return race([a, b, c]);
+};
+
+pick: () => string uses {Log, Concurrent}
+pick = () => {
+  a = spawn named("a");
+  b = spawn named("b");
+  c = spawn named("c");
+  return race([a, b, c]);
+};
+
+only: () => string uses {Fail, Concurrent}
+only = () => {
+  a = spawn failing();
+  return race([a]);
+};
+
+// a test names the winner, and only that task does anything
+faked: (integer) => string uses Log
+faked = (winner) => {
+  try {
+    return pick();
+  } handle {
+    on Concurrent.winner do (count) => resume(winner);
+  }
+};
+
+main: () => void uses {Process, Concurrent}
+main = () => {
+  Process.print(toString(any()) + "\n");
+  try {
+    Process.print(faked(2) + " won\n");
+    Process.print(faked(0) + " won\n");
+    Process.print(only() + "\n");
+  } handle {
+    on Log.log do (text) => {
+      Process.print(text + "\n");
+      return resume();
+    };
+    on Fail.fail do (why) => Process.print(why + "\n");
+  }
+};

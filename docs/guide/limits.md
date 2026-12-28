@@ -5,6 +5,7 @@ The compiler accepts a [subset](https://github.com/scootfoundation/ctrl-lang/blo
 ## Not built yet
 
 - `Reference`, and the `native/memory` module
+- Timers and channels, and tasks that wait for input or output at the same time. See [Tasks](concurrency.md).
 - `onRelease`
 - `decode` and `encode` of unions, maps and `Option`
 - `check` and model modules
@@ -26,3 +27,5 @@ The compiler accepts a [subset](https://github.com/scootfoundation/ctrl-lang/blo
 - A paused block has 8 MB of stack, and going past it crashes the program.
 - A `List` of pure functions cannot be passed where a list of functions that use an effect is wanted.
 - A reference cycle is never freed.
+- A task that only computes cannot be stopped. A dropped one keeps its thread until it ends.
+- A task cannot give back, or pass to a handler outside it, a paused block.

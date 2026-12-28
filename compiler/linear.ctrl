@@ -246,6 +246,10 @@ expr = (walk, value) => match value {
     TFunctionRef(id, typeArgs) then { instance(walk, line, id, typeArgs); }
     TDirect(id, typeArgs, args, _, _) then {
       exprs(walk, args, 0);
+      // the task and whoever awaits it could be on different threads
+      if (id == "standard/task.started" && linear(walk, typeArgs[0])) {
+        Abort.abort(walk.path, line, "a task cannot give back a value that runs once");
+      }
       instance(walk, line, id, typeArgs);
     }
     TClosureCall(callee, args, _, _) then {
@@ -398,6 +402,14 @@ statementsFrom = (walk, statements, at) => {
   statementsFrom(walk, statements, at + 1);
 };
 
+isSpawn: (TExpr) => boolean
+isSpawn = (value) => match value {
+  TExpr(_, _, _, node) then match node {
+    TDirect(id, _, _, _, _) then id == "standard/task.started"
+    _ then false
+  }
+};
+
 statement: (Walk, TStmt) => void uses {Types, Abort, Flow}
 statement = (walk, one) => match one {
   TLet(line, name, value, isMutable, assigns) then {
@@ -412,7 +424,12 @@ statement = (walk, one) => match one {
     expr(walk, condition);
     conditional(walk, yes, otherwise);
   }
-  TExprStmt(_, value) then { expr(walk, value); }
+  TExprStmt(line, value) then {
+    if (isSpawn(value)) {
+      Abort.abort(walk.path, line, "nothing keeps this task, so it would be cancelled at once");
+    }
+    expr(walk, value);
+  }
   TTry(_, tried, clauses, _) then {
     block(walk, tried);
     handlers(walk, clauses, 0);

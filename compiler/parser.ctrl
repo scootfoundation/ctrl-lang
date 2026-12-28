@@ -43,7 +43,7 @@ parseTokens: (List<Token>) => Module uses Fail
 parseTokens = (tokens) => {
   mutable at = 0;
   try {
-    return sourceModule();
+    return withTasks(sourceModule(), tokens);
   } handle {
     on Cursor.peek do (ahead) => resume(tokens[smaller(at + ahead, length(tokens) - 1)]);
     on Cursor.advance do () => {
@@ -545,6 +545,48 @@ clause = () => {
   return Clause(line, effectTitle, operationName, function);
 };
 
+// ---- tasks
+//
+// `spawn` is a word only before a name. It is read as a call to a function of
+// standard/task, under a name a program cannot write.
+
+opensSpawn: () => boolean uses Cursor
+opensSpawn = () => {
+  following = Cursor.peek(1).kind;
+  return isWord(current(), "spawn") && (following == "lower" || following == "upper");
+};
+
+spawnExpression: () => Expr uses {Cursor, Fail}
+spawnExpression = () => {
+  line = Cursor.advance().line;
+  work = Expr(line, LambdaExpr([], ExprBody(unary())));
+  return Expr(line, CallExpr(Expr(line, VarRef("spawn$")), [work]));
+};
+
+isWord: (Token, string) => boolean
+isWord = (token, text) => token.kind == "lower" && token.text == text;
+
+// A module that has tasks imports what they are made of.
+withTasks: (Module, List<Token>) => Module
+withTasks = (tree, tokens) => match tree {
+  Module(line, role, name, exported, imported, declared, isTrusted) then {
+    if (!hasTasks(tokens, 1)) { return tree; }
+    added = Import(line, [], "standard/task", "pure");
+    return Module(line, role, name, exported, [...imported, added], declared, isTrusted);
+  }
+};
+
+// whether `spawn name` is written anywhere
+hasTasks: (List<Token>, integer) => boolean
+hasTasks = (tokens, at) => {
+  if (at + 1 >= length(tokens)) { return false; }
+  following = tokens[at + 1].kind;
+  if (isWord(tokens[at], "spawn") && (following == "lower" || following == "upper")) {
+    return true;
+  }
+  return hasTasks(tokens, at + 1);
+};
+
 // ---- expressions
 
 expression: () => Expr uses {Cursor, Fail}
@@ -707,6 +749,7 @@ binaryRest = (level, left) => {
 unary: () => Expr uses {Cursor, Fail}
 unary = () => {
   line = current().line;
+  if (opensSpawn()) { return spawnExpression(); }
   if (next("!") || next("-")) {
     operator = Cursor.advance().text;
     return Expr(line, UnaryExpr(operator, unary()));

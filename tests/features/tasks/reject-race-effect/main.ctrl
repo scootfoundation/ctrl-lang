@@ -1,0 +1,15 @@
+shell module main exports { main };
+
+import { race } from shell module standard/race;
+
+one: () => integer
+one = () => 1;
+
+quick: () => integer
+quick = () => {
+  a = spawn one();
+  return race([a]);   // error: what depends on timing says so
+};
+
+main: () => void
+main = () => { quick(); };

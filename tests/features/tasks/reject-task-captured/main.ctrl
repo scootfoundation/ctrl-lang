@@ -1,0 +1,17 @@
+shell module main exports { main };
+
+import { Process } from shell module standard/system;
+import { await } from pure module standard/task;
+
+one: () => integer
+one = () => 1;
+
+passed: () => integer
+passed = () => {
+  a = spawn one();
+  b = spawn await(a);   // error: a task stays where it was spawned
+  return await(b);
+};
+
+main: () => void
+main = () => { passed(); };
