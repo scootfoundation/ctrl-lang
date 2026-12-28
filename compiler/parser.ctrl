@@ -1,0 +1,738 @@
+pure module parser exports { parse };
+
+// A recursive descent parser for docs/grammar.md.
+
+import { Fail, Result, attempt } from module errors;
+import { Token, tokenize } from module lexer;
+import {
+  Name, TypeExpr, TypeName, TypeFunction, TypeRecord, FieldType,
+  Expr, Node, IntLit, NumLit, StrLit, BoolLit, VarRef, ResumeRef, Construct, Perform,
+  CallExpr, FieldExpr, IndexExpr, RecordExpr, ListExpr, LambdaExpr, MatchExpr, BinaryExpr,
+  UnaryExpr, FieldValue, Item, Body, ExprBody, BlockBody, Block, Arm,
+  Stmt, LetStmt, ReturnStmt, IfStmt, ExprStmt, TryStmt, Else, NoElse, ElseIf, ElseBlock, Clause,
+  Pattern, PatternKind, PWild, PName, PCase, PNil, PCons,
+  Decl, TypeDecl, EffectDecl, ValueDecl, TypeBody, Cases, Alias, CaseDecl, Operation,
+  Import, Module
+} from module syntax;
+
+// where the parser has got to
+effect Cursor {
+  query peek: (integer) => Token;
+  mutation advance: () => Token;
+}
+
+parse: (string) => Result<Module>
+parse = (source) => attempt(() => parseTokens(tokenize(source)));
+
+parseTokens: (List<Token>) => Module uses Fail
+parseTokens = (tokens) => {
+  mutable at = 0;
+  try {
+    return sourceModule();
+  } handle {
+    on Cursor.peek do (ahead) => resume(tokens[smaller(at + ahead, length(tokens) - 1)]);
+    on Cursor.advance do () => {
+      token = tokens[at];
+      at = at + 1;
+      return resume(token);
+    };
+  }
+};
+
+smaller: (integer, integer) => integer
+smaller = (a, b) => {
+  if (a < b) { return a; }
+  return b;
+};
+
+// ---- reading tokens
+
+current: () => Token uses Cursor
+current = () => Cursor.peek(0);
+
+// is this token the symbol or reserved word `text`?
+matches: (Token, string) => boolean
+matches = (token, text) => {
+  if (text == "[") { return (token.kind == "symbol" || token.kind == "index") && token.text == "["; }
+  return (token.kind == "symbol" || token.kind == "word") && token.text == text;
+};
+
+next: (string) => boolean uses Cursor
+next = (text) => matches(current(), text);
+
+take: (string) => boolean uses Cursor
+take = (text) => {
+  if (!next(text)) { return false; }
+  Cursor.advance();
+  return true;
+};
+
+unexpected<T>: () => T uses {Cursor, Fail}
+unexpected = () => {
+  token = current();
+  if (token.kind == "string") { return Fail.fail(token.line, "unexpected a string"); }
+  return Fail.fail(token.line, "unexpected " + token.text);
+};
+
+failHere<T>: (string) => T uses {Cursor, Fail}
+failHere = (message) => Fail.fail(current().line, message);
+
+expect: (string) => Token uses {Cursor, Fail}
+expect = (text) => {
+  if (next(text)) { return Cursor.advance(); }
+  return failHere("expected " + text + " before " + current().text);
+};
+
+name: (string) => string uses {Cursor, Fail}
+name = (kind) => {
+  if (current().kind == kind) { return Cursor.advance().text; }
+  return failHere("expected " + wanted(kind) + " before " + current().text);
+};
+
+wanted: (string) => string
+wanted = (kind) => {
+  if (kind == "lower") { return "a name"; }
+  return "a capitalised name";
+};
+
+lower: () => string uses {Cursor, Fail}
+lower = () => name("lower");
+
+upper: () => string uses {Cursor, Fail}
+upper = () => name("upper");
+
+// `item {"," item}` followed by `close`
+separated<T>: (() => T uses {Cursor, Fail}, string) => List<T> uses {Cursor, Fail}
+separated = (one, close) => separatedFrom(one, close, [one()]);
+
+separatedFrom<T>: (() => T uses {Cursor, Fail}, string, List<T>) => List<T> uses {Cursor, Fail}
+separatedFrom = (one, close, done) => {
+  if (take(",")) { return separatedFrom(one, close, [...done, one()]); }
+  expect(close);
+  return done;
+};
+
+arguments: () => List<Expr> uses {Cursor, Fail}
+arguments = () => {
+  expect("(");
+  if (take(")")) { return []; }
+  return separated(expression, ")");
+};
+
+// is the `)` matching the current `(` followed by `=>`?
+followedByArrow: (integer, integer) => boolean uses Cursor
+followedByArrow = (ahead, depth) => {
+  token = Cursor.peek(ahead);
+  if (token.kind == "end") { return false; }
+  if (matches(token, "(")) { return followedByArrow(ahead + 1, depth + 1); }
+  if (matches(token, ")")) {
+    if (depth == 1) { return matches(Cursor.peek(ahead + 1), "=>"); }
+    return followedByArrow(ahead + 1, depth - 1);
+  }
+  return followedByArrow(ahead + 1, depth);
+};
+
+opensLambda: () => boolean uses Cursor
+opensLambda = () => next("(") && followedByArrow(0, 0);
+
+opensRecord: () => boolean uses Cursor
+opensRecord = () => {
+  following = Cursor.peek(1);
+  return matches(following, "...") || following.kind == "lower" && matches(Cursor.peek(2), ":");
+};
+
+opensBlock: () => boolean uses Cursor
+opensBlock = () => next("{") && !opensRecord();
+
+// ---- modules and declarations
+
+sourceModule: () => Module uses {Cursor, Fail}
+sourceModule = () => {
+  first = current();
+  if (!contains(["pure", "state", "shell"], first.text)) {
+    if (first.text == "model" || first.text == "trusted") {
+      return failHere(first.text + " is not supported yet");
+    }
+    return failHere("a file starts with pure, state or shell");
+  }
+  Cursor.advance();
+  expect("module");
+  title = moduleName();
+  expect("exports");
+  exported = nameList();
+  expect(";");
+  imported = imports([]);
+  return Module(first.line, first.text, title, exported, imported, declarations([]));
+};
+
+imports: (List<Import>) => List<Import> uses {Cursor, Fail}
+imports = (done) => {
+  if (!next("import")) { return done; }
+  line = Cursor.advance().line;
+  names = nameList();
+  expect("from");
+  expect("module");
+  found = Import(line, names, moduleName());
+  expect(";");
+  return imports([...done, found]);
+};
+
+declarations: (List<Decl>) => List<Decl> uses {Cursor, Fail}
+declarations = (done) => {
+  if (current().kind == "end") { return done; }
+  found = declaration();
+  return declarations([...done, found]);
+};
+
+moduleName: () => string uses {Cursor, Fail}
+moduleName = () => moduleParts(lower());
+
+moduleParts: (string) => string uses {Cursor, Fail}
+moduleParts = (done) => {
+  if (take("/")) { return moduleParts(done + "/" + lower()); }
+  return done;
+};
+
+nameList: () => List<Name> uses {Cursor, Fail}
+nameList = () => {
+  expect("{");
+  return separated(anyName, "}");
+};
+
+anyName: () => Name uses {Cursor, Fail}
+anyName = () => {
+  token = current();
+  if (token.kind != "lower" && token.kind != "upper") { return unexpected(); }
+  Cursor.advance();
+  return Name(token.line, token.text);
+};
+
+declaration: () => Decl uses {Cursor, Fail}
+declaration = () => {
+  if (next("type")) { return typeDeclaration(); }
+  if (next("effect") || next("external")) { return effectDeclaration(); }
+  line = current().line;
+  title = lower();
+  params = typeParameters();
+  if (length(params) > 0 || next(":")) {
+    expect(":");
+    annotation = typeExpression();
+    valueLine = current().line;
+    if (lower() != title) { return Fail.fail(valueLine, "expected the definition of " + title); }
+    return definition(line, title, params, Some(annotation), valueLine);
+  }
+  return definition(line, title, params, None, line);
+};
+
+definition: (integer, string, List<string>, Option<TypeExpr>, integer) => Decl uses {Cursor, Fail}
+definition = (line, title, params, annotation, valueLine) => {
+  expect("=");
+  value = expression();
+  expect(";");
+  return ValueDecl(line, title, params, annotation, value, valueLine);
+};
+
+typeParameters: () => List<string> uses {Cursor, Fail}
+typeParameters = () => {
+  if (!take("<")) { return []; }
+  return separated(upper, ">");
+};
+
+typeDeclaration: () => Decl uses {Cursor, Fail}
+typeDeclaration = () => {
+  line = expect("type").line;
+  title = upper();
+  params = typeParameters();
+  meaning = typeBody();
+  if (current().text == "onRelease") { return failHere("onRelease is not supported yet"); }
+  expect(";");
+  return TypeDecl(line, title, params, meaning);
+};
+
+typeBody: () => TypeBody uses {Cursor, Fail}
+typeBody = () => {
+  if (take("=")) { return Cases(cases([oneCase()])); }
+  expect(":");
+  return Alias(typeExpression());
+};
+
+cases: (List<CaseDecl>) => List<CaseDecl> uses {Cursor, Fail}
+cases = (done) => {
+  if (!take("|")) { return done; }
+  found = oneCase();
+  return cases([...done, found]);
+};
+
+oneCase: () => CaseDecl uses {Cursor, Fail}
+oneCase = () => {
+  line = current().line;
+  title = upper();
+  if (take("(")) { return CaseDecl(line, title, separated(typeExpression, ")")); }
+  return CaseDecl(line, title, []);
+};
+
+effectDeclaration: () => Decl uses {Cursor, Fail}
+effectDeclaration = () => {
+  line = current().line;
+  isExternal = take("external");
+  expect("effect");
+  title = upper();
+  if (next("<")) { return failHere("effect type parameters are not supported yet"); }
+  expect("{");
+  return EffectDecl(line, title, operations([operation()]), isExternal);
+};
+
+operations: (List<Operation>) => List<Operation> uses {Cursor, Fail}
+operations = (done) => {
+  if (take("}")) { return done; }
+  found = operation();
+  return operations([...done, found]);
+};
+
+operation: () => Operation uses {Cursor, Fail}
+operation = () => {
+  line = current().line;
+  if (!(next("query") || next("mutation") || next("final"))) {
+    return failHere("expected query, mutation or final");
+  }
+  kind = Cursor.advance().text;
+  title = lower();
+  if (next("<")) { return failHere("operation type parameters are not supported yet"); }
+  expect(":");
+  annotation = typeExpression();
+  match annotation {
+    TypeFunction(_, _, _, _) then {}
+    TypeName(_, _, _)        then { Fail.fail(line, "an operation needs a function type"); }
+    TypeRecord(_, _)         then { Fail.fail(line, "an operation needs a function type"); }
+  };
+  expect(";");
+  return Operation(line, kind, title, annotation);
+};
+
+// ---- types
+
+typeExpression: () => TypeExpr uses {Cursor, Fail}
+typeExpression = () => {
+  line = current().line;
+  if (next("(")) {
+    if (!followedByArrow(0, 0)) { return plainType(); }
+    Cursor.advance();
+    if (take(")")) { return functionType(line, []); }
+    return functionType(line, separated(typeExpression, ")"));
+  }
+  named = plainType();
+  return match named {
+    TypeName(_, _, _)        then afterNamed(line, named)
+    TypeFunction(_, _, _, _) then named
+    TypeRecord(_, _)         then named
+  };
+};
+
+afterNamed: (integer, TypeExpr) => TypeExpr uses {Cursor, Fail}
+afterNamed = (line, named) => {
+  if (next("=>")) { return functionType(line, [named]); }
+  return named;
+};
+
+functionType: (integer, List<TypeExpr>) => TypeExpr uses {Cursor, Fail}
+functionType = (line, params) => {
+  expect("=>");
+  result = plainType();
+  return TypeFunction(line, params, result, usesList());
+};
+
+usesList: () => List<Name> uses {Cursor, Fail}
+usesList = () => {
+  if (!take("uses")) { return []; }
+  if (take("{")) { return separated(effectName, "}"); }
+  return [effectName()];
+};
+
+effectName: () => Name uses {Cursor, Fail}
+effectName = () => {
+  line = current().line;
+  return Name(line, upper());
+};
+
+plainType: () => TypeExpr uses {Cursor, Fail}
+plainType = () => {
+  line = current().line;
+  if (take("(")) {
+    inner = typeExpression();
+    match inner {
+      TypeFunction(_, _, _, _) then {}
+      TypeName(_, _, _)        then { failHere("brackets here go round a function type"); }
+      TypeRecord(_, _)         then { failHere("brackets here go round a function type"); }
+    };
+    expect(")");
+    return inner;
+  }
+  if (take("{")) { return TypeRecord(line, separated(fieldType, "}")); }
+  token = current();
+  basic = ["number", "integer", "boolean", "string", "void", "never"];
+  if (token.kind == "lower" && contains(basic, token.text)) {
+    Cursor.advance();
+    return TypeName(line, token.text, []);
+  }
+  if (token.kind == "integer") { return failHere("bounded integers are not supported yet"); }
+  title = upper();
+  if (take("<")) { return TypeName(line, title, separated(typeExpression, ">")); }
+  return TypeName(line, title, []);
+};
+
+fieldType: () => FieldType uses {Cursor, Fail}
+fieldType = () => {
+  title = lower();
+  expect(":");
+  return FieldType(title, typeExpression());
+};
+
+// ---- statements
+
+// a function body, where a `try` may come last
+body: () => Block uses {Cursor, Fail}
+body = () => {
+  line = expect("{").line;
+  return Block(line, statements(true, []));
+};
+
+block: () => Block uses {Cursor, Fail}
+block = () => {
+  line = expect("{").line;
+  return Block(line, statements(false, []));
+};
+
+statements: (boolean, List<Stmt>) => List<Stmt> uses {Cursor, Fail}
+statements = (mayTry, done) => {
+  if (take("}")) { return done; }
+  if (mayTry && next("try")) {
+    last = tryStatement();
+    expect("}");
+    return [...done, last];
+  }
+  found = statement();
+  return statements(mayTry, [...done, found]);
+};
+
+statement: () => Stmt uses {Cursor, Fail}
+statement = () => {
+  line = current().line;
+  if (take("return")) {
+    if (take(";")) { return ReturnStmt(line, None); }
+    value = expression();
+    expect(";");
+    return ReturnStmt(line, Some(value));
+  }
+  if (next("if")) { return ifStatement(); }
+  isMutable = take("mutable");
+  if (isMutable || current().kind == "lower" && matches(Cursor.peek(1), "=")) {
+    title = lower();
+    expect("=");
+    value = expression();
+    expect(";");
+    return LetStmt(line, title, value, isMutable);
+  }
+  value = expression();
+  expect(";");
+  return ExprStmt(line, value);
+};
+
+ifStatement: () => Stmt uses {Cursor, Fail}
+ifStatement = () => {
+  line = expect("if").line;
+  expect("(");
+  condition = expression();
+  expect(")");
+  yes = block();
+  return IfStmt(line, condition, yes, elsePart());
+};
+
+elsePart: () => Else uses {Cursor, Fail}
+elsePart = () => {
+  if (!take("else")) { return NoElse; }
+  if (next("if")) { return ElseIf(ifStatement()); }
+  return ElseBlock(block());
+};
+
+tryStatement: () => Stmt uses {Cursor, Fail}
+tryStatement = () => {
+  line = expect("try").line;
+  tried = block();
+  handleLine = expect("handle").line;
+  expect("{");
+  return TryStmt(line, tried, clauses([clause()]), handleLine);
+};
+
+clauses: (List<Clause>) => List<Clause> uses {Cursor, Fail}
+clauses = (done) => {
+  if (take("}")) { return done; }
+  found = clause();
+  return clauses([...done, found]);
+};
+
+clause: () => Clause uses {Cursor, Fail}
+clause = () => {
+  line = expect("on").line;
+  effectTitle = upper();
+  expect(".");
+  operationName = lower();
+  expect("do");
+  if (!opensLambda()) { return failHere("a clause is written (arguments) => result"); }
+  function = lambda();
+  expect(";");
+  return Clause(line, effectTitle, operationName, function);
+};
+
+// ---- expressions
+
+expression: () => Expr uses {Cursor, Fail}
+expression = () => {
+  if (opensLambda()) { return lambda(); }
+  if (next("match")) { return matchExpression(); }
+  return pipe();
+};
+
+lambda: () => Expr uses {Cursor, Fail}
+lambda = () => {
+  line = expect("(").line;
+  params = parameterNames();
+  expect("=>");
+  if (opensBlock()) { return Expr(line, LambdaExpr(params, BlockBody(body()))); }
+  return Expr(line, LambdaExpr(params, ExprBody(expression())));
+};
+
+parameterNames: () => List<string> uses {Cursor, Fail}
+parameterNames = () => {
+  if (take(")")) { return []; }
+  return separated(lower, ")");
+};
+
+matchExpression: () => Expr uses {Cursor, Fail}
+matchExpression = () => {
+  line = expect("match").line;
+  subject = pipe();
+  expect("{");
+  return Expr(line, MatchExpr(subject, arms([arm()])));
+};
+
+arms: (List<Arm>) => List<Arm> uses {Cursor, Fail}
+arms = (done) => {
+  if (take("}")) { return done; }
+  found = arm();
+  return arms([...done, found]);
+};
+
+arm: () => Arm uses {Cursor, Fail}
+arm = () => {
+  line = current().line;
+  if (!(current().kind == "upper" || next("["))) {
+    return failHere("an arm starts with a case or a list pattern");
+  }
+  found = pattern();
+  expect("then");
+  if (opensBlock()) { return Arm(line, found, BlockBody(block())); }
+  return Arm(line, found, ExprBody(expression()));
+};
+
+pattern: () => Pattern uses {Cursor, Fail}
+pattern = () => {
+  line = current().line;
+  if (take("_")) { return Pattern(line, PWild); }
+  if (current().kind == "lower") { return Pattern(line, PName(Cursor.advance().text)); }
+  if (take("[")) { return listPattern(line); }
+  title = upper();
+  if (take("(")) { return Pattern(line, PCase(title, separated(pattern, ")"))); }
+  return Pattern(line, PCase(title, []));
+};
+
+listPattern: (integer) => Pattern uses {Cursor, Fail}
+listPattern = (line) => {
+  if (take("]")) { return Pattern(line, PNil); }
+  head = pattern();
+  expect(",");
+  expect("...");
+  tail = tailPattern(line);
+  expect("]");
+  return Pattern(line, PCons(head, tail));
+};
+
+tailPattern: (integer) => Pattern uses {Cursor, Fail}
+tailPattern = (line) => {
+  if (take("_")) { return Pattern(line, PWild); }
+  return Pattern(line, PName(lower()));
+};
+
+pipe: () => Expr uses {Cursor, Fail}
+pipe = () => pipeRest(binary(0));
+
+pipeRest: (Expr) => Expr uses {Cursor, Fail}
+pipeRest = (value) => {
+  if (!take("|>")) { return value; }
+  return pipeRest(pipeTarget(value));
+};
+
+pipeTarget: (Expr) => Expr uses {Cursor, Fail}
+pipeTarget = (value) => {
+  line = current().line;
+  if (current().kind == "upper") {
+    title = Cursor.advance().text;
+    if (!take(".")) {
+      return Expr(line, Construct(title, Some([value, ...optionalArguments()])));
+    }
+    operationName = lower();
+    return Expr(line, Perform(title, operationName, [value, ...optionalArguments()]));
+  }
+  target = fields(Expr(line, VarRef(lower())), line);
+  return Expr(line, CallExpr(target, [value, ...optionalArguments()]));
+};
+
+optionalArguments: () => List<Expr> uses {Cursor, Fail}
+optionalArguments = () => {
+  if (next("(")) { return arguments(); }
+  return [];
+};
+
+fields: (Expr, integer) => Expr uses {Cursor, Fail}
+fields = (value, line) => {
+  if (!take(".")) { return value; }
+  found = Expr(line, FieldExpr(value, lower()));
+  return fields(found, line);
+};
+
+// the operators at each level, loosest first
+operators: (integer) => List<string>
+operators = (level) => {
+  if (level == 0) { return ["||"]; }
+  if (level == 1) { return ["&&"]; }
+  if (level == 2) { return ["==", "!=", "<", "<=", ">", ">="]; }
+  if (level == 3) { return ["+", "-"]; }
+  return ["*", "/", "%"];
+};
+
+binary: (integer) => Expr uses {Cursor, Fail}
+binary = (level) => {
+  if (level == 5) { return unary(); }
+  return binaryRest(level, binary(level + 1));
+};
+
+operatorNext: (integer) => boolean uses Cursor
+operatorNext = (level) => current().kind == "symbol" && contains(operators(level), current().text);
+
+binaryRest: (integer, Expr) => Expr uses {Cursor, Fail}
+binaryRest = (level, left) => {
+  if (!operatorNext(level)) { return left; }
+  operator = Cursor.advance();
+  right = binary(level + 1);
+  joined = Expr(operator.line, BinaryExpr(operator.text, left, right));
+  if (level == 2 && operatorNext(level)) { return failHere("comparisons do not chain"); }
+  return binaryRest(level, joined);
+};
+
+unary: () => Expr uses {Cursor, Fail}
+unary = () => {
+  line = current().line;
+  if (next("!") || next("-")) {
+    operator = Cursor.advance().text;
+    return Expr(line, UnaryExpr(operator, unary()));
+  }
+  if (current().kind == "upper") {
+    title = Cursor.advance().text;
+    if (take(".")) {
+      operationName = lower();
+      return postfix(Expr(line, Perform(title, operationName, arguments())));
+    }
+    if (next("(")) { return Expr(line, Construct(title, Some(arguments()))); }
+    return Expr(line, Construct(title, None));
+  }
+  return postfix(primary());
+};
+
+postfix: (Expr) => Expr uses {Cursor, Fail}
+postfix = (value) => {
+  token = current();
+  if (take(".")) {
+    found = Expr(token.line, FieldExpr(value, lower()));
+    return postfix(found);
+  }
+  if (next("(")) {
+    called = Expr(token.line, CallExpr(value, arguments()));
+    return postfix(called);
+  }
+  if (token.kind == "index") {
+    Cursor.advance();
+    index = expression();
+    expect("]");
+    return postfix(Expr(token.line, IndexExpr(value, index)));
+  }
+  return value;
+};
+
+primary: () => Expr uses {Cursor, Fail}
+primary = () => {
+  token = current();
+  line = token.line;
+  if (token.kind == "integer") { return literal(line, IntLit(token.text)); }
+  if (token.kind == "number") { return literal(line, NumLit(token.text)); }
+  if (token.kind == "string") { return literal(line, StrLit(token.text)); }
+  if (token.kind == "lower") {
+    Cursor.advance();
+    if (token.text == "decode" && next("<") && isBasic(Cursor.peek(1).text)) {
+      return failHere("decode is not supported yet");
+    }
+    return Expr(line, VarRef(token.text));
+  }
+  if (take("true")) { return Expr(line, BoolLit(true)); }
+  if (take("false")) { return Expr(line, BoolLit(false)); }
+  if (take("resume")) { return Expr(line, ResumeRef); }
+  if (take("(")) {
+    value = expression();
+    expect(")");
+    return value;
+  }
+  if (take("[")) { return listExpression(line); }
+  if (take("{")) { return record(line); }
+  return unexpected();
+};
+
+isBasic: (string) => boolean
+isBasic = (text) => contains(["number", "integer", "boolean", "string", "void", "never"], text);
+
+literal: (integer, Node) => Expr uses Cursor
+literal = (line, node) => {
+  Cursor.advance();
+  return Expr(line, node);
+};
+
+listExpression: (integer) => Expr uses {Cursor, Fail}
+listExpression = (line) => {
+  if (take("]")) { return Expr(line, ListExpr([])); }
+  return Expr(line, ListExpr(separated(item, "]")));
+};
+
+item: () => Item uses {Cursor, Fail}
+item = () => {
+  spread = take("...");
+  return Item(spread, expression());
+};
+
+record: (integer) => Expr uses {Cursor, Fail}
+record = (line) => {
+  spread = spreadPart();
+  return Expr(line, RecordExpr(spread, separated(fieldValue, "}")));
+};
+
+spreadPart: () => Option<Expr> uses {Cursor, Fail}
+spreadPart = () => {
+  if (!take("...")) { return None; }
+  base = expression();
+  expect(",");
+  return Some(base);
+};
+
+fieldValue: () => FieldValue uses {Cursor, Fail}
+fieldValue = () => {
+  line = current().line;
+  title = lower();
+  expect(":");
+  return FieldValue(line, title, expression());
+};

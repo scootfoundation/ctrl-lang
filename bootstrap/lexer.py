@@ -44,7 +44,7 @@ def tokenize(path, source):
     while at < len(source):
         found = TOKEN.match(source, at)
         if not found:
-            raise CompileError(path, line, f"unexpected character {source[at]!r}")
+            raise CompileError(path, line, f"unexpected character {source[at]}")
         kind, text = found.lastgroup, found.group()
         if kind != "space":
             if kind == "lower" and text in UNSUPPORTED:

@@ -462,7 +462,9 @@ class Parser:
             return s.Int(line, int(token.text))
         if token.kind == "number":
             self.advance()
-            return s.Num(line, float(token.text))
+            number = s.Num(line, float(token.text))
+            number.text = token.text
+            return number
         if token.kind == "string":
             self.advance()
             return s.Str(line, token.text)

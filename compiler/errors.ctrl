@@ -1,0 +1,16 @@
+pure module errors exports { Fail, Problem, Result, Ok, Err, attempt };
+
+// A compile error: the line it is on, and what is wrong there.
+type Problem = Problem(integer, string);
+type Result<T> = Ok(T) | Err(Problem);
+
+effect Fail { final fail: (integer, string) => never; }
+
+attempt<A>: (() => A uses Fail) => Result<A>
+attempt = (action) => {
+  try {
+    return Ok(action());
+  } handle {
+    on Fail.fail do (line, message) => Err(Problem(line, message));
+  }
+};
