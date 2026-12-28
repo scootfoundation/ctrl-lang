@@ -1,0 +1,459 @@
+shell module types exports {
+  Type, TVar, TCon, TRigid, TFun, TRecord, Argument, ArgumentType, ArgumentEffects,
+  Effects, Field, VarState, Types,
+  integerType, numberType, booleanType, stringType, voidType, neverType, listOf,
+  noEffects, onlyPassed, onlyHeld, onlyMeta,
+  freshVar, anyVar, prune, typeName, isNever, isNamed, allEffects, absorb, unify,
+  substitute, show, numericNames, addableNames, comparableNames, keyNames, withTypes
+};
+
+// Types, effect sets and unification, as in bootstrap/typesys.py.
+
+import { union, without, shortName, sortedNames, within, both } from module util;
+
+// An effect set on a function type: names written in the type (`passed`), names
+// from a type parameter (`held`), and unknowns for a parameter (`metas`).
+type Effects = Effects(List<string>, List<string>, List<integer>);
+
+type Type = TVar(integer)
+  | TCon(string, List<Argument>)
+  | TRigid(string)
+  | TFun(List<Type>, Type, Effects)
+  | TRecord(List<Field>);
+type Argument = ArgumentType(Type) | ArgumentEffects(Effects);
+type Field = Field(string, Type);
+
+// what a type variable has become, and which basic types it may be (none: any)
+type VarState: { bound: Option<Type>, allowed: List<string> };
+
+// the store of type variables and effect unknowns
+effect Types {
+  mutation newVar: (List<string>) => integer;
+  query variables: () => integer;
+  query variable: (integer) => VarState;
+  mutation setVariable: (integer, VarState) => void;
+  mutation newMeta: () => integer;
+  query meta: (integer) => List<string>;
+  mutation setMeta: (integer, List<string>) => void;
+}
+
+// run `action` with an empty store of type variables
+withTypes<A, E>: (() => A uses {Types, E}) => A uses E
+withTypes = (action) => {
+  mutable bound = emptyMap();
+  mutable unknowns = emptyMap();
+  mutable variableCount = 0;
+  mutable metaCount = 0;
+  try {
+    return action();
+  } handle {
+    on Types.newVar do (allowed) => {
+      id = variableCount;
+      variableCount = variableCount + 1;
+      bound = set(bound, id, { bound: None, allowed: allowed });
+      return resume(id);
+    };
+    on Types.variables do () => resume(variableCount);
+    on Types.variable do (id) => resume(stored(get(bound, id)));
+    on Types.setVariable do (id, state) => {
+      bound = set(bound, id, state);
+      return resume();
+    };
+    on Types.newMeta do () => {
+      id = metaCount;
+      metaCount = metaCount + 1;
+      unknowns = set(unknowns, id, []);
+      return resume(id);
+    };
+    on Types.meta do (id) => resume(items(get(unknowns, id)));
+    on Types.setMeta do (id, found) => {
+      unknowns = set(unknowns, id, found);
+      return resume();
+    };
+  }
+};
+
+stored: (Option<VarState>) => VarState
+stored = (found) => match found {
+  Some(state) then state
+  None        then { bound: None, allowed: [] }
+};
+
+items: (Option<List<string>>) => List<string>
+items = (found) => match found {
+  Some(names) then names
+  None        then []
+};
+
+integerType: Type
+integerType = TCon("integer", []);
+numberType: Type
+numberType = TCon("number", []);
+booleanType: Type
+booleanType = TCon("boolean", []);
+stringType: Type
+stringType = TCon("string", []);
+voidType: Type
+voidType = TCon("void", []);
+neverType: Type
+neverType = TCon("never", []);
+
+listOf: (Type) => Type
+listOf = (item) => TCon("List", [ArgumentType(item)]);
+
+noEffects: Effects
+noEffects = Effects([], [], []);
+
+onlyPassed: (List<string>) => Effects
+onlyPassed = (names) => Effects(names, [], []);
+
+onlyHeld: (List<string>) => Effects
+onlyHeld = (names) => Effects([], names, []);
+
+onlyMeta: (integer) => Effects
+onlyMeta = (meta) => Effects([], [], [meta]);
+
+numericNames: List<string>
+numericNames = ["integer", "number"];
+addableNames: List<string>
+addableNames = ["integer", "number", "string"];
+comparableNames: List<string>
+comparableNames = ["boolean", "integer", "number", "string"];
+keyNames: List<string>
+keyNames = ["integer", "string"];
+
+freshVar: (List<string>) => Type uses Types
+freshVar = (allowed) => TVar(Types.newVar(allowed));
+
+anyVar: () => Type uses Types
+anyVar = () => freshVar([]);
+
+prune: (Type) => Type uses Types
+prune = (kind) => match kind {
+  TVar(id) then followed(kind, Types.variable(id).bound)
+  TCon(_, _) then kind
+  TRigid(_) then kind
+  TFun(_, _, _) then kind
+  TRecord(_) then kind
+};
+
+followed: (Type, Option<Type>) => Type uses Types
+followed = (kind, bound) => match bound {
+  Some(next) then prune(next)
+  None       then kind
+};
+
+// the name of a basic type, a built-in type or a union; "" for anything else
+typeName: (Type) => string uses Types
+typeName = (kind) => match prune(kind) {
+  TCon(name, _) then name
+  TVar(_) then ""
+  TRigid(_) then ""
+  TFun(_, _, _) then ""
+  TRecord(_) then ""
+};
+
+isNamed: (Type, string) => boolean uses Types
+isNamed = (kind, name) => typeName(kind) == name;
+
+isNever: (Type) => boolean uses Types
+isNever = (kind) => isNamed(kind, "never");
+
+allEffects: (Effects) => List<string> uses Types
+allEffects = (effects) => match effects {
+  Effects(passed, held, metas) then
+    fold(metas, union(passed, held), (found, id) => union(found, Types.meta(id)))
+};
+
+occurs: (integer, Type) => boolean uses Types
+occurs = (id, kind) => match prune(kind) {
+  TVar(other)   then other == id
+  TCon(_, args) then occursInArguments(id, args)
+  TRigid(_)     then false
+  TFun(params, result, _) then occursInAny(id, params) || occurs(id, result)
+  TRecord(fields) then occursInFields(id, fields)
+};
+
+occursInAny: (integer, List<Type>) => boolean uses Types
+occursInAny = (id, types) => match types {
+  [] then false
+  [first, ...rest] then occurs(id, first) || occursInAny(id, rest)
+};
+
+occursInArguments: (integer, List<Argument>) => boolean uses Types
+occursInArguments = (id, args) => match args {
+  [] then false
+  [first, ...rest] then occursInArgument(id, first) || occursInArguments(id, rest)
+};
+
+occursInArgument: (integer, Argument) => boolean uses Types
+occursInArgument = (id, arg) => match arg {
+  ArgumentType(kind) then occurs(id, kind)
+  ArgumentEffects(_)  then false
+};
+
+occursInFields: (integer, List<Field>) => boolean uses Types
+occursInFields = (id, fields) => match fields {
+  [] then false
+  [Field(_, kind), ...rest] then occurs(id, kind) || occursInFields(id, rest)
+};
+
+// make the effects in `source` part of `target`; false if it cannot take them
+absorb: (Effects, Effects) => boolean uses Types
+absorb = (source, target) => match target {
+  Effects(passed, held, metas) then absorbInto(without(without(allEffects(source), passed), held), metas)
+};
+
+absorbInto: (List<string>, List<integer>) => boolean uses Types
+absorbInto = (extra, metas) => {
+  if (length(extra) == 0) { return true; }
+  if (length(metas) == 0) { return false; }
+  Types.setMeta(metas[0], union(Types.meta(metas[0]), extra));
+  return true;
+};
+
+// make two types the same; false if they cannot be
+unify: (Type, Type) => boolean uses Types
+unify = (first, second) => {
+  a = prune(first);
+  b = prune(second);
+  return match a {
+    TVar(id) then unifyVar(id, b)
+    TCon(_, _) then unifyOther(a, b)
+    TRigid(_) then unifyOther(a, b)
+    TFun(_, _, _) then unifyOther(a, b)
+    TRecord(_) then unifyOther(a, b)
+  };
+};
+
+unifyOther: (Type, Type) => boolean uses Types
+unifyOther = (a, b) => match b {
+  TVar(id) then unifyVar(id, a)
+  TCon(name, args) then unifyCon(a, name, args)
+  TRigid(name) then isRigid(a, name)
+  TFun(params, result, effects) then unifyFun(a, params, result, effects)
+  TRecord(fields) then unifyRecord(a, fields)
+};
+
+isRigid: (Type, string) => boolean
+isRigid = (kind, wanted) => match kind {
+  TRigid(name)  then name == wanted
+  TVar(_) then false
+  TCon(_, _) then false
+  TFun(_, _, _) then false
+  TRecord(_) then false
+};
+
+unifyVar: (integer, Type) => boolean uses Types
+unifyVar = (id, other) => match other {
+  TVar(otherId) then unifyVars(id, otherId)
+  TCon(name, _) then bindVar(id, other, name)
+  TRigid(_) then bindVar(id, other, "")
+  TFun(_, _, _) then bindVar(id, other, "")
+  TRecord(_) then bindVar(id, other, "")
+};
+
+unifyVars: (integer, integer) => boolean uses Types
+unifyVars = (first, second) => {
+  if (first == second) { return true; }
+  a = Types.variable(first);
+  b = Types.variable(second);
+  if (length(a.allowed) > 0) {
+    shared = allowedBoth(a.allowed, b.allowed);
+    if (length(shared) == 0) { return false; }
+    Types.setVariable(second, { ...b, allowed: shared });
+  }
+  Types.setVariable(first, { ...a, bound: Some(TVar(second)) });
+  return true;
+};
+
+allowedBoth: (List<string>, List<string>) => List<string>
+allowedBoth = (mine, theirs) => {
+  if (length(theirs) == 0) { return mine; }
+  return both(mine, theirs);
+};
+
+bindVar: (integer, Type, string) => boolean uses Types
+bindVar = (id, other, name) => {
+  state = Types.variable(id);
+  if (length(state.allowed) > 0 && !contains(state.allowed, name)) { return false; }
+  if (occurs(id, other)) { return false; }
+  Types.setVariable(id, { ...state, bound: Some(other) });
+  return true;
+};
+
+unifyCon: (Type, string, List<Argument>) => boolean uses Types
+unifyCon = (a, name, args) => match a {
+  TCon(mine, myArgs) then mine == name && length(myArgs) == length(args) && unifyArguments(myArgs, args)
+  TVar(_) then false
+  TRigid(_) then false
+  TFun(_, _, _) then false
+  TRecord(_) then false
+};
+
+unifyArguments: (List<Argument>, List<Argument>) => boolean uses Types
+unifyArguments = (first, second) => match first {
+  [] then true
+  [x, ...xs] then match second {
+    [] then true
+    [y, ...ys] then unifyArgument(x, y) && unifyArguments(xs, ys)
+  }
+};
+
+unifyArgument: (Argument, Argument) => boolean uses Types
+unifyArgument = (x, y) => match x {
+  ArgumentEffects(a) then match y {
+    ArgumentEffects(b) then absorb(a, b) && absorb(b, a)
+    ArgumentType(_)    then false
+  }
+  ArgumentType(a) then match y {
+    ArgumentType(b)    then unify(a, b)
+    ArgumentEffects(_) then false
+  }
+};
+
+unifyRecord: (Type, List<Field>) => boolean uses Types
+unifyRecord = (a, fields) => match a {
+  TRecord(mine) then length(mine) == length(fields) && unifyFields(mine, fields)
+  TVar(_) then false
+  TCon(_, _) then false
+  TRigid(_) then false
+  TFun(_, _, _) then false
+};
+
+unifyFields: (List<Field>, List<Field>) => boolean uses Types
+unifyFields = (first, second) => match first {
+  [] then true
+  [Field(name, x), ...xs] then match second {
+    [] then true
+    [Field(other, y), ...ys] then name == other && unify(x, y) && unifyFields(xs, ys)
+  }
+};
+
+unifyFun: (Type, List<Type>, Type, Effects) => boolean uses Types
+unifyFun = (a, params, result, effects) => match a {
+  TFun(mine, myResult, myEffects) then
+    length(mine) == length(params) && samePassed(myEffects, effects) && unifyAll(mine, params)
+      && unify(myResult, result) && absorb(myEffects, effects) && absorb(effects, myEffects)
+  TVar(_) then false
+  TCon(_, _) then false
+  TRigid(_) then false
+  TRecord(_) then false
+};
+
+samePassed: (Effects, Effects) => boolean
+samePassed = (a, b) => match a {
+  Effects(first, _, _) then match b {
+    Effects(second, _, _) then join(first, ",") == join(second, ",")
+  }
+};
+
+unifyAll: (List<Type>, List<Type>) => boolean uses Types
+unifyAll = (first, second) => match first {
+  [] then true
+  [x, ...xs] then match second {
+    [] then true
+    [y, ...ys] then unify(x, y) && unifyAll(xs, ys)
+  }
+};
+
+// replace type parameters by types, and effect parameters by effects
+substitute: (Type, Map<string, Type>, Map<string, Effects>) => Type uses Types
+substitute = (kind, types, effects) => {
+  found = prune(kind);
+  return match found {
+    TVar(_) then found
+    TRigid(name) then replaced(found, get(types, name))
+    TCon(name, args) then TCon(name, map(args, (arg) => substituteArgument(arg, types, effects)))
+    TRecord(fields) then TRecord(map(fields, (field) => substituteField(field, types, effects)))
+    TFun(params, result, used) then TFun(
+      map(params, (param) => substitute(param, types, effects)),
+      substitute(result, types, effects),
+      substituteEffects(used, effects))
+  };
+};
+
+replaced: (Type, Option<Type>) => Type
+replaced = (kind, other) => match other {
+  Some(found) then found
+  None        then kind
+};
+
+substituteArgument: (Argument, Map<string, Type>, Map<string, Effects>) => Argument uses Types
+substituteArgument = (arg, types, effects) => match arg {
+  ArgumentType(kind)    then ArgumentType(substitute(kind, types, effects))
+  ArgumentEffects(given) then ArgumentEffects(substituteEffects(given, effects))
+};
+
+substituteField: (Field, Map<string, Type>, Map<string, Effects>) => Field uses Types
+substituteField = (field, types, effects) => match field {
+  Field(name, kind) then Field(name, substitute(kind, types, effects))
+};
+
+substituteEffects: (Effects, Map<string, Effects>) => Effects
+substituteEffects = (given, effects) => match given {
+  Effects(passed, held, metas) then substituteHeld(held, effects, Effects(passed, [], metas))
+};
+
+substituteHeld: (List<string>, Map<string, Effects>, Effects) => Effects
+substituteHeld = (items, effects, done) => match items {
+  [] then done
+  [item, ...rest] then substituteHeld(rest, effects, addEffect(done, item, get(effects, item)))
+};
+
+addEffect: (Effects, string, Option<Effects>) => Effects
+addEffect = (done, item, meaning) => match done {
+  Effects(passed, held, metas) then match meaning {
+    Some(given) then match given {
+      Effects(theirPassed, theirHeld, theirMetas) then
+        Effects(passed, union(held, union(theirHeld, theirPassed)), [...metas, ...theirMetas])
+    }
+    None then Effects(passed, union(held, [item]), metas)
+  }
+};
+
+// ---- showing a type in a message
+
+show: (Type) => string uses Types
+show = (kind) => {
+  found = prune(kind);
+  return match found {
+    TVar(id) then showAllowed(Types.variable(id).allowed)
+    TRigid(name) then name
+    TCon(name, args) then shortName(name) + showArguments(typeArguments(args, []))
+    TRecord(fields) then "{ " + join(map(fields, showField), ", ") + " }"
+    TFun(params, result, effects) then
+      "(" + join(map(params, show), ", ") + ") => " + show(result) + showUses(allEffects(effects))
+  };
+};
+
+showAllowed: (List<string>) => string
+showAllowed = (allowed) => {
+  if (length(allowed) == 0) { return "an unknown type"; }
+  if (contains(allowed, "integer")) { return "integer"; }
+  return join(allowed, " or ");
+};
+
+typeArguments: (List<Argument>, List<Type>) => List<Type>
+typeArguments = (args, done) => match args {
+  [] then done
+  [ArgumentType(kind), ...rest] then typeArguments(rest, [...done, kind])
+  [ArgumentEffects(_), ...rest]  then typeArguments(rest, done)
+};
+
+showArguments: (List<Type>) => string uses Types
+showArguments = (args) => {
+  if (length(args) == 0) { return ""; }
+  return "<" + join(map(args, show), ", ") + ">";
+};
+
+showField: (Field) => string uses Types
+showField = (field) => match field {
+  Field(name, kind) then name + ": " + show(kind)
+};
+
+showUses: (List<string>) => string
+showUses = (effects) => {
+  if (length(effects) == 0) { return ""; }
+  return " uses {" + join(sortedNames(map(effects, shortName)), ", ") + "}";
+};

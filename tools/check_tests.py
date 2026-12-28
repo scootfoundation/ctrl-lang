@@ -20,7 +20,7 @@ SYNTAX = "syntax"
 def check_source(rules, path, marked_line, expect_failure, problems):
     name = path.relative_to(ROOT)
     try:
-        parse(rules, path.read_text(), "Module")
+        parse(rules, path.read_text(errors="replace"), "Module")
     except SyntaxProblem as problem:
         line = int(str(problem).split()[1].rstrip(":"))
         if not expect_failure or "ambiguous" in str(problem):
@@ -46,7 +46,7 @@ def main():
             marked = [
                 (path, number)
                 for path in sources
-                for number, line in enumerate(path.read_text().splitlines(), 1)
+                for number, line in enumerate(path.read_text(errors="replace").splitlines(), 1)
                 if MARKER.search(line)
             ]
             runs = (test / "expected.txt").exists()

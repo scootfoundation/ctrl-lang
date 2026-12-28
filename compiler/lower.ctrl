@@ -1,0 +1,1634 @@
+shell module lower exports { lower };
+
+// LLVM IR, as text, from a checked program, as in bootstrap/lower.py. The two
+// must give the same text for the same program.
+//
+// Every value is an i64. Functions use `tailcc`, so a call in tail position is a
+// guaranteed tail call. A function value points to a block holding its code and
+// what it captured. A handler is a block of one function value per operation,
+// passed as an argument to whoever performs the effect. A `final` operation sets
+// `ctrl_unwinding`, and each call that might have done so checks it and returns.
+
+import { sortedNames, number } from module util;
+import { Type, Effects, Types, Argument, ArgumentType, prune, typeName, allEffects } from module types;
+import {
+  World, Abort, Scope, ValueInfo, EffectInfo, OperationInfo, scopeOf, valueInfo, effectInfo
+} from module world;
+import { Program, Definition, FunctionDefinition, ConstantDefinition } from module check;
+import {
+  Coercion, TExpr, TNode, TInt, TNum, TStr, TBool, TLocal, TFunctionRef, TConstantRef,
+  TResume, TBuiltin, TDirect, TClosureCall, TPerform, TField, TIndex, TRecordValue, TListValue,
+  TLambda, TMatch, TBinary, TNot, TNegate, TLiteral, TConstructValue, TNullary, TConstruct,
+  TFieldValue, TItem, TStmt, TLet, TReturn, TIf, TExprStmt, TTry, TBlock, TElse, TNoElse, TElseIf,
+  TElseBlock, TClause, TArm, TPattern, TPAny, TPName, TPNil, TPCons, TPCase, TBody, TExprBody,
+  TBlockBody, typeOf
+} from module typed;
+
+// ---- the whole program
+
+effect Out {
+  mutation global: (string) => void;
+  mutation define: (string) => void;
+  query made: (string) => boolean;
+  mutation mark: (string) => void;
+  mutation fresh: () => integer;
+  query interned: (string) => Option<integer>;
+  mutation intern: (string) => integer;
+}
+
+// ---- the function being built
+
+effect Code {
+  mutation count: () => integer;
+  mutation emit: (string) => void;
+  mutation enter: (string) => void;
+  query open: () => boolean;
+  mutation close: () => void;
+  mutation slot: (string) => void;
+  mutation unwinds: () => void;
+}
+
+type Kind = Value | Slot | Box;
+type Binding = Binding(Kind, string);
+
+// what is true where code is being built
+type Context: {
+  world: World, path: string, name: string, boxes: boolean,
+  names: Map<string, Binding>, evidence: Map<string, string>
+};
+
+symbol: (string) => string
+symbol = (name) => "@\"" + name + "\"";
+
+address: (string) => string
+address = (name) => "ptrtoint (ptr " + symbol(name) + " to i64)";
+
+typed: (string) => string
+typed = (name) => "i64 " + name;
+
+parameters: (List<string>) => string
+parameters = (names) => join(map(names, typed), ", ");
+
+lower: (Program) => string uses {Types, Abort}
+lower = (program) => {
+  mutable globals = [];
+  mutable functions = [];
+  mutable defined = emptyMap();
+  mutable strings = emptyMap();
+  mutable stringCount = 0;
+  mutable counter = 0;
+  try {
+    entry = emitProgram(program);
+    return join([...declarations(), "", ...globals, "", ...functions, entry], "\n");
+  } handle {
+    on Out.global do (text) => {
+      globals = [...globals, text];
+      return resume();
+    };
+    on Out.define do (text) => {
+      functions = [...functions, text];
+      return resume();
+    };
+    on Out.made do (name) => resume(present(get(defined, name)));
+    on Out.mark do (name) => {
+      defined = set(defined, name, true);
+      return resume();
+    };
+    on Out.fresh do () => {
+      counter = counter + 1;
+      return resume(counter);
+    };
+    on Out.interned do (text) => resume(get(strings, text));
+    on Out.intern do (text) => {
+      index = stringCount;
+      strings = set(strings, text, index);
+      stringCount = stringCount + 1;
+      return resume(index);
+    };
+  }
+};
+
+present: (Option<boolean>) => boolean
+present = (found) => match found {
+  Some(_) then true
+  None    then false
+};
+
+runtimeNames: List<string>
+runtimeNames = [
+  "ctrl_alloc/1", "ctrl_string_length/1", "ctrl_string_byte_at/2", "ctrl_string_slice/3",
+  "ctrl_string_concat/2", "ctrl_string_equal/2", "ctrl_string_join/2",
+  "ctrl_integer_to_string/1", "ctrl_number_to_string/1", "ctrl_number_literal/1", "ctrl_truncate/1",
+  "ctrl_list_length/1", "ctrl_list_get/2", "ctrl_list_set/3", "ctrl_list_append/2",
+  "ctrl_list_concat/2", "ctrl_list_tail/1", "ctrl_list_contains/3",
+  "ctrl_list_sum_integer/1", "ctrl_list_sum_number/1",
+  "ctrl_map_get/3", "ctrl_map_set/4", "ctrl_map_remove/3", "ctrl_map_keys/1",
+  "ctrl_files_read/1", "ctrl_files_write/2", "ctrl_process_arguments/0",
+  "ctrl_process_print/1", "ctrl_process_exit/1"
+];
+
+declarationOf: (string) => string
+declarationOf = (written) => {
+  end = length(written) - 2;
+  count = byteAt(written, end + 1) - 48;
+  return "declare i64 @" + slice(written, 0, end) + "(" + join(words(count), ", ") + ")";
+};
+
+words: (integer) => List<string>
+words = (count) => {
+  if (count == 0) { return []; }
+  return ["i64", ...words(count - 1)];
+};
+
+overflowDeclaration: (string) => string
+overflowDeclaration = (operation) =>
+  "declare { i64, i1 } @llvm." + operation + ".with.overflow.i64(i64, i64)";
+
+declarations: () => List<string>
+declarations = () => [
+  ...map(runtimeNames, declarationOf),
+  "declare void @ctrl_overflow() noreturn",
+  "declare void @ctrl_divide_by_zero() noreturn",
+  "@ctrl_unwinding = external global i64",
+  "@ctrl_value = external global i64",
+  ...map(["sadd", "ssub", "smul"], overflowDeclaration)
+];
+
+emitProgram: (Program) => string uses {Out, Types, Abort}
+emitProgram = (program) => {
+  world = program.world;
+  map(world.order, (home) => emitModule(program, home));
+  scope = scopeOf(world, "main");
+  id = lookup(scope.own.values, "main");
+  info = valueInfo(world, id);
+  passed = sortedNames(passedOf(annotationOf(info)));
+  args = map(passed, (effectName) => externalEvidence(effectInfo(world, effectName)));
+  return "define void @ctrl_entry() {\n  %r = call tailcc i64 " + symbol(id) + "("
+    + parameters(args) + ")\n  ret void\n}\n";
+};
+
+emitModule: (Program, string) => boolean uses {Out, Types, Abort}
+emitModule = (program, home) => {
+  map(scopeOf(program.world, home).ownValues, (id) => declaration(program, id));
+  return true;
+};
+
+lookup: (Map<string, string>, string) => string
+lookup = (table, name) => match get(table, name) {
+  Some(found) then found
+  None        then ""
+};
+
+annotationOf: (ValueInfo) => Option<Type>
+annotationOf = (info) => info.annotation;
+
+passedOf: (Option<Type>) => List<string>
+passedOf = (found) => match found {
+  Some(kind) then match kind {
+    TFun(_, _, effects) then match effects {
+      Effects(passed, _, _) then passed
+    }
+    TVar(_) then []
+    TCon(_, _) then []
+    TRigid(_) then []
+    TRecord(_) then []
+  }
+  None then []
+};
+
+arityOf: (Option<Type>) => integer
+arityOf = (found) => match found {
+  Some(kind) then match kind {
+    TFun(params, _, _) then length(params)
+    TVar(_) then 0
+    TCon(_, _) then 0
+    TRigid(_) then 0
+    TRecord(_) then 0
+  }
+  None then 0
+};
+
+declaration: (Program, string) => boolean uses {Out, Types, Abort}
+declaration = (program, id) => {
+  match get(program.definitions, id) {
+    Some(found) then { define(program.world, valueInfo(program.world, id), found); }
+    None then {}
+  };
+  return true;
+};
+
+define: (World, ValueInfo, Definition) => void uses {Out, Types, Abort}
+define = (world, info, found) => {
+  scope = scopeOf(world, info.home);
+  context = { world: world, path: scope.path, name: info.id, boxes: false,
+    names: emptyMap(), evidence: emptyMap() };
+  match found {
+    FunctionDefinition(params, passed, body) then {
+      inside = { ...context, boxes: present(get(freeBody(body, emptyMap()), "try")) };
+      build(info.id, () => functionCode(inside, params, passed, body));
+    }
+    ConstantDefinition(value) then {
+      inside = { ...context, boxes: present(get(freeExpr(value, emptyMap()), "try")) };
+      build(info.id, () => constantCode(inside, value));
+    }
+  };
+};
+
+functionCode: (Context, List<string>, List<string>, TBody) => List<string> uses {Code, Out, Types, Abort}
+functionCode = (context, params, passed, body) => {
+  evidence = temps("ev", passed);
+  args = temps("arg", params);
+  inside = {
+    ...context,
+    evidence: pairUp(context.evidence, passed, evidence, 0),
+    names: nameValues(context.names, params, args, 0)
+  };
+  bodyCode(inside, body);
+  return [...evidence, ...args];
+};
+
+constantCode: (Context, TExpr) => List<string> uses {Code, Out, Types, Abort}
+constantCode = (context, value) => {
+  tailExpr(context, value);
+  return [];
+};
+
+// one new temporary for each item
+temps: (string, List<string>) => List<string> uses Code
+temps = (prefix, items) => match items {
+  [] then []
+  [_, ...rest] then {
+    first = temp(prefix);
+    return [first, ...temps(prefix, rest)];
+  }
+};
+
+pairUp: (Map<string, string>, List<string>, List<string>, integer) => Map<string, string>
+pairUp = (table, names, values, at) => {
+  if (at >= length(names)) { return table; }
+  return pairUp(set(table, names[at], values[at]), names, values, at + 1);
+};
+
+nameValues: (Map<string, Binding>, List<string>, List<string>, integer) => Map<string, Binding>
+nameValues = (table, names, values, at) => {
+  if (at >= length(names)) { return table; }
+  return nameValues(set(table, names[at], Binding(Value, values[at])), names, values, at + 1);
+};
+
+// build one LLVM function; `action` fills it in and gives its parameters
+build<E>: (string, () => List<string> uses {Code, E}) => void uses {Out, E}
+build = (name, action) => {
+  mutable lines = [];
+  mutable slots = [];
+  mutable counter = 0;
+  mutable isOpen = true;
+  mutable unwinding = false;
+  try {
+    params = action();
+    body = finished(slots, lines, isOpen, unwinding);
+    emitDefinition(name, params, body);
+  } handle {
+    on Code.count do () => {
+      counter = counter + 1;
+      return resume(counter);
+    };
+    on Code.emit do (text) => {
+      lines = [...lines, "  " + text];
+      return resume();
+    };
+    on Code.enter do (text) => {
+      lines = [...lines, text + ":"];
+      isOpen = true;
+      return resume();
+    };
+    on Code.open do () => resume(isOpen);
+    on Code.close do () => {
+      isOpen = false;
+      return resume();
+    };
+    on Code.slot do (text) => {
+      slots = [...slots, text];
+      return resume();
+    };
+    on Code.unwinds do () => {
+      unwinding = true;
+      return resume();
+    };
+  }
+};
+
+finished: (List<string>, List<string>, boolean, boolean) => List<string>
+finished = (slots, lines, isOpen, unwinding) => {
+  return [...slots, ...lines, ...ending(isOpen), ...unwindBlock(unwinding)];
+};
+
+ending: (boolean) => List<string>
+ending = (isOpen) => {
+  if (isOpen) { return ["  unreachable"]; }
+  return [];
+};
+
+unwindBlock: (boolean) => List<string>
+unwindBlock = (unwinding) => {
+  if (unwinding) { return ["unwind:", "  ret i64 0"]; }
+  return [];
+};
+
+emitDefinition: (string, List<string>, List<string>) => void uses Out
+emitDefinition = (name, params, body) => {
+  Out.define("define internal tailcc i64 " + symbol(name) + "(" + parameters(params)
+    + ") {\nentry:\n" + join(body, "\n") + "\n}\n");
+};
+
+// ---- constants
+
+intern: (string) => string uses Out
+intern = (text) => match Out.interned(text) {
+  Some(index) then address("str." + number(index))
+  None        then newString(text)
+};
+
+newString: (string) => string uses Out
+newString = (text) => {
+  name = "str." + number(Out.intern(text));
+  size = number(length(text) + 1);
+  Out.global(symbol(name) + " = private constant { i64, [" + size + " x i8] } { i64 "
+    + number(length(text)) + ", [" + size + " x i8] c\"" + join(escaped(text, 0, []), "") + "\\00\" }");
+  return address(name);
+};
+
+escaped: (string, integer, List<string>) => List<string>
+escaped = (text, at, done) => {
+  if (at >= length(text)) { return done; }
+  return escaped(text, at + 1, [...done, escapedByte(text, at, byteAt(text, at))]);
+};
+
+escapedByte: (string, integer, integer) => string
+escapedByte = (text, at, byte) => {
+  if (byte >= 32 && byte < 127 && byte != 34 && byte != 92) { return slice(text, at, at + 1); }
+  return "\\" + hexDigit(byte / 16) + hexDigit(byte % 16);
+};
+
+hexDigit: (integer) => string
+hexDigit = (value) => slice("0123456789ABCDEF", value, value + 1);
+
+// a constant block of words, such as a function value with no captures
+cell: (string, List<string>) => string uses Out
+cell = (name, items) => {
+  if (!Out.made(name)) {
+    Out.mark(name);
+    Out.global(symbol(name) + " = private constant [" + number(length(items)) + " x i64] ["
+      + parameters(items) + "]");
+  }
+  return address(name);
+};
+
+argumentNames: (integer, integer) => List<string>
+argumentNames = (at, count) => {
+  if (at >= count) { return []; }
+  return ["%a" + number(at), ...argumentNames(at + 1, count)];
+};
+
+// a top-level function used as a value: it ignores its block
+functionValue: (ValueInfo) => string uses Out
+functionValue = (info) => {
+  name = info.id + "$value";
+  if (!Out.made(name)) {
+    args = argumentNames(0, length(passedOf(info.annotation)) + arityOf(info.annotation));
+    emitDefinition(name, ["%env", ...args], [
+      "  %r = musttail call tailcc i64 " + symbol(info.id) + "(" + parameters(args) + ")",
+      "  ret i64 %r"
+    ]);
+    Out.mark(name);
+  }
+  return cell(info.id + "$cell", [address(name)]);
+};
+
+fieldStores: (List<string>, integer) => List<string>
+fieldStores = (args, at) => {
+  if (at >= length(args)) { return []; }
+  field = "%f" + number(at);
+  return [
+    "  " + field + " = getelementptr i64, ptr %p, i64 " + number(at + 1),
+    "  store i64 " + args[at] + ", ptr " + field,
+    ...fieldStores(args, at + 1)
+  ];
+};
+
+caseValue: (integer, integer) => string uses Out
+caseValue = (tag, arity) => {
+  stem = "case" + number(tag) + "of" + number(arity);
+  name = stem + "$value";
+  if (!Out.made(name)) {
+    Out.mark(name);
+    args = argumentNames(0, arity);
+    emitDefinition(name, ["%env", ...args], [
+      "  %v = call i64 @ctrl_alloc(i64 " + number(8 * (arity + 1)) + ")",
+      "  %p = inttoptr i64 %v to ptr",
+      "  store i64 " + number(tag) + ", ptr %p",
+      ...fieldStores(args, 0),
+      "  ret i64 %v"
+    ]);
+  }
+  return cell(stem + "$cell", [address(name)]);
+};
+
+externalName: (string, string) => string
+externalName = (effectName, operation) => {
+  if (effectName == "system.Files") { return "ctrl_files_" + operation; }
+  return "ctrl_process_" + operation;
+};
+
+// the handler the runtime gives `main` for an external effect
+externalEvidence: (EffectInfo) => string uses Out
+externalEvidence = (declared) => {
+  handlers = externalOperations(declared, 0);
+  return cell(declared.id + "$handler", ["0", ...handlers]);
+};
+
+externalOperations: (EffectInfo, integer) => List<string> uses Out
+externalOperations = (declared, index) => {
+  if (index >= length(declared.operations)) { return []; }
+  found = filter(declared.operations, (one) => one.index == index);
+  first = externalOperation(declared.id, found[0]);
+  return [first, ...externalOperations(declared, index + 1)];
+};
+
+externalOperation: (string, OperationInfo) => string uses Out
+externalOperation = (effectName, operation) => {
+  name = effectName + "." + operation.name + "$external";
+  args = argumentNames(0, length(operation.params));
+  emitDefinition(name, ["%env", ...args], [
+    "  %r = call i64 @" + externalName(effectName, operation.name) + "(" + parameters(args) + ")",
+    "  ret i64 %r"
+  ]);
+  return cell(name + "$cell", [address(name)]);
+};
+
+// ---- instructions
+
+temp: (string) => string uses Code
+temp = (prefix) => "%" + prefix + number(Code.count());
+
+value: (string) => string uses Code
+value = (text) => {
+  name = temp("t");
+  Code.emit(name + " = " + text);
+  return name;
+};
+
+labels: (List<string>) => List<string> uses Code
+labels = (prefixes) => {
+  count = number(Code.count());
+  return map(prefixes, (prefix) => prefix + count);
+};
+
+jump: (string) => void uses Code
+jump = (target) => {
+  if (Code.open()) {
+    Code.emit("br label %" + target);
+    Code.close();
+  }
+};
+
+branch: (string, string, string) => void uses Code
+branch = (condition, yes, no) => {
+  Code.emit("br i1 " + condition + ", label %" + yes + ", label %" + no);
+  Code.close();
+};
+
+ret: (string) => void uses Code
+ret = (operand) => {
+  if (Code.open()) {
+    Code.emit("ret i64 " + operand);
+    Code.close();
+  }
+};
+
+// end the current block; anything emitted afterwards is unreachable
+stopWith: (string) => void uses Code
+stopWith = (instruction) => {
+  Code.emit(instruction);
+  Code.close();
+};
+
+resumeDead: () => void uses Code
+resumeDead = () => {
+  if (!Code.open()) {
+    dead = labels(["dead"]);
+    Code.enter(dead[0]);
+  }
+};
+
+runtime: (string, List<string>) => string uses Code
+runtime = (name, args) => value("call i64 @" + name + "(" + parameters(args) + ")");
+
+pointer: (string) => string uses Code
+pointer = (operand) => value("inttoptr i64 " + operand + " to ptr");
+
+fieldAddress: (string, integer) => string uses Code
+fieldAddress = (base, index) => {
+  target = pointer(base);
+  return value("getelementptr i64, ptr " + target + ", i64 " + number(index));
+};
+
+load: (string, integer) => string uses Code
+load = (base, index) => {
+  source = fieldAddress(base, index);
+  return value("load i64, ptr " + source);
+};
+
+store: (string, integer, string) => void uses Code
+store = (base, index, operand) => {
+  into = fieldAddress(base, index);
+  Code.emit("store i64 " + operand + ", ptr " + into);
+};
+
+storeAll: (string, List<string>, integer) => void uses Code
+storeAll = (base, items, index) => {
+  if (index < length(items)) {
+    store(base, index, items[index]);
+    storeAll(base, items, index + 1);
+  }
+};
+
+blockOf: (List<string>) => string uses Code
+blockOf = (items) => {
+  made = runtime("ctrl_alloc", [number(8 * length(items))]);
+  storeAll(made, items, 0);
+  return made;
+};
+
+resultSlot: () => string uses Code
+resultSlot = () => {
+  name = temp("slot");
+  Code.slot("  " + name + " = alloca i64");
+  return name;
+};
+
+checkUnwinding: () => void uses Code
+checkUnwinding = () => {
+  flag = value("load i64, ptr @ctrl_unwinding");
+  isSet = value("icmp ne i64 " + flag + ", 0");
+  carry = labels(["carry"]);
+  branch(isSet, "unwind", carry[0]);
+  Code.enter(carry[0]);
+  Code.unwinds();
+};
+
+// ---- calls
+
+callCode: (string, List<string>, boolean, boolean) => string uses Code
+callCode = (target, args, tail, effectful) => {
+  if (tail) {
+    result = value("musttail call tailcc i64 " + target + "(" + parameters(args) + ")");
+    ret(result);
+    return "0";
+  }
+  result = value("call tailcc i64 " + target + "(" + parameters(args) + ")");
+  if (effectful) { checkUnwinding(); }
+  return result;
+};
+
+callValue: (string, List<string>, boolean, boolean) => string uses Code
+callValue = (base, args, tail, effectful) => {
+  first = load(base, 0);
+  code = pointer(first);
+  return callCode(code, [base, ...args], tail, effectful);
+};
+
+// ---- which names a body mentions; the key "try" says it holds a `try`
+
+noted: (Map<string, boolean>, string) => Map<string, boolean>
+noted = (found, name) => set(found, name, true);
+
+freeExpr: (TExpr, Map<string, boolean>) => Map<string, boolean>
+freeExpr = (expr, found) => match expr {
+  TExpr(_, _, _, node) then freeNode(node, found)
+};
+
+freeList: (List<TExpr>, Map<string, boolean>) => Map<string, boolean>
+freeList = (items, found) => fold(items, found, (sofar, one) => freeExpr(one, sofar));
+
+freeNode: (TNode, Map<string, boolean>) => Map<string, boolean>
+freeNode = (node, found) => match node {
+  TLocal(name) then noted(found, name)
+  TResume(argument)  then freeOption(argument, found)
+  TBuiltin(_, args, _) then freeList(args, found)
+  TDirect(_, args, _, _) then freeList(args, found)
+  TClosureCall(callee, args, _, _) then freeList(args, freeExpr(callee, found))
+  TPerform(_, _, _, args) then freeList(args, found)
+  TField(record, _)  then freeExpr(record, found)
+  TIndex(items, index) then freeExpr(index, freeExpr(items, found))
+  TRecordValue(spread, values, _) then freeFields(values, freeOption(spread, found))
+  TListValue(items)  then freeItems(items, found)
+  TLambda(_, body, _) then freeBody(body, found)
+  TMatch(subject, arms) then freeArms(arms, freeExpr(subject, found))
+  TBinary(_, left, right, _) then freeExpr(right, freeExpr(left, found))
+  TNot(operand)      then freeExpr(operand, found)
+  TNegate(operand)   then freeExpr(operand, found)
+  TLiteral(operand)  then freeExpr(operand, found)
+  TConstruct(_, args) then freeList(args, found)
+  TInt(_) then found
+  TNum(_) then found
+  TStr(_) then found
+  TBool(_) then found
+  TFunctionRef(_) then found
+  TConstantRef(_) then found
+  TConstructValue(_, _) then found
+  TNullary(_) then found
+};
+
+freeOption: (Option<TExpr>, Map<string, boolean>) => Map<string, boolean>
+freeOption = (written, found) => match written {
+  Some(one) then freeExpr(one, found)
+  None      then found
+};
+
+freeFields: (List<TFieldValue>, Map<string, boolean>) => Map<string, boolean>
+freeFields = (values, found) => match values {
+  [] then found
+  [TFieldValue(_, one), ...rest] then freeFields(rest, freeExpr(one, found))
+};
+
+freeItems: (List<TItem>, Map<string, boolean>) => Map<string, boolean>
+freeItems = (items, found) => match items {
+  [] then found
+  [TItem(_, one), ...rest] then freeItems(rest, freeExpr(one, found))
+};
+
+freeArms: (List<TArm>, Map<string, boolean>) => Map<string, boolean>
+freeArms = (arms, found) => match arms {
+  [] then found
+  [TArm(_, _, body), ...rest] then freeArms(rest, freeBody(body, found))
+};
+
+freeBody: (TBody, Map<string, boolean>) => Map<string, boolean>
+freeBody = (body, found) => match body {
+  TExprBody(written) then freeExpr(written, found)
+  TBlockBody(code) then freeBlock(code, found)
+};
+
+freeBlock: (TBlock, Map<string, boolean>) => Map<string, boolean>
+freeBlock = (code, found) => match code {
+  TBlock(_, statements, _) then fold(statements, found, (sofar, one) => freeStatement(one, sofar))
+};
+
+freeStatement: (TStmt, Map<string, boolean>) => Map<string, boolean>
+freeStatement = (one, found) => match one {
+  TLet(_, name, written, _, assigns) then freeExpr(written, assigned(found, name, assigns))
+  TReturn(_, written) then freeOption(written, found)
+  TIf(_, condition, yes, otherwise) then freeElse(otherwise, freeBlock(yes, freeExpr(condition, found)))
+  TExprStmt(_, written) then freeExpr(written, found)
+  TTry(_, tried, clauses, _) then freeClauses(clauses, freeBlock(tried, noted(found, "try")))
+};
+
+assigned: (Map<string, boolean>, string, boolean) => Map<string, boolean>
+assigned = (found, name, assigns) => {
+  if (assigns) { return noted(found, name); }
+  return found;
+};
+
+freeElse: (TElse, Map<string, boolean>) => Map<string, boolean>
+freeElse = (otherwise, found) => match otherwise {
+  TNoElse then found
+  TElseIf(nested) then freeStatement(nested, found)
+  TElseBlock(code) then freeBlock(code, found)
+};
+
+freeClauses: (List<TClause>, Map<string, boolean>) => Map<string, boolean>
+freeClauses = (clauses, found) => match clauses {
+  [] then found
+  [TClause(_, _, _, _, _, body), ...rest] then freeClauses(rest, freeBody(body, found))
+};
+
+// ---- closures
+
+binding: (Context, string) => Binding
+binding = (context, name) => match get(context.names, name) {
+  Some(found) then found
+  None        then Binding(Value, "0")
+};
+
+read: (Context, string) => string uses Code
+read = (context, name) => readBinding(binding(context, name));
+
+readBinding: (Binding) => string uses Code
+readBinding = (found) => match found {
+  Binding(kind, operand) then match kind {
+    Value then operand
+    Box   then load(operand, 0)
+    Slot  then value("load i64, ptr " + operand)
+  }
+};
+
+// a copy of what a mutable holds now, unless it is shared
+capture: (Context, string, boolean) => Binding uses Code
+capture = (context, name, share) => match binding(context, name) {
+  Binding(kind, operand) then match kind {
+    Value then Binding(kind, operand)
+    Box   then shared(share, kind, operand)
+    Slot  then shared(share, kind, operand)
+  }
+};
+
+shared: (boolean, Kind, string) => Binding uses Code
+shared = (share, kind, operand) => {
+  if (share) { return Binding(kind, operand); }
+  copy = readBinding(Binding(kind, operand));
+  return Binding(Value, copy);
+};
+
+captureAll: (Context, List<string>, boolean) => List<Binding> uses Code
+captureAll = (context, names, share) => match names {
+  [] then []
+  [first, ...rest] then {
+    found = capture(context, first, share);
+    return [found, ...captureAll(context, rest, share)];
+  }
+};
+
+operandOf: (Binding) => string
+operandOf = (found) => match found {
+  Binding(_, operand) then operand
+};
+
+type Loaded: { names: Map<string, Binding>, evidence: Map<string, string> };
+
+loadNames: (string, List<string>, List<Binding>, integer, Map<string, Binding>) => Map<string, Binding> uses Code
+loadNames = (env, names, found, at, done) => {
+  if (at >= length(names)) { return done; }
+  loaded = load(env, at + 1);
+  next = set(done, names[at], rebound(found[at], loaded));
+  return loadNames(env, names, found, at + 1, next);
+};
+
+rebound: (Binding, string) => Binding
+rebound = (found, operand) => match found {
+  Binding(kind, _) then Binding(kind, operand)
+};
+
+loadEvidence: (string, List<string>, integer, integer, Map<string, string>) => Map<string, string> uses Code
+loadEvidence = (env, effects, at, index, done) => {
+  if (at >= length(effects)) { return done; }
+  loaded = load(env, index);
+  return loadEvidence(env, effects, at + 1, index + 1, set(done, effects[at], loaded));
+};
+
+// a function value made here; `action` fills in its body
+closure: (
+  Context, string, List<string>, List<string>, Map<string, boolean>, boolean,
+  (Context) => void uses {Code, Out, Types, Abort}
+) => string uses {Code, Out, Types, Abort}
+closure = (context, prefix, params, passed, mentioned, share, action) => {
+  name = context.name + "$" + prefix + "." + number(Out.fresh());
+  names = filter(keys(context.names), (one) => present(get(mentioned, one)));
+  found = captureAll(context, names, share);
+  outer = filter(keys(context.evidence), (one) => !contains(passed, one));
+  outerOperands = map(outer, (one) => lookup(context.evidence, one));
+  build(name, () => closureCode(context, name, params, passed, names, found, outer, action));
+  items = [address(name), ...map(found, operandOf), ...outerOperands];
+  if (length(items) == 1) { return cell(name + "$cell", items); }
+  return blockOf(items);
+};
+
+closureCode: (
+  Context, string, List<string>, List<string>, List<string>, List<Binding>, List<string>,
+  (Context) => void uses {Code, Out, Types, Abort}
+) => List<string> uses {Code, Out, Types, Abort}
+closureCode = (context, name, params, passed, names, found, outer, action) => {
+  env = temp("env");
+  evidence = temps("ev", passed);
+  own = pairUp(emptyMap(), passed, evidence, 0);
+  loadedNames = loadNames(env, names, found, 0, emptyMap());
+  loadedEvidence = loadEvidence(env, outer, 0, length(names) + 1, own);
+  args = temps("arg", params);
+  inside = {
+    ...context, name: name, evidence: loadedEvidence,
+    names: nameValues(loadedNames, params, args, 0)
+  };
+  action(inside);
+  return [env, ...evidence, ...args];
+};
+
+// make a function value take the handlers that `want` says it takes
+adapt: (Context, string, Type, Type, integer) => string uses {Code, Out, Types, Abort}
+adapt = (context, operand, have, want, line) => {
+  given = sortedNames(passedOf(Some(have)));
+  wanted = sortedNames(passedOf(Some(want)));
+  captured = filter(given, (one) => !contains(wanted, one));
+  checkHandledHere(context, captured, line);
+  name = "adapt." + number(Out.fresh());
+  arity = arityOf(Some(have));
+  build(name, () => adaptCode(given, wanted, captured, arity));
+  operands = map(captured, (one) => lookup(context.evidence, one));
+  return blockOf([address(name), operand, ...operands]);
+};
+
+checkHandledHere: (Context, List<string>, integer) => void uses Abort
+checkHandledHere = (context, effects, line) => match effects {
+  [] then {}
+  [first, ...rest] then {
+    match get(context.evidence, first) {
+      Some(_) then {}
+      None then { Abort.abort(context.path, line, shortNameOf(first, first) + " is not handled here"); }
+    };
+    checkHandledHere(context, rest, line);
+  }
+};
+
+shortNameOf: (string, string) => string
+shortNameOf = (whole, rest) => match dotAt(rest, 0) {
+  Some(at) then shortNameOf(whole, slice(rest, at + 1, length(rest)))
+  None     then rest
+};
+
+dotAt: (string, integer) => Option<integer>
+dotAt = (text, at) => {
+  if (at >= length(text)) { return None; }
+  if (byteAt(text, at) == 46) { return Some(at); }
+  return dotAt(text, at + 1);
+};
+
+counted: (integer) => List<string>
+counted = (count) => {
+  if (count == 0) { return []; }
+  return ["", ...counted(count - 1)];
+};
+
+adaptCode: (List<string>, List<string>, List<string>, integer) => List<string> uses Code
+adaptCode = (given, wanted, captured, arity) => {
+  env = temp("env");
+  evidence = temps("ev", wanted);
+  args = temps("arg", counted(arity));
+  original = load(env, 1);
+  held = loadEvidence(env, captured, 0, 2, emptyMap());
+  table = pairUp(held, wanted, evidence, 0);
+  passing = map(given, (one) => lookup(table, one));
+  callValue(original, [...passing, ...args], true, false);
+  return [env, ...evidence, ...args];
+};
+
+// ---- statements
+
+// the body of a function: everything it emits ends by returning
+bodyCode: (Context, TBody) => void uses {Code, Out, Types, Abort}
+bodyCode = (context, body) => match body {
+  TBlockBody(code) then {
+    blockCode(context, code, true);
+    ret("0");
+  }
+  TExprBody(written) then { tailExpr(context, written); }
+};
+
+tailExpr: (Context, TExpr) => void uses {Code, Out, Types, Abort}
+tailExpr = (context, written) => {
+  operand = expression(context, written, true);
+  ret(operand);
+};
+
+// with `tail`, what the last statement gives is what the function returns
+blockCode: (Context, TBlock, boolean) => void uses {Code, Out, Types, Abort}
+blockCode = (context, code, tail) => match code {
+  TBlock(_, statements, _) then { statementsFrom(context, statements, 0, tail); }
+};
+
+statementsFrom: (Context, List<TStmt>, integer, boolean) => void uses {Code, Out, Types, Abort}
+statementsFrom = (context, statements, at, tail) => {
+  if (at < length(statements)) {
+    resumeDead();
+    next = statementCode(context, statements[at], tail && at == length(statements) - 1);
+    statementsFrom(next, statements, at + 1, tail);
+  }
+};
+
+statementCode: (Context, TStmt, boolean) => Context uses {Code, Out, Types, Abort}
+statementCode = (context, node, tail) => match node {
+  TLet(_, name, written, isMutable, assigns) then letCode(context, name, written, isMutable, assigns)
+  TReturn(_, written) then returnCode(context, written)
+  TIf(_, condition, yes, otherwise) then ifStatement(context, condition, yes, otherwise, tail)
+  TExprStmt(_, written) then expressionStatement(context, written, tail)
+  TTry(_, tried, clauses, handled) then tryStatement(context, tried, clauses, handled)
+};
+
+returnCode: (Context, Option<TExpr>) => Context uses {Code, Out, Types, Abort}
+returnCode = (context, written) => {
+  match written {
+    Some(found) then { tailExpr(context, found); }
+    None then { ret("0"); }
+  };
+  return context;
+};
+
+expressionStatement: (Context, TExpr, boolean) => Context uses {Code, Out, Types, Abort}
+expressionStatement = (context, written, tail) => {
+  if (tail) {
+    tailExpr(context, written);
+  } else {
+    expression(context, written, false);
+  }
+  return context;
+};
+
+letCode: (Context, string, TExpr, boolean, boolean) => Context uses {Code, Out, Types, Abort}
+letCode = (context, name, written, isMutable, assigns) => {
+  operand = expression(context, written, false);
+  if (assigns) {
+    assignCode(binding(context, name), operand);
+    return context;
+  }
+  if (!isMutable) { return named(context, name, Binding(Value, operand)); }
+  if (context.boxes) {
+    box = blockOf([operand]);
+    return named(context, name, Binding(Box, box));
+  }
+  spot = resultSlot();
+  Code.emit("store i64 " + operand + ", ptr " + spot);
+  return named(context, name, Binding(Slot, spot));
+};
+
+named: (Context, string, Binding) => Context
+named = (context, name, found) => {
+  return { ...context, names: set(context.names, name, found) };
+};
+
+assignCode: (Binding, string) => void uses Code
+assignCode = (found, operand) => match found {
+  Binding(kind, target) then match kind {
+    Box   then { store(target, 0, operand); }
+    Slot  then { Code.emit("store i64 " + operand + ", ptr " + target); }
+    Value then { Code.emit("store i64 " + operand + ", ptr " + target); }
+  }
+};
+
+truth: (string) => string uses Code
+truth = (operand) => value("icmp ne i64 " + operand + ", 0");
+
+ifStatement: (Context, TExpr, TBlock, TElse, boolean) => Context uses {Code, Out, Types, Abort}
+ifStatement = (context, condition, yes, otherwise, tail) => {
+  ifCode(context, condition, yes, otherwise, tail);
+  return context;
+};
+
+ifCode: (Context, TExpr, TBlock, TElse, boolean) => void uses {Code, Out, Types, Abort}
+ifCode = (context, condition, yes, otherwise, tail) => {
+  tested = expression(context, condition, false);
+  isTrue = truth(tested);
+  made = labels(["then", "else", "done"]);
+  branch(isTrue, made[0], made[1]);
+  Code.enter(made[0]);
+  blockCode(context, yes, tail);
+  jump(made[2]);
+  Code.enter(made[1]);
+  elseCode(context, otherwise, tail);
+  jump(made[2]);
+  Code.enter(made[2]);
+};
+
+elseCode: (Context, TElse, boolean) => void uses {Code, Out, Types, Abort}
+elseCode = (context, otherwise, tail) => match otherwise {
+  TNoElse then {}
+  TElseIf(nested) then { statementCode(context, nested, tail); }
+  TElseBlock(code) then { blockCode(context, code, tail); }
+};
+
+clauseFor: (List<TClause>, string, integer) => List<TClause>
+clauseFor = (clauses, effectName, index) => match clauses {
+  [] then []
+  [first, ...rest] then match first {
+    TClause(_, owner, at, _, _, _) then
+      pickClause(owner == effectName && at == index, first, rest, effectName, index)
+  }
+};
+
+pickClause: (boolean, TClause, List<TClause>, string, integer) => List<TClause>
+pickClause = (found, first, rest, effectName, index) => {
+  if (found) { return [first]; }
+  return clauseFor(rest, effectName, index);
+};
+
+isFinalClause: (TClause) => boolean
+isFinalClause = (clause) => match clause {
+  TClause(_, _, _, isFinal, _, _) then isFinal
+};
+
+anyFinal: (List<TClause>) => boolean
+anyFinal = (clauses) => match clauses {
+  [] then false
+  [first, ...rest] then isFinalClause(first) || anyFinal(rest)
+};
+
+clauseValues: (Context, List<TClause>, string, integer) => List<string> uses {Code, Out, Types, Abort}
+clauseValues = (context, clauses, effectName, index) => match clauseFor(clauses, effectName, index) {
+  [] then []
+  [first, ..._] then {
+    made = clauseValue(context, first);
+    return [made, ...clauseValues(context, clauses, effectName, index + 1)];
+  }
+};
+
+clauseValue: (Context, TClause) => string uses {Code, Out, Types, Abort}
+clauseValue = (context, clause) => match clause {
+  TClause(_, _, _, _, params, body) then
+    closure(context, "clause", params, [], freeBody(body, emptyMap()), true,
+      (inner) => bodyCode(inner, body))
+};
+
+handlerBlocks: (Context, string, List<TClause>, List<string>, Map<string, string>) => Map<string, string> uses {Code, Out, Types, Abort}
+handlerBlocks = (context, token, clauses, handled, done) => match handled {
+  [] then done
+  [first, ...rest] then {
+    values = clauseValues(context, clauses, first, 0);
+    made = blockOf([token, ...values]);
+    return handlerBlocks(context, token, clauses, rest, set(done, first, made));
+  }
+};
+
+addAll: (Map<string, string>, List<string>, Map<string, string>) => Map<string, string>
+addAll = (table, names, source) => match names {
+  [] then table
+  [first, ...rest] then addAll(set(table, first, lookup(source, first)), rest, source)
+};
+
+// `try` is the last thing in a body, so its result is returned
+tryStatement: (Context, TBlock, List<TClause>, List<string>) => Context uses {Code, Out, Types, Abort}
+tryStatement = (context, tried, clauses, handled) => {
+  token = runtime("ctrl_alloc", ["8"]);
+  handlers = handlerBlocks(context, token, clauses, handled, emptyMap());
+  inside = { ...context, evidence: addAll(context.evidence, handled, handlers) };
+  if (!anyFinal(clauses)) {
+    blockCode(inside, tried, true);
+    ret("0");
+    return context;
+  }
+  guarded(inside, token, tried);
+  return context;
+};
+
+guarded: (Context, string, TBlock) => void uses {Code, Out, Types, Abort}
+guarded = (context, token, tried) => {
+  made = closure(context, "try", [], [], freeBlock(tried, emptyMap()), true,
+    (inner) => returning(inner, tried));
+  result = callValue(made, [], false, false);
+  flag = value("load i64, ptr @ctrl_unwinding");
+  isSet = value("icmp ne i64 " + flag + ", 0");
+  names = labels(["stopped", "normal", "caught"]);
+  branch(isSet, names[0], names[1]);
+  Code.enter(names[1]);
+  ret(result);
+  Code.enter(names[0]);
+  mine = value("icmp eq i64 " + flag + ", " + token);
+  branch(mine, names[2], "unwind");
+  Code.unwinds();
+  Code.enter(names[2]);
+  Code.emit("store i64 0, ptr @ctrl_unwinding");
+  answer = value("load i64, ptr @ctrl_value");
+  ret(answer);
+};
+
+returning: (Context, TBlock) => void uses {Code, Out, Types, Abort}
+returning = (context, code) => {
+  blockCode(context, code, true);
+  ret("0");
+};
+
+// ---- expressions
+
+// the operand holding the expression's value; with `tail`, this may emit the
+// return itself, as a tail call does
+expression: (Context, TExpr, boolean) => string uses {Code, Out, Types, Abort}
+expression = (context, expr, tail) => match expr {
+  TExpr(line, found, coercion, node) then match coercion {
+    None then nodeCode(context, line, found, node, tail)
+    Some(wanted) then coerced(context, line, found, node, wanted)
+  }
+};
+
+coerced: (Context, integer, Type, TNode, Coercion) => string uses {Code, Out, Types, Abort}
+coerced = (context, line, found, node, wanted) => match wanted {
+  Coercion(have, want) then {
+    operand = nodeCode(context, line, found, node, false);
+    resumeDead();
+    return adapt(context, operand, have, want, line);
+  }
+};
+
+expressions: (Context, List<TExpr>) => List<string> uses {Code, Out, Types, Abort}
+expressions = (context, items) => match items {
+  [] then []
+  [first, ...rest] then {
+    operand = expression(context, first, false);
+    return [operand, ...expressions(context, rest)];
+  }
+};
+
+numberLiteral: (string) => string uses {Code, Out}
+numberLiteral = (text) => {
+  written = intern(text);
+  return runtime("ctrl_number_literal", [written]);
+};
+
+integerOrNumber: (string, Type) => string uses {Code, Out, Types}
+integerOrNumber = (digits, found) => {
+  if (typeName(found) == "number") { return numberLiteral(digits); }
+  return digits;
+};
+
+flagText: (boolean) => string
+flagText = (flag) => {
+  if (flag) { return "1"; }
+  return "0";
+};
+
+evidenceFor: (Context, List<string>) => List<string>
+evidenceFor = (context, effects) => map(effects, (one) => lookup(context.evidence, one));
+
+nodeCode: (Context, integer, Type, TNode, boolean) => string uses {Code, Out, Types, Abort}
+nodeCode = (context, line, found, node, tail) => match node {
+  TInt(digits) then integerOrNumber(digits, found)
+  TNum(text) then numberLiteral(text)
+  TStr(text) then intern(text)
+  TBool(flag) then flagText(flag)
+  TLocal(name) then read(context, name)
+  TFunctionRef(id) then functionValue(valueInfo(context.world, id))
+  TConstantRef(id) then value("call tailcc i64 " + symbol(id) + "()")
+  TResume(argument) then resumeCode(context, argument, tail)
+  TBuiltin(name, args, about) then builtinCode(context, name, args, about)
+  TDirect(id, args, passed, effects) then directCall(context, id, args, passed, effects, tail)
+  TClosureCall(callee, args, passed, effects) then
+    closureCall(context, callee, args, passed, effects, tail)
+  TPerform(owner, index, isFinal, args) then perform(context, owner, index, isFinal, args, tail)
+  TField(record, offset) then fieldCode(context, record, offset)
+  TIndex(items, index) then indexCode(context, items, index)
+  TRecordValue(spread, values, layout) then recordCode(context, spread, values, layout)
+  TListValue(items) then listCode(context, items, "0")
+  TLambda(params, body, passed) then
+    closure(context, "lambda", params, passed, freeBody(body, emptyMap()), false,
+      (inner) => bodyCode(inner, body))
+  TMatch(subject, arms) then matchCode(context, subject, arms, tail)
+  TBinary(operator, left, right, operand) then binary(context, operator, left, right, operand)
+  TNot(operand) then notCode(context, operand)
+  TNegate(operand) then negate(context, operand, found)
+  TLiteral(operand) then expression(context, operand, false)
+  TConstructValue(tag, arity) then caseValue(tag, arity)
+  TNullary(tag) then cell("case." + number(tag), [number(tag)])
+  TConstruct(tag, args) then construct(context, tag, args)
+};
+
+resumeCode: (Context, Option<TExpr>, boolean) => string uses {Code, Out, Types, Abort}
+resumeCode = (context, argument, tail) => match argument {
+  Some(written) then expression(context, written, tail)
+  None then "0"
+};
+
+directCall: (Context, string, List<TExpr>, List<string>, Effects, boolean) => string uses {Code, Out, Types, Abort}
+directCall = (context, id, args, passed, effects, tail) => {
+  effectful = length(allEffects(effects)) > 0;
+  operands = expressions(context, args);
+  return callCode(symbol(id), [...evidenceFor(context, passed), ...operands], tail, effectful);
+};
+
+closureCall: (Context, TExpr, List<TExpr>, List<string>, Effects, boolean) => string uses {Code, Out, Types, Abort}
+closureCall = (context, callee, args, passed, effects, tail) => {
+  effectful = length(allEffects(effects)) > 0;
+  target = expression(context, callee, false);
+  operands = expressions(context, args);
+  return callValue(target, [...evidenceFor(context, passed), ...operands], tail, effectful);
+};
+
+perform: (Context, string, integer, boolean, List<TExpr>, boolean) => string uses {Code, Out, Types, Abort}
+perform = (context, owner, index, isFinal, args, tail) => {
+  handler = lookup(context.evidence, owner);
+  operands = expressions(context, args);
+  operation = load(handler, 1 + index);
+  if (!isFinal) { return callValue(operation, operands, tail, true); }
+  result = callValue(operation, operands, false, true);
+  token = load(handler, 0);
+  Code.emit("store i64 " + token + ", ptr @ctrl_unwinding");
+  Code.emit("store i64 " + result + ", ptr @ctrl_value");
+  stopWith("br label %unwind");
+  Code.unwinds();
+  resumeDead();
+  return "0";
+};
+
+builtinCode: (Context, string, List<TExpr>, Type) => string uses {Code, Out, Types, Abort}
+builtinCode = (context, name, args, about) => {
+  operands = expressions(context, args);
+  if (name == "byteAt") { return runtime("ctrl_string_byte_at", operands); }
+  if (name == "slice") { return runtime("ctrl_string_slice", operands); }
+  if (name == "join") { return runtime("ctrl_string_join", operands); }
+  if (name == "truncate") { return runtime("ctrl_truncate", operands); }
+  if (name == "length") { return runtime("ctrl_" + sequence(typeName(about)) + "_length", operands); }
+  if (name == "toString") { return runtime("ctrl_" + typeName(about) + "_to_string", operands); }
+  if (name == "toNumber") {
+    converted = value("sitofp i64 " + operands[0] + " to double");
+    return value("bitcast double " + converted + " to i64");
+  }
+  if (name == "emptyMap") { return "0"; }
+  if (name == "sum") { return runtime("ctrl_list_sum_" + typeName(about), operands); }
+  if (name == "contains") { return runtime("ctrl_list_contains", [...operands, equalityKind(about)]); }
+  if (name == "set" && typeName(about) == "List") { return runtime("ctrl_list_set", operands); }
+  if (name == "keys") { return runtime("ctrl_map_keys", operands); }
+  return runtime("ctrl_map_" + name, [...operands, keyKind(about)]);
+};
+
+sequence: (string) => string
+sequence = (kind) => {
+  if (kind == "string") { return "string"; }
+  return "list";
+};
+
+equalityKind: (Type) => string uses Types
+equalityKind = (found) => {
+  kind = typeName(found);
+  if (kind == "number") { return "1"; }
+  if (kind == "string") { return "2"; }
+  return "0";
+};
+
+keyKind: (Type) => string uses Types
+keyKind = (table) => match prune(table) {
+  TCon(_, args) then match args[0] {
+    ArgumentType(key) then equalityKind(key)
+    ArgumentEffects(_) then "0"
+  }
+  TVar(_) then "0"
+  TRigid(_) then "0"
+  TFun(_, _, _) then "0"
+  TRecord(_) then "0"
+};
+
+fieldCode: (Context, TExpr, integer) => string uses {Code, Out, Types, Abort}
+fieldCode = (context, record, offset) => {
+  operand = expression(context, record, false);
+  return load(operand, offset);
+};
+
+indexCode: (Context, TExpr, TExpr) => string uses {Code, Out, Types, Abort}
+indexCode = (context, items, index) => {
+  first = expression(context, items, false);
+  second = expression(context, index, false);
+  return runtime("ctrl_list_get", [first, second]);
+};
+
+givenValues: (Context, List<TFieldValue>, Map<string, string>) => Map<string, string> uses {Code, Out, Types, Abort}
+givenValues = (context, values, done) => match values {
+  [] then done
+  [TFieldValue(name, written), ...rest] then {
+    operand = expression(context, written, false);
+    return givenValues(context, rest, set(done, name, operand));
+  }
+};
+
+layoutWords: (Option<string>, Map<string, string>, List<string>, integer) => List<string> uses Code
+layoutWords = (base, given, layout, at) => {
+  if (at >= length(layout)) { return []; }
+  first = layoutWord(base, get(given, layout[at]), at);
+  return [first, ...layoutWords(base, given, layout, at + 1)];
+};
+
+layoutWord: (Option<string>, Option<string>, integer) => string uses Code
+layoutWord = (base, given, at) => match given {
+  Some(operand) then operand
+  None then match base {
+    Some(record) then load(record, at)
+    None then "0"
+  }
+};
+
+recordCode: (Context, Option<TExpr>, List<TFieldValue>, List<string>) => string uses {Code, Out, Types, Abort}
+recordCode = (context, spread, values, layout) => {
+  base = spreadOperand(context, spread);
+  given = givenValues(context, values, emptyMap());
+  items = layoutWords(base, given, layout, 0);
+  return blockOf(items);
+};
+
+spreadOperand: (Context, Option<TExpr>) => Option<string> uses {Code, Out, Types, Abort}
+spreadOperand = (context, spread) => match spread {
+  Some(written) then Some(expression(context, written, false))
+  None then None
+};
+
+listCode: (Context, List<TItem>, string) => string uses {Code, Out, Types, Abort}
+listCode = (context, items, sofar) => match items {
+  [] then sofar
+  [TItem(spread, written), ...rest] then {
+    operand = expression(context, written, false);
+    next = runtime(listStep(spread), [sofar, operand]);
+    return listCode(context, rest, next);
+  }
+};
+
+listStep: (boolean) => string
+listStep = (spread) => {
+  if (spread) { return "ctrl_list_concat"; }
+  return "ctrl_list_append";
+};
+
+construct: (Context, integer, List<TExpr>) => string uses {Code, Out, Types, Abort}
+construct = (context, tag, args) => {
+  operands = expressions(context, args);
+  return blockOf([number(tag), ...operands]);
+};
+
+notCode: (Context, TExpr) => string uses {Code, Out, Types, Abort}
+notCode = (context, operand) => {
+  found = expression(context, operand, false);
+  return value("xor i64 " + found + ", 1");
+};
+
+negate: (Context, TExpr, Type) => string uses {Code, Out, Types, Abort}
+negate = (context, operand, found) => {
+  first = expression(context, operand, false);
+  if (typeName(found) == "number") {
+    float = asDouble(first);
+    negated = value("fneg double " + float);
+    return value("bitcast double " + negated + " to i64");
+  }
+  return checked("ssub", "0", first);
+};
+
+asDouble: (string) => string uses Code
+asDouble = (operand) => value("bitcast i64 " + operand + " to double");
+
+checked: (string, string, string) => string uses Code
+checked = (operation, left, right) => {
+  pair = value("call { i64, i1 } @llvm." + operation + ".with.overflow.i64(i64 " + left + ", i64 " + right + ")");
+  result = value("extractvalue { i64, i1 } " + pair + ", 0");
+  bad = value("extractvalue { i64, i1 } " + pair + ", 1");
+  stopIf(bad, "ctrl_overflow");
+  return result;
+};
+
+stopIf: (string, string) => void uses Code
+stopIf = (condition, callee) => {
+  names = labels(["stop", "carry"]);
+  branch(condition, names[0], names[1]);
+  Code.enter(names[0]);
+  Code.emit("call void @" + callee + "()");
+  stopWith("unreachable");
+  Code.enter(names[1]);
+};
+
+binary: (Context, string, TExpr, TExpr, Type) => string uses {Code, Out, Types, Abort}
+binary = (context, operator, left, right, operand) => {
+  if (operator == "&&" || operator == "||") { return logical(context, operator, left, right); }
+  first = expression(context, left, false);
+  second = expression(context, right, false);
+  kind = typeName(operand);
+  if (isDeclared(kind, 0)) {
+    // a union without fields: the tags say which case
+    firstTag = load(first, 0);
+    secondTag = load(second, 0);
+    return integerOperator(operator, firstTag, secondTag);
+  }
+  if (kind == "string") { return stringOperator(operator, first, second); }
+  if (kind == "number") { return numberOperator(operator, first, second); }
+  return integerOperator(operator, first, second);
+};
+
+isDeclared: (string, integer) => boolean
+isDeclared = (name, at) => {
+  if (at >= length(name)) { return false; }
+  return byteAt(name, at) == 46 || isDeclared(name, at + 1);
+};
+
+logical: (Context, string, TExpr, TExpr) => string uses {Code, Out, Types, Abort}
+logical = (context, operator, left, right) => {
+  spot = resultSlot();
+  first = expression(context, left, false);
+  Code.emit("store i64 " + first + ", ptr " + spot);
+  names = labels(["more", "done"]);
+  condition = truth(first);
+  shortCircuit(operator, condition, names[0], names[1]);
+  Code.enter(names[0]);
+  second = expression(context, right, false);
+  Code.emit("store i64 " + second + ", ptr " + spot);
+  jump(names[1]);
+  Code.enter(names[1]);
+  return value("load i64, ptr " + spot);
+};
+
+shortCircuit: (string, string, string, string) => void uses Code
+shortCircuit = (operator, condition, more, done) => {
+  if (operator == "&&") {
+    branch(condition, more, done);
+  } else {
+    branch(condition, done, more);
+  }
+};
+
+stringOperator: (string, string, string) => string uses Code
+stringOperator = (operator, left, right) => {
+  if (operator == "+") { return runtime("ctrl_string_concat", [left, right]); }
+  same = runtime("ctrl_string_equal", [left, right]);
+  if (operator == "==") { return same; }
+  return value("xor i64 " + same + ", 1");
+};
+
+numberCompare: (string) => string
+numberCompare = (operator) => {
+  if (operator == "==") { return "oeq"; }
+  if (operator == "!=") { return "une"; }
+  if (operator == "<") { return "olt"; }
+  if (operator == "<=") { return "ole"; }
+  if (operator == ">") { return "ogt"; }
+  if (operator == ">=") { return "oge"; }
+  return "";
+};
+
+numberInstruction: (string) => string
+numberInstruction = (operator) => {
+  if (operator == "+") { return "fadd"; }
+  if (operator == "-") { return "fsub"; }
+  if (operator == "*") { return "fmul"; }
+  return "fdiv";
+};
+
+numberOperator: (string, string, string) => string uses Code
+numberOperator = (operator, left, right) => {
+  first = asDouble(left);
+  second = asDouble(right);
+  comparison = numberCompare(operator);
+  if (comparison != "") {
+    bit = value("fcmp " + comparison + " double " + first + ", " + second);
+    return value("zext i1 " + bit + " to i64");
+  }
+  result = value(numberInstruction(operator) + " double " + first + ", " + second);
+  return value("bitcast double " + result + " to i64");
+};
+
+integerCompare: (string) => string
+integerCompare = (operator) => {
+  if (operator == "==") { return "eq"; }
+  if (operator == "!=") { return "ne"; }
+  if (operator == "<") { return "slt"; }
+  if (operator == "<=") { return "sle"; }
+  if (operator == ">") { return "sgt"; }
+  if (operator == ">=") { return "sge"; }
+  return "";
+};
+
+overflowing: (string) => string
+overflowing = (operator) => {
+  if (operator == "+") { return "sadd"; }
+  if (operator == "-") { return "ssub"; }
+  if (operator == "*") { return "smul"; }
+  return "";
+};
+
+integerOperator: (string, string, string) => string uses Code
+integerOperator = (operator, left, right) => {
+  comparison = integerCompare(operator);
+  if (comparison != "") {
+    bit = value("icmp " + comparison + " i64 " + left + ", " + right);
+    return value("zext i1 " + bit + " to i64");
+  }
+  operation = overflowing(operator);
+  if (operation != "") { return checked(operation, left, right); }
+  isZero = value("icmp eq i64 " + right + ", 0");
+  stopIf(isZero, "ctrl_divide_by_zero");
+  minusOne = value("icmp eq i64 " + right + ", -1");
+  if (operator == "/") {
+    smallest = value("icmp eq i64 " + left + ", -9223372036854775808");
+    overflows = value("and i1 " + minusOne + ", " + smallest);
+    stopIf(overflows, "ctrl_overflow");
+    return value("sdiv i64 " + left + ", " + right);
+  }
+  // x % -1 is 0, and LLVM leaves the smallest integer % -1 undefined
+  divisor = value("select i1 " + minusOne + ", i64 1, i64 " + right);
+  return value("srem i64 " + left + ", " + divisor);
+};
+
+// ---- match
+
+matchCode: (Context, TExpr, List<TArm>, boolean) => string uses {Code, Out, Types, Abort}
+matchCode = (context, subject, arms, tail) => {
+  operand = expression(context, subject, false);
+  spot = matchSlot(tail);
+  done = labels(["matched"]);
+  reached = armsCode(context, operand, spot, done[0], arms, tail, false);
+  stopWith("unreachable");
+  if (!reached) { return "0"; }
+  Code.enter(done[0]);
+  return value("load i64, ptr " + spot);
+};
+
+matchSlot: (boolean) => string uses Code
+matchSlot = (tail) => {
+  if (tail) { return ""; }
+  return resultSlot();
+};
+
+armsCode: (Context, string, string, string, List<TArm>, boolean, boolean) => boolean uses {Code, Out, Types, Abort}
+armsCode = (context, subject, spot, done, arms, tail, reached) => match arms {
+  [] then reached
+  [TArm(_, shape, body), ...rest] then {
+    following = labels(["arm"]);
+    resumeDead();
+    inside = matching(context, shape, subject, following[0]);
+    result = armCode(inside, body, tail);
+    stored = finishArm(result, spot, done, tail);
+    Code.enter(following[0]);
+    return armsCode(context, subject, spot, done, rest, tail, reached || stored);
+  }
+};
+
+armCode: (Context, TBody, boolean) => string uses {Code, Out, Types, Abort}
+armCode = (context, body, tail) => match body {
+  TBlockBody(code) then blockResult(context, code, tail)
+  TExprBody(written) then expression(context, written, tail)
+};
+
+blockResult: (Context, TBlock, boolean) => string uses {Code, Out, Types, Abort}
+blockResult = (context, code, tail) => {
+  blockCode(context, code, tail);
+  return "0";
+};
+
+// whether the arm carries its value to the end of the match
+finishArm: (string, string, string, boolean) => boolean uses Code
+finishArm = (result, spot, done, tail) => {
+  if (!Code.open()) { return false; }
+  if (tail) {
+    ret(result);
+    return false;
+  }
+  Code.emit("store i64 " + result + ", ptr " + spot);
+  jump(done);
+  return true;
+};
+
+unless: (string, string) => void uses Code
+unless = (condition, otherwise) => {
+  carry = labels(["fits"]);
+  branch(condition, carry[0], otherwise);
+  Code.enter(carry[0]);
+};
+
+// jump to `otherwise` unless the value fits, binding the pattern's names
+matching: (Context, TPattern, string, string) => Context uses Code
+matching = (context, node, operand, otherwise) => match node {
+  TPAny then context
+  TPName(name) then named(context, name, Binding(Value, operand))
+  TPNil then matchNil(context, operand, otherwise)
+  TPCons(head, others) then matchCons(context, head, others, operand, otherwise)
+  TPCase(tag, siblings, args) then matchCase(context, tag, siblings, args, operand, otherwise)
+};
+
+matchNil: (Context, string, string) => Context uses Code
+matchNil = (context, operand, otherwise) => {
+  empty = value("icmp eq i64 " + operand + ", 0");
+  unless(empty, otherwise);
+  return context;
+};
+
+matchCons: (Context, TPattern, TPattern, string, string) => Context uses Code
+matchCons = (context, head, others, operand, otherwise) => {
+  full = truth(operand);
+  unless(full, otherwise);
+  first = matchPart(context, head, "ctrl_list_get", [operand, "0"], otherwise);
+  return matchPart(first, others, "ctrl_list_tail", [operand], otherwise);
+};
+
+isWild: (TPattern) => boolean
+isWild = (node) => match node {
+  TPAny then true
+  TPName(_) then false
+  TPNil then false
+  TPCons(_, _) then false
+  TPCase(_, _, _) then false
+};
+
+matchPart: (Context, TPattern, string, List<string>, string) => Context uses Code
+matchPart = (context, node, name, args, otherwise) => {
+  if (isWild(node)) { return context; }
+  part = runtime(name, args);
+  return matching(context, node, part, otherwise);
+};
+
+matchCase: (Context, integer, integer, List<TPattern>, string, string) => Context uses Code
+matchCase = (context, tag, siblings, args, operand, otherwise) => {
+  if (siblings > 1) {
+    found = load(operand, 0);
+    same = value("icmp eq i64 " + found + ", " + number(tag));
+    unless(same, otherwise);
+  }
+  return matchFields(context, args, operand, otherwise, 0);
+};
+
+matchFields: (Context, List<TPattern>, string, string, integer) => Context uses Code
+matchFields = (context, args, operand, otherwise, at) => {
+  if (at >= length(args)) { return context; }
+  next = matchField(context, args[at], operand, otherwise, at);
+  return matchFields(next, args, operand, otherwise, at + 1);
+};
+
+matchField: (Context, TPattern, string, string, integer) => Context uses Code
+matchField = (context, node, operand, otherwise, at) => {
+  if (isWild(node)) { return context; }
+  part = load(operand, at + 1);
+  return matching(context, node, part, otherwise);
+};

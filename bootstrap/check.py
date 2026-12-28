@@ -323,7 +323,7 @@ class Checker:
                         elif is_tail and last:
                             tail(arm.body)
                         elif calls_resume(arm.body):
-                            body.fail(node.statements[position + 1].line, later)
+                            body.fail(node.statements[position if last else position + 1].line, later)
                 elif isinstance(statement, s.ExprStmt) and is_tail and last:
                     tail(statement.value)
                 elif calls_resume(statement):

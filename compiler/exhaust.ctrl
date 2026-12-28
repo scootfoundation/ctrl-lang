@@ -1,0 +1,155 @@
+pure module exhaust exports { Shape, AnyShape, CaseShape, Sibling, useful, render };
+
+// Which values do a list of patterns miss? (Maranget's usefulness algorithm.)
+
+type Sibling: { name: string, arity: integer };
+
+// anything, or a case with its arguments and every case the type has
+type Shape = AnyShape | CaseShape(string, List<Shape>, List<Sibling>);
+
+// a value matching `vector` that no row matches, if there is one
+useful: (List<List<Shape>>, List<Shape>) => Option<List<Shape>>
+useful = (rows, vector) => match vector {
+  [] then emptyWhenNoRows(length(rows))
+  [head, ...rest] then match head {
+    CaseShape(name, args, siblings) then
+      rebuild(useful(specialise(rows, name, length(args)), [...args, ...rest]), name, length(args), siblings)
+    AnyShape then usefulAny(rows, rest)
+  }
+};
+
+emptyWhenNoRows: (integer) => Option<List<Shape>>
+emptyWhenNoRows = (rows) => {
+  if (rows > 0) { return None; }
+  return Some([]);
+};
+
+rebuild: (Option<List<Shape>>, string, integer, List<Sibling>) => Option<List<Shape>>
+rebuild = (found, name, arity, siblings) => match found {
+  None then None
+  Some(values) then
+    Some([CaseShape(name, take(values, 0, arity), siblings), ...drop(values, arity)])
+};
+
+take: (List<Shape>, integer, integer) => List<Shape>
+take = (values, at, count) => {
+  if (at >= count) { return []; }
+  return [values[at], ...take(values, at + 1, count)];
+};
+
+drop: (List<Shape>, integer) => List<Shape>
+drop = (values, count) => {
+  if (count >= length(values)) { return []; }
+  return [values[count], ...drop(values, count + 1)];
+};
+
+usefulAny: (List<List<Shape>>, List<Shape>) => Option<List<Shape>>
+usefulAny = (rows, rest) => {
+  seen = fold(rows, emptyMap(), (found, row) => noteHead(found, row));
+  siblings = siblingsOf(rows);
+  if (length(siblings) > 0 && length(keys(seen)) == length(siblings)) {
+    return tryEach(rows, rest, siblings, 0);
+  }
+  found = useful(defaultRows(rows), rest);
+  return match found {
+    None then None
+    Some(values) then Some([missing(seen, siblings), ...values])
+  };
+};
+
+noteHead: (Map<string, boolean>, List<Shape>) => Map<string, boolean>
+noteHead = (found, row) => match row {
+  [] then found
+  [head, ..._] then match head {
+    CaseShape(name, _, _) then set(found, name, true)
+    AnyShape then found
+  }
+};
+
+siblingsOf: (List<List<Shape>>) => List<Sibling>
+siblingsOf = (rows) => match rows {
+  [] then []
+  [row, ...rest] then match row {
+    [] then siblingsOf(rest)
+    [head, ..._] then match head {
+      CaseShape(_, _, siblings) then siblings
+      AnyShape then siblingsOf(rest)
+    }
+  }
+};
+
+tryEach: (List<List<Shape>>, List<Shape>, List<Sibling>, integer) => Option<List<Shape>>
+tryEach = (rows, rest, siblings, at) => {
+  if (at >= length(siblings)) { return None; }
+  one = siblings[at];
+  found = useful(specialise(rows, one.name, one.arity), [...anything(one.arity), ...rest]);
+  return match found {
+    Some(values) then rebuild(Some(values), one.name, one.arity, siblings)
+    None then tryEach(rows, rest, siblings, at + 1)
+  };
+};
+
+defaultRows: (List<List<Shape>>) => List<List<Shape>>
+defaultRows = (rows) => match rows {
+  [] then []
+  [row, ...others] then match row {
+    [] then defaultRows(others)
+    [head, ...tail] then match head {
+      AnyShape then [tail, ...defaultRows(others)]
+      CaseShape(_, _, _) then defaultRows(others)
+    }
+  }
+};
+
+missing: (Map<string, boolean>, List<Sibling>) => Shape
+missing = (seen, siblings) => match siblings {
+  [] then AnyShape
+  [_, ..._] then firstMissing(seen, siblings, siblings)
+};
+
+firstMissing: (Map<string, boolean>, List<Sibling>, List<Sibling>) => Shape
+firstMissing = (seen, rest, siblings) => match rest {
+  [] then AnyShape
+  [one, ...others] then match get(seen, one.name) {
+    Some(_) then firstMissing(seen, others, siblings)
+    None then CaseShape(one.name, anything(one.arity), siblings)
+  }
+};
+
+anything: (integer) => List<Shape>
+anything = (count) => {
+  if (count == 0) { return []; }
+  return [AnyShape, ...anything(count - 1)];
+};
+
+specialise: (List<List<Shape>>, string, integer) => List<List<Shape>>
+specialise = (rows, name, arity) => match rows {
+  [] then []
+  [row, ...others] then match row {
+    [] then specialise(others, name, arity)
+    [head, ...tail] then match head {
+      AnyShape then [[...anything(arity), ...tail], ...specialise(others, name, arity)]
+      CaseShape(other, args, _) then
+        matching(other == name, [...args, ...tail], specialise(others, name, arity))
+    }
+  }
+};
+
+matching: (boolean, List<Shape>, List<List<Shape>>) => List<List<Shape>>
+matching = (same, row, others) => {
+  if (same) { return [row, ...others]; }
+  return others;
+};
+
+render: (Shape) => string
+render = (shape) => match shape {
+  AnyShape then "_"
+  CaseShape(name, args, _) then renderCase(name, args)
+};
+
+renderCase: (string, List<Shape>) => string
+renderCase = (name, args) => {
+  if (name == "::") { return "[" + render(args[0]) + ", ..." + render(args[1]) + "]"; }
+  if (length(args) == 0) { return name; }
+  return name + "(" + join(map(args, render), ", ") + ")";
+};
