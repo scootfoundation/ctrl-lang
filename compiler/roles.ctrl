@@ -8,7 +8,7 @@ shell module roles exports { checkImports, checkExports, ExportedType };
 
 import { Type, Effects, Argument, Field } from module shapes;
 import { Types, prune } from module types;
-import { Name, Import, TypeExpr, FieldType, TypeBody } from module syntax;
+import { Name, Import, TypeExpr, Use, FieldType, TypeBody } from module syntax;
 import { Abort, World, Scope, TypeInfo, CaseInfo, casesOf } from module world;
 import { shortName } from module util;
 
@@ -129,15 +129,15 @@ writtenIn = (types, params) => match types {
   }
 };
 
-namedUse: (List<Name>, List<string>, List<TypeExpr>) => Option<string>
+namedUse: (List<Use>, List<string>, List<TypeExpr>) => Option<string>
 namedUse = (used, params, inside) => match used {
   [] then writtenIn(inside, params)
   [first, ...rest] then match first {
-    Name(_, name) then otherName(contains(params, name), name, rest, params, inside)
+    Use(_, name, args) then otherName(contains(params, name), name, rest, params, [...args, ...inside])
   }
 };
 
-otherName: (boolean, string, List<Name>, List<string>, List<TypeExpr>) => Option<string>
+otherName: (boolean, string, List<Use>, List<string>, List<TypeExpr>) => Option<string>
 otherName = (isParameter, name, rest, params, inside) => {
   if (isParameter) { return namedUse(rest, params, inside); }
   return Some(name);
@@ -224,7 +224,7 @@ firstIn = (world, types, seen) => match types {
 // effects written by name have the name of their module in front
 named: (Effects) => Option<string>
 named = (effects) => match effects {
-  Effects(passed, held, _) then firstDotted([...passed, ...held])
+  Effects(passed, held, _, _) then firstDotted([...passed, ...held])
 };
 
 firstDotted: (List<string>) => Option<string>

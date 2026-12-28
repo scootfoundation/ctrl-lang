@@ -34,7 +34,7 @@ type TNode = TInt(string)
   | TBuiltin(string, List<TExpr>, Type)
   | TDirect(string, List<Type>, List<TExpr>, List<string>, Effects)
   | TClosureCall(TExpr, List<TExpr>, List<string>, Effects)
-  | TPerform(string, integer, boolean, List<TExpr>)
+  | TPerform(string, integer, boolean, List<TExpr>, List<Type>)
   | TField(TExpr, integer)
   | TIndex(TExpr, TExpr)
   | TRecordValue(Option<TExpr>, List<TFieldValue>, List<string>)
@@ -71,8 +71,8 @@ type TStmt = TLet(integer, string, TExpr, boolean, boolean)
 type TBlock = TBlock(integer, List<TStmt>, boolean);
 type TElse = TNoElse | TElseIf(TStmt) | TElseBlock(TBlock);
 // line, effect, operation index, kind, whether it only ends by resuming,
-// parameters, body
-type TClause = TClause(integer, string, integer, string, boolean, List<string>, TBody);
+// parameters, body, what the parameters are and what `resume` is given
+type TClause = TClause(integer, string, integer, string, boolean, List<string>, TBody, List<Type>, Type);
 type TArm = TArm(integer, TPattern, TBody);
 type TPattern = TPAny
   | TPName(string, Type)

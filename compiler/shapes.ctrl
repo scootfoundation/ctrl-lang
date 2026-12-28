@@ -1,5 +1,6 @@
 pure module shapes exports {
   Type, TVar, TCon, TRigid, TFun, TRecord, Argument, ArgumentType, ArgumentEffects, Effects,
+  EffectArgs,
   Field, VarState
 };
 
@@ -7,7 +8,10 @@ pure module shapes exports {
 
 // An effect set on a function type: names written in the type (`passed`), names
 // from a type parameter (`held`), and unknowns for a parameter (`metas`).
-type Effects = Effects(List<string>, List<string>, List<integer>);
+// The last part has the types given to effects that take parameters, for those
+// whose handlers are passed. An effect only accounted for needs none.
+type Effects = Effects(List<string>, List<string>, List<integer>, List<EffectArgs>);
+type EffectArgs = EffectArgs(string, List<Type>);
 
 type Type = TVar(integer)
   | TCon(string, List<Argument>)

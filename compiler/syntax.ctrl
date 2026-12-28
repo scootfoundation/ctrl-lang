@@ -1,5 +1,5 @@
 pure module syntax exports {
-  Name, TypeExpr, TypeName, TypeFunction, TypeRecord, FieldType,
+  Name, TypeExpr, Use, TypeName, TypeFunction, TypeRecord, FieldType,
   Expr, Node, IntLit, NumLit, StrLit, BoolLit, VarRef, ResumeRef, SpreadArg, IsExpr, DecodeExpr, Construct, Perform,
   CallExpr, FieldExpr, IndexExpr, RecordExpr, ListExpr, LambdaExpr, MatchExpr, BinaryExpr,
   UnaryExpr, FieldValue, Item, Body, ExprBody, BlockBody, Block, Arm,
@@ -14,8 +14,10 @@ pure module syntax exports {
 type Name = Name(integer, string);
 
 type TypeExpr = TypeName(integer, string, List<TypeExpr>)
-  | TypeFunction(integer, List<TypeExpr>, TypeExpr, List<Name>)
+  | TypeFunction(integer, List<TypeExpr>, TypeExpr, List<Use>)
   | TypeRecord(integer, List<FieldType>);
+// an entry of a `uses` list: an effect and the types given to it
+type Use = Use(integer, string, List<TypeExpr>);
 type FieldType = FieldType(string, TypeExpr);
 
 type Expr = Expr(integer, Node);
@@ -59,11 +61,11 @@ type PatternKind = PWild | PName(string) | PCase(string, List<Pattern>) | PNil |
 
 // line, name, type parameters, type line, value, the value's line
 type Decl = TypeDecl(integer, string, List<string>, TypeBody)
-  | EffectDecl(integer, string, List<Operation>, boolean)
+  | EffectDecl(integer, string, List<string>, List<Operation>, boolean)
   | ValueDecl(integer, string, List<string>, Option<TypeExpr>, Expr, integer);
 type TypeBody = Cases(List<CaseDecl>) | Alias(TypeExpr) | Refined(TypeExpr, Name);
 type CaseDecl = CaseDecl(integer, string, List<TypeExpr>);
-type Operation = Operation(integer, string, string, TypeExpr);
+type Operation = Operation(integer, string, string, List<string>, TypeExpr);
 
 type Import = Import(integer, List<Name>, string);
 // line, role, name, exports, imports, declarations

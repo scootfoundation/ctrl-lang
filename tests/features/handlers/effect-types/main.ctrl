@@ -1,0 +1,32 @@
+shell module main exports { main };
+
+import { Process } from module system;
+import { State, stateful } from module state;
+
+main: () => void uses Process
+main = () => {
+  Process.print(toString(stateful(0, () => count(1000))) + "\n");
+  Process.print(stateful("a", () => grow(3)) + "\n");
+  items = stateful(["x"], () => {
+    State.put([...State.get(), "y"]);
+    map([1, 2], (n) => State.put([...State.get(), toString(n)]));
+    return State.get();
+  });
+  Process.print(join(items, ",") + "\n");
+  // one inside another: the inner handler has its own type
+  Process.print(stateful(5, () => stateful("in", () => State.get() + "ner")) + "\n");
+};
+
+count: (integer) => integer uses State<integer>
+count = (left) => {
+  if (left == 0) { return State.get(); }
+  State.put(State.get() + 1);
+  return count(left - 1);
+};
+
+grow: (integer) => string uses State<string>
+grow = (left) => {
+  if (left == 0) { return State.get(); }
+  State.put(State.get() + "b");
+  return grow(left - 1);
+};

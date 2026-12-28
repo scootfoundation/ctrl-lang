@@ -191,3 +191,91 @@ A value that holds a `once` function, such as a list of paused tasks, also runs 
 ## Effects of functions passed in
 
 A type parameter can stand for effects, as `E` does above. `map`, `filter`, `fold` and `all` are written this way, so the function you give them may perform effects.
+
+## Effects with type parameters
+
+An effect can take types, so that one declaration and one handler serve any of them. A `uses` list names the types: `uses State<integer>`. Each `try` gives the effects it handles types of their own.
+
+```typescript
+shell module state exports { State, stateful };
+
+effect State<S> {
+  query get: () => S;
+  mutation put: (S) => void;
+}
+
+stateful<S, A, E>: (S, () => A uses {State<S>, E}) => A uses E
+stateful = (initial, action) => {
+  mutable current = initial;
+  try {
+    return action();
+  } handle {
+    on State.get do () => resume(current);
+    on State.put do (next) => {
+      current = next;
+      return resume();
+    };
+  }
+};
+```
+
+```typescript
+shell module main exports { main };
+
+import { Process } from module system;
+import { State, stateful } from module state;
+
+count: (integer) => integer uses State<integer>
+count = (left) => {
+  if (left == 0) { return State.get(); }
+  State.put(State.get() + 1);
+  return count(left - 1);
+};
+
+greet: () => string uses State<string>
+greet = () => {
+  State.put(State.get() + "!");
+  return State.get();
+};
+
+main: () => void uses Process
+main = () => {
+  Process.print(toString(stateful(0, () => count(3))) + "\n");
+  Process.print(stateful("hello", () => greet()) + "\n");
+};
+```
+
+```text
+3
+hello!
+```
+
+## Operations with type parameters
+
+An operation can take types of its own. Each place that performs it chooses them, and the clause has to work for any.
+
+```typescript
+shell module main exports { main };
+
+import { Process } from module system;
+
+effect Choose { query pick<T>: (T, T) => T; }
+
+report: () => string uses Choose
+report = () => Choose.pick("tea", "coffee") + " x " + toString(Choose.pick(1, 2));
+
+main: () => void uses Process
+main = () => {
+  try {
+    Process.print(report() + "\n");
+  } handle {
+    on Choose.pick do (first, second) => resume(second);
+  }
+};
+```
+
+```text
+coffee x 2
+```
+
+The clause cannot look inside a `T`: it can pass it on, store it in a list or give it back. It has to end by calling `resume`, unless the operation is `final`.

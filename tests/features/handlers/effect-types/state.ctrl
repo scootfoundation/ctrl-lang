@@ -1,0 +1,20 @@
+shell module state exports { State, stateful };
+
+effect State<S> {
+  query get: () => S;
+  mutation put: (S) => void;
+}
+
+stateful<S, A, E>: (S, () => A uses {State<S>, E}) => A uses E
+stateful = (initial, action) => {
+  mutable current = initial;
+  try {
+    return action();
+  } handle {
+    on State.get do () => resume(current);
+    on State.put do (next) => {
+      current = next;
+      return resume();
+    };
+  }
+};

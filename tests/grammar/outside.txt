@@ -17,9 +17,7 @@ model model module browser exports { World, rightResults, savedIsTrue };
 onRelease shell module sockets exports { Socket, Network };
 
 # Type parameters on effects and operations
-< shell module heap exports { Heap };
-< shell module native/memory exports { Raw };
-< shell module browser exports { App, Browser, Fetch };
+h shell module heap exports { Heap };
 
 # Type lines with no definition
 : shell module main exports { main };

@@ -1,0 +1,12 @@
+shell module main exports { main };
+
+effect Pick { query first<T>: (T, T) => T; }
+
+main: () => void
+main = () => {
+  try {
+    x = Pick.first(1, 2);
+  } handle {
+    on Pick.first do (a, b) => { c = resume(a); };   // error: has to end by resuming
+  }
+};

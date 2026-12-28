@@ -7,12 +7,12 @@ shell module world exports {
 // Module-level names and written types.
 
 import { union, sortedNames, plural, number } from module util;
-import { Type, Effects, Field, Argument } from module shapes;
+import { Type, Effects, EffectArgs, Field, Argument } from module shapes;
 import {
-  Types, integerType, numberType, booleanType, stringType, voidType, neverType, listOf, noEffects, onlyPassed, onlyHeld, typeName, isNever, allEffects, substitute, keyNames, onceOf, isArrow, restOf, rangeType, refinedType
+  Types, integerType, numberType, booleanType, stringType, voidType, neverType, listOf, noEffects, onlyPassed, onlyHeld, passedWith, argsFor, argsOf, typeName, isNever, allEffects, substitute, keyNames, onceOf, isArrow, restOf, rangeType, refinedType
 } from module types;
 import {
-  Name, TypeExpr, FieldType, Expr, Decl, TypeBody, CaseDecl, Operation, Import, Module, Node
+  Name, TypeExpr, Use, FieldType, Expr, Decl, TypeBody, CaseDecl, Operation, Import, Module, Node
 } from module syntax;
 
 // a compile error: file, line, message
@@ -24,10 +24,10 @@ type TypeInfo: {
   id: string, home: string, line: integer, name: string, params: List<string>, body: TypeBody
 };
 type OperationInfo: {
-  name: string, index: integer, kind: string, params: List<Type>, result: Type
+  name: string, index: integer, kind: string, typeParams: List<string>, params: List<Type>, result: Type
 };
 type EffectInfo: {
-  id: string, name: string, isExternal: boolean, operations: List<OperationInfo>
+  id: string, name: string, params: List<string>, isExternal: boolean, operations: List<OperationInfo>
 };
 type ValueInfo: {
   id: string, name: string, home: string, line: integer, value: Expr, valueLine: integer,
@@ -192,7 +192,7 @@ effectNames = (world, scope, written, visiting) => match written {
   TypeRecord(_, fields) then fold(fields, [], (found, one) => match one {
     FieldType(_, inner) then [...found, ...effectNames(world, scope, inner, visiting)]
   })
-  TypeFunction(_, params, result, used) then fold([...params, result], map(used, textOf), (found, inner) =>
+  TypeFunction(_, params, result, used) then fold([...params, result, ...usedArgs(used, 0)], map(used, useName), (found, inner) =>
     [...found, ...effectNames(world, scope, inner, visiting)])
   TypeName(_, name, args) then effectArguments(world, scope, kindsOfName(world, scope, name, visiting), args, 0, visiting)
 };
@@ -216,6 +216,19 @@ effectArguments = (world, scope, kinds, args, at, visiting) => {
     };
   }
   return [...effectNames(world, scope, arg, visiting), ...rest];
+};
+
+useName: (Use) => string
+useName = (one) => match one {
+  Use(_, name, _) then name
+};
+
+usedArgs: (List<Use>, integer) => List<TypeExpr>
+usedArgs = (used, at) => {
+  if (at >= length(used)) { return []; }
+  return match used[at] {
+    Use(_, _, args) then [...args, ...usedArgs(used, at + 1)]
+  };
 };
 
 textOf: (Name) => string
@@ -260,9 +273,9 @@ givenOnce = (scope, line, names, name) => {
   return true;
 };
 
-resolveFunction: (World, Scope, List<TypeExpr>, TypeExpr, List<Name>, Map<string, Parameter>, List<string>) => Type uses {Types, Abort}
+resolveFunction: (World, Scope, List<TypeExpr>, TypeExpr, List<Use>, Map<string, Parameter>, List<string>) => Type uses {Types, Abort}
 resolveFunction = (world, scope, takes, result, used, params, busy) => {
-  effects = resolveUses(world, scope, used, params, noEffects);
+  effects = resolveUses(world, scope, used, params, busy, noEffects);
   restOnlyLast(scope, takes, 0);
   resolved = map(takes, (one) => resolve(world, scope, one, params, busy));
   return TFun(resolved, resolve(world, scope, result, params, busy), effects);
@@ -282,33 +295,62 @@ restOnlyLast = (scope, takes, at) => {
   restOnlyLast(scope, takes, at + 1);
 };
 
-resolveUses: (World, Scope, List<Name>, Map<string, Parameter>, Effects) => Effects uses Abort
-resolveUses = (world, scope, used, params, done) => match used {
+resolveUses: (World, Scope, List<Use>, Map<string, Parameter>, List<string>, Effects) => Effects uses {Types, Abort}
+resolveUses = (world, scope, used, params, busy, done) => match used {
   [] then done
-  [Name(line, name), ...rest] then
-    resolveUses(world, scope, rest, params, withUse(scope, line, name, get(params, name), done))
+  [Use(line, name, args), ...rest] then {
+    one = resolveUse(world, scope, line, name, args, params, busy);
+    if (namedTwice(done, one)) { Abort.abort(scope.path, line, name + " is listed twice"); }
+    return resolveUses(world, scope, rest, params, busy, joinEffects(done, one));
+  }
 };
 
-withUse: (Scope, integer, string, Option<Parameter>, Effects) => Effects uses Abort
-withUse = (scope, line, name, parameter, done) => {
-  match parameter {
+given: (Option<List<Type>>) => boolean
+given = (found) => match found {
+  Some(_) then true
+  None    then false
+};
+
+// an effect with parameters can only be listed once, with one choice of types
+namedTwice: (Effects, Effects) => boolean
+namedTwice = (done, one) => match argsOf(one) {
+  [] then false
+  [EffectArgs(id, _), ..._] then given(argsFor(argsOf(done), id))
+};
+
+resolveUse: (World, Scope, integer, string, List<TypeExpr>, Map<string, Parameter>, List<string>) => Effects uses {Types, Abort}
+resolveUse = (world, scope, line, name, args, params, busy) => {
+  match get(params, name) {
     Some(found) then match found {
-      EffectParameter(given) then { return joinEffects(done, given); }
-      RigidParameter         then {}
+      EffectParameter(given) then {
+        if (length(args) > 0) { Abort.abort(scope.path, line, name + " takes no types"); }
+        return given;
+      }
+      RigidParameter then {}
     }
     None then {}
   };
   return match get(scope.visible.effects, name) {
-    Some(id) then joinEffects(done, onlyPassed([id]))
+    Some(id) then usedEffect(world, scope, line, effectInfo(world, id), args, params, busy)
     None     then Abort.abort(scope.path, line, name + " is not defined")
   };
 };
 
+usedEffect: (World, Scope, integer, EffectInfo, List<TypeExpr>, Map<string, Parameter>, List<string>) => Effects uses {Types, Abort}
+usedEffect = (world, scope, line, declared, args, params, busy) => {
+  count = length(declared.params);
+  if (length(args) != count) {
+    Abort.abort(scope.path, line, declared.name + " takes " + number(count) + " type" + plural(count));
+  }
+  if (count == 0) { return onlyPassed([declared.id]); }
+  return passedWith(declared.id, map(args, (one) => resolve(world, scope, one, params, busy)));
+};
+
 joinEffects: (Effects, Effects) => Effects
 joinEffects = (first, second) => match first {
-  Effects(passed, held, metas) then match second {
-    Effects(morePassed, moreHeld, _) then
-      Effects(union(passed, morePassed), union(held, moreHeld), metas)
+  Effects(passed, held, metas, args) then match second {
+    Effects(morePassed, moreHeld, _, moreArgs) then
+      Effects(union(passed, morePassed), union(held, moreHeld), metas, [...args, ...moreArgs])
   }
 };
 
@@ -398,6 +440,12 @@ resolveArgument = (world, scope, written, isEffects, params, busy) => {
 resolveEffects: (World, Scope, TypeExpr, Map<string, Parameter>) => Effects uses Abort
 resolveEffects = (world, scope, written, params) => match written {
   TypeName(line, name, args) then {
+    if (length(args) > 0) {
+      match get(scope.visible.effects, name) {
+        Some(id) then { return onlyPassed([id]); }
+        None     then {}
+      };
+    }
     if (length(args) == 0) {
       match get(params, name) {
         Some(found) then match found {
@@ -610,7 +658,7 @@ taken = (building, ownHasIt, visibleHasIt, line, name) => {
 declareType: (Building, Decl) => Building uses Abort
 declareType = (building, decl) => match decl {
   TypeDecl(line, name, params, body) then addType(building, line, name, params, body)
-  EffectDecl(_, _, _, _)     then building
+  EffectDecl(_, _, _, _, _)  then building
   ValueDecl(_, _, _, _, _, _) then building
 };
 
@@ -658,20 +706,20 @@ addCase = (building, id, line, name, index) => {
 
 declareEffect: (Building, Decl) => Building uses Abort
 declareEffect = (building, decl) => match decl {
-  EffectDecl(line, name, _, outside) then addEffect(building, line, name, outside)
+  EffectDecl(line, name, params, _, outside) then addEffect(building, line, name, params, outside)
   TypeDecl(_, _, _, _)        then building
   ValueDecl(_, _, _, _, _, _) then building
 };
 
-addEffect: (Building, integer, string, boolean) => Building uses Abort
-addEffect = (building, line, name, outside) => {
+addEffect: (Building, integer, string, List<string>, boolean) => Building uses Abort
+addEffect = (building, line, name, params, outside) => {
   scope = building.scope;
   id = scope.home + "." + name;
   if (outside && scope.home != "system" && scope.home != "browser") {
     Abort.abort(scope.path, line, "the runtime does not supply " + name);
   }
   taken(building, present(scope.own.effects, name), present(scope.visible.effects, name), line, name);
-  info = { id: id, name: name, isExternal: outside, operations: [] };
+  info = { id: id, name: name, params: params, isExternal: outside, operations: [] };
   visible = { ...scope.visible, effects: set(scope.visible.effects, name, id) };
   own = { ...scope.own, effects: set(scope.own.effects, name, id) };
   world = { ...building.world, effects: set(building.world.effects, id, info) };
@@ -708,7 +756,7 @@ withFields = (world, scope, params, decl, info) => match decl {
 
 completeEffect: (World, Scope, Decl) => World uses {Types, Abort}
 completeEffect = (world, scope, decl) => match decl {
-  EffectDecl(_, name, operations, _) then completeOperations(world, scope, scope.home + "." + name, operations)
+  EffectDecl(_, name, _, operations, _) then completeOperations(world, scope, scope.home + "." + name, operations)
   TypeDecl(_, _, _, _)        then world
   ValueDecl(_, _, _, _, _, _) then world
 };
@@ -716,20 +764,31 @@ completeEffect = (world, scope, decl) => match decl {
 completeOperations: (World, Scope, string, List<Operation>) => World uses {Types, Abort}
 completeOperations = (world, scope, id, operations) => {
   info = effectInfo(world, id);
-  done = fold(operations, [], (sofar, one) => completeOperation(world, scope, sofar, one));
+  done = fold(operations, [], (sofar, one) => completeOperation(world, scope, info, sofar, one));
   return { ...world, effects: set(world.effects, id, { ...info, operations: done }) };
 };
 
-completeOperation: (World, Scope, List<OperationInfo>, Operation) => List<OperationInfo> uses {Types, Abort}
-completeOperation = (world, scope, sofar, one) => match one {
-  Operation(line, kind, name, written) then {
+completeOperation: (World, Scope, EffectInfo, List<OperationInfo>, Operation) => List<OperationInfo> uses {Types, Abort}
+completeOperation = (world, scope, owner, sofar, one) => match one {
+  Operation(line, kind, name, typeParams, written) then {
     if (any(map(sofar, (other) => other.name), name)) {
       Abort.abort(scope.path, line, name + " is already defined");
     }
-    signature = resolve(world, scope, written, emptyMap(), []);
+    map(typeParams, (param) => freshParameter(scope, line, owner, param));
+    if (length(typeParams) > 0 && (owner.isExternal || kind == "pause")) {
+      Abort.abort(scope.path, line, "a " + kind + " operation here takes no type parameters");
+    }
+    all = [...owner.params, ...typeParams];
+    signature = resolve(world, scope, written, parameters(all, map(all, (param) => false)), []);
+    // inside clauses the operation's own parameters are written `T'`, so that
+    // they are not taken for those of the function the `try` is in
+    renamed = map(typeParams, (param) => param + "'");
+    own = fold(typeParams, emptyMap(), (table, param) => set(table, param, TRigid(param + "'")));
     return match signature {
       TFun(takes, result, effects) then
-        [...sofar, checkedOperation(scope, line, kind, name, takes, result, effects, length(sofar))]
+        [...sofar, checkedOperation(scope, line, kind, name, renamed,
+          map(takes, (taken) => substitute(taken, own, emptyMap())), substitute(result, own, emptyMap()),
+          effects, length(sofar))]
       TVar(_) then sofar
       TCon(_, _) then sofar
       TRigid(_) then sofar
@@ -738,11 +797,19 @@ completeOperation = (world, scope, sofar, one) => match one {
   }
 };
 
+freshParameter: (Scope, integer, EffectInfo, string) => boolean uses Abort
+freshParameter = (scope, line, owner, param) => {
+  if (contains(owner.params, param)) {
+    return Abort.abort(scope.path, line, param + " is already a parameter of " + owner.name);
+  }
+  return true;
+};
+
 any: (List<string>, string) => boolean
 any = (names, wanted) => contains(names, wanted);
 
-checkedOperation: (Scope, integer, string, string, List<Type>, Type, Effects, integer) => OperationInfo uses {Types, Abort}
-checkedOperation = (scope, line, kind, name, takes, result, effects, index) => {
+checkedOperation: (Scope, integer, string, string, List<string>, List<Type>, Type, Effects, integer) => OperationInfo uses {Types, Abort}
+checkedOperation = (scope, line, kind, name, typeParams, takes, result, effects, index) => {
   if (length(allEffects(effects)) > 0) {
     Abort.abort(scope.path, line, "an operation does not say what it uses");
   }
@@ -750,7 +817,7 @@ checkedOperation = (scope, line, kind, name, takes, result, effects, index) => {
   if (kind != "final" && isNever(result)) {
     Abort.abort(scope.path, line, "a " + kind + " operation gives an answer");
   }
-  return { name: name, index: index, kind: kind, params: takes, result: result };
+  return { name: name, index: index, kind: kind, typeParams: typeParams, params: takes, result: result };
 };
 
 declareValue: (Building, Decl) => Building uses {Types, Abort}
@@ -758,7 +825,7 @@ declareValue = (building, decl) => match decl {
   ValueDecl(line, name, params, annotation, value, valueLine) then
     addValue(building, line, name, params, annotation, value, valueLine)
   TypeDecl(_, _, _, _)   then building
-  EffectDecl(_, _, _, _) then building
+  EffectDecl(_, _, _, _, _) then building
 };
 
 addValue: (Building, integer, string, List<string>, Option<TypeExpr>, Expr, integer) => Building uses {Types, Abort}
