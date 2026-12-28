@@ -1,0 +1,69 @@
+pure module standard/spread exports { spreadMap };
+
+// `map` over a function with no effects, which the compiler calls in place of
+// `map`. It works through the list here, timing itself, and shares what is left
+// among the threads only once that is sure to be worth their cost.
+
+import { length } from pure module standard/list;
+
+// how long, in microseconds, it works alone before it judges, and how much work
+// has to be left to be shared
+alone: integer
+alone = 1000;
+
+worthIt: integer
+worthIt = 4000;
+
+// items cheaper than this, in thousandths of a microsecond, are never shared:
+// handing them over and putting the results together would cost more
+dear: integer
+dear = 200;
+
+spreadMap<A, B>: (List<A>, A => B) => List<B>
+spreadMap = (list, f) =>
+  if (length(list) <= 16) then range(list, f, 0, length(list), [])
+  else timed(list, f, 0, 16, ticks(), []);
+
+range<A, B>: (List<A>, A => B, integer, integer, List<B>) => List<B>
+range = (list, f, at, high, done) => {
+  if (at >= high) { return done; }
+  next = f(list[at]);
+  return range(list, f, at + 1, high, [...done, next]);
+};
+
+// the next `batch` items, and then a look at the clock
+timed<A, B>: (List<A>, A => B, integer, integer, integer, List<B>) => List<B>
+timed = (list, f, at, batch, start, done) => {
+  size = length(list);
+  high = if (at + batch < size) then at + batch else size;
+  more = range(list, f, at, high, done);
+  if (high == size) { return more; }
+  spent = ticks() - start;
+  if (spent >= alone && spent * 1000 / high >= dear && spent * (size - high) / high >= worthIt
+    && cores() > 1) {
+    return shared(list, f, high, more);
+  }
+  return timed(list, f, high, batch * 2, start, more);
+};
+
+// what is left, in a few parts for each thread
+shared<A, B>: (List<A>, A => B, integer, List<B>) => List<B>
+shared = (list, f, at, done) => {
+  grain = (length(list) - at) / (cores() * 4) + 1;
+  rest = split(list, f, at, length(list), grain);
+  return [...done, ...rest];
+};
+
+// halved until small, with the second half offered to the threads
+split<A, B>: (List<A>, A => B, integer, integer, integer) => List<B>
+split = (list, f, low, high, grain) => {
+  if (high - low <= grain) { return range(list, f, low, high, []); }
+  middle = (low + high) / 2;
+  right = taskStart(() => split(list, f, middle, high, grain));
+  left = split(list, f, low, middle, grain);
+  waiting = taskClaim(right);
+  if (length(waiting) == 1) { return [...left, ...waiting[0]()]; }
+  // the task performs nothing, so this only waits for it to end
+  asked = taskNext(right);
+  return [...left, ...taskResult(right)];
+};

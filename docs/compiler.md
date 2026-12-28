@@ -106,6 +106,8 @@ The value holds the paused code. Dropping it unrun unwinds that code the way a `
 
 A `Task` holds the runtime's handle for its task, a counted object. Releasing the last reference cancels the task, so cancellation needs nothing from the compiler beyond what it does for any value. The task itself is allocated apart from the handle, and is freed by whichever of the handle and its thread is done with it last.
 
+`inline` also turns a `map` whose function has no effects into `spreadMap`, from `standard/spread`, which `load` adds to any program that has `standard/list`. It works alone, looking at the clock as it goes, and shares the rest of the list only if the work so far took 1 ms, each item 0.2 µs, and at least 4 ms are left.
+
 The runtime has a thread for each core but one, which take tasks from a queue. A task no thread has taken when it is awaited runs there, as an ordinary call, so `TRELLIS_THREADS=0` and the web need no threads at all.
 
 In a program that imports `standard/task`, each operation in a handler is wrapped. The wrapper compares the task that installed the handler with the one running. If they differ, it makes a function which performs the operation and sends that to whoever awaits the task. Programs without tasks are compiled as before.

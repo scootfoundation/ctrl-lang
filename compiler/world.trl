@@ -596,6 +596,9 @@ intrinsicsOf = (name) => {
   if (name == "standard/task") {
     return ["taskStart", "taskClaim", "taskNext", "taskResult"];
   }
+  if (name == "standard/spread") {
+    return ["taskStart", "taskClaim", "taskNext", "taskResult", "ticks", "cores"];
+  }
   if (name == "standard/race") { return ["taskFirst", "taskNext", "taskNone"]; }
   return [];
 };
