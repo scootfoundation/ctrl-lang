@@ -7,11 +7,12 @@ import Html, html, wrap from pure module web/html;
 import Tally, TallyMsg, Up, tallyUpdate, tallyView from pure module tally;
 import map, filter from pure module standard/list;
 
-type State: { draft: string, items: List<string>, tally: Tally };
-type Msg = Drafted(string) | Added | Removed(string) | Counted(TallyMsg);
+type State: { draft: string, items: List<string>, tally: Tally, heard: string };
+type Msg = Drafted(string) | Added | Removed(string) | Counted(TallyMsg)
+  | Pressed(string) | Ticked(boolean);
 
 start: State
-start = { draft: "", items: [], tally: { count: 0 } };
+start = { draft: "", items: [], tally: { count: 0 }, heard: "" };
 
 update: (State, Msg) => State
 update = (state, message) => match message {
@@ -19,6 +20,8 @@ update = (state, message) => match message {
   Added then { ...state, draft: "", items: [...state.items, state.draft] }
   Removed(item) then { ...state, items: filter(state.items, (other) => other != item) }
   Counted(inner) then { ...state, tally: tallyUpdate(state.tally, inner) }
+  Pressed(name) then { ...state, heard: name }
+  Ticked(isOn) then { ...state, heard: `ticked ${isOn}` }
 };
 
 view: (State) => Html<Msg>
@@ -29,6 +32,9 @@ view = (state) => html`
     <button onClick={Added} disabled={state.draft == ""}>Add</button>
     <ul>{...map(state.items, row)}</ul>
     <div><a href="books/?q=a:b">here</a><a href="https://example.com">there</a><a href=" JavaScript:alert(1)">nowhere</a></div>
+    <form onSubmit={Added}><input onKey={(name) => Pressed(name)} /></form>
+    <input type="checkbox" onCheck={(isOn) => Ticked(isOn)} />
+    <p>${state.heard}</p>
   </main>`;
 
 row: (string) => Html<Msg>

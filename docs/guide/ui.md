@@ -42,8 +42,10 @@ added = (state) => {
 view: (Todos) => Html<Msg>
 view = (state) => html`
   <main>
-    <input placeholder="What needs doing?" value={state.draft} onInput={(words) => Drafted(words)} />
-    <button onClick={Added}>Add</button>
+    <form onSubmit={Added}>
+      <input placeholder="What needs doing?" value={state.draft} onInput={(words) => Drafted(words)} />
+      <button>Add</button>
+    </form>
     <ul>{...map(state.todos, row)}</ul>
   </main>`;
 
@@ -89,7 +91,7 @@ Found(asked, reply) then if (asked != state.waiting) then ... // an old reply
 
 The page is written in [html blocks](basics.md#html-blocks), which call the functions below. They can be called directly too: `<p class="note">Hi</p>` is `p([class("note")], [text("Hi")])`.
 
-There is a function for each element, so a misspelled tag does not compile. Each takes its attributes and then its children: `main`, `section`, `header`, `footer`, `nav`, `div`, `p`, `h1`, `h2`, `h3`, `ul`, `ol`, `li`, `span`, `button` and `a`. `input` takes only attributes. `text(words)` shows words, escaped.
+There is a function for each element, so a misspelled tag does not compile. Each takes its attributes and then its children: `main`, `section`, `header`, `footer`, `nav`, `form`, `label`, `div`, `p`, `h1`, `h2`, `h3`, `ul`, `ol`, `li`, `span`, `button` and `a`. `input` takes only attributes. `text(words)` shows words, escaped.
 
 | Attribute | What it does |
 | --- | --- |
@@ -101,6 +103,18 @@ There is a function for each element, so a misspelled tag does not compile. Each
 | `href(address)` | Left out unless the address is on this site, or starts `http:`, `https:` or `mailto:` |
 | `onClick(message)` | Sends the message when clicked |
 | `onInput(make)` | After each change, sends `make(words)` for what is in the box |
+| `onSubmit(message)` | On a `form`, sends the message when it is submitted, as by pressing Enter in one of its boxes. No page is loaded. |
+| `onKey(make)` | Sends `make(name)` for a key that types nothing, such as `"Enter"`, `"Escape"` or `"ArrowUp"`, pressed in the element or one inside it |
+| `onCheck(make)` | On a checkbox, sends `make(isOn)` when it is ticked or cleared |
+
+A form with a box and a button needs no message for each way of sending it:
+
+```
+<form onSubmit={Added}>
+  <input value={state.draft} onInput={(words) => Drafted(words)} />
+  <button>Add</button>
+</form>
+```
 
 ## Lists
 

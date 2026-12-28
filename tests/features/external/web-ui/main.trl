@@ -9,14 +9,21 @@ import start, update, view from pure module screen;
 
 main: () => void uses Process
 main = () => {
+  // a form sent, a key and a box in the component, then the same on the page
+  // around it, a button in the list, and numbers the page was never given
   mutable waiting = [
     ["click", "0", ""],
-    ["input", "0", "a<b"],
-    ["click", "1", ""],
-    ["click", "7", ""],
-    ["input", "1", "x"],
-    ["click", "add", ""],
-    ["click", "2", ""]
+    ["input", "0", "Enter"],
+    ["input", "1", "true"],
+    ["input", "2", "a<b"],
+    ["click", "2", ""],
+    ["input", "3", "Escape"],
+    ["input", "4", "true"],
+    ["input", "4", "false"],
+    ["click", "3", ""],
+    ["click", "99", ""],
+    ["input", "99", "x"],
+    ["click", "add", ""]
   ];
   try {
     run(start, view, update);
