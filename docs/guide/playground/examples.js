@@ -101,9 +101,29 @@ function annotate(block, code) {
   }
 }
 
+// A file's name, above it, which folds it away. A file with nothing pointed out,
+// beside one that has something, starts folded.
+function fold(modules) {
+  const marked = block => block.querySelector('.noted');
+  const some = modules.some(({ block }) => marked(block));
+  for (const module of modules) {
+    const { name, block } = module;
+    const head = button(`${name}.trl`, () => set(!module.folded));
+    head.className = 'file';
+    function set(folded) {
+      module.folded = folded;
+      head.setAttribute('aria-expanded', !folded);
+      block.classList.toggle('folded', folded);
+      module.editor?.classList.toggle('folded', folded);
+    }
+    block.before(head);
+    set(some && !marked(block));
+  }
+}
+
 function addControls(modules) {
   // a program of several files says which is which
-  if (modules.length > 1) for (const { block } of modules) block.classList.add('named');
+  if (modules.length > 1) fold(modules);
   const last = modules[modules.length - 1].block;
   // the source on the page, with whatever has been changed by its buttons
   const shown = () => Object.fromEntries(modules.map(({ name, block }) => [name + '.trl', block.textContent]));
@@ -166,21 +186,26 @@ function addControls(modules) {
 
   const editButton = button('Edit', () => {
     const sources = shown();
-    editors = modules.map(({ name, block }) => {
+    editors = modules.map(module => {
+      const { name, block } = module;
       const source = sources[name + '.trl'].replace(/\n$/, '');
       const made = editor(source, name + '.trl', () => { if (!runButton.disabled) start(); });
       made.element.dataset.file = name + '.trl';
+      module.editor = made.element;
+      made.element.classList.toggle('folded', Boolean(module.folded));
       block.hidden = true;
       block.after(made.element);
       return made;
     });
     editButton.hidden = true;
     resetButton.hidden = false;
-    editors[editors.length - 1].focus({ preventScroll: true });
+    const main = modules.findIndex(({ name }) => name === 'main');
+    if (!modules[main].folded) editors[main].focus({ preventScroll: true });
   });
   const resetButton = button('Reset', () => {
     for (const made of editors ?? []) made.element.remove();
     editors = undefined;
+    for (const module of modules) module.editor = undefined;
     for (const { block } of modules) block.hidden = false;
     for (const knob of knobs) knob.textContent = JSON.parse(knob.dataset.values)[0];
     changed();
@@ -201,21 +226,28 @@ function addControls(modules) {
   last.after(bar, output);
 }
 
+const moduleName = block => block.textContent.match(/^(?:trusted )?(?:pure|state|shell) module (\w+)/)?.[1];
+
 // the theme's highlighter does not know Trellis
 for (const code of document.querySelectorAll('div.language-typescript code')) {
   const block = code.closest('div.language-typescript');
   code.innerHTML = colour(block, code.textContent);
   annotate(block, code);
-  const name = code.textContent.match(/^(?:trusted )?(?:pure|state|shell) module (\w+)/)?.[1];
+  const name = moduleName(block);
   if (name) block.dataset.file = `${name}.trl`;
 }
 
+// a program is main, the modules before it and those right after it
+const blocks = [...document.querySelectorAll('div.language-typescript')];
 let modules = [];
-for (const block of document.querySelectorAll('div.language-typescript')) {
-  const name = block.textContent.match(/^(?:trusted )?(?:pure|state|shell) module (\w+)/)?.[1];
+for (let at = 0; at < blocks.length; at++) {
+  const name = moduleName(blocks[at]);
   if (!name) continue;
-  modules.push({ name, block });
+  modules.push({ name, block: blocks[at] });
   if (name !== 'main') continue;
+  for (let next; (next = blocks[at + 1]) && next === blocks[at].nextElementSibling && moduleName(next) !== 'main'; at++) {
+    modules.push({ name: moduleName(next), block: next });
+  }
   addControls(modules);
   modules = [];
 }

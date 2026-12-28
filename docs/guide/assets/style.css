@@ -74,7 +74,13 @@ div.highlighter-rouge, main > pre { margin: 1.25rem 0; border-top: 1px solid var
 .noted { outline: 1px solid #7f9a84; outline-offset: 1px; cursor: help; }
 .noted:hover, .noted:focus { outline-color: var(--ink); background: #e2eade; }
 .tip { position: fixed; z-index: 10; max-width: min(22rem, calc(100vw - 16px)); padding: 0.4rem 0.7rem; font: 0.95rem/1.4 var(--serif); color: var(--paper); background: var(--ink); pointer-events: none; }
-.language-typescript.named::before { content: attr(data-file); display: block; padding-top: 0.35rem; font: italic 0.95rem var(--serif); color: var(--soft); }
+/* a file of a program, which folds away */
+button.file { display: block; width: 100%; margin-top: 1.25rem; padding: 0.35rem 0; text-align: left; font-size: 0.95rem; font-style: italic; color: var(--soft); border: 0; border-top: 1px solid var(--ink); }
+button.file::before { content: "▸"; display: inline-block; width: 1.2em; font-style: normal; }
+button.file[aria-expanded="true"]::before { content: "▾"; }
+button.file:hover { color: var(--ink); background: none; }
+button.file + div.highlighter-rouge { margin-top: 0; border-top: 0; }
+.folded { display: none !important; }
 .language-text::before { content: "Output"; display: block; margin: 0.5rem 0 -0.5rem; font-style: italic; font-size: 0.95rem; color: var(--soft); }
 .language-text.highlighter-rouge, .language-text { border-top: 1px solid var(--hair); }
 

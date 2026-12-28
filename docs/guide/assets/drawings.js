@@ -465,7 +465,7 @@ function modules(figure) {
   let user = 0, used = 2;   // main has the first role, and imports a module of the second
   const canvas = canvasIn(figure, 'A seedling under a glass bell for pure, plants at three stages in a glazed frame for state, and a pear tree out in the rain for shell. A runner joins a module to the one it imports.', 350, 700);
   const grow = growing(canvas, 900, (c, wide, high, grown) => {
-    const y = 246, places = [0.16, 0.48, 0.82].map(share => share * wide), [pure, state, shell] = places;
+    const y = 246, places = [0.83, 0.52, 0.19].map(share => share * wide), [pure, state, shell] = places;
     const plant = (x, tall, seed, options) => vine([[x, y], [x + 4, y - tall * 0.35], [x - 3, y - tall * 0.7], [x + 2, y - tall]],
       { width: 3 + tall * 0.025, size: 18 + tall * 0.13, gap: 13, start: 0.15, seed, ...options }).draw(c);
     soil(c, pure - 110, pure + 110, y, 1);
@@ -510,7 +510,8 @@ function modules(figure) {
     said.textContent = used <= user ? 'Allowed.' : `Not allowed. A ${ROLES[user]} module cannot import a ${ROLES[used]} module.`;
     said.classList.toggle('failed', used > user);
   }
-  figure.append(element('div', { className: 'drawing-bar' }, 'A', ...users, 'module importing a', ...usable, 'module'), said);
+  // listed as the page lists them: shell, state, pure
+  figure.append(element('div', { className: 'drawing-bar' }, 'A', ...users.toReversed(), 'module importing a', ...usable.toReversed(), 'module'), said);
   update();
 }
 
