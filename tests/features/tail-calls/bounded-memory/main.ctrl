@@ -1,0 +1,42 @@
+// A loop that would need far more memory than it uses if nothing were released.
+shell module main exports { main };
+
+import { Process } from module system;
+
+effect Counter {
+  mutation add: (string) => void;
+  query total: () => integer;
+}
+
+loop: (integer, Map<integer, string>, List<string>) => integer uses Counter
+loop = (n, table, items) => {
+  if (n == 0) { return length(items) + length(keys(table)); }
+  text = "item " + toString(n);
+  Counter.add(text);
+  next = set(table, n % 100, text);
+  kept = push(items, text);
+  return loop(n - 1, next, kept);
+};
+
+push: (List<string>, string) => List<string>
+push = (items, item) => {
+  if (length(items) >= 100) { return [item]; }
+  return [...items, item];
+};
+
+main: () => void uses Process
+main = () => {
+  mutable count = 0;
+  mutable last = "";
+  try {
+    size = loop(200000, emptyMap(), []);
+    Process.print(toString(size) + " " + toString(Counter.total()) + " " + last + "\n");
+  } handle {
+    on Counter.add do (text) => {
+      count = count + 1;
+      last = text;
+      return resume();
+    };
+    on Counter.total do () => resume(count);
+  }
+};

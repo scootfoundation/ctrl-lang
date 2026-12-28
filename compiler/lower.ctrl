@@ -7,9 +7,19 @@ shell module lower exports { lower };
 // what it captured. A handler is a block of one function value per operation,
 // passed as an argument to whoever performs the effect. A `final` operation sets
 // `ctrl_unwinding`, and each call that might have done so checks it and returns.
+//
+// Memory is reference counted. Every name in scope and every result is an owner
+// of its object. Reading a name takes a new reference; passing a value on passes
+// the reference, so a called function owns its arguments, its handlers and its
+// own function value. What is still owned is released before a return, before a
+// tail call and on the way out past a `final` operation. A generic function is
+// built once for each way of filling its type parameters with objects and plain
+// words, so that it is always known which values are counted.
 
 import { sortedNames, number } from module util;
-import { Type, Effects, Types, Argument, ArgumentType, prune, typeName, allEffects } from module types;
+import {
+  Type, Effects, Field, Types, Argument, ArgumentType, prune, typeName, allEffects
+} from module types;
 import {
   World, Abort, Scope, ValueInfo, EffectInfo, OperationInfo, scopeOf, valueInfo, effectInfo
 } from module world;
@@ -25,6 +35,9 @@ import {
 
 // ---- the whole program
 
+// a generic function still to be built, for one choice of what is an object
+type Job: { name: string, id: string, flags: List<boolean> };
+
 effect Out {
   mutation global: (string) => void;
   mutation define: (string) => void;
@@ -33,9 +46,15 @@ effect Out {
   mutation fresh: () => integer;
   query interned: (string) => Option<integer>;
   mutation intern: (string) => integer;
+  mutation request: (Job) => void;
+  query job: (integer) => Option<Job>;
 }
 
 // ---- the function being built
+
+// a reference this function holds and has to release: a value, or what a stack
+// slot holds
+type Owned = Held(string) | InSlot(string);
 
 effect Code {
   mutation count: () => integer;
@@ -45,22 +64,30 @@ effect Code {
   mutation close: () => void;
   mutation slot: (string) => void;
   mutation unwinds: () => void;
+  mutation own: (Owned) => void;
+  query owned: () => List<Owned>;
+  mutation forget: (integer) => void;
 }
 
 type Kind = Value | Slot | Box;
-type Binding = Binding(Kind, string);
+// where a name lives, and whether it holds an object
+type Binding = Binding(Kind, string, boolean);
 
 // what is true where code is being built
 type Context: {
-  world: World, path: string, name: string, boxes: boolean,
+  world: World, path: string, name: string, boxes: boolean, rigid: Map<string, boolean>,
   names: Map<string, Binding>, evidence: Map<string, string>
 };
 
 symbol: (string) => string
 symbol = (name) => "@\"" + name + "\"";
 
-address: (string) => string
-address = (name) => "ptrtoint (ptr " + symbol(name) + " to i64)";
+codeAddress: (string) => string
+codeAddress = (name) => "ptrtoint (ptr " + symbol(name) + " to i64)";
+
+// a constant object starts after its header of two words
+dataAddress: (string) => string
+dataAddress = (name) => "ptrtoint (ptr getelementptr (i64, ptr " + symbol(name) + ", i64 2) to i64)";
 
 typed: (string) => string
 typed = (name) => "i64 " + name;
@@ -76,6 +103,8 @@ lower = (program) => {
   mutable strings = emptyMap();
   mutable stringCount = 0;
   mutable counter = 0;
+  mutable jobs = [];
+  mutable requested = emptyMap();
   try {
     entry = emitProgram(program);
     return join([...declarations(), "", ...globals, "", ...functions, entry], "\n");
@@ -104,7 +133,21 @@ lower = (program) => {
       stringCount = stringCount + 1;
       return resume(index);
     };
+    on Out.request do (job) => {
+      if (!present(get(requested, job.name))) {
+        requested = set(requested, job.name, true);
+        jobs = [...jobs, job];
+      }
+      return resume();
+    };
+    on Out.job do (index) => resume(jobAt(jobs, index));
   }
+};
+
+jobAt: (List<Job>, integer) => Option<Job>
+jobAt = (jobs, index) => {
+  if (index < length(jobs)) { return Some(jobs[index]); }
+  return None;
 };
 
 present: (Option<boolean>) => boolean
@@ -115,13 +158,13 @@ present = (found) => match found {
 
 runtimeNames: List<string>
 runtimeNames = [
-  "ctrl_alloc/1", "ctrl_string_length/1", "ctrl_string_byte_at/2", "ctrl_string_slice/3",
+  "ctrl_object/2", "ctrl_string_length/1", "ctrl_string_byte_at/2", "ctrl_string_slice/3",
   "ctrl_string_concat/2", "ctrl_string_equal/2", "ctrl_string_join/2",
   "ctrl_integer_to_string/1", "ctrl_number_to_string/1", "ctrl_number_literal/1", "ctrl_truncate/1",
-  "ctrl_list_length/1", "ctrl_list_get/2", "ctrl_list_set/3", "ctrl_list_append/2",
+  "ctrl_list_length/1", "ctrl_list_get/2", "ctrl_list_update/4", "ctrl_list_push/3",
   "ctrl_list_concat/2", "ctrl_list_tail/1", "ctrl_list_contains/3",
   "ctrl_list_sum_integer/1", "ctrl_list_sum_number/1",
-  "ctrl_map_get/3", "ctrl_map_set/4", "ctrl_map_remove/3", "ctrl_map_keys/1",
+  "ctrl_map_get/3", "ctrl_map_insert/5", "ctrl_map_remove/3", "ctrl_map_keys/1",
   "ctrl_files_read/1", "ctrl_files_write/2", "ctrl_process_arguments/0",
   "ctrl_process_print/1", "ctrl_process_exit/1"
 ];
@@ -148,6 +191,8 @@ declarations = () => [
   ...map(runtimeNames, declarationOf),
   "declare void @ctrl_overflow() noreturn",
   "declare void @ctrl_divide_by_zero() noreturn",
+  "declare void @ctrl_dup(i64)",
+  "declare void @ctrl_drop(i64)",
   "@ctrl_unwinding = external global i64",
   "@ctrl_value = external global i64",
   ...map(["sadd", "ssub", "smul"], overflowDeclaration)
@@ -157,18 +202,34 @@ emitProgram: (Program) => string uses {Out, Types, Abort}
 emitProgram = (program) => {
   world = program.world;
   map(world.order, (home) => emitModule(program, home));
+  emitJobs(program, 0);
   scope = scopeOf(world, "main");
   id = lookup(scope.own.values, "main");
   info = valueInfo(world, id);
   passed = sortedNames(passedOf(annotationOf(info)));
   args = map(passed, (effectName) => externalEvidence(effectInfo(world, effectName)));
-  return "define void @ctrl_entry() {\n  %r = call tailcc i64 " + symbol(id) + "("
-    + parameters(args) + ")\n  ret void\n}\n";
+  return "define void @ctrl_entry() {\n  %r = call tailcc i64 " + symbol(id) + "(" + parameters(args) + ")\n  ret void\n}\n";
+};
+
+// generic functions are built as they are asked for
+emitJobs: (Program, integer) => void uses {Out, Types, Abort}
+emitJobs = (program, index) => match Out.job(index) {
+  Some(job) then {
+    declaration(program, job.id, job.name, job.flags);
+    emitJobs(program, index + 1);
+  }
+  None then {}
 };
 
 emitModule: (Program, string) => boolean uses {Out, Types, Abort}
 emitModule = (program, home) => {
-  map(scopeOf(program.world, home).ownValues, (id) => declaration(program, id));
+  map(scopeOf(program.world, home).ownValues, (id) => emitValue(program, id));
+  return true;
+};
+
+emitValue: (Program, string) => boolean uses {Out, Types, Abort}
+emitValue = (program, id) => {
+  if (length(valueInfo(program.world, id).typeParams) == 0) { declaration(program, id, id, []); }
   return true;
 };
 
@@ -195,53 +256,109 @@ passedOf = (found) => match found {
   None then []
 };
 
-arityOf: (Option<Type>) => integer
-arityOf = (found) => match found {
+paramsOf: (Option<Type>) => List<Type>
+paramsOf = (found) => match found {
   Some(kind) then match kind {
-    TFun(params, _, _) then length(params)
-    TVar(_) then 0
-    TCon(_, _) then 0
-    TRigid(_) then 0
-    TRecord(_) then 0
+    TFun(params, _, _) then params
+    TVar(_)    then []
+    TCon(_, _) then []
+    TRigid(_)  then []
+    TRecord(_) then []
   }
-  None then 0
+  None then []
 };
 
-declaration: (Program, string) => boolean uses {Out, Types, Abort}
-declaration = (program, id) => {
+// whether values of this type are objects, which have to be counted
+boxed: (Map<string, boolean>, Type) => boolean uses Types
+boxed = (rigid, found) => match prune(found) {
+  TCon(name, _) then
+    !(name == "integer" || name == "number" || name == "boolean" || name == "void" || name == "never")
+  TRigid(name)  then present(get(rigid, name))
+  TFun(_, _, _) then true
+  TRecord(_)    then true
+  TVar(_)       then false
+};
+
+boxedAll: (Map<string, boolean>, List<Type>) => List<boolean> uses Types
+boxedAll = (rigid, types) => match types {
+  [] then []
+  [first, ...rest] then {
+    flag = boxed(rigid, first);
+    return [flag, ...boxedAll(rigid, rest)];
+  }
+};
+
+rigidOf: (List<string>, List<boolean>, integer, Map<string, boolean>) => Map<string, boolean>
+rigidOf = (names, flags, at, done) => {
+  if (at >= length(names)) { return done; }
+  next = marked(done, names[at], flags[at]);
+  return rigidOf(names, flags, at + 1, next);
+};
+
+marked: (Map<string, boolean>, string, boolean) => Map<string, boolean>
+marked = (table, name, flag) => {
+  if (flag) { return set(table, name, true); }
+  return table;
+};
+
+flagLetters: (List<boolean>) => string
+flagLetters = (flags) => join(map(flags, flagLetter), "");
+
+flagLetter: (boolean) => string
+flagLetter = (flag) => {
+  if (flag) { return "o"; }
+  return "w";
+};
+
+// the bit for each object, counting from the word `at`
+maskOf: (List<boolean>, integer, integer) => integer
+maskOf = (flags, bit, at) => {
+  if (at >= length(flags)) { return 0; }
+  rest = maskOf(flags, bit * 2, at + 1);
+  if (flags[at]) { return bit + rest; }
+  return rest;
+};
+
+declaration: (Program, string, string, List<boolean>) => boolean uses {Out, Types, Abort}
+declaration = (program, id, name, flags) => {
   match get(program.definitions, id) {
-    Some(found) then { define(program.world, valueInfo(program.world, id), found); }
+    Some(found) then { define(program.world, valueInfo(program.world, id), name, flags, found); }
     None then {}
   };
   return true;
 };
 
-define: (World, ValueInfo, Definition) => void uses {Out, Types, Abort}
-define = (world, info, found) => {
+define: (World, ValueInfo, string, List<boolean>, Definition) => void uses {Out, Types, Abort}
+define = (world, info, name, flags, found) => {
   scope = scopeOf(world, info.home);
-  context = { world: world, path: scope.path, name: info.id, boxes: false,
+  rigid = rigidOf(info.typeParams, flags, 0, emptyMap());
+  context = { world: world, path: scope.path, name: name, boxes: false, rigid: rigid,
     names: emptyMap(), evidence: emptyMap() };
   match found {
     FunctionDefinition(params, passed, body) then {
       inside = { ...context, boxes: present(get(freeBody(body, emptyMap()), "try")) };
-      build(info.id, () => functionCode(inside, params, passed, body));
+      kinds = paramsOf(info.annotation);
+      build(name, () => functionCode(inside, params, kinds, passed, body));
     }
     ConstantDefinition(value) then {
       inside = { ...context, boxes: present(get(freeExpr(value, emptyMap()), "try")) };
-      build(info.id, () => constantCode(inside, value));
+      build(name, () => constantCode(inside, value));
     }
   };
 };
 
-functionCode: (Context, List<string>, List<string>, TBody) => List<string> uses {Code, Out, Types, Abort}
-functionCode = (context, params, passed, body) => {
+functionCode: (Context, List<string>, List<Type>, List<string>, TBody) => List<string> uses {Code, Out, Types, Abort}
+functionCode = (context, params, kinds, passed, body) => {
   evidence = temps("ev", passed);
   args = temps("arg", params);
+  flags = boxedAll(context.rigid, kinds);
   inside = {
     ...context,
     evidence: pairUp(context.evidence, passed, evidence, 0),
-    names: nameValues(context.names, params, args, 0)
+    names: nameValues(context.names, params, args, flags, 0)
   };
+  ownAll(evidence, 0);
+  ownFlagged(args, flags, 0);
   bodyCode(inside, body);
   return [...evidence, ...args];
 };
@@ -268,10 +385,11 @@ pairUp = (table, names, values, at) => {
   return pairUp(set(table, names[at], values[at]), names, values, at + 1);
 };
 
-nameValues: (Map<string, Binding>, List<string>, List<string>, integer) => Map<string, Binding>
-nameValues = (table, names, values, at) => {
+nameValues: (Map<string, Binding>, List<string>, List<string>, List<boolean>, integer) => Map<string, Binding>
+nameValues = (table, names, values, flags, at) => {
   if (at >= length(names)) { return table; }
-  return nameValues(set(table, names[at], Binding(Value, values[at])), names, values, at + 1);
+  next = set(table, names[at], Binding(Value, values[at], flags[at]));
+  return nameValues(next, names, values, flags, at + 1);
 };
 
 // build one LLVM function; `action` fills it in and gives its parameters
@@ -282,6 +400,7 @@ build = (name, action) => {
   mutable counter = 0;
   mutable isOpen = true;
   mutable unwinding = false;
+  mutable holding = [];
   try {
     params = action();
     body = finished(slots, lines, isOpen, unwinding);
@@ -313,7 +432,101 @@ build = (name, action) => {
       unwinding = true;
       return resume();
     };
+    on Code.own do (one) => {
+      holding = [...holding, one];
+      return resume();
+    };
+    on Code.owned do () => resume(holding);
+    on Code.forget do (depth) => {
+      holding = firstOwned(holding, depth, 0);
+      return resume();
+    };
   }
+};
+
+firstOwned: (List<Owned>, integer, integer) => List<Owned>
+firstOwned = (items, count, at) => {
+  if (at >= count || at >= length(items)) { return []; }
+  return [items[at], ...firstOwned(items, count, at + 1)];
+};
+
+// ---- ownership
+
+dup: (string) => void uses Code
+dup = (operand) => {
+  if (operand != "0") { Code.emit("call void @ctrl_dup(i64 " + operand + ")"); }
+};
+
+drop: (string) => void uses Code
+drop = (operand) => {
+  if (operand != "0") { Code.emit("call void @ctrl_drop(i64 " + operand + ")"); }
+};
+
+dupIf: (boolean, string) => void uses Code
+dupIf = (flag, operand) => {
+  if (flag) { dup(operand); }
+};
+
+dropIf: (boolean, string) => void uses Code
+dropIf = (flag, operand) => {
+  if (flag) { drop(operand); }
+};
+
+ownIf: (boolean, string) => void uses Code
+ownIf = (flag, operand) => {
+  if (flag) { Code.own(Held(operand)); }
+};
+
+ownAll: (List<string>, integer) => void uses Code
+ownAll = (operands, at) => {
+  if (at < length(operands)) {
+    Code.own(Held(operands[at]));
+    ownAll(operands, at + 1);
+  }
+};
+
+ownFlagged: (List<string>, List<boolean>, integer) => void uses Code
+ownFlagged = (operands, flags, at) => {
+  if (at < length(operands)) {
+    ownIf(flags[at], operands[at]);
+    ownFlagged(operands, flags, at + 1);
+  }
+};
+
+depthNow: () => integer uses Code
+depthNow = () => length(Code.owned());
+
+release: (Owned) => void uses Code
+release = (one) => match one {
+  Held(operand) then { drop(operand); }
+  InSlot(spot) then { drop(value("load i64, ptr " + spot)); }
+};
+
+// release what was taken on after `depth`, newest first, without forgetting it
+dropFrom: (integer) => void uses Code
+dropFrom = (depth) => {
+  items = Code.owned();
+  releaseDown(items, length(items) - 1, depth);
+};
+
+releaseDown: (List<Owned>, integer, integer) => void uses Code
+releaseDown = (items, at, depth) => {
+  if (at >= depth) {
+    release(items[at]);
+    releaseDown(items, at - 1, depth);
+  }
+};
+
+dropAndForget: (integer) => void uses Code
+dropAndForget = (depth) => {
+  dropFrom(depth);
+  Code.forget(depth);
+};
+
+endScope: (integer) => void uses Code
+endScope = (depth) => {
+  if (Code.open()) { dropFrom(depth); }
+  Code.forget(depth);
 };
 
 finished: (List<string>, List<string>, boolean, boolean) => List<string>
@@ -343,7 +556,7 @@ emitDefinition = (name, params, body) => {
 
 intern: (string) => string uses Out
 intern = (text) => match Out.interned(text) {
-  Some(index) then address("str." + number(index))
+  Some(index) then dataAddress("str." + number(index))
   None        then newString(text)
 };
 
@@ -351,9 +564,10 @@ newString: (string) => string uses Out
 newString = (text) => {
   name = "str." + number(Out.intern(text));
   size = number(length(text) + 1);
-  Out.global(symbol(name) + " = private constant { i64, [" + size + " x i8] } { i64 "
-    + number(length(text)) + ", [" + size + " x i8] c\"" + join(escaped(text, 0, []), "") + "\\00\" }");
-  return address(name);
+  Out.global(symbol(name) + " = private constant { i64, i64, i64, [" + size
+    + " x i8] } { i64 -1, i64 0, i64 " + number(length(text)) + ", [" + size + " x i8] c\""
+    + join(escaped(text, 0, []), "") + "\\00\" }");
+  return dataAddress(name);
 };
 
 escaped: (string, integer, List<string>) => List<string>
@@ -376,10 +590,10 @@ cell: (string, List<string>) => string uses Out
 cell = (name, items) => {
   if (!Out.made(name)) {
     Out.mark(name);
-    Out.global(symbol(name) + " = private constant [" + number(length(items)) + " x i64] ["
-      + parameters(items) + "]");
+    Out.global(symbol(name) + " = private constant [" + number(length(items) + 2) + " x i64] ["
+      + parameters(["-1", "0", ...items]) + "]");
   }
-  return address(name);
+  return dataAddress(name);
 };
 
 argumentNames: (integer, integer) => List<string>
@@ -389,18 +603,27 @@ argumentNames = (at, count) => {
 };
 
 // a top-level function used as a value: it ignores its block
-functionValue: (ValueInfo) => string uses Out
-functionValue = (info) => {
-  name = info.id + "$value";
+functionValue: (ValueInfo, string) => string uses Out
+functionValue = (info, target) => {
+  name = target + "$value";
   if (!Out.made(name)) {
-    args = argumentNames(0, length(passedOf(info.annotation)) + arityOf(info.annotation));
+    args = argumentNames(0, length(passedOf(info.annotation)) + length(paramsOf(info.annotation)));
     emitDefinition(name, ["%env", ...args], [
-      "  %r = musttail call tailcc i64 " + symbol(info.id) + "(" + parameters(args) + ")",
+      "  %r = musttail call tailcc i64 " + symbol(target) + "(" + parameters(args) + ")",
       "  ret i64 %r"
     ]);
     Out.mark(name);
   }
-  return cell(info.id + "$cell", [address(name)]);
+  return cell(target + "$cell", [codeAddress(name)]);
+};
+
+// the name of a function for one choice of what is an object
+specialized: (World, string, List<boolean>) => string uses {Out, Abort}
+specialized = (world, id, flags) => {
+  if (length(valueInfo(world, id).typeParams) == 0) { return id; }
+  name = id + "$" + flagLetters(flags);
+  Out.request({ name: name, id: id, flags: flags });
+  return name;
 };
 
 fieldStores: (List<string>, integer) => List<string>
@@ -414,22 +637,23 @@ fieldStores = (args, at) => {
   ];
 };
 
-caseValue: (integer, integer) => string uses Out
-caseValue = (tag, arity) => {
-  stem = "case" + number(tag) + "of" + number(arity);
+caseValue: (integer, List<boolean>) => string uses Out
+caseValue = (tag, flags) => {
+  arity = length(flags);
+  stem = "case" + number(tag) + "of" + flagLetters(flags);
   name = stem + "$value";
   if (!Out.made(name)) {
     Out.mark(name);
     args = argumentNames(0, arity);
     emitDefinition(name, ["%env", ...args], [
-      "  %v = call i64 @ctrl_alloc(i64 " + number(8 * (arity + 1)) + ")",
+      "  %v = call i64 @ctrl_object(i64 " + number(8 * (arity + 1)) + ", i64 " + number(maskOf(flags, 2, 0)) + ")",
       "  %p = inttoptr i64 %v to ptr",
       "  store i64 " + number(tag) + ", ptr %p",
       ...fieldStores(args, 0),
       "  ret i64 %v"
     ]);
   }
-  return cell(stem + "$cell", [address(name)]);
+  return cell(stem + "$cell", [codeAddress(name)]);
 };
 
 externalName: (string, string) => string
@@ -439,13 +663,13 @@ externalName = (effectName, operation) => {
 };
 
 // the handler the runtime gives `main` for an external effect
-externalEvidence: (EffectInfo) => string uses Out
+externalEvidence: (EffectInfo) => string uses {Out, Types}
 externalEvidence = (declared) => {
   handlers = externalOperations(declared, 0);
   return cell(declared.id + "$handler", ["0", ...handlers]);
 };
 
-externalOperations: (EffectInfo, integer) => List<string> uses Out
+externalOperations: (EffectInfo, integer) => List<string> uses {Out, Types}
 externalOperations = (declared, index) => {
   if (index >= length(declared.operations)) { return []; }
   found = filter(declared.operations, (one) => one.index == index);
@@ -453,15 +677,26 @@ externalOperations = (declared, index) => {
   return [first, ...externalOperations(declared, index + 1)];
 };
 
-externalOperation: (string, OperationInfo) => string uses Out
+// the runtime only borrows the arguments, so they are released here
+externalOperation: (string, OperationInfo) => string uses {Out, Types}
 externalOperation = (effectName, operation) => {
   name = effectName + "." + operation.name + "$external";
   args = argumentNames(0, length(operation.params));
+  flags = boxedAll(emptyMap(), operation.params);
   emitDefinition(name, ["%env", ...args], [
     "  %r = call i64 @" + externalName(effectName, operation.name) + "(" + parameters(args) + ")",
+    ...releases(args, flags, 0),
     "  ret i64 %r"
   ]);
-  return cell(name + "$cell", [address(name)]);
+  return cell(name + "$cell", [codeAddress(name)]);
+};
+
+releases: (List<string>, List<boolean>, integer) => List<string>
+releases = (args, flags, at) => {
+  if (at >= length(args)) { return []; }
+  rest = releases(args, flags, at + 1);
+  if (flags[at]) { return ["  call void @ctrl_drop(i64 " + args[at] + ")", ...rest]; }
+  return rest;
 };
 
 // ---- instructions
@@ -499,6 +734,7 @@ branch = (condition, yes, no) => {
 ret: (string) => void uses Code
 ret = (operand) => {
   if (Code.open()) {
+    dropFrom(0);
     Code.emit("ret i64 " + operand);
     Code.close();
   }
@@ -551,9 +787,10 @@ storeAll = (base, items, index) => {
   }
 };
 
-blockOf: (List<string>) => string uses Code
-blockOf = (items) => {
-  made = runtime("ctrl_alloc", [number(8 * length(items))]);
+// a new object; `flags` says which of its words are objects
+blockOf: (List<string>, List<boolean>) => string uses Code
+blockOf = (items, flags) => {
+  made = runtime("ctrl_object", [number(8 * length(items)), number(maskOf(flags, 1, 0))]);
   storeAll(made, items, 0);
   return made;
 };
@@ -569,19 +806,36 @@ checkUnwinding: () => void uses Code
 checkUnwinding = () => {
   flag = value("load i64, ptr @ctrl_unwinding");
   isSet = value("icmp ne i64 " + flag + ", 0");
-  carry = labels(["carry"]);
-  branch(isSet, "unwind", carry[0]);
-  Code.enter(carry[0]);
+  names = labels(["carry", "leave"]);
+  Code.unwinds();
+  if (depthNow() == 0) {
+    branch(isSet, "unwind", names[0]);
+  } else {
+    branch(isSet, names[1], names[0]);
+    Code.enter(names[1]);
+    unwindNow();
+  }
+  Code.enter(names[0]);
+};
+
+// release everything and pass the `final` operation on
+unwindNow: () => void uses Code
+unwindNow = () => {
+  dropFrom(0);
+  stopWith("br label %unwind");
   Code.unwinds();
 };
 
 // ---- calls
 
+// the arguments are the callee's from here; a tail call releases the rest first
 callCode: (string, List<string>, boolean, boolean) => string uses Code
 callCode = (target, args, tail, effectful) => {
   if (tail) {
+    dropFrom(0);
     result = value("musttail call tailcc i64 " + target + "(" + parameters(args) + ")");
-    ret(result);
+    Code.emit("ret i64 " + result);
+    Code.close();
     return "0";
   }
   result = value("call tailcc i64 " + target + "(" + parameters(args) + ")");
@@ -614,7 +868,7 @@ freeNode = (node, found) => match node {
   TLocal(name) then noted(found, name)
   TResume(argument)  then freeOption(argument, found)
   TBuiltin(_, args, _) then freeList(args, found)
-  TDirect(_, args, _, _) then freeList(args, found)
+  TDirect(_, _, args, _, _) then freeList(args, found)
   TClosureCall(callee, args, _, _) then freeList(args, freeExpr(callee, found))
   TPerform(_, _, _, args) then freeList(args, found)
   TField(record, _)  then freeExpr(record, found)
@@ -632,7 +886,7 @@ freeNode = (node, found) => match node {
   TNum(_) then found
   TStr(_) then found
   TBool(_) then found
-  TFunctionRef(_) then found
+  TFunctionRef(_, _) then found
   TConstantRef(_) then found
   TConstructValue(_, _) then found
   TNullary(_) then found
@@ -706,36 +960,56 @@ freeClauses = (clauses, found) => match clauses {
 binding: (Context, string) => Binding
 binding = (context, name) => match get(context.names, name) {
   Some(found) then found
-  None        then Binding(Value, "0")
+  None        then Binding(Value, "0", false)
 };
 
-read: (Context, string) => string uses Code
-read = (context, name) => readBinding(binding(context, name));
-
-readBinding: (Binding) => string uses Code
-readBinding = (found) => match found {
-  Binding(kind, operand) then match kind {
+// what a name holds now, without taking a reference to it
+peek: (Binding) => string uses Code
+peek = (found) => match found {
+  Binding(kind, operand, _) then match kind {
     Value then operand
     Box   then load(operand, 0)
     Slot  then value("load i64, ptr " + operand)
   }
 };
 
-// a copy of what a mutable holds now, unless it is shared
+// a new reference to what a name holds
+read: (Context, string) => string uses Code
+read = (context, name) => match binding(context, name) {
+  Binding(kind, operand, isObject) then taken(Binding(kind, operand, isObject), isObject)
+};
+
+taken: (Binding, boolean) => string uses Code
+taken = (found, isObject) => {
+  operand = peek(found);
+  dupIf(isObject, operand);
+  return operand;
+};
+
+// what a closure takes with it: the box a mutable lives in if it is shared, and
+// otherwise a copy of what the name holds now
 capture: (Context, string, boolean) => Binding uses Code
 capture = (context, name, share) => match binding(context, name) {
-  Binding(kind, operand) then match kind {
-    Value then Binding(kind, operand)
-    Box   then shared(share, kind, operand)
-    Slot  then shared(share, kind, operand)
+  Binding(kind, operand, isObject) then match kind {
+    Value then copied(Binding(kind, operand, isObject), isObject)
+    Box   then shared(share, Binding(kind, operand, isObject), operand, isObject)
+    Slot  then copied(Binding(kind, operand, isObject), isObject)
   }
 };
 
-shared: (boolean, Kind, string) => Binding uses Code
-shared = (share, kind, operand) => {
-  if (share) { return Binding(kind, operand); }
-  copy = readBinding(Binding(kind, operand));
-  return Binding(Value, copy);
+copied: (Binding, boolean) => Binding uses Code
+copied = (found, isObject) => {
+  operand = taken(found, isObject);
+  return Binding(Value, operand, isObject);
+};
+
+shared: (boolean, Binding, string, boolean) => Binding uses Code
+shared = (share, found, box, isObject) => {
+  if (share) {
+    dup(box);
+    return found;
+  }
+  return copied(found, isObject);
 };
 
 captureAll: (Context, List<string>, boolean) => List<Binding> uses Code
@@ -749,62 +1023,92 @@ captureAll = (context, names, share) => match names {
 
 operandOf: (Binding) => string
 operandOf = (found) => match found {
-  Binding(_, operand) then operand
+  Binding(_, operand, _) then operand
 };
 
-type Loaded: { names: Map<string, Binding>, evidence: Map<string, string> };
-
-loadNames: (string, List<string>, List<Binding>, integer, Map<string, Binding>) => Map<string, Binding> uses Code
-loadNames = (env, names, found, at, done) => {
-  if (at >= length(names)) { return done; }
-  loaded = load(env, at + 1);
-  next = set(done, names[at], rebound(found[at], loaded));
-  return loadNames(env, names, found, at + 1, next);
+// whether the word a closure keeps for this is an object
+keptObject: (Binding) => boolean
+keptObject = (found) => match found {
+  Binding(kind, _, isObject) then match kind {
+    Value then isObject
+    Box   then true
+    Slot  then isObject
+  }
 };
 
 rebound: (Binding, string) => Binding
 rebound = (found, operand) => match found {
-  Binding(kind, _) then Binding(kind, operand)
+  Binding(kind, _, isObject) then Binding(kind, operand, isObject)
+};
+
+// take what the closure kept into names of this function's own
+loadNames: (string, List<string>, List<Binding>, integer, Map<string, Binding>) => Map<string, Binding> uses Code
+loadNames = (env, names, found, at, done) => {
+  if (at >= length(names)) { return done; }
+  loaded = load(env, at + 1);
+  isObject = keptObject(found[at]);
+  dupIf(isObject, loaded);
+  ownIf(isObject, loaded);
+  next = set(done, names[at], rebound(found[at], loaded));
+  return loadNames(env, names, found, at + 1, next);
 };
 
 loadEvidence: (string, List<string>, integer, integer, Map<string, string>) => Map<string, string> uses Code
 loadEvidence = (env, effects, at, index, done) => {
   if (at >= length(effects)) { return done; }
   loaded = load(env, index);
+  dup(loaded);
   return loadEvidence(env, effects, at + 1, index + 1, set(done, effects[at], loaded));
 };
 
+dupAll: (List<string>, integer) => void uses Code
+dupAll = (operands, at) => {
+  if (at < length(operands)) {
+    dup(operands[at]);
+    dupAll(operands, at + 1);
+  }
+};
+
+trues: (List<string>) => List<boolean>
+trues = (items) => map(items, (one) => true);
+
 // a function value made here; `action` fills in its body
 closure: (
-  Context, string, List<string>, List<string>, Map<string, boolean>, boolean,
+  Context, string, List<string>, List<boolean>, List<string>, Map<string, boolean>, boolean,
   (Context) => void uses {Code, Out, Types, Abort}
 ) => string uses {Code, Out, Types, Abort}
-closure = (context, prefix, params, passed, mentioned, share, action) => {
+closure = (context, prefix, params, flags, passed, mentioned, share, action) => {
   name = context.name + "$" + prefix + "." + number(Out.fresh());
   names = filter(keys(context.names), (one) => present(get(mentioned, one)));
   found = captureAll(context, names, share);
   outer = filter(keys(context.evidence), (one) => !contains(passed, one));
   outerOperands = map(outer, (one) => lookup(context.evidence, one));
-  build(name, () => closureCode(context, name, params, passed, names, found, outer, action));
-  items = [address(name), ...map(found, operandOf), ...outerOperands];
+  dupAll(outerOperands, 0);
+  build(name, () => closureCode(context, name, params, flags, passed, names, found, outer, action));
+  items = [codeAddress(name), ...map(found, operandOf), ...outerOperands];
   if (length(items) == 1) { return cell(name + "$cell", items); }
-  return blockOf(items);
+  return blockOf(items, [false, ...map(found, keptObject), ...trues(outer)]);
 };
 
 closureCode: (
-  Context, string, List<string>, List<string>, List<string>, List<Binding>, List<string>,
-  (Context) => void uses {Code, Out, Types, Abort}
+  Context, string, List<string>, List<boolean>, List<string>, List<string>, List<Binding>,
+  List<string>, (Context) => void uses {Code, Out, Types, Abort}
 ) => List<string> uses {Code, Out, Types, Abort}
-closureCode = (context, name, params, passed, names, found, outer, action) => {
+closureCode = (context, name, params, flags, passed, names, found, outer, action) => {
   env = temp("env");
   evidence = temps("ev", passed);
   own = pairUp(emptyMap(), passed, evidence, 0);
+  ownAll(evidence, 0);
   loadedNames = loadNames(env, names, found, 0, emptyMap());
   loadedEvidence = loadEvidence(env, outer, 0, length(names) + 1, own);
+  ownAll(map(outer, (one) => lookup(loadedEvidence, one)), 0);
+  // the function value was this function's to release, and all it kept is taken
+  drop(env);
   args = temps("arg", params);
+  ownFlagged(args, flags, 0);
   inside = {
     ...context, name: name, evidence: loadedEvidence,
-    names: nameValues(loadedNames, params, args, 0)
+    names: nameValues(loadedNames, params, args, flags, 0)
   };
   action(inside);
   return [env, ...evidence, ...args];
@@ -818,10 +1122,11 @@ adapt = (context, operand, have, want, line) => {
   captured = filter(given, (one) => !contains(wanted, one));
   checkHandledHere(context, captured, line);
   name = "adapt." + number(Out.fresh());
-  arity = arityOf(Some(have));
-  build(name, () => adaptCode(given, wanted, captured, arity));
+  flags = boxedAll(context.rigid, paramsOf(Some(have)));
+  build(name, () => adaptCode(given, wanted, captured, flags));
   operands = map(captured, (one) => lookup(context.evidence, one));
-  return blockOf([address(name), operand, ...operands]);
+  dupAll(operands, 0);
+  return blockOf([codeAddress(name), operand, ...operands], [false, true, ...trues(captured)]);
 };
 
 checkHandledHere: (Context, List<string>, integer) => void uses Abort
@@ -849,21 +1154,22 @@ dotAt = (text, at) => {
   return dotAt(text, at + 1);
 };
 
-counted: (integer) => List<string>
-counted = (count) => {
-  if (count == 0) { return []; }
-  return ["", ...counted(count - 1)];
-};
+counted: (List<boolean>) => List<string>
+counted = (flags) => map(flags, (one) => "");
 
-adaptCode: (List<string>, List<string>, List<string>, integer) => List<string> uses Code
-adaptCode = (given, wanted, captured, arity) => {
+adaptCode: (List<string>, List<string>, List<string>, List<boolean>) => List<string> uses Code
+adaptCode = (given, wanted, captured, flags) => {
   env = temp("env");
   evidence = temps("ev", wanted);
-  args = temps("arg", counted(arity));
+  args = temps("arg", counted(flags));
   original = load(env, 1);
+  dup(original);
   held = loadEvidence(env, captured, 0, 2, emptyMap());
+  drop(env);
+  ownAll(evidence, 0);
   table = pairUp(held, wanted, evidence, 0);
   passing = map(given, (one) => lookup(table, one));
+  dupAll(filter(given, (one) => contains(wanted, one)) |> map((one) => lookup(table, one)), 0);
   callValue(original, [...passing, ...args], true, false);
   return [env, ...evidence, ...args];
 };
@@ -889,7 +1195,11 @@ tailExpr = (context, written) => {
 // with `tail`, what the last statement gives is what the function returns
 blockCode: (Context, TBlock, boolean) => void uses {Code, Out, Types, Abort}
 blockCode = (context, code, tail) => match code {
-  TBlock(_, statements, _) then { statementsFrom(context, statements, 0, tail); }
+  TBlock(_, statements, _) then {
+    depth = depthNow();
+    statementsFrom(context, statements, 0, tail);
+    endScope(depth);
+  }
 };
 
 statementsFrom: (Context, List<TStmt>, integer, boolean) => void uses {Code, Out, Types, Abort}
@@ -919,12 +1229,81 @@ returnCode = (context, written) => {
   return context;
 };
 
+isResume: (TExpr) => boolean
+isResume = (expr) => match expr {
+  TExpr(_, _, _, node) then match node {
+    TResume(_)        then true
+    TInt(_)           then false
+    TNum(_)           then false
+    TStr(_)           then false
+    TBool(_)          then false
+    TLocal(_)         then false
+    TFunctionRef(_, _) then false
+    TConstantRef(_)   then false
+    TBuiltin(_, _, _) then false
+    TDirect(_, _, _, _, _) then false
+    TClosureCall(_, _, _, _) then false
+    TPerform(_, _, _, _) then false
+    TField(_, _)      then false
+    TIndex(_, _)      then false
+    TRecordValue(_, _, _) then false
+    TListValue(_)     then false
+    TLambda(_, _, _)  then false
+    TMatch(_, _)      then false
+    TBinary(_, _, _, _) then false
+    TNot(_)           then false
+    TNegate(_)        then false
+    TLiteral(_)       then false
+    TConstructValue(_, _) then false
+    TNullary(_)       then false
+    TConstruct(_, _)  then false
+  }
+};
+
+isMatch: (TExpr) => boolean
+isMatch = (expr) => match expr {
+  TExpr(_, _, _, node) then match node {
+    TMatch(_, _)      then true
+    TResume(_)        then false
+    TInt(_)           then false
+    TNum(_)           then false
+    TStr(_)           then false
+    TBool(_)          then false
+    TLocal(_)         then false
+    TFunctionRef(_, _) then false
+    TConstantRef(_)   then false
+    TBuiltin(_, _, _) then false
+    TDirect(_, _, _, _, _) then false
+    TClosureCall(_, _, _, _) then false
+    TPerform(_, _, _, _) then false
+    TField(_, _)      then false
+    TIndex(_, _)      then false
+    TRecordValue(_, _, _) then false
+    TListValue(_)     then false
+    TLambda(_, _, _)  then false
+    TBinary(_, _, _, _) then false
+    TNot(_)           then false
+    TNegate(_)        then false
+    TLiteral(_)       then false
+    TConstructValue(_, _) then false
+    TNullary(_)       then false
+    TConstruct(_, _)  then false
+  }
+};
+
+isObject: (Context, TExpr) => boolean uses Types
+isObject = (context, written) => boxed(context.rigid, typeOf(written));
+
+// a statement's value is thrown away: a call whose result is an object is not a
+// tail call, because the object has to be released
 expressionStatement: (Context, TExpr, boolean) => Context uses {Code, Out, Types, Abort}
 expressionStatement = (context, written, tail) => {
-  if (tail) {
+  isThrown = isObject(context, written) && !isResume(written) && !isMatch(written);
+  if (tail && !isThrown) {
     tailExpr(context, written);
   } else {
-    expression(context, written, false);
+    result = expression(context, written, false);
+    dropIf(isThrown && Code.open(), result);
   }
   return context;
 };
@@ -936,14 +1315,20 @@ letCode = (context, name, written, isMutable, assigns) => {
     assignCode(binding(context, name), operand);
     return context;
   }
-  if (!isMutable) { return named(context, name, Binding(Value, operand)); }
+  isHeld = isObject(context, written);
+  if (!isMutable) {
+    ownIf(isHeld, operand);
+    return named(context, name, Binding(Value, operand, isHeld));
+  }
   if (context.boxes) {
-    box = blockOf([operand]);
-    return named(context, name, Binding(Box, box));
+    box = blockOf([operand], [isHeld]);
+    Code.own(Held(box));
+    return named(context, name, Binding(Box, box, isHeld));
   }
   spot = resultSlot();
   Code.emit("store i64 " + operand + ", ptr " + spot);
-  return named(context, name, Binding(Slot, spot));
+  if (isHeld) { Code.own(InSlot(spot)); }
+  return named(context, name, Binding(Slot, spot, isHeld));
 };
 
 named: (Context, string, Binding) => Context
@@ -951,13 +1336,24 @@ named = (context, name, found) => {
   return { ...context, names: set(context.names, name, found) };
 };
 
+// the new value takes the place of the old one, which is then released
 assignCode: (Binding, string) => void uses Code
 assignCode = (found, operand) => match found {
-  Binding(kind, target) then match kind {
-    Box   then { store(target, 0, operand); }
-    Slot  then { Code.emit("store i64 " + operand + ", ptr " + target); }
-    Value then { Code.emit("store i64 " + operand + ", ptr " + target); }
+  Binding(kind, target, holdsObject) then {
+    old = previous(found, holdsObject);
+    match kind {
+      Box   then { store(target, 0, operand); }
+      Slot  then { Code.emit("store i64 " + operand + ", ptr " + target); }
+      Value then { Code.emit("store i64 " + operand + ", ptr " + target); }
+    };
+    dropIf(holdsObject, old);
   }
+};
+
+previous: (Binding, boolean) => string uses Code
+previous = (found, isHeld) => {
+  if (isHeld) { return peek(found); }
+  return "0";
 };
 
 truth: (string) => string uses Code
@@ -1028,9 +1424,13 @@ clauseValues = (context, clauses, effectName, index) => match clauseFor(clauses,
 
 clauseValue: (Context, TClause) => string uses {Code, Out, Types, Abort}
 clauseValue = (context, clause) => match clause {
-  TClause(_, _, _, _, params, body) then
-    closure(context, "clause", params, [], freeBody(body, emptyMap()), true,
-      (inner) => bodyCode(inner, body))
+  TClause(_, owner, index, _, params, body) then {
+    declared = effectInfo(context.world, owner);
+    operations = filter(declared.operations, (one) => one.index == index);
+    flags = boxedAll(context.rigid, operations[0].params);
+    return closure(context, "clause", params, flags, [], freeBody(body, emptyMap()), true,
+      (inner) => bodyCode(inner, body));
+  }
 };
 
 handlerBlocks: (Context, string, List<TClause>, List<string>, Map<string, string>) => Map<string, string> uses {Code, Out, Types, Abort}
@@ -1038,7 +1438,9 @@ handlerBlocks = (context, token, clauses, handled, done) => match handled {
   [] then done
   [first, ...rest] then {
     values = clauseValues(context, clauses, first, 0);
-    made = blockOf([token, ...values]);
+    dup(token);
+    made = blockOf([token, ...values], [true, ...trues(values)]);
+    Code.own(Held(made));
     return handlerBlocks(context, token, clauses, rest, set(done, first, made));
   }
 };
@@ -1052,7 +1454,8 @@ addAll = (table, names, source) => match names {
 // `try` is the last thing in a body, so its result is returned
 tryStatement: (Context, TBlock, List<TClause>, List<string>) => Context uses {Code, Out, Types, Abort}
 tryStatement = (context, tried, clauses, handled) => {
-  token = runtime("ctrl_alloc", ["8"]);
+  token = runtime("ctrl_object", ["8", "0"]);
+  Code.own(Held(token));
   handlers = handlerBlocks(context, token, clauses, handled, emptyMap());
   inside = { ...context, evidence: addAll(context.evidence, handled, handlers) };
   if (!anyFinal(clauses)) {
@@ -1066,19 +1469,20 @@ tryStatement = (context, tried, clauses, handled) => {
 
 guarded: (Context, string, TBlock) => void uses {Code, Out, Types, Abort}
 guarded = (context, token, tried) => {
-  made = closure(context, "try", [], [], freeBlock(tried, emptyMap()), true,
+  made = closure(context, "try", [], [], [], freeBlock(tried, emptyMap()), true,
     (inner) => returning(inner, tried));
   result = callValue(made, [], false, false);
   flag = value("load i64, ptr @ctrl_unwinding");
   isSet = value("icmp ne i64 " + flag + ", 0");
-  names = labels(["stopped", "normal", "caught"]);
+  names = labels(["stopped", "normal", "caught", "onward"]);
   branch(isSet, names[0], names[1]);
   Code.enter(names[1]);
   ret(result);
   Code.enter(names[0]);
   mine = value("icmp eq i64 " + flag + ", " + token);
-  branch(mine, names[2], "unwind");
-  Code.unwinds();
+  branch(mine, names[2], names[3]);
+  Code.enter(names[3]);
+  unwindNow();
   Code.enter(names[2]);
   Code.emit("store i64 0, ptr @ctrl_unwinding");
   answer = value("load i64, ptr @ctrl_value");
@@ -1093,14 +1497,22 @@ returning = (context, code) => {
 
 // ---- expressions
 
-// the operand holding the expression's value; with `tail`, this may emit the
-// return itself, as a tail call does
+// the operand holding the expression's value, which the caller then owns; with
+// `tail`, this may emit the return itself, as a tail call does
 expression: (Context, TExpr, boolean) => string uses {Code, Out, Types, Abort}
 expression = (context, expr, tail) => match expr {
   TExpr(line, found, coercion, node) then match coercion {
     None then nodeCode(context, line, found, node, tail)
     Some(wanted) then coerced(context, line, found, node, wanted)
   }
+};
+
+// a value that is held while more is worked out
+kept: (Context, TExpr) => string uses {Code, Out, Types, Abort}
+kept = (context, written) => {
+  operand = expression(context, written, false);
+  ownIf(isObject(context, written), operand);
+  return operand;
 };
 
 coerced: (Context, integer, Type, TNode, Coercion) => string uses {Code, Out, Types, Abort}
@@ -1112,13 +1524,22 @@ coerced = (context, line, found, node, wanted) => match wanted {
   }
 };
 
-expressions: (Context, List<TExpr>) => List<string> uses {Code, Out, Types, Abort}
-expressions = (context, items) => match items {
+keptAll: (Context, List<TExpr>) => List<string> uses {Code, Out, Types, Abort}
+keptAll = (context, items) => match items {
   [] then []
   [first, ...rest] then {
-    operand = expression(context, first, false);
-    return [operand, ...expressions(context, rest)];
+    operand = kept(context, first);
+    return [operand, ...keptAll(context, rest)];
   }
+};
+
+// values for something that takes them over
+handedOver: (Context, List<TExpr>) => List<string> uses {Code, Out, Types, Abort}
+handedOver = (context, items) => {
+  depth = depthNow();
+  operands = keptAll(context, items);
+  Code.forget(depth);
+  return operands;
 };
 
 numberLiteral: (string) => string uses {Code, Out}
@@ -1139,8 +1560,13 @@ flagText = (flag) => {
   return "0";
 };
 
-evidenceFor: (Context, List<string>) => List<string>
-evidenceFor = (context, effects) => map(effects, (one) => lookup(context.evidence, one));
+// new references to the handlers a call is given
+evidenceFor: (Context, List<string>) => List<string> uses Code
+evidenceFor = (context, effects) => {
+  operands = map(effects, (one) => lookup(context.evidence, one));
+  dupAll(operands, 0);
+  return operands;
+};
 
 nodeCode: (Context, integer, Type, TNode, boolean) => string uses {Code, Out, Types, Abort}
 nodeCode = (context, line, found, node, tail) => match node {
@@ -1149,29 +1575,42 @@ nodeCode = (context, line, found, node, tail) => match node {
   TStr(text) then intern(text)
   TBool(flag) then flagText(flag)
   TLocal(name) then read(context, name)
-  TFunctionRef(id) then functionValue(valueInfo(context.world, id))
+  TFunctionRef(id, typeArgs) then functionRef(context, id, typeArgs)
   TConstantRef(id) then value("call tailcc i64 " + symbol(id) + "()")
   TResume(argument) then resumeCode(context, argument, tail)
-  TBuiltin(name, args, about) then builtinCode(context, name, args, about)
-  TDirect(id, args, passed, effects) then directCall(context, id, args, passed, effects, tail)
+  TBuiltin(name, args, about) then builtinCode(context, name, args, about, found)
+  TDirect(id, typeArgs, args, passed, effects) then
+    directCall(context, id, typeArgs, args, passed, effects, tail)
   TClosureCall(callee, args, passed, effects) then
     closureCall(context, callee, args, passed, effects, tail)
   TPerform(owner, index, isFinal, args) then perform(context, owner, index, isFinal, args, tail)
-  TField(record, offset) then fieldCode(context, record, offset)
+  TField(record, offset) then fieldCode(context, record, offset, found)
   TIndex(items, index) then indexCode(context, items, index)
-  TRecordValue(spread, values, layout) then recordCode(context, spread, values, layout)
-  TListValue(items) then listCode(context, items, "0")
-  TLambda(params, body, passed) then
-    closure(context, "lambda", params, passed, freeBody(body, emptyMap()), false,
-      (inner) => bodyCode(inner, body))
-  TMatch(subject, arms) then matchCode(context, subject, arms, tail)
+  TRecordValue(spread, values, layout) then recordCode(context, spread, values, layout, found)
+  TListValue(items) then listCode(context, items, "0", itemObject(context, found))
+  TLambda(params, body, passed) then lambdaCode(context, params, body, passed, found)
+  TMatch(subject, arms) then matchCode(context, subject, arms, tail, boxed(context.rigid, found))
   TBinary(operator, left, right, operand) then binary(context, operator, left, right, operand)
   TNot(operand) then notCode(context, operand)
   TNegate(operand) then negate(context, operand, found)
   TLiteral(operand) then expression(context, operand, false)
-  TConstructValue(tag, arity) then caseValue(tag, arity)
+  TConstructValue(tag, _) then caseValue(tag, boxedAll(context.rigid, paramsOf(Some(found))))
   TNullary(tag) then cell("case." + number(tag), [number(tag)])
   TConstruct(tag, args) then construct(context, tag, args)
+};
+
+functionRef: (Context, string, List<Type>) => string uses {Out, Types, Abort}
+functionRef = (context, id, typeArgs) => {
+  info = valueInfo(context.world, id);
+  target = specialized(context.world, id, boxedAll(context.rigid, typeArgs));
+  return functionValue(info, target);
+};
+
+lambdaCode: (Context, List<string>, TBody, List<string>, Type) => string uses {Code, Out, Types, Abort}
+lambdaCode = (context, params, body, passed, found) => {
+  flags = boxedAll(context.rigid, paramsOf(Some(prune(found))));
+  return closure(context, "lambda", params, flags, passed, freeBody(body, emptyMap()), false,
+    (inner) => bodyCode(inner, body));
 };
 
 resumeCode: (Context, Option<TExpr>, boolean) => string uses {Code, Out, Types, Abort}
@@ -1180,40 +1619,54 @@ resumeCode = (context, argument, tail) => match argument {
   None then "0"
 };
 
-directCall: (Context, string, List<TExpr>, List<string>, Effects, boolean) => string uses {Code, Out, Types, Abort}
-directCall = (context, id, args, passed, effects, tail) => {
+directCall: (Context, string, List<Type>, List<TExpr>, List<string>, Effects, boolean) => string uses {Code, Out, Types, Abort}
+directCall = (context, id, typeArgs, args, passed, effects, tail) => {
   effectful = length(allEffects(effects)) > 0;
-  operands = expressions(context, args);
-  return callCode(symbol(id), [...evidenceFor(context, passed), ...operands], tail, effectful);
+  operands = handedOver(context, args);
+  target = specialized(context.world, id, boxedAll(context.rigid, typeArgs));
+  evidence = evidenceFor(context, passed);
+  return callCode(symbol(target), [...evidence, ...operands], tail, effectful);
 };
 
 closureCall: (Context, TExpr, List<TExpr>, List<string>, Effects, boolean) => string uses {Code, Out, Types, Abort}
 closureCall = (context, callee, args, passed, effects, tail) => {
   effectful = length(allEffects(effects)) > 0;
-  target = expression(context, callee, false);
-  operands = expressions(context, args);
-  return callValue(target, [...evidenceFor(context, passed), ...operands], tail, effectful);
+  depth = depthNow();
+  target = kept(context, callee);
+  operands = keptAll(context, args);
+  Code.forget(depth);
+  evidence = evidenceFor(context, passed);
+  return callValue(target, [...evidence, ...operands], tail, effectful);
 };
 
 perform: (Context, string, integer, boolean, List<TExpr>, boolean) => string uses {Code, Out, Types, Abort}
 perform = (context, owner, index, isFinal, args, tail) => {
   handler = lookup(context.evidence, owner);
-  operands = expressions(context, args);
+  operands = handedOver(context, args);
   operation = load(handler, 1 + index);
+  dup(operation);
   if (!isFinal) { return callValue(operation, operands, tail, true); }
   result = callValue(operation, operands, false, true);
   token = load(handler, 0);
   Code.emit("store i64 " + token + ", ptr @ctrl_unwinding");
   Code.emit("store i64 " + result + ", ptr @ctrl_value");
-  stopWith("br label %unwind");
-  Code.unwinds();
+  unwindNow();
   resumeDead();
   return "0";
 };
 
-builtinCode: (Context, string, List<TExpr>, Type) => string uses {Code, Out, Types, Abort}
-builtinCode = (context, name, args, about) => {
-  operands = expressions(context, args);
+// the built-in operations only borrow what they are given
+builtinCode: (Context, string, List<TExpr>, Type, Type) => string uses {Code, Out, Types, Abort}
+builtinCode = (context, name, args, about, found) => {
+  depth = depthNow();
+  operands = keptAll(context, args);
+  result = builtinValue(context, name, operands, about);
+  dropAndForget(depth);
+  return result;
+};
+
+builtinValue: (Context, string, List<string>, Type) => string uses {Code, Types}
+builtinValue = (context, name, operands, about) => {
   if (name == "byteAt") { return runtime("ctrl_string_byte_at", operands); }
   if (name == "slice") { return runtime("ctrl_string_slice", operands); }
   if (name == "join") { return runtime("ctrl_string_join", operands); }
@@ -1227,9 +1680,40 @@ builtinCode = (context, name, args, about) => {
   if (name == "emptyMap") { return "0"; }
   if (name == "sum") { return runtime("ctrl_list_sum_" + typeName(about), operands); }
   if (name == "contains") { return runtime("ctrl_list_contains", [...operands, equalityKind(about)]); }
-  if (name == "set" && typeName(about) == "List") { return runtime("ctrl_list_set", operands); }
+  if (name == "set" && typeName(about) == "List") {
+    flag = flagText(itemObject(context, about));
+    return runtime("ctrl_list_update", [...operands, flag]);
+  }
+  if (name == "set") {
+    kind = keyKind(about);
+    flags = number(tableObjects(context, about));
+    return runtime("ctrl_map_insert", [...operands, kind, flags]);
+  }
   if (name == "keys") { return runtime("ctrl_map_keys", operands); }
   return runtime("ctrl_map_" + name, [...operands, keyKind(about)]);
+};
+
+typeArgument: (Type, integer) => Type uses Types
+typeArgument = (found, at) => match prune(found) {
+  TCon(name, args) then match args[at] {
+    ArgumentType(inner) then inner
+    ArgumentEffects(_) then TCon("void", [])
+  }
+  TVar(_)       then TCon("void", [])
+  TRigid(_)     then TCon("void", [])
+  TFun(_, _, _) then TCon("void", [])
+  TRecord(_)    then TCon("void", [])
+};
+
+itemObject: (Context, Type) => boolean uses Types
+itemObject = (context, list) => boxed(context.rigid, typeArgument(list, 0));
+
+// 1 if a map's keys are objects, plus 2 if its values are
+tableObjects: (Context, Type) => integer uses Types
+tableObjects = (context, table) => {
+  isKey = boxed(context.rigid, typeArgument(table, 0));
+  isValue = boxed(context.rigid, typeArgument(table, 1));
+  return maskOf([isKey, isValue], 1, 0);
 };
 
 sequence: (string) => string
@@ -1247,89 +1731,144 @@ equalityKind = (found) => {
 };
 
 keyKind: (Type) => string uses Types
-keyKind = (table) => match prune(table) {
-  TCon(_, args) then match args[0] {
-    ArgumentType(key) then equalityKind(key)
-    ArgumentEffects(_) then "0"
-  }
-  TVar(_) then "0"
-  TRigid(_) then "0"
-  TFun(_, _, _) then "0"
-  TRecord(_) then "0"
-};
+keyKind = (table) => equalityKind(typeArgument(table, 0));
 
-fieldCode: (Context, TExpr, integer) => string uses {Code, Out, Types, Abort}
-fieldCode = (context, record, offset) => {
-  operand = expression(context, record, false);
-  return load(operand, offset);
+fieldCode: (Context, TExpr, integer, Type) => string uses {Code, Out, Types, Abort}
+fieldCode = (context, record, offset, found) => {
+  depth = depthNow();
+  operand = kept(context, record);
+  field = load(operand, offset);
+  dupIf(boxed(context.rigid, found), field);
+  dropAndForget(depth);
+  return field;
 };
 
 indexCode: (Context, TExpr, TExpr) => string uses {Code, Out, Types, Abort}
 indexCode = (context, items, index) => {
-  first = expression(context, items, false);
-  second = expression(context, index, false);
-  return runtime("ctrl_list_get", [first, second]);
+  depth = depthNow();
+  first = kept(context, items);
+  second = kept(context, index);
+  item = runtime("ctrl_list_get", [first, second]);
+  dropAndForget(depth);
+  return item;
 };
 
 givenValues: (Context, List<TFieldValue>, Map<string, string>) => Map<string, string> uses {Code, Out, Types, Abort}
 givenValues = (context, values, done) => match values {
   [] then done
   [TFieldValue(name, written), ...rest] then {
-    operand = expression(context, written, false);
+    operand = kept(context, written);
     return givenValues(context, rest, set(done, name, operand));
   }
 };
 
-layoutWords: (Option<string>, Map<string, string>, List<string>, integer) => List<string> uses Code
-layoutWords = (base, given, layout, at) => {
-  if (at >= length(layout)) { return []; }
-  first = layoutWord(base, get(given, layout[at]), at);
-  return [first, ...layoutWords(base, given, layout, at + 1)];
+recordTypes: (Type) => Map<string, Type> uses Types
+recordTypes = (found) => match prune(found) {
+  TRecord(fields) then fold(fields, emptyMap(), (table, field) => fieldEntry(table, field))
+  TVar(_)       then emptyMap()
+  TCon(_, _)    then emptyMap()
+  TRigid(_)     then emptyMap()
+  TFun(_, _, _) then emptyMap()
 };
 
-layoutWord: (Option<string>, Option<string>, integer) => string uses Code
-layoutWord = (base, given, at) => match given {
+fieldEntry: (Map<string, Type>, Field) => Map<string, Type>
+fieldEntry = (table, field) => match field {
+  Field(name, kind) then set(table, name, kind)
+};
+
+fieldObjects: (Context, Map<string, Type>, List<string>) => List<boolean> uses Types
+fieldObjects = (context, types, layout) => match layout {
+  [] then []
+  [first, ...rest] then {
+    flag = fieldObject(context, get(types, first));
+    return [flag, ...fieldObjects(context, types, rest)];
+  }
+};
+
+fieldObject: (Context, Option<Type>) => boolean uses Types
+fieldObject = (context, found) => match found {
+  Some(kind) then boxed(context.rigid, kind)
+  None then false
+};
+
+// fields not given are copied from the base, which keeps its own references
+layoutWords: (Option<string>, Map<string, string>, List<string>, List<boolean>, integer) => List<string> uses Code
+layoutWords = (base, given, layout, flags, at) => {
+  if (at >= length(layout)) { return []; }
+  first = layoutWord(base, get(given, layout[at]), flags[at], at);
+  return [first, ...layoutWords(base, given, layout, flags, at + 1)];
+};
+
+layoutWord: (Option<string>, Option<string>, boolean, integer) => string uses Code
+layoutWord = (base, given, isHeld, at) => match given {
   Some(operand) then operand
   None then match base {
-    Some(record) then load(record, at)
+    Some(record) then copiedField(record, isHeld, at)
     None then "0"
   }
 };
 
-recordCode: (Context, Option<TExpr>, List<TFieldValue>, List<string>) => string uses {Code, Out, Types, Abort}
-recordCode = (context, spread, values, layout) => {
+copiedField: (string, boolean, integer) => string uses Code
+copiedField = (record, isHeld, at) => {
+  field = load(record, at);
+  dupIf(isHeld, field);
+  return field;
+};
+
+recordCode: (Context, Option<TExpr>, List<TFieldValue>, List<string>, Type) => string uses {Code, Out, Types, Abort}
+recordCode = (context, spread, values, layout, found) => {
+  depth = depthNow();
   base = spreadOperand(context, spread);
+  held = depthNow();
   given = givenValues(context, values, emptyMap());
-  items = layoutWords(base, given, layout, 0);
-  return blockOf(items);
+  // the new record takes over what was given
+  Code.forget(held);
+  flags = fieldObjects(context, recordTypes(found), layout);
+  items = layoutWords(base, given, layout, flags, 0);
+  made = blockOf(items, flags);
+  dropAndForget(depth);
+  return made;
 };
 
 spreadOperand: (Context, Option<TExpr>) => Option<string> uses {Code, Out, Types, Abort}
 spreadOperand = (context, spread) => match spread {
-  Some(written) then Some(expression(context, written, false))
+  Some(written) then Some(kept(context, written))
   None then None
 };
 
-listCode: (Context, List<TItem>, string) => string uses {Code, Out, Types, Abort}
-listCode = (context, items, sofar) => match items {
+listCode: (Context, List<TItem>, string, boolean) => string uses {Code, Out, Types, Abort}
+listCode = (context, items, sofar, isHeld) => match items {
   [] then sofar
   [TItem(spread, written), ...rest] then {
-    operand = expression(context, written, false);
-    next = runtime(listStep(spread), [sofar, operand]);
-    return listCode(context, rest, next);
+    depth = depthNow();
+    ownIf(sofar != "0", sofar);
+    operand = kept(context, written);
+    next = listStep(spread, sofar, operand, isHeld);
+    dropAndForget(depth);
+    return listCode(context, rest, next, isHeld);
   }
 };
 
-listStep: (boolean) => string
-listStep = (spread) => {
-  if (spread) { return "ctrl_list_concat"; }
-  return "ctrl_list_append";
+listStep: (boolean, string, string, boolean) => string uses Code
+listStep = (spread, sofar, operand, isHeld) => {
+  if (spread) { return runtime("ctrl_list_concat", [sofar, operand]); }
+  return runtime("ctrl_list_push", [sofar, operand, flagText(isHeld)]);
 };
 
 construct: (Context, integer, List<TExpr>) => string uses {Code, Out, Types, Abort}
 construct = (context, tag, args) => {
-  operands = expressions(context, args);
-  return blockOf([number(tag), ...operands]);
+  operands = handedOver(context, args);
+  objects = objectsOf(context, args);
+  return blockOf([number(tag), ...operands], [false, ...objects]);
+};
+
+objectsOf: (Context, List<TExpr>) => List<boolean> uses Types
+objectsOf = (context, items) => match items {
+  [] then []
+  [first, ...rest] then {
+    flag = isObject(context, first);
+    return [flag, ...objectsOf(context, rest)];
+  }
 };
 
 notCode: (Context, TExpr) => string uses {Code, Out, Types, Abort}
@@ -1374,9 +1913,16 @@ stopIf = (condition, callee) => {
 binary: (Context, string, TExpr, TExpr, Type) => string uses {Code, Out, Types, Abort}
 binary = (context, operator, left, right, operand) => {
   if (operator == "&&" || operator == "||") { return logical(context, operator, left, right); }
-  first = expression(context, left, false);
-  second = expression(context, right, false);
-  kind = typeName(operand);
+  depth = depthNow();
+  first = kept(context, left);
+  second = kept(context, right);
+  result = operate(operator, typeName(operand), first, second);
+  dropAndForget(depth);
+  return result;
+};
+
+operate: (string, string, string, string) => string uses Code
+operate = (operator, kind, first, second) => {
   if (isDeclared(kind, 0)) {
     // a union without fields: the tags say which case
     firstTag = load(first, 0);
@@ -1503,16 +2049,24 @@ integerOperator = (operator, left, right) => {
 
 // ---- match
 
-matchCode: (Context, TExpr, List<TArm>, boolean) => string uses {Code, Out, Types, Abort}
-matchCode = (context, subject, arms, tail) => {
-  operand = expression(context, subject, false);
+// the subject is held until the match is over; what an arm's pattern binds is
+// held for that arm
+matchCode: (Context, TExpr, List<TArm>, boolean, boolean) => string uses {Code, Out, Types, Abort}
+matchCode = (context, subject, arms, tail, isResult) => {
+  depth = depthNow();
+  operand = kept(context, subject);
   spot = matchSlot(tail);
   done = labels(["matched"]);
-  reached = armsCode(context, operand, spot, done[0], arms, tail, false);
+  reached = armsCode(context, operand, typeOf(subject), spot, done[0], arms, tail, isResult, false);
   stopWith("unreachable");
-  if (!reached) { return "0"; }
+  if (!reached) {
+    Code.forget(depth);
+    return "0";
+  }
   Code.enter(done[0]);
-  return value("load i64, ptr " + spot);
+  result = value("load i64, ptr " + spot);
+  dropAndForget(depth);
+  return result;
 };
 
 matchSlot: (boolean) => string uses Code
@@ -1521,24 +2075,37 @@ matchSlot = (tail) => {
   return resultSlot();
 };
 
-armsCode: (Context, string, string, string, List<TArm>, boolean, boolean) => boolean uses {Code, Out, Types, Abort}
-armsCode = (context, subject, spot, done, arms, tail, reached) => match arms {
+armsCode: (Context, string, Type, string, string, List<TArm>, boolean, boolean, boolean) => boolean uses {Code, Out, Types, Abort}
+armsCode = (context, subject, kind, spot, done, arms, tail, isResult, reached) => match arms {
   [] then reached
   [TArm(_, shape, body), ...rest] then {
     following = labels(["arm"]);
     resumeDead();
-    inside = matching(context, shape, subject, following[0]);
-    result = armCode(inside, body, tail);
-    stored = finishArm(result, spot, done, tail);
+    depth = depthNow();
+    inside = matching(context, shape, subject, following[0], depth);
+    result = armCode(inside, body, tail, isResult);
+    stored = finishArm(result, spot, done, tail, depth);
     Code.enter(following[0]);
-    return armsCode(context, subject, spot, done, rest, tail, reached || stored);
+    return armsCode(context, subject, kind, spot, done, rest, tail, isResult, reached || stored);
   }
 };
 
-armCode: (Context, TBody, boolean) => string uses {Code, Out, Types, Abort}
-armCode = (context, body, tail) => match body {
+armCode: (Context, TBody, boolean, boolean) => string uses {Code, Out, Types, Abort}
+armCode = (context, body, tail, isResult) => match body {
   TBlockBody(code) then blockResult(context, code, tail)
-  TExprBody(written) then expression(context, written, tail)
+  TExprBody(written) then armValue(context, written, tail, isResult)
+};
+
+// in a match used as a statement, an arm's object is released, not passed on
+armValue: (Context, TExpr, boolean, boolean) => string uses {Code, Out, Types, Abort}
+armValue = (context, written, tail, isResult) => {
+  isThrown = !isResult && isObject(context, written) && !isResume(written);
+  result = expression(context, written, tail && !isThrown);
+  if (isThrown && Code.open()) {
+    drop(result);
+    return "0";
+  }
+  return result;
 };
 
 blockResult: (Context, TBlock, boolean) => string uses {Code, Out, Types, Abort}
@@ -1548,86 +2115,120 @@ blockResult = (context, code, tail) => {
 };
 
 // whether the arm carries its value to the end of the match
-finishArm: (string, string, string, boolean) => boolean uses Code
-finishArm = (result, spot, done, tail) => {
+finishArm: (string, string, string, boolean, integer) => boolean uses Code
+finishArm = (result, spot, done, tail, depth) => {
+  isStored = storeArm(result, spot, done, tail, depth);
+  Code.forget(depth);
+  return isStored;
+};
+
+storeArm: (string, string, string, boolean, integer) => boolean uses Code
+storeArm = (result, spot, done, tail, depth) => {
   if (!Code.open()) { return false; }
   if (tail) {
     ret(result);
     return false;
   }
   Code.emit("store i64 " + result + ", ptr " + spot);
+  dropFrom(depth);
   jump(done);
   return true;
 };
 
-unless: (string, string) => void uses Code
-unless = (condition, otherwise) => {
-  carry = labels(["fits"]);
-  branch(condition, carry[0], otherwise);
-  Code.enter(carry[0]);
+// go on if `condition` holds, and otherwise release what the arm took on
+unless: (string, string, integer) => void uses Code
+unless = (condition, otherwise, depth) => {
+  names = labels(["fits", "misses"]);
+  if (depthNow() == depth) {
+    branch(condition, names[0], otherwise);
+  } else {
+    branch(condition, names[0], names[1]);
+    Code.enter(names[1]);
+    dropFrom(depth);
+    jump(otherwise);
+  }
+  Code.enter(names[0]);
 };
 
 // jump to `otherwise` unless the value fits, binding the pattern's names
-matching: (Context, TPattern, string, string) => Context uses Code
-matching = (context, node, operand, otherwise) => match node {
+matching: (Context, TPattern, string, string, integer) => Context uses {Code, Types}
+matching = (context, node, operand, otherwise, depth) => match node {
   TPAny then context
-  TPName(name) then named(context, name, Binding(Value, operand))
-  TPNil then matchNil(context, operand, otherwise)
-  TPCons(head, others) then matchCons(context, head, others, operand, otherwise)
-  TPCase(tag, siblings, args) then matchCase(context, tag, siblings, args, operand, otherwise)
+  TPName(name, kind) then bound(context, name, kind, operand)
+  TPNil then matchNil(context, operand, otherwise, depth)
+  TPCons(item, head, others) then matchCons(context, item, head, others, operand, otherwise, depth)
+  TPCase(tag, siblings, args) then matchCase(context, tag, siblings, args, operand, otherwise, depth)
 };
 
-matchNil: (Context, string, string) => Context uses Code
-matchNil = (context, operand, otherwise) => {
+bound: (Context, string, Type, string) => Context uses {Code, Types}
+bound = (context, name, kind, operand) => {
+  isHeld = boxed(context.rigid, kind);
+  dupIf(isHeld, operand);
+  ownIf(isHeld, operand);
+  return named(context, name, Binding(Value, operand, isHeld));
+};
+
+matchNil: (Context, string, string, integer) => Context uses Code
+matchNil = (context, operand, otherwise, depth) => {
   empty = value("icmp eq i64 " + operand + ", 0");
-  unless(empty, otherwise);
+  unless(empty, otherwise, depth);
   return context;
 };
 
-matchCons: (Context, TPattern, TPattern, string, string) => Context uses Code
-matchCons = (context, head, others, operand, otherwise) => {
+matchCons: (Context, Type, TPattern, TPattern, string, string, integer) => Context uses {Code, Types}
+matchCons = (context, item, head, others, operand, otherwise, depth) => {
   full = truth(operand);
-  unless(full, otherwise);
-  first = matchPart(context, head, "ctrl_list_get", [operand, "0"], otherwise);
-  return matchPart(first, others, "ctrl_list_tail", [operand], otherwise);
+  unless(full, otherwise, depth);
+  first = matchHead(context, head, item, operand, otherwise, depth);
+  return matchTail(first, others, operand, otherwise, depth);
+};
+
+matchHead: (Context, TPattern, Type, string, string, integer) => Context uses {Code, Types}
+matchHead = (context, node, item, operand, otherwise, depth) => {
+  if (isWild(node)) { return context; }
+  part = runtime("ctrl_list_get", [operand, "0"]);
+  ownIf(boxed(context.rigid, item), part);
+  return matching(context, node, part, otherwise, depth);
+};
+
+// the rest of a list is a new list
+matchTail: (Context, TPattern, string, string, integer) => Context uses {Code, Types}
+matchTail = (context, node, operand, otherwise, depth) => {
+  if (isWild(node)) { return context; }
+  part = runtime("ctrl_list_tail", [operand]);
+  Code.own(Held(part));
+  return matching(context, node, part, otherwise, depth);
 };
 
 isWild: (TPattern) => boolean
 isWild = (node) => match node {
   TPAny then true
-  TPName(_) then false
+  TPName(_, _) then false
   TPNil then false
-  TPCons(_, _) then false
+  TPCons(_, _, _) then false
   TPCase(_, _, _) then false
 };
 
-matchPart: (Context, TPattern, string, List<string>, string) => Context uses Code
-matchPart = (context, node, name, args, otherwise) => {
-  if (isWild(node)) { return context; }
-  part = runtime(name, args);
-  return matching(context, node, part, otherwise);
-};
-
-matchCase: (Context, integer, integer, List<TPattern>, string, string) => Context uses Code
-matchCase = (context, tag, siblings, args, operand, otherwise) => {
+matchCase: (Context, integer, integer, List<TPattern>, string, string, integer) => Context uses {Code, Types}
+matchCase = (context, tag, siblings, args, operand, otherwise, depth) => {
   if (siblings > 1) {
     found = load(operand, 0);
     same = value("icmp eq i64 " + found + ", " + number(tag));
-    unless(same, otherwise);
+    unless(same, otherwise, depth);
   }
-  return matchFields(context, args, operand, otherwise, 0);
+  return matchFields(context, args, operand, otherwise, depth, 0);
 };
 
-matchFields: (Context, List<TPattern>, string, string, integer) => Context uses Code
-matchFields = (context, args, operand, otherwise, at) => {
+matchFields: (Context, List<TPattern>, string, string, integer, integer) => Context uses {Code, Types}
+matchFields = (context, args, operand, otherwise, depth, at) => {
   if (at >= length(args)) { return context; }
-  next = matchField(context, args[at], operand, otherwise, at);
-  return matchFields(next, args, operand, otherwise, at + 1);
+  next = matchField(context, args[at], operand, otherwise, depth, at);
+  return matchFields(next, args, operand, otherwise, depth, at + 1);
 };
 
-matchField: (Context, TPattern, string, string, integer) => Context uses Code
-matchField = (context, node, operand, otherwise, at) => {
+matchField: (Context, TPattern, string, string, integer, integer) => Context uses {Code, Types}
+matchField = (context, node, operand, otherwise, depth, at) => {
   if (isWild(node)) { return context; }
   part = load(operand, at + 1);
-  return matching(context, node, part, otherwise);
+  return matching(context, node, part, otherwise, depth);
 };

@@ -1,0 +1,35 @@
+// Patterns that fail part of the way through, and values thrown away.
+shell module main exports { main };
+
+import { Process } from module system;
+
+type Two = Two(List<string>, List<string>);
+
+describe: (Two) => string
+describe = (two) => match two {
+  Two([a, ...more], [b, ...others]) then a + b + toString(length(more) + length(others))
+  Two([a, ...more], [])             then a + describe(Two(more, []))
+  Two([], rest)                     then join(rest, "-") + "."
+};
+
+shout: (string) => string
+shout = (text) => text + "!";
+
+discard: (List<string>) => void
+discard = (items) => {
+  match items {
+    [] then shout("empty")
+    [first, ...rest] then shout(first)
+  };
+  shout("last");
+};
+
+main: () => void uses Process
+main = () => {
+  Process.print(describe(Two(["x", "y"], ["z", "w", "v"])) + "\n");
+  Process.print(describe(Two(["p", "q"], ["r"])) + "\n");
+  Process.print(describe(Two(["s", "t"], [])) + "\n");
+  discard(["a"]);
+  discard([]);
+  Process.print("done\n");
+};
