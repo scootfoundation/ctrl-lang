@@ -1,0 +1,93 @@
+shell module main exports { main };
+
+import { Process } from shell module standard/system;
+import { toString } from pure module standard/number;
+import { await } from pure module standard/task;
+
+effect Log { mutation log: (string) => void; }
+effect Ask { query ask<T>: (T, T) => T; }
+effect Count { query next: () => integer; }
+
+step: (string) => string uses {Log, Ask, Count}
+step = (name) => {
+  Log.log(name + " starts");
+  picked = Ask.ask(name, "other");
+  number = Ask.ask(Count.next(), 0);
+  Log.log(name + " ends");
+  return picked + toString(number);
+};
+
+// a task inside a task performs what is handled outside both
+both: (string) => string uses {Log, Ask, Count}
+both = (name) => {
+  a = spawn step(name + "1");
+  b = spawn step(name + "2");
+  return await(a) + await(b);
+};
+
+all: () => string uses {Log, Ask, Count}
+all = () => {
+  x = spawn both("x");
+  y = spawn both("y");
+  z = spawn step("unawaited");
+  second = await(y);
+  Log.log("y is in");
+  return await(x) + second;
+};
+
+logged: () => string uses {Ask, Count}
+logged = () => {
+  try {
+    return all();
+  } handle {
+    on Log.log do (text) => {
+      rest = resume();
+      return text + "\n" + rest;
+    };
+  }
+};
+
+counted: () => string uses Ask
+counted = () => {
+  mutable count = 0;
+  try {
+    return logged();
+  } handle {
+    on Count.next do () => {
+      count = count + 1;
+      return resume(count);
+    };
+  }
+};
+
+// work after resume inside a task, on a stack of its own
+effect Note { mutation note: (string) => void; }
+
+own: () => string
+own = () => {
+  try {
+    Note.note("inside");
+    return "body";
+  } handle {
+    on Note.note do (text) => {
+      rest = resume();
+      return text + " then " + rest;
+    };
+  }
+};
+
+nested: () => string
+nested = () => {
+  a = spawn own();
+  return await(a);
+};
+
+main: () => void uses Process
+main = () => {
+  Process.print(nested() + "\n");
+  try {
+    Process.print(counted() + "\n");
+  } handle {
+    on Ask.ask do (first, second) => resume(first);
+  }
+};

@@ -17,6 +17,7 @@
 #include <string.h>
 #ifndef __wasm__
 #include <pthread.h>
+#include <unistd.h>
 #include <sys/mman.h>
 #include <ucontext.h>
 #endif
@@ -24,13 +25,22 @@
 typedef int64_t value;
 
 // Set while a `final` operation is on its way back to its `try`.
-value ctrl_unwinding;
-value ctrl_value;
+_Thread_local value ctrl_unwinding;
+_Thread_local value ctrl_value;
+
+#define CANCELLED 1   // what ctrl_unwinding holds while abandoned code unwinds
+
+// The task whose code this thread is running. 0 is the program itself. Only a
+// task that has a thread of its own has another number.
+static _Thread_local value this_task;
+static void park(const char *message);
 
 #define PTR(type, v) ((type *)(uintptr_t)(v))
 #define VAL(p) ((value)(uintptr_t)(p))
 
 _Noreturn void ctrl_stop(const char *message) {
+    // a task with its own thread leaves stopping the program to whoever awaits it
+    if (this_task) park(message);
     fflush(stdout);
     fprintf(stderr, "stopped: %s\n", message);
     exit(2);
@@ -42,8 +52,9 @@ _Noreturn void ctrl_divide_by_zero(void) { ctrl_stop("division by zero"); }
 // ---- memory
 
 enum { BLOCK, STRING, LIST, MAP };
-// a fiber is a STRING-like object with a mark in its boxed bits
+// fibers and tasks are STRING-like objects with a mark in their boxed bits
 #define FIBER_MARK 1
+#define TASK_MARK 2
 
 // The compiler writes the same header before the constants it makes: a count of
 // -1, and the object 16 bytes after the start.
@@ -57,13 +68,19 @@ typedef struct {
 
 #define IMMORTAL (-1)
 #define RELEASED (-2)
+// An object that more than one thread can reach counts downwards from -3, with
+// atomic operations: n holders are -2 - n. It is never changed in place, since
+// every test for that asks for a count of 1.
+#define IS_SHARED(count) ((count) < RELEASED)
+// other threads may be counting a shared object while this one looks at it
+#define COUNT(h) __atomic_load_n(&(h)->count, __ATOMIC_RELAXED)
 #define HEADER(v) (PTR(header, v) - 1)
 #define SMALL 32   // sizes up to SMALL * 16 bytes are kept for reuse
 #define KIND(h) ((h)->info & 3)
 #define BOXED(h) ((h)->info >> 2)
 
-static int64_t live;
-static void *spare[SMALL + 1];
+static _Thread_local int64_t live;   // made and not yet released, by this thread
+static _Thread_local void *spare[SMALL + 1];
 
 static void *allocate(size_t size, uint32_t kind, uint64_t boxed) {
     size = (size + 7) & ~(size_t)7;     // `words` counts whole words, so all of each is there
@@ -75,7 +92,7 @@ static void *allocate(size_t size, uint32_t kind, uint64_t boxed) {
             h = spare[slots];
             spare[slots] = *(void **)h;
         } else {
-            static char *next, *end;
+            static _Thread_local char *next, *end;
             if (slots * 16 > (size_t)(end - next)) {
                 next = malloc(1 << 22);
                 if (!next) ctrl_stop("out of memory");
@@ -125,21 +142,35 @@ static void check_alive(header *h) {
     (void)h;
 }
 
+// Kept out of line, so that the usual case stays small enough to be inlined.
+static __attribute__((noinline)) void dup_shared(header *h) {
+    if (IS_SHARED(COUNT(h))) __atomic_fetch_sub(&h->count, 1, __ATOMIC_RELAXED);
+}
+
 void ctrl_dup(value v) {
     if (!v) return;
-    check_alive(HEADER(v));
-    if (HEADER(v)->count > 0) HEADER(v)->count++;
+    header *h = HEADER(v);
+    check_alive(h);
+    int32_t count = COUNT(h);
+    if (__builtin_expect(count > 0, 1)) h->count = count + 1;
+    else if (count != IMMORTAL) dup_shared(h);
 }
 
 // Objects waiting to be released, so that a long chain needs no deep recursion.
-static value *pending;
-static size_t pending_length, pending_capacity;
+static _Thread_local value *pending;
+static _Thread_local size_t pending_length, pending_capacity;
 
 static void lose(value v) {
     if (!v) return;
     header *h = HEADER(v);
     check_alive(h);
-    if (h->count < 0 || --h->count > 0) return;
+    int32_t count = COUNT(h);
+    if (count > 0) {
+        if (--h->count > 0) return;
+    } else {
+        if (!IS_SHARED(count) || __atomic_fetch_add(&h->count, 1, __ATOMIC_ACQ_REL) != -3) return;
+        h->count = 0;
+    }
     if (pending_length == pending_capacity) {
         pending_capacity = pending_capacity ? pending_capacity * 2 : 1024;
         pending = realloc(pending, pending_capacity * sizeof(value));
@@ -167,6 +198,7 @@ typedef struct map {
 } map;
 
 static void abandon(value v);
+static void release_task(value v);
 
 static __attribute__((noinline)) void drop_last(value v) {
     lose(v);
@@ -192,19 +224,31 @@ static __attribute__((noinline)) void drop_last(value v) {
             if (BOXED(h) & 2) lose(m->item);
         } else if (KIND(h) == STRING && BOXED(h) == FIBER_MARK) {
             abandon(next);
+        } else if (KIND(h) == STRING && BOXED(h) == TASK_MARK) {
+            release_task(next);
         }
         release(h);
     }
 }
 
 
+static __attribute__((noinline)) void drop_shared(value v) {
+    header *h = HEADER(v);
+    if (IS_SHARED(COUNT(h)) && __atomic_fetch_add(&h->count, 1, __ATOMIC_ACQ_REL) == -3) {
+        h->count = 1;
+        drop_last(v);
+    }
+}
+
 // Small enough to be inlined: most calls only take one from a count.
 void ctrl_drop(value v) {
     if (!v) return;
     header *h = HEADER(v);
     check_alive(h);
-    if (h->count > 1) h->count--;
-    else if (h->count == 1) drop_last(v);
+    int32_t count = COUNT(h);
+    if (__builtin_expect(count > 1, 1)) h->count = count - 1;
+    else if (count == 1) drop_last(v);
+    else if (count != IMMORTAL) drop_shared(v);
 }
 
 // An object of `bytes` bytes whose words marked in `boxed` are objects.
@@ -217,7 +261,7 @@ value ctrl_object(value bytes, value boxed) { return VAL(allocate((size_t)bytes,
 value ctrl_reuse(value v) {
     header *h = HEADER(v);
     check_alive(h);
-    if (h->count != 1) {
+    if (COUNT(h) != 1) {
         ctrl_drop(v);
         return 0;
     }
@@ -242,7 +286,7 @@ value ctrl_unshared(value v, value given) {
     check_alive(h);
     value *from = PTR(value, v);
     uint64_t boxed = BOXED(h);
-    if (h->count == 1) {
+    if (COUNT(h) == 1) {
         for (uint64_t mask = boxed & (uint64_t)given; mask; mask &= mask - 1) ctrl_drop(from[__builtin_ctzll(mask)]);
         return v;
     }
@@ -263,7 +307,6 @@ value ctrl_unshared(value v, value given) {
 #ifndef __wasm__
 #define STACK_SIZE ((size_t)1 << 23)
 #define MAX_ARGUMENTS 16
-#define CANCELLED 1   // what ctrl_unwinding holds while abandoned code unwinds
 
 // Switching stacks. `ucontext` also saves and restores the signal mask, which
 // takes a call to the kernel each time, so on x86-64 only the registers a call
@@ -316,11 +359,11 @@ typedef struct fiber {
     int started, done, waiting, running;
 } fiber;
 
-static fiber *current;         // the innermost running fiber; NULL is the main stack
-static value fiber_count;
-static value outgoing[MAX_ARGUMENTS];
-static void *spare_stacks[64];
-static int spare_stack_count;
+static _Thread_local fiber *current;   // the innermost running fiber; NULL is the thread's stack
+static _Thread_local value fiber_count;
+static _Thread_local value outgoing[MAX_ARGUMENTS];
+static _Thread_local void *spare_stacks[64];
+static _Thread_local int spare_stack_count;
 
 __attribute__((weak)) void ctrl_fiber_start(value body, value self) {
     (void)body;
@@ -531,7 +574,7 @@ value ctrl_string_concat(value a, value b) {
 value ctrl_string_append(value a, value b) {
     string *x = PTR(string, a), *y = PTR(string, b);
     value length = x->length + y->length;
-    if (HEADER(a)->count != 1) {
+    if (COUNT(HEADER(a)) != 1) {
         value joined = ctrl_string_concat(a, b);
         ctrl_drop(a);
         return joined;
@@ -785,7 +828,7 @@ value ctrl_list_push(value l, value item, value boxed) {
 // a part of it, that part is changed where it is, which no one can tell from a
 // copy. The other arguments are borrowed as before.
 
-static int alone(const void *object) { return HEADER(VAL(object))->count == 1; }
+static int alone(const void *object) { return COUNT(HEADER(VAL(object))) == 1; }
 
 static value capacity(list *leaf) { return (value)HEADER(VAL(leaf))->words - 3; }
 
@@ -1065,7 +1108,7 @@ value ctrl_map_insert(value m, value key, value item, value kind, value boxed) {
 
 // `key` and `item` are already held, and `m` is handed over.
 static map *inserted_owned(map *m, value key, value item, value kind, int boxed) {
-    if (!m || HEADER(VAL(m))->count != 1) return inserted(m, key, item, kind, boxed);
+    if (!m || COUNT(HEADER(VAL(m))) != 1) return inserted(m, key, item, kind, boxed);
     int side = order(key, m->key, kind);
     if (!side) {
         if (boxed & 1) ctrl_drop(m->key);
@@ -1682,13 +1725,432 @@ value ctrl_page_keep(value name, value text) { (void)name; (void)text; no_page()
 value ctrl_page_kept(value name) { (void)name; no_page(); }
 #endif
 
+// ---- tasks
+//
+// `spawn` puts a task in a queue that a few threads take from. A task no thread
+// has taken when it is awaited runs right there, as an ordinary call. A task
+// that has its own thread and performs an operation handled outside it sends a
+// request, and whoever awaits it performs the operation and answers. So a
+// program does the same things in the same order however many threads there
+// are, unless it asks which task ends first.
+//
+// The program holds a task through a handle, a counted object. When the last
+// holder lets go, the task is cancelled, and whichever of the handle and the
+// thread is done with the task last frees it.
+
+enum { QUEUED, INLINE, RUNNING, ASKING, SERVING, DONE, STOPPED };
+
+typedef struct task {
+    value thunk;          // the task's own reference
+    value result;
+    value request;        // a function that performs what the task asked for
+    value answer;
+    value id;
+    const char *stopped;  // why the task stopped the program
+    int state, boxed, answer_boxed, cancelled, abandoned;
+    struct task *next;    // in the queue
+} task;
+
+typedef struct { task *held; } handle;
+#define TASK_OF(v) (PTR(handle, v)->held)
+
+// Generated by the compiler: calls a ctrl function of no arguments.
+__attribute__((weak)) value ctrl_task_call(value body) { return body; }
+
+// An object reachable from a value about to cross to another thread is marked.
+// Everything reachable from a marked object is marked already.
+static void share(value v) {
+    static _Thread_local value *found;
+    static _Thread_local size_t length, capacity;
+#define VISIT(x) do { \
+        value child = (x); \
+        if (!child || COUNT(HEADER(child)) <= 0) break; \
+        HEADER(child)->count = -2 - HEADER(child)->count; \
+        if (length == capacity) { \
+            capacity = capacity ? capacity * 2 : 256; \
+            found = realloc(found, capacity * sizeof(value)); \
+            if (!found) ctrl_stop("out of memory"); \
+        } \
+        found[length++] = child; \
+    } while (0)
+    VISIT(v);
+    while (length) {
+        value next = found[--length];
+        header *h = HEADER(next);
+        if (KIND(h) == BLOCK) {
+            value *words = PTR(value, next);
+            for (uint64_t mask = BOXED(h); mask; mask &= mask - 1) VISIT(words[__builtin_ctzll(mask)]);
+        } else if (KIND(h) == LIST) {
+            list *l = PTR(list, next);
+            if (l->height > 1) {
+                VISIT(VAL(l->left));
+                VISIT(VAL(l->right));
+            } else if (BOXED(h)) {
+                for (value i = 0; i < l->size; i++) VISIT(ITEMS(l)[i]);
+            }
+        } else if (KIND(h) == MAP) {
+            map *m = PTR(map, next);
+            VISIT(VAL(m->left));
+            VISIT(VAL(m->right));
+            if (BOXED(h) & 1) VISIT(m->key);
+            if (BOXED(h) & 2) VISIT(m->item);
+        } else if (BOXED(h) == FIBER_MARK) {
+            ctrl_stop("a paused block cannot pass between tasks");
+        }
+    }
+#undef VISIT
+}
+
+#ifndef __wasm__
+#define MAX_THREADS 63
+#define THREAD_STACK ((size_t)1 << 28)
+
+static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t queued = PTHREAD_COND_INITIALIZER;    // there is a task to take
+static pthread_cond_t changed = PTHREAD_COND_INITIALIZER;   // a task's state is new
+static task *first_queued, *last_queued;
+static value task_count;
+static int threads = -1;                  // how many take tasks; -1 before the first spawn
+static int busy;                          // how many of them have one
+static int stopped_count;                 // how many of those stopped in it
+static long queued_count;
+static _Thread_local task *own_task;      // the one this thread is running
+static int64_t *lives[MAX_THREADS];       // each thread's `live`
+static int lives_count;
+
+static void unqueue(task *t) {
+    task *before = NULL;
+    for (task *at = first_queued; at; before = at, at = at->next) {
+        if (at != t) continue;
+        if (before) before->next = t->next; else first_queued = t->next;
+        if (last_queued == t) last_queued = before;
+        queued_count--;
+        return;
+    }
+}
+
+static void discard(task *t) {
+    if (t->boxed) ctrl_drop(t->result);
+    ctrl_drop(t->thunk);
+    free(t);
+}
+
+static void *work(void *unused) {
+    (void)unused;
+    pthread_mutex_lock(&lock);
+    lives[lives_count++] = &live;
+    for (;;) {
+        while (!first_queued) pthread_cond_wait(&queued, &lock);
+        task *t = first_queued;
+        unqueue(t);
+        t->state = RUNNING;
+        busy++;
+        pthread_mutex_unlock(&lock);
+
+        own_task = t;
+        this_task = t->id;
+        ctrl_dup(t->thunk);
+        value result = ctrl_task_call(t->thunk);
+        if (ctrl_unwinding) {
+            ctrl_unwinding = 0;           // it was cancelled, and has no result
+            result = 0;
+        } else if (t->boxed) {
+            share(result);
+        }
+        ctrl_drop(t->thunk);
+        t->thunk = 0;
+        this_task = 0;
+        own_task = NULL;
+
+        pthread_mutex_lock(&lock);
+        t->result = result;
+        t->state = DONE;
+        if (t->abandoned) {
+            pthread_mutex_unlock(&lock);
+            discard(t);
+            pthread_mutex_lock(&lock);
+        }
+        busy--;
+        pthread_cond_broadcast(&changed);
+    }
+    return NULL;
+}
+
+static int add_thread(void) {
+    pthread_attr_t attributes;
+    pthread_t thread;
+    pthread_attr_init(&attributes);
+    pthread_attr_setstacksize(&attributes, THREAD_STACK);
+    pthread_attr_setdetachstate(&attributes, PTHREAD_CREATE_DETACHED);
+    int failed = pthread_create(&thread, &attributes, work, NULL);
+    pthread_attr_destroy(&attributes);
+    if (!failed) threads++;
+    return !failed;
+}
+
+// CTRL_THREADS sets how many threads take tasks; by default one for each core
+// beside the program's own.
+static void start_threads(void) {
+    const char *wanted = getenv("CTRL_THREADS");
+    long count = wanted ? atol(wanted) : sysconf(_SC_NPROCESSORS_ONLN) - 1;
+    if (count > MAX_THREADS) count = MAX_THREADS;
+    threads = 0;
+    while (threads < count && add_thread()) {}
+}
+
+static void park(const char *message) {
+    task *t = own_task;
+    pthread_mutex_lock(&lock);
+    t->stopped = message;
+    t->state = STOPPED;
+    stopped_count++;
+    pthread_cond_broadcast(&changed);
+    for (;;) pthread_cond_wait(&queued, &lock);
+}
+
+static void cancel(task *t) {
+    pthread_mutex_lock(&lock);
+    t->cancelled = 1;
+    pthread_cond_broadcast(&changed);
+    pthread_mutex_unlock(&lock);
+}
+
+// The last holder of the handle has let go.
+static void release_task(value v) {
+    task *t = TASK_OF(v);
+    pthread_mutex_lock(&lock);
+    t->cancelled = 1;
+    if (t->state == QUEUED) unqueue(t);
+    int over = t->state == QUEUED || t->state == INLINE || t->state == DONE;
+    // a thread that stopped is still in the task's code, so its memory stays
+    if (!over) t->abandoned = 1;
+    pthread_cond_broadcast(&changed);
+    pthread_mutex_unlock(&lock);
+    if (over) discard(t);
+}
+
+// Before looking at what is left: cancelled tasks may still be running.
+static void settle(void) {
+    pthread_mutex_lock(&lock);
+    while (first_queued || busy > stopped_count) pthread_cond_wait(&changed, &lock);
+    pthread_mutex_unlock(&lock);
+}
+
+// Wait for the next thing the task asks for. Empty when it has ended, or has
+// not started.
+value ctrl_task_next(value of) {
+    task *t = TASK_OF(of);
+    pthread_mutex_lock(&lock);
+    while (t->state == RUNNING || t->state == SERVING) pthread_cond_wait(&changed, &lock);
+    if (t->state == STOPPED) {
+        pthread_mutex_unlock(&lock);
+        ctrl_stop(t->stopped);
+    }
+    value request = 0;
+    if (t->state == ASKING) {
+        request = t->request;
+        t->request = 0;
+        t->state = SERVING;
+    }
+    pthread_mutex_unlock(&lock);
+    if (!request) return 0;
+    value requests = ctrl_list_push(0, request, 1);
+    ctrl_drop(request);
+    return requests;
+}
+
+// The first task in the list that has something to say: it has ended, or else
+// it asks for something. With no thread for any of them, the first one, which
+// then runs where it is awaited.
+value ctrl_task_first(value tasks) {
+    value count = ctrl_list_length(tasks);
+    if (!count) ctrl_stop("race of no tasks");
+    pthread_mutex_lock(&lock);
+    for (;;) {
+        value ended = -1, asking = -1, waiting = -1;
+        int running = 0;
+        for (value i = 0; i < count; i++) {
+            task *t = TASK_OF(borrowed_item(PTR(list, tasks), i));
+            if ((t->state == DONE || t->state == STOPPED) && ended < 0) ended = i;
+            if (t->state == ASKING && asking < 0) asking = i;
+            if (t->state == QUEUED && waiting < 0) waiting = i;
+            if (t->state == RUNNING) running = 1;
+        }
+        value found = ended >= 0 ? ended : asking;
+        if (found < 0 && waiting >= 0) {
+            // they should all run at once, so take on more threads if need be
+            if (threads > 0 || (threads == 0 && !getenv("CTRL_THREADS"))) {
+                while (threads - busy < queued_count && threads < MAX_THREADS && add_thread()) {
+                    pthread_cond_signal(&queued);
+                }
+            }
+            if (!running && threads <= busy) found = waiting;
+        }
+        if (found >= 0) {
+            pthread_mutex_unlock(&lock);
+            return found;
+        }
+        pthread_cond_wait(&changed, &lock);
+    }
+}
+
+value ctrl_task_answer(value raw, value answer, value boxed) {
+    task *t = PTR(task, raw);
+    if (boxed) share(answer);
+    pthread_mutex_lock(&lock);
+    t->answer = answer;
+    t->answer_boxed = (int)boxed;
+    t->state = RUNNING;
+    pthread_cond_broadcast(&changed);
+    pthread_mutex_unlock(&lock);
+    return 0;
+}
+
+// From a task's own thread: have whoever awaits it call `request`.
+value ctrl_task_ask(value request) {
+    task *t = own_task;
+    share(request);
+    pthread_mutex_lock(&lock);
+    value unsent = t->cancelled ? request : 0;
+    if (!unsent) {
+        t->request = request;
+        t->state = ASKING;
+        pthread_cond_broadcast(&changed);
+        while (t->state != RUNNING && !t->cancelled) pthread_cond_wait(&changed, &lock);
+    }
+    int cancelled = t->cancelled;
+    value answer = t->answer, unserved = cancelled ? t->request : 0;
+    if (cancelled) {
+        t->request = 0;
+        t->state = RUNNING;
+    }
+    t->answer = 0;
+    int boxed = t->answer_boxed;
+    t->answer_boxed = 0;
+    pthread_mutex_unlock(&lock);
+    if (cancelled) {
+        ctrl_drop(unsent);
+        ctrl_drop(unserved);
+        if (boxed) ctrl_drop(answer);
+        ctrl_unwinding = CANCELLED;
+        return 0;
+    }
+    return answer;
+}
+
+// no thread has taken it, so the caller runs it
+static int claim(task *t) {
+    pthread_mutex_lock(&lock);
+    int mine = t->state == QUEUED;
+    if (mine) {
+        unqueue(t);
+        t->state = INLINE;
+    }
+    pthread_mutex_unlock(&lock);
+    return mine;
+}
+
+static void enqueue(task *t) {
+    share(t->thunk);
+    pthread_mutex_lock(&lock);
+    if (threads < 0) start_threads();
+    t->id = ++task_count;
+    if (last_queued) last_queued->next = t; else first_queued = t;
+    last_queued = t;
+    queued_count++;
+    pthread_cond_signal(&queued);
+    pthread_mutex_unlock(&lock);
+}
+#else
+// One thread: every task runs where it is awaited, and nothing is ever asked.
+static void park(const char *message) { (void)message; }
+static void cancel(task *t) { t->cancelled = 1; }
+static void release_task(value v) {
+    task *t = TASK_OF(v);
+    if (t->boxed) ctrl_drop(t->result);
+    ctrl_drop(t->thunk);
+    free(t);
+}
+value ctrl_task_next(value of) { (void)of; return 0; }
+value ctrl_task_first(value tasks) {
+    if (!ctrl_list_length(tasks)) ctrl_stop("race of no tasks");
+    return 0;
+}
+value ctrl_task_answer(value raw, value answer, value boxed) { (void)raw; (void)answer; (void)boxed; return 0; }
+value ctrl_task_ask(value request) { return request; }
+static int claim(task *t) {
+    int mine = t->state == QUEUED;
+    if (mine) t->state = INLINE;
+    return mine;
+}
+static void enqueue(task *t) { (void)t; }
+#endif
+
+// Takes its own reference to the thunk. `boxed` says whether the result is an object.
+value ctrl_task_spawn(value thunk, value boxed) {
+    task *t = calloc(1, sizeof(task));
+    if (!t) ctrl_stop("out of memory");
+    handle *h = allocate(sizeof(handle), STRING, TASK_MARK);
+    h->held = t;
+    ctrl_dup(thunk);
+    t->thunk = thunk;
+    t->boxed = (int)boxed;
+    enqueue(t);
+    return VAL(h);
+}
+
+value ctrl_task_claim(value of) {
+    task *t = TASK_OF(of);
+    return claim(t) ? ctrl_list_push(0, t->thunk, 1) : 0;
+}
+
+value ctrl_task_result(value of) {
+    task *t = TASK_OF(of);
+    if (t->boxed) ctrl_dup(t->result);
+    return t->result;
+}
+
+value ctrl_task_cancel(value raw) {
+    cancel(PTR(task, raw));
+    return 0;
+}
+
+value ctrl_task_none(void) { ctrl_stop("race of no tasks"); }
+
+// what `Concurrent.winner` gives when the program has no handler of its own
+value ctrl_concurrent_winner(value count) { (void)count; return -1; }
+
+// ---- tasks and handlers
+//
+// A handler notes which task installed it, so an operation performed by another
+// is sent back to that one. External handlers have no note: they are the
+// program's own.
+
+value ctrl_task_own(value token) {
+    *PTR(value, token) = this_task;
+    return 0;
+}
+
+value ctrl_task_owns(value token) { return (token ? *PTR(value, token) : 0) == this_task; }
+
+value ctrl_task_current(void) {
+#ifndef __wasm__
+    return VAL(own_task);
+#else
+    return 0;
+#endif
+}
+
 // Generated by the compiler: calls ctrl's main.
 void ctrl_entry(void);
+
+static int64_t left;   // the objects the program's thread had not released
 
 static void *run(void *unused) {
     (void)unused;
     ctrl_entry();
     if (ctrl_unwinding) ctrl_stop("a final operation had no handler left");
+    left = live;
     return NULL;
 }
 
@@ -1707,9 +2169,15 @@ int main(int argc, char **argv) {
     pthread_join(thread, NULL);
 #endif
     // For testing: has everything the program made been released?
-    if (live && getenv("CTRL_CHECK_MEMORY")) {
+#ifndef __wasm__
+    if (getenv("CTRL_CHECK_MEMORY")) {
+        settle();
+        for (int i = 0; i < lives_count; i++) left += *lives[i];
+    }
+#endif
+    if (left && getenv("CTRL_CHECK_MEMORY")) {
         fflush(stdout);
-        fprintf(stderr, "leaked %lld objects\n", (long long)live);
+        fprintf(stderr, "leaked %lld objects\n", (long long)left);
     }
     return 0;
 }

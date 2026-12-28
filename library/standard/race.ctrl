@@ -1,0 +1,46 @@
+shell module standard/race exports { Concurrent, race };
+
+import { Task, await } from pure module standard/task;
+import { length } from pure module standard/list;
+
+// Which task wins depends on timing. A program's own handler for `winner` gives
+// -1, which lets the tasks run for it, and a test's can name the winner.
+external effect Concurrent {
+  query winner: (integer) => integer;
+}
+
+// The value of the first task to end. The others are dropped, which cancels
+// them.
+race<T, E>: (List<Task<T, E>>) => T uses {E, Concurrent}
+race = (tasks) => entered(tasks, [], []);
+
+// take the runtime's objects out of the tasks, to watch them
+entered<T, E>: (List<Task<T, E>>, List<Task<T, E>>, List<() => T uses E>) => T uses {E, Concurrent}
+entered = (tasks, seen, running) => match tasks {
+  [] then {
+    if (length(running) == 0) { return taskNone(); }
+    chosen = Concurrent.winner(length(running));
+    index = if (chosen < 0) then firstDone(running) else chosen;
+    return nth(seen, index);
+  }
+  [head, ...tail] then match head {
+    Task(wait, one) then entered(tail, [...seen, Task(wait, one)], [...running, one])
+  }
+};
+
+// Perform what the tasks ask for, as they ask, until one of them has ended.
+firstDone<T, E>: (List<() => T uses E>) => integer uses E
+firstDone = (running) => {
+  index = taskFirst(running);
+  requests = taskNext(running[index]);
+  if (length(requests) == 0) { return index; }
+  requests[0]();
+  return firstDone(running);
+};
+
+// the tasks passed over, and those left, are dropped
+nth<T, E>: (List<Task<T, E>>, integer) => T uses E
+nth = (tasks, index) => match tasks {
+  [] then taskNone()
+  [head, ...tail] then if (index == 0) then await(head) else nth(tail, index - 1)
+};

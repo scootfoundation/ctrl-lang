@@ -545,7 +545,9 @@ declare: (World, Module, string) => World uses {Types, Abort}
 declare = (world, tree, path) => match tree {
   Module(line, _, name, exported, imports, declarations) then {
     before = builtinNames();
-    supplied = fold(intrinsicsOf(name), before.values, intrinsic);
+    // what `spawn` is read as
+    sugared = set(before.values, "spawn$", "standard/task.started");
+    supplied = fold(intrinsicsOf(name), sugared, intrinsic);
     start = { home: name, path: path, line: line, visible: { ...before, values: supplied }, own: noNames,
       exported: noNames, ownValues: [], ownTypes: [], ownEffects: [] };
     scope = fold(imports, start, (sofar, one) => importInto(world, sofar, one));
@@ -586,6 +588,10 @@ intrinsicsOf = (name) => {
   if (name == "standard/number") { return ["toString", "toNumber", "truncate"]; }
   if (name == "standard/map") { return ["emptyMap", "get", "set", "remove", "keys"]; }
   if (name == "standard/json") { return ["encode", "decode"]; }
+  if (name == "standard/task") {
+    return ["taskStart", "taskClaim", "taskNext", "taskResult"];
+  }
+  if (name == "standard/race") { return ["taskFirst", "taskNext", "taskNone"]; }
   return [];
 };
 
@@ -594,6 +600,8 @@ standardHome: (string) => Option<string>
 standardHome = (name) => {
   if (name == "leafAt") { return None; }
   if (contains(["map", "filter", "fold", "all"], name)) { return Some("standard/list"); }
+  if (contains(["await", "awaitAll", "parallelMap"], name)) { return Some("standard/task"); }
+  if (name == "race") { return Some("standard/race"); }
   if (contains(["find", "split", "replace", "startsWith", "endsWith", "trim", "toLower", "toUpper",
     "parseInteger"], name)) { return Some("standard/string"); }
   modules = ["standard/list", "standard/string", "standard/number", "standard/map", "standard/json"];
@@ -736,7 +744,8 @@ addEffect: (Building, integer, string, List<string>, boolean) => Building uses A
 addEffect = (building, line, name, params, outside) => {
   scope = building.scope;
   id = `${scope.home}.${name}`;
-  if (outside && scope.home != "standard/system" && scope.home != "standard/browser") {
+  supplied = contains(["standard/system", "standard/browser", "standard/race"], scope.home);
+  if (outside && !supplied) {
     Abort.abort(scope.path, line, `the runtime does not supply ${name}`);
   }
   taken(building, present(scope.own.effects, name), present(scope.visible.effects, name), line, name);

@@ -23,7 +23,7 @@ These are reserved too, but belong to parts of the language outside the subset. 
 
 `using` `trusted`
 
-`pure`, `state` and `shell` mean something only before `module`, and `number`, `integer`, `boolean`, `string`, `void` and `never` only in a type. Elsewhere they are ordinary names.
+`spawn` means something only before a name. `pure`, `state` and `shell` mean something only before `module`, and `number`, `integer`, `boolean`, `string`, `void` and `never` only in a type. Elsewhere they are ordinary names.
 
 ## Modules
 
@@ -102,7 +102,8 @@ And          = Compare { "&&" Compare } ;
 Compare      = Sum [ ( "==" | "!=" | "<" | "<=" | ">" | ">=" ) Sum ] { "is" Type } ;
 Sum          = Product { ( "+" | "-" ) Product } ;
 Product      = Unary { ( "*" | "/" | "%" ) Unary } ;
-Unary        = ( "!" | "-" ) Unary | Construct | Postfix ;
+Unary        = ( "!" | "-" ) Unary | Spawn | Construct | Postfix ;
+Spawn        = "spawn" Unary ;
 
 Construct    = upperName [ Arguments ] ;
 Postfix      = Primary { "." lowerName | Arguments | indexOpen Expression "]" } ;
