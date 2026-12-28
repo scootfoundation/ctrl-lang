@@ -6,6 +6,10 @@ Nine stops, each with a little program you can run and change. In the drawings, 
 
 A program starts at `main`. Values never change, and `|>` carries one through a row of functions. `uses Process` says that `main` reaches the outside world, here to print.
 
+Below, each number is a stem. `filter` stops some of them, `map` doubles the rest, and `sum` gathers them into one answer.
+
+<figure class="drawing" data-drawing="flow"></figure>
+
 <!-- vary: n > «5|10|0») -->
 ```typescript
 shell module main exports { main };

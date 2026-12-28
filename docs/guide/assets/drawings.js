@@ -61,6 +61,12 @@ function along(from, to, y, sway = 4, seed = 1) {
   return Array.from({ length: count + 1 }, (_, i) => [lerp(from, to, i / count), y + (i % 2 ? -1 : 1) * sway * (0.5 + next() * 0.5)]);
 }
 
+function again(figure, grow) {
+  const made = button('Grow it again', grow);
+  made.className = 'primary';
+  figure.append(element('div', { className: 'drawing-bar' }, made));
+}
+
 // ---- effects: a run of three functions, one operation at a time
 
 function run(figure, example) {
@@ -189,6 +195,40 @@ function run(figure, example) {
   };
 }
 
+// ---- values: a stem for each, carried through the functions of a pipeline
+
+function flow(figure, example) {
+  const canvas = canvasIn(figure, 'A stem for each number in the list. Those that do not pass filter stop at its post. map doubles the rest, which join and set one pear, their sum.', 330, 640);
+  const grow = growing(canvas, 2000, (c, wide, high, grown) => {
+    const text = example.textContent;
+    const values = text.match(/\[([\d, ]+)\] \|>/)[1].split(',').map(Number), over = Number(text.match(/n > (\d+)/)[1]);
+    const LEFT = 62, filter = wide * 0.36, map = wide * 0.62, join = wide * 0.82, mid = 184;
+    for (const [x, name] of [[filter, `filter n > ${over}`], [map, 'map(double)']]) {
+      post(c, x, 40, high - 8);
+      label(c, name, x, 22, { align: 'center' });
+    }
+    wire(c, join - 20, wide - 14, mid);
+    let sum = 0;
+    values.forEach((value, i) => {
+      const y = 82 + i * 68, passes = value > over;
+      label(c, String(value), LEFT - 18, y, { align: 'right' });
+      const end = passes ? map : filter - 26;
+      vine(along(LEFT, end, y, 4, 30 + i), { width: 4.5, taper: passes ? 0 : 0.7, size: 17, gap: 17, seed: 140 + i }).draw(c, part(0, passes ? 0.55 : 0.35, grown));
+      if (!passes) return;
+      sum += value * 2;
+      vine([[map, y], [map + 34, y], [lerp(map, join, 0.65), lerp(y, mid, 0.75)], [join, mid]], { width: 8, taper: 0.1, size: 19, gap: 18, seed: 150 + i })
+        .draw(c, part(0.55, 0.8, grown));
+      if (grown > 0.6) label(c, String(value * 2), map + 24, y - 22);
+    });
+    if (!sum) return;
+    vine(along(join, wide - 54, mid, 3, 12), { width: 9, seed: 160 }).draw(c, part(0.8, 0.9, grown));
+    pear(c, wide - 46, mid + 3, 40 * ease(part(0.88, 1, grown)));
+    if (grown > 0.94) label(c, String(sum), wide - 46, mid - 30, { align: 'center' });
+  });
+  again(figure, grow);
+  return grow;
+}
+
 // ---- checked integers: what a product can reach, against a ruler
 
 function checked(figure, example) {
@@ -270,9 +310,7 @@ function tasks(figure, example) {
     pear(c, right - 60, BOTH + 3, 36 * ease(part(0.94, 1, grown)));
     if (grown > 0.95) label(c, '2', right - 34, BOTH + 34);
   });
-  const again = button('Grow it again', grow);
-  again.className = 'primary';
-  figure.append(element('div', { className: 'drawing-bar' }, again));
+  again(figure, grow);
   return grow;
 }
 
@@ -332,7 +370,7 @@ function modules(figure) {
   update();
 }
 
-const DRAWINGS = { run, checked, once, tasks, modules };
+const DRAWINGS = { flow, run, checked, once, tasks, modules };
 
 await fonts;
 for (const figure of document.querySelectorAll('figure.drawing')) {
