@@ -1,0 +1,14 @@
+<p>Type to search.</p><h2>Reading list</h2><ul><li>Emma, Jane Austen <button data-click="remove 1">Remove</button></li></ul>
+fetch books.json for e
+<p>Searching…</p><h2>Reading list</h2><ul><li>Emma, Jane Austen <button data-click="remove 1">Remove</button></li></ul>
+fetch books.json for DRAC
+<p>Searching…</p><h2>Reading list</h2><ul><li>Emma, Jane Austen <button data-click="remove 1">Remove</button></li></ul>
+<p>Searching…</p><h2>Reading list</h2><ul><li>Emma, Jane Austen <button data-click="remove 1">Remove</button></li></ul>
+<ul><li>Dracula, Bram Stoker <button data-click="save 2">Save</button></li></ul><h2>Reading list</h2><ul><li>Emma, Jane Austen <button data-click="remove 1">Remove</button></li></ul>
+keep [{"id":1,"title":"Emma","author":"Jane Austen"},{"id":2,"title":"Dracula","author":"Bram Stoker"}]
+<ul><li>Dracula, Bram Stoker <button data-click="save 2">Save</button></li></ul><h2>Reading list</h2><ul><li>Emma, Jane Austen <button data-click="remove 1">Remove</button></li><li>Dracula, Bram Stoker <button data-click="remove 2">Remove</button></li></ul>
+fetch books.json for x
+<p>Searching…</p><h2>Reading list</h2><ul><li>Emma, Jane Austen <button data-click="remove 1">Remove</button></li><li>Dracula, Bram Stoker <button data-click="remove 2">Remove</button></li></ul>
+<p>The books could not be fetched.</p><h2>Reading list</h2><ul><li>Emma, Jane Austen <button data-click="remove 1">Remove</button></li><li>Dracula, Bram Stoker <button data-click="remove 2">Remove</button></li></ul>
+keep [{"id":1,"title":"Emma","author":"Jane Austen"}]
+<p>The books could not be fetched.</p><h2>Reading list</h2><ul><li>Emma, Jane Austen <button data-click="remove 1">Remove</button></li></ul>

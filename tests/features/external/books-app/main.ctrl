@@ -1,0 +1,56 @@
+shell module main exports { main };
+
+// The book app of examples/books, driven by events of the test's own. The
+// reply to the first search arrives after the second, and has to be ignored.
+
+import { Process } from module system;
+import { Page } from module browser;
+import { run } from module app;
+
+main: () => void uses Process
+main = () => {
+  books = "[{\"id\": 1, \"title\": \"Emma\", \"author\": \"Jane Austen\"},"
+    + "{\"id\": 2, \"title\": \"Dracula\", \"author\": \"Bram Stoker\"}]";
+  mutable waiting = [
+    ["input", "search", "e"],
+    ["input", "search", "DRAC"],
+    ["reply", "e", books],
+    ["reply", "DRAC", books],
+    ["click", "save 2", ""],
+    ["input", "search", "x"],
+    ["failed", "x", ""],
+    ["click", "remove 2", ""]
+  ];
+  try {
+    run();
+  } handle {
+    on Page.put do (html) => {
+      Process.print(after(html, 0) + "\n");
+      return resume();
+    };
+    on Page.wait do () => {
+      match waiting {
+        [] then { Process.exit(0); }
+        [first, ...rest] then { waiting = rest; return resume(first); }
+      };
+    };
+    on Page.fetch do (tag, url) => {
+      Process.print("fetch " + url + " for " + tag + "\n");
+      return resume();
+    };
+    on Page.keep do (name, text) => {
+      Process.print("keep " + text + "\n");
+      return resume();
+    };
+    on Page.kept do (name) => resume(Some("[{\"id\": 1, \"title\": \"Emma\", \"author\": \"Jane Austen\"}]"));
+  }
+};
+
+// the page from just after the search box
+after: (string, integer) => string
+after = (html, at) => {
+  if (slice(html, at, at + 1) == ">" && at > 6 && slice(html, at - 7, at) == "search\"") {
+    return slice(html, at + 1, length(html) - 7);
+  }
+  return after(html, at + 1);
+};
