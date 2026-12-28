@@ -36,4 +36,4 @@ readingList = (books) => {
 };
 
 row: (Book, Msg, string) => Html<Msg>
-row = (book, message, label) => html`<li>${book.title}, ${book.author} <button onClick={message}>${label}</button></li>`;
+row = (book, message, label) => html`<li key={`${book.id}`}>${book.title}, ${book.author} <button onClick={message}>${label}</button></li>`;

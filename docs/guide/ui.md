@@ -8,7 +8,7 @@ It is a library, not part of the language. A program names it in [`library.paths
 ../../libraries
 ```
 
-The library is young. It changes the page by position, not by key.
+The library is young.
 
 ## A todo list
 
@@ -48,7 +48,7 @@ view = (state) => html`
   </main>`;
 
 row: (Todo) => Html<Msg>
-row = (todo) => html`<li>${todo.title} <button onClick={Removed(todo.number)}>Remove</button></li>`;
+row = (todo) => html`<li key={`${todo.number}`}>${todo.title} <button onClick={Removed(todo.number)}>Remove</button></li>`;
 ```
 
 ```typescript
@@ -93,6 +93,7 @@ There is a function for each element, so a misspelled tag does not compile. Each
 
 | Attribute | What it does |
 | --- | --- |
+| `key(name)` | Tells the items of a list apart. See [Lists](#lists). |
 | `class(names)`, `id(name)` | For styles and links |
 | `placeholder(words)`, `value(words)` | What an input shows |
 | `typeAttribute(name)` | The `type` of an input |
@@ -100,6 +101,14 @@ There is a function for each element, so a misspelled tag does not compile. Each
 | `href(address)` | Left out unless the address is on this site, or starts `http:`, `https:` or `mailto:` |
 | `onClick(message)` | Sends the message when clicked |
 | `onInput(make)` | After each change, sends `make(words)` for what is in the box |
+
+## Lists
+
+When the page changes, an element is kept and altered where it can be, so that what someone is typing in it is not lost. Without a key, elements are matched by their place, so removing the first item of a list gives its element to the second. Give each item a `key` that stays with it, and each keeps its own element, along with its focus and anything typed there.
+
+```
+row = (todo) => html`<li key={`${todo.number}`}>...</li>`;
+```
 
 ## Components
 
