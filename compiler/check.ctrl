@@ -448,7 +448,8 @@ isLocal = (context, name) => match find(context, name) {
 
 bind: (Context, integer, string, Type, boolean) => Context uses Abort
 bind = (context, line, name, found, isMutable) => {
-  if (isLocal(context, name)) { Abort.abort(context.path, line, `${name} is already bound`); }
+  // a scope inside a scope has a group of its own
+  if (isLocal(context, name) && name != "group$") { Abort.abort(context.path, line, `${name} is already bound`); }
   local = { found: found, isMutable: isMutable, depth: context.depth };
   return { ...context, locals: set(context.locals, name, local) };
 };
@@ -1727,7 +1728,10 @@ globalRef = (context, line, name) => match get(scopeOf(context.world, context.ho
     if (isIntrinsic(id)) { return Abort.abort(context.path, line, `${name} can only be called`); }
     return knownRef(context, line, valueInfo(context.world, id));
   }
-  None then missing(context, line, name)
+  None then {
+    if (name == "group$") { return Abort.abort(context.path, line, "spawn can only be used inside a scope"); }
+    return missing(context, line, name);
+  }
 };
 
 missing: (Context, integer, string) => Checked uses Abort
@@ -1952,7 +1956,8 @@ wantsArguments = (answer) => if (typeName(answer) == "void") then 0 else 1;
 
 builtinCount: (string) => integer
 builtinCount = (name) => {
-  if (name == "emptyMap") { return 0; }
+  if (name == "emptyMap" || name == "taskGroup") { return 0; }
+  if (contains(["taskClaim", "taskNext", "taskOpen", "taskResult", "taskStop"], name)) { return 1; }
   if (contains(["length", "toString", "toNumber", "truncate", "keys", "sum", "encode"], name)) { return 1; }
   if (name == "slice" || name == "set") { return 3; }
   return 2;
@@ -1984,6 +1989,7 @@ builtin = (context, line, name, args, expected) => {
   }
   if (name == "leafAt") { return leafAt(context, line, name, args); }
   if (name == "set") { return setIn(context, line, name, args, expected); }
+  if (startsWith(name, "task")) { return taskBuiltin(context, line, name, args); }
   if (name == "get" || name == "remove" || name == "keys") { return mapRead(context, line, name, args); }
   return listScan(context, line, name, args);
 };
@@ -1995,6 +2001,53 @@ leafAt: (Context, integer, string, List<Expr>) => Checked uses {Types, Abort, St
 leafAt = (context, line, name, args) => {
   table = listOf(anyVar());
   return fixed(context, line, name, args, [table, integerType], table);
+};
+
+// What `standard/task` is written with. A group and a handle are objects of the
+// runtime. A handle has the type of the function its task runs, and a group that
+// of a function which does nothing.
+taskBuiltin: (Context, integer, string, List<Expr>) => Checked uses {Types, Abort, Store}
+taskBuiltin = (context, line, name, args) => {
+  group = TFun([], voidType, noEffects);
+  if (name == "taskGroup") { return made(line, group, TBuiltin(name, [], group)); }
+  first = expression(context, args[0], None);
+  if (name == "taskStart") {
+    work = expression(context, args[1], None);
+    return made(line, work.found, TBuiltin(name, [first.tree, work.tree], givenBy(prune(work.found))));
+  }
+  if (name == "taskKeep") {
+    finisher = expression(context, args[1], None);
+    return made(line, voidType, TBuiltin(name, [first.tree, finisher.tree], voidType));
+  }
+  if (name == "taskTake") {
+    body = expression(context, args[1], None);
+    taken = listOf(TFun([], voidType, effectsOf(prune(body.found))));
+    return made(line, taken, TBuiltin(name, [first.tree, body.tree], taken));
+  }
+  held = prune(first.found);
+  found = taskType(name, held);
+  return made(line, found, TBuiltin(name, [first.tree], found));
+};
+
+taskType: (string, Type) => Type
+taskType = (name, held) => {
+  if (name == "taskClaim") { return listOf(held); }
+  if (name == "taskNext") { return listOf(TFun([], voidType, effectsOf(held))); }
+  if (name == "taskResult") { return givenBy(held); }
+  if (name == "taskOpen") { return booleanType; }
+  return voidType;
+};
+
+givenBy: (Type) => Type
+givenBy = (found) => match found {
+  TFun(_, result, _) then result
+  _ then voidType
+};
+
+effectsOf: (Type) => Effects
+effectsOf = (found) => match found {
+  TFun(_, _, effects) then effects
+  _ then noEffects
 };
 
 mapOf: (Type, Type) => Type

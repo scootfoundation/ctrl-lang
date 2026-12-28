@@ -1,0 +1,57 @@
+shell module main exports { main };
+
+import { Process } from shell module standard/system;
+import { toString } from pure module standard/number;
+import { await } from pure module standard/task;
+
+effect Fail { final fail: (string) => never; }
+
+busy: (integer, integer) => integer
+busy = (n, total) => if (n == 0) then total else busy(n - 1, (total + n) % 1000003);
+
+check: (string, integer) => integer uses {Fail, Process}
+check = (name, n) => {
+  busy(n * 1000, 0);
+  Process.print(name + " checked\n");
+  if (n > 0) { return Fail.fail(name); }
+  return n;
+};
+
+// the first to fail in the order they are awaited wins, however long it takes
+two: () => integer uses {Fail, Process}
+two = () => scope {
+  slow = spawn check("slow", 3000);
+  fast = spawn check("fast", 1);
+  never = spawn check("never", 1);
+  return await(slow) + await(fast);
+};
+
+deeper: () => integer uses {Fail, Process}
+deeper = () => scope {
+  a = spawn check("fine", 0);
+  b = spawn two();
+  return await(a) + await(b);
+};
+
+// found when the scope ends
+left: () => integer uses {Fail, Process}
+left = () => scope {
+  a = spawn check("left behind", 1);
+  return 5;
+};
+
+caught: (() => integer uses {Fail, Process}) => string uses Process
+caught = (action) => {
+  try {
+    return toString(action());
+  } handle {
+    on Fail.fail do (why) => why + " failed";
+  }
+};
+
+main: () => void uses Process
+main = () => {
+  Process.print(caught(() => two()) + "\n");
+  Process.print(caught(() => deeper()) + "\n");
+  Process.print(caught(() => left()) + "\n");
+};

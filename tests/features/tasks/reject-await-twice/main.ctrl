@@ -1,0 +1,16 @@
+shell module main exports { main };
+
+import { Process } from shell module standard/system;
+import { await } from pure module standard/task;
+
+one: () => integer
+one = () => 1;
+
+twice: () => integer
+twice = () => scope {
+  a = spawn one();
+  return await(a) + await(a);   // error: a task is awaited once
+};
+
+main: () => void
+main = () => { twice(); };

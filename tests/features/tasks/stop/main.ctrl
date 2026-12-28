@@ -1,0 +1,16 @@
+shell module main exports { main };
+
+import { Process } from shell module standard/system;
+import { toString } from pure module standard/number;
+import { await } from pure module standard/task;
+
+main: () => void uses Process
+main = () => {
+  items = [1, 2, 3];
+  scope {
+    bad = spawn items[7];
+    good = spawn items[0];
+    Process.print(toString(await(good)) + "\n");
+    Process.print(toString(await(bad)) + "\n");
+  };
+};

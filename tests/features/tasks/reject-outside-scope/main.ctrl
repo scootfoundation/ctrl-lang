@@ -1,0 +1,11 @@
+shell module main exports { main };
+
+import { Process } from shell module standard/system;
+
+one: () => integer
+one = () => 1;
+
+main: () => void
+main = () => {
+  a = spawn one();   // error: spawn is only inside a scope
+};

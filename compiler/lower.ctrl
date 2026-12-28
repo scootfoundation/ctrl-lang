@@ -35,7 +35,7 @@ import {
   TBlockBody, typeOf
 } from pure module typed;
 import { length, contains, map, filter, fold } from pure module standard/list;
-import { byteAt, slice, join } from pure module standard/string;
+import { byteAt, slice, join, startsWith } from pure module standard/string;
 import { emptyMap, get, remove, keys, set } from pure module standard/map;
 
 // ---- the whole program
@@ -84,6 +84,8 @@ type Binding = Binding(Kind, string, boolean);
 // what is true where code is being built
 type Context: {
   world: World, path: string, name: string, boxes: boolean, rigid: Map<string, boolean>,
+  // whether the program has tasks, and the handler note of the `try` being built
+  tasks: boolean, token: string,
   names: Map<string, Binding>, evidence: Map<string, string>,
   // memory that a match has finished with, for a new value of the same size
   spares: List<Spare>
@@ -180,7 +182,11 @@ runtimeNames = [
   "ctrl_page_put/1", "ctrl_page_wait/0", "ctrl_page_fetch/2", "ctrl_page_keep/2", "ctrl_page_kept/1",
   "ctrl_process_print/1", "ctrl_process_exit/1", "ctrl_fiber_new/0", "ctrl_fiber_id/1",
   "ctrl_fiber_load/2", "ctrl_fiber_switch/3", "ctrl_fiber_result/1", "ctrl_fiber_operation/1",
-  "ctrl_fiber_take/2", "ctrl_fiber_suspensions/1", "ctrl_fiber_arg/2", "ctrl_fiber_suspend/2"
+  "ctrl_fiber_take/2", "ctrl_fiber_suspensions/1", "ctrl_fiber_arg/2", "ctrl_fiber_suspend/2",
+  "ctrl_group_new/0", "ctrl_group_keep/2", "ctrl_group_take/1", "ctrl_task_spawn/3",
+  "ctrl_task_claim/1", "ctrl_task_next/1", "ctrl_task_open/1", "ctrl_task_result/1",
+  "ctrl_task_cancel/1", "ctrl_task_own/1", "ctrl_task_owns/1", "ctrl_task_current/0",
+  "ctrl_task_ask/1", "ctrl_task_answer/3"
 ];
 
 declarationOf: (string) => string
@@ -205,8 +211,8 @@ declarations = () => [
   "declare void @ctrl_dup(i64)",
   "declare void @ctrl_drop(i64)",
   "declare void @ctrl_fiber_finish(i64, i64)",
-  "@ctrl_unwinding = external global i64",
-  "@ctrl_value = external global i64",
+  "@ctrl_unwinding = external thread_local(localexec) global i64",
+  "@ctrl_value = external thread_local(localexec) global i64",
   ...map(["sadd", "ssub", "smul"], overflowDeclaration)
 ];
 
@@ -214,13 +220,15 @@ emitProgram: (Program) => string uses {Out, Types, Abort}
 emitProgram = (program) => {
   Out.define(fiberStart);
   world = program.world;
+  if (hasTasks(world)) { Out.define(taskCall); }
   map(world.order, (home) => emitModule(program, home));
   emitJobs(program, 0);
   scope = scopeOf(world, "main");
   id = lookup(scope.own.values, "main");
   info = valueInfo(world, id);
   passed = sortedNames(passedOf(annotationOf(info)));
-  args = map(passed, (effectName) => externalEvidence(effectInfo(world, effectName)));
+  args = map(passed,
+    (effectName) => externalEvidence(effectInfo(world, effectName), hasTasks(world)));
   return `define void @ctrl_entry() {\n  %r = call tailcc i64 ${symbol(id)}(${parameters(args)})\n  ret void\n}\n`;
 };
 
@@ -234,6 +242,22 @@ fiberStart = join([
   "  %result = call tailcc i64 %code(i64 %body)",
   "  call void @ctrl_fiber_finish(i64 %self, i64 %result)",
   "  ret void",
+  "}",
+  ""
+], "\n");
+
+hasTasks: (World) => boolean
+hasTasks = (world) => contains(world.order, "standard/task");
+
+// how a thread of the runtime runs a task
+taskCall: string
+taskCall = join([
+  "define i64 @ctrl_task_call(i64 %body) {",
+  "  %closure = inttoptr i64 %body to ptr",
+  "  %word = load i64, ptr %closure",
+  "  %code = inttoptr i64 %word to ptr",
+  "  %result = call tailcc i64 %code(i64 %body)",
+  "  ret i64 %result",
   "}",
   ""
 ], "\n");
@@ -348,6 +372,7 @@ define = (world, info, name, flags, found) => {
   scope = scopeOf(world, info.home);
   rigid = rigidOf(info.typeParams, flags, 0, emptyMap());
   context = { world: world, path: scope.path, name: name, boxes: false, rigid: rigid,
+    tasks: hasTasks(world), token: "",
     names: emptyMap(), evidence: emptyMap(), spares: [] };
   match found {
     FunctionDefinition(params, passed, body) then {
@@ -772,9 +797,10 @@ externalName = (effectName, operation) => {
 };
 
 // the handler the runtime gives `main` for an external effect
-externalEvidence: (EffectInfo) => string uses {Out, Types}
-externalEvidence = (declared) => {
-  handlers = externalOperations(declared, 0);
+externalEvidence: (EffectInfo, boolean) => string uses {Out, Types}
+externalEvidence = (declared, tasks) => {
+  found = externalOperations(declared, 0);
+  handlers = if (tasks) then guardedExternals(declared, found, 0) else found;
   return cell(`${declared.id}$handler`, ["0", ...handlers]);
 };
 
@@ -784,6 +810,161 @@ externalOperations = (declared, index) => {
   found = filter(declared.operations, (one) => one.index == index);
   first = externalOperation(declared.id, found[0]);
   return [first, ...externalOperations(declared, index + 1)];
+};
+
+// the program's own handlers, which only the program's own thread calls
+guardedExternals: (EffectInfo, List<string>, integer) => List<string> uses {Out, Types}
+guardedExternals = (declared, operations, index) => {
+  if (index >= length(operations)) { return []; }
+  found = filter(declared.operations, (one) => one.index == index)[0];
+  flags = boxedAll(emptyMap(), found.params);
+  answered = boxed(emptyMap(), found.result);
+  wrapper = guardName(flags, answered, found.kind == "final");
+  made = cell(`${declared.id}.${found.name}$guarded`, [codeAddress(wrapper), "0", operations[index]]);
+  return [made, ...guardedExternals(declared, operations, index + 1)];
+};
+
+// ---- operations performed by a task
+//
+// Where a program has tasks, each operation in a handler is wrapped. Performed
+// by the task that installed the handler, it goes straight to the clause.
+// Performed by another, it is sent to whoever awaits that one, as a function
+// which performs it there.
+
+// wraps the operation a clause was made into, if the program has tasks
+guarded: (Context, string, List<boolean>, boolean, boolean) => string uses {Code, Out}
+guarded = (context, operation, flags, answered, isFinal) => {
+  if (!context.tasks) { return operation; }
+  wrapper = guardName(flags, answered, isFinal);
+  dup(context.token);
+  return blockOf([codeAddress(wrapper), context.token, operation], [false, true, true]);
+};
+
+guardName: (List<boolean>, boolean, boolean) => string uses Out
+guardName = (flags, answered, isFinal) => {
+  ending = if (isFinal) then "final" else flagLetter(answered);
+  name = `ctrl$op.${flagLetters(flags)}.${ending}`;
+  if (!Out.made(name)) {
+    Out.mark(name);
+    Out.define(wrapperCode(name, flags));
+    Out.define(askCode(name, flags, answered, isFinal));
+  }
+  return name;
+};
+
+wrapperCode: (string, List<boolean>) => string
+wrapperCode = (name, flags) => {
+  args = argumentNames(0, length(flags));
+  mask = maskOf([false, true, false, ...flags], 1, 0);
+  lines = [
+    `define tailcc i64 ${symbol(name)}(${parameters(["%env", ...args])}) {`,
+    "  %block = inttoptr i64 %env to ptr",
+    "  %note = getelementptr i64, ptr %block, i64 1",
+    "  %token = load i64, ptr %note",
+    "  %field = getelementptr i64, ptr %block, i64 2",
+    "  %op = load i64, ptr %field",
+    "  %owns = call i64 @ctrl_task_owns(i64 %token)",
+    "  %here = icmp ne i64 %owns, 0",
+    "  br i1 %here, label %direct, label %away",
+    "direct:",
+    "  call void @ctrl_dup(i64 %op)",
+    "  call void @ctrl_drop(i64 %env)",
+    "  %closure = inttoptr i64 %op to ptr",
+    "  %word = load i64, ptr %closure",
+    "  %code = inttoptr i64 %word to ptr",
+    `  %result = musttail call tailcc i64 %code(${parameters(["%op", ...args])})`,
+    "  ret i64 %result",
+    "away:",
+    `  %thunk = call i64 @ctrl_object(i64 ${8 * (3 + length(flags))}, i64 ${mask})`,
+    "  %cells = inttoptr i64 %thunk to ptr",
+    "  %task = call i64 @ctrl_task_current()",
+    ...stored(0, `ptrtoint (ptr ${symbol(name + ".ask")} to i64)`),
+    ...stored(1, "%env"),
+    ...stored(2, "%task"),
+    ...storedAll(args, 0),
+    "  %answer = call i64 @ctrl_task_ask(i64 %thunk)",
+    "  ret i64 %answer",
+    "}",
+    ""
+  ];
+  return join(lines, "\n");
+};
+
+stored: (integer, string) => List<string>
+stored = (at, operand) => [
+  `  %at${at} = getelementptr i64, ptr %cells, i64 ${at}`,
+  `  store i64 ${operand}, ptr %at${at}`
+];
+
+storedAll: (List<string>, integer) => List<string>
+storedAll = (args, at) => {
+  if (at >= length(args)) { return []; }
+  return [...stored(at + 3, args[at]), ...storedAll(args, at + 1)];
+};
+
+// what the awaiting side calls to perform what a task asked
+askCode: (string, List<boolean>, boolean, boolean) => string
+askCode = (name, flags, answered, isFinal) => {
+  args = argumentNames(0, length(flags));
+  lines = [
+    `define tailcc i64 ${symbol(name + ".ask")}(i64 %thunk) {`,
+    "  %cells = inttoptr i64 %thunk to ptr",
+    ...loaded("%env", 1),
+    ...loaded("%task", 2),
+    ...loadedAll(args, 0),
+    "  call void @ctrl_dup(i64 %env)",
+    ...dupLines(args, flags, 0),
+    "  call void @ctrl_drop(i64 %thunk)",
+    // the number the handler's `try` is known by
+    "  %block = inttoptr i64 %env to ptr",
+    "  %note = getelementptr i64, ptr %block, i64 1",
+    "  %token = load i64, ptr %note",
+    `  %result = call tailcc i64 ${symbol(name)}(${parameters(["%env", ...args])})`,
+    "  %flag = load i64, ptr @ctrl_unwinding",
+    "  %unwinding = icmp ne i64 %flag, 0",
+    "  br i1 %unwinding, label %leave, label %on",
+    "on:",
+    ...answer(answered, isFinal),
+    "  ret i64 0",
+    "leave:",
+    "  call i64 @ctrl_task_cancel(i64 %task)",
+    "  ret i64 0",
+    "}",
+    ""
+  ];
+  return join(lines, "\n");
+};
+
+// a `final` operation never answers: it unwinds from here, and the task is cancelled
+answer: (boolean, boolean) => List<string>
+answer = (answered, isFinal) => {
+  if (!isFinal) {
+    return [`  call i64 @ctrl_task_answer(i64 %task, i64 %result, i64 ${flagText(answered)})`];
+  }
+  return [
+    "  store i64 %token, ptr @ctrl_unwinding",
+    "  store i64 %result, ptr @ctrl_value",
+    "  call i64 @ctrl_task_cancel(i64 %task)"
+  ];
+};
+
+loaded: (string, integer) => List<string>
+loaded = (name, at) => [
+  `  %from${at} = getelementptr i64, ptr %cells, i64 ${at}`,
+  `  ${name} = load i64, ptr %from${at}`
+];
+
+loadedAll: (List<string>, integer) => List<string>
+loadedAll = (args, at) => {
+  if (at >= length(args)) { return []; }
+  return [...loaded(args[at], at + 3), ...loadedAll(args, at + 1)];
+};
+
+dupLines: (List<string>, List<boolean>, integer) => List<string>
+dupLines = (args, flags, at) => {
+  if (at >= length(args)) { return []; }
+  rest = dupLines(args, flags, at + 1);
+  return if (flags[at]) then [`  call void @ctrl_dup(i64 ${args[at]})`, ...rest] else rest;
 };
 
 // the runtime only borrows the arguments, so they are released here
@@ -1645,7 +1826,7 @@ variants: (Context, TClause, List<string>, integer) => List<string> uses {Code, 
 variants = (context, clause, params, mask) => {
   if (mask >= powerOfTwo(length(params))) { return []; }
   inside = { ...context, rigid: spelled(context.rigid, params, mask, 0) };
-  made = clauseValue(inside, clause);
+  made = guardedClause(inside, clause, clauseValue(inside, clause));
   return [made, ...variants(context, clause, params, mask + 1)];
 };
 
@@ -1656,6 +1837,12 @@ spelled: (Map<string, boolean>, List<string>, integer, integer) => Map<string, b
 spelled = (rigid, params, mask, at) =>
   if (at >= length(params)) then rigid
   else spelled(marked(rigid, params[at], mask % 2 == 1), params, mask / 2, at + 1);
+
+guardedClause: (Context, TClause, string) => string uses {Code, Out, Types}
+guardedClause = (context, clause, operation) => match clause {
+  TClause(_, _, _, kind, _, _, _, takes, answer) then
+    guarded(context, operation, boxedAll(context.rigid, takes), boxed(context.rigid, answer), kind == "final")
+};
 
 // where the clauses for an operation start in its handler, after those before it
 slotOf: (List<OperationInfo>, integer) => integer
@@ -1704,23 +1891,25 @@ tryStatement: (Context, TBlock, List<TClause>, List<string>) => Context uses {Co
 tryStatement = (context, tried, clauses, handled) => {
   token = runtime("ctrl_object", ["8", "0"]);
   Code.own(Held(token));
+  if (context.tasks) { runtime("ctrl_task_own", [token]); }
+  noted = { ...context, token: token };
   if (anyKeepsResume(clauses)) {
-    pausable(context, token, tried, clauses, handled);
+    pausable(noted, token, tried, clauses, handled);
     return context;
   }
-  handlers = handlerBlocks(context, token, clauses, handled, emptyMap());
+  handlers = handlerBlocks(noted, token, clauses, handled, emptyMap());
   inside = { ...context, evidence: addAll(context.evidence, handled, handlers) };
   if (!anyFinal(clauses)) {
     blockCode(inside, tried, true);
     ret("0");
     return context;
   }
-  guarded(inside, token, tried);
+  stopping(inside, token, tried);
   return context;
 };
 
-guarded: (Context, string, TBlock) => void uses {Code, Out, Types, Abort}
-guarded = (context, token, tried) => {
+stopping: (Context, string, TBlock) => void uses {Code, Out, Types, Abort}
+stopping = (context, token, tried) => {
   made = closure(context, "try", [], [], [], freeBlock(tried, emptyMap()), true,
     (inner) => returning(inner, tried));
   result = callValue(made, [], false, false);
@@ -1823,7 +2012,8 @@ pausingValues = (context, id, clauses, effectName, index, at) =>
     [] then { operations: [], next: at }
     [first, ..._] then {
       if (keepsResume(first)) {
-        made = stub(context, id, first, position(clauses, effectName, index, 0));
+        paused = stub(context, id, first, position(clauses, effectName, index, 0));
+        made = guardedClause(context, first, paused);
         more = pausingValues(context, id, clauses, effectName, index + 1, at + 1);
         return { operations: [made, ...more.operations], next: more.next };
       }
@@ -2294,10 +2484,26 @@ builtinValue = (context, name, operands, about) => {
     return value(`bitcast double ${converted} to i64`);
   }
   if (name == "emptyMap") { return "0"; }
+  if (startsWith(name, "task")) { return taskValue(context, name, operands, about); }
   if (name == "sum") { return runtime(`ctrl_list_sum_${typeName(about)}`, operands); }
   if (name == "contains") { return runtime("ctrl_list_contains", [...operands, equalityKind(about)]); }
   if (name == "keys") { return runtime("ctrl_map_keys", operands); }
   return runtime(`ctrl_map_${name}`, [...operands, keyKind(about)]);
+};
+
+taskValue: (Context, string, List<string>, Type) => string uses {Code, Types}
+taskValue = (context, name, operands, about) => {
+  if (name == "taskGroup") { return runtime("ctrl_group_new", []); }
+  if (name == "taskStart") {
+    return runtime("ctrl_task_spawn", [...operands, flagText(boxed(context.rigid, about))]);
+  }
+  if (name == "taskKeep") { return runtime("ctrl_group_keep", operands); }
+  if (name == "taskTake") { return runtime("ctrl_group_take", [operands[0]]); }
+  if (name == "taskClaim") { return runtime("ctrl_task_claim", operands); }
+  if (name == "taskNext") { return runtime("ctrl_task_next", operands); }
+  if (name == "taskOpen") { return runtime("ctrl_task_open", operands); }
+  if (name == "taskResult") { return runtime("ctrl_task_result", operands); }
+  return runtime("ctrl_task_cancel", operands);
 };
 
 typeArgument: (Type, integer) => Type uses Types

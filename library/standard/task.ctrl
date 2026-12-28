@@ -1,0 +1,85 @@
+pure module standard/task exports { Task, await, cancel, parallelMap, scoped, started };
+
+import { length } from pure module standard/list;
+
+// `scope` and `spawn` are calls to `scoped` and `started`. A task is how to
+// wait for it, which can be done once, and the runtime's object for it.
+type Task<T, E> = Task(once () => T uses E, () => T uses E);
+
+await<T, E>: (Task<T, E>) => T uses E
+await = (task) => match task {
+  Task(wait, _) then wait()
+};
+
+cancel<T, E>: (Task<T, E>) => void
+cancel = (task) => match task {
+  Task(_, running) then taskStop(running)
+};
+
+// `map`, with the items shared out among the threads. What `f` performs happens
+// in the order of the list.
+parallelMap<A, B, E>: (List<A>, A => B uses E) => List<B> uses E
+parallelMap = (list, f) => mapRange(list, f, 0, length(list), length(list) / 64 + 1);
+
+mapRange<A, B, E>: (List<A>, A => B uses E, integer, integer, integer) => List<B> uses E
+mapRange = (list, f, low, high, grain) => {
+  if (high - low <= grain) { return mapItems(list, f, low, high, []); }
+  middle = (low + high) / 2;
+  return scoped((group) => {
+    left = started(group, () => mapRange(list, f, low, middle, grain));
+    right = started(group, () => mapRange(list, f, middle, high, grain));
+    return [...await(left), ...await(right)];
+  });
+};
+
+mapItems<A, B, E>: (List<A>, A => B uses E, integer, integer, List<B>) => List<B> uses E
+mapItems = (list, f, at, high, done) => {
+  if (at >= high) { return done; }
+  next = f(list[at]);
+  return mapItems(list, f, at + 1, high, [...done, next]);
+};
+
+// A scope ends by waiting for the tasks nobody awaited. Leaving it any other
+// way releases its group, which cancels them.
+scoped<T, E>: ((() => void) => T uses E) => T uses E
+scoped = (body) => {
+  group = taskGroup();
+  result = body(group);
+  finish(group, body);
+  return result;
+};
+
+finish<T, E>: (() => void, (() => void) => T uses E) => void uses E
+finish = (group, body) => {
+  next = taskTake(group, body);
+  if (length(next) == 0) { return; }
+  next[0]();
+  finish(group, body);
+};
+
+started<T, E>: (() => void, () => T uses E) => Task<T, E> uses E
+started = (group, work) => {
+  running = taskStart(group, work);
+  taskKeep(group, () => {
+    if (taskOpen(running)) { run(running); }
+  });
+  return Task(() => run(running), running);
+};
+
+// a task that no thread has taken runs here, and otherwise its thread is served
+run<T, E>: (() => T uses E) => T uses E
+run = (running) => {
+  waiting = taskClaim(running);
+  if (length(waiting) == 1) { return waiting[0](); }
+  serve(running);
+  return taskResult(running);
+};
+
+// perform what the task asks for, until it has ended
+serve<T, E>: (() => T uses E) => void uses E
+serve = (running) => {
+  requests = taskNext(running);
+  if (length(requests) == 0) { return; }
+  requests[0]();
+  serve(running);
+};

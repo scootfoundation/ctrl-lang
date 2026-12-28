@@ -20,7 +20,7 @@ The last two are aims that the design does not meet yet. Keywords and library na
 
 Three bets shape the design:
 
-1. **Effects are the only control feature.** Errors and generators are libraries built on handlers.
+1. **Effects are how control is programmed.** Errors and generators are libraries built on handlers. The one other feature is [tasks](#tasks), which run on several cores and so need the runtime.
 2. **Continuations are one-shot.** A handler resumes at most once, which keeps the runtime and memory management simple.
 3. **The compiler writes textual LLVM IR.** The compiler itself would be in Rust, with no LLVM bindings to keep in step.
 
@@ -344,7 +344,7 @@ This keeps decisions in code that can be tested without a world around it.
 - Types, functions and effects are all exported the same way.
 - A module name can have a path, as in `native/memory`.
 - An import names the role of the module it takes from, as in `from pure module geometry`.
-- No function is available without an import. The ones that come with ctrl are in the modules `standard/list`, `standard/string`, `standard/number`, `standard/map`, `standard/json` and `standard/system`, and on the web `standard/html` and `standard/browser`. No other module can have a name that starts with `standard/`. Types such as `List`, `Map` and `Option`, and their cases, need no import.
+- No function is available without an import. The ones that come with ctrl are in the modules `standard/list`, `standard/string`, `standard/number`, `standard/map`, `standard/json`, `standard/task` and `standard/system`, and on the web `standard/html` and `standard/browser`. No other module can have a name that starts with `standard/`. Types such as `List`, `Map` and `Option`, and their cases, need no import.
 
 ## Types
 
@@ -900,6 +900,47 @@ apply = (f, a) => f(a);
 
 [Koka](https://www.microsoft.com/en-us/research/?p=769738) names its operations by how the handler behaves. ctrl names them by what the caller sees. One-shot `resume` rules out backtracking search, and in return a paused computation is never copied.
 
+## Tasks
+
+`spawn` starts a task inside a `scope`, and `await` waits for its value. The scope ends only when every task spawned in it has ended.
+
+```typescript
+pure module totals exports { both };
+
+import { await } from pure module standard/task;
+
+sumTo: (integer, integer) => integer
+sumTo = (n, total) => if (n == 0) then total else sumTo(n - 1, total + n);
+
+both: () => integer
+both = () => scope {
+  small = spawn sumTo(1000, 0);
+  large = spawn sumTo(1000000, 0);
+  return await(small) + await(large);
+};
+```
+
+| Construct | Meaning |
+| --- | --- |
+| `scope { ... }` | a block with a value, given by `return`. It waits for the tasks nobody awaited. |
+| `spawn call` | starts a task and gives a `Task`. Written in a scope, not in a function inside it. |
+| `await(task)` | the task's value. A `Task` is a `once` value. |
+| `cancel(task)` | gives the task up |
+| `parallelMap(list, f)` | `map`, with the items shared among the cores |
+
+A program does the same things in the same order however many threads run it.
+
+- Values never change, so tasks share them without locks.
+- A task's effects are its function's effects. An operation whose handler is outside the task is performed by whoever awaits the task, at the `await`. Handlers need no locks, and a test fakes what a task talks to as it would for any call.
+- A `final` operation unwinds from the `await`, which cancels the other tasks of the scope. Of several failures, the first to be awaited wins.
+- A task cannot give back a `once` value.
+
+Because nothing observable depends on timing, `uses` says nothing about tasks.
+
+### Proposed: what depends on timing
+
+Timers, channels and `race` are not built. They let timing change a result, so a function that uses them would say `uses Concurrent`. They would also let tasks overlap their waiting for input and output, which needs a task to perform external operations itself.
+
 ## Worked example: handling errors
 
 There are no exceptions built in. An error is either a value you return or an effect you call, and this example uses both. It adds up a list of sensor readings, where a negative reading is a problem.
@@ -1080,7 +1121,7 @@ Both give the same answer and share `step`. Prefer the plain version when one fu
 
 ## Worked example: a task scheduler
 
-Tasks take turns by calling `yield`. There is no built-in concurrency: the scheduler is an ordinary handler. A paused task is just its `resume`, kept as a value in a queue.
+Tasks take turns by calling `yield`, all on one thread: the scheduler is an ordinary handler. For work on several cores see [Tasks](#tasks). A paused task is just its `resume`, kept as a value in a queue.
 
 ```typescript
 shell module scheduler exports { Yield, Log, demo };
@@ -2044,7 +2085,7 @@ The list functions are in `standard/list`.
 | `map`, `filter`, `fold`, `sum` | transform and combine |
 | `contains`, `all` | ask a question |
 
-**Keywords:** `module` `exports` `import` `from` `type` `trusted` `external` `effect` `query` `mutation` `pause` `final` `uses` `once` `try` `handle` `resume` `using` `mutable` `on` `do` `if` `else` `match` `then` `return` `true` `false` `where` `is`, and `pure` `state` `shell` before `module`
+**Keywords:** `module` `exports` `import` `from` `type` `trusted` `external` `effect` `query` `mutation` `pause` `final` `uses` `once` `try` `handle` `resume` `using` `mutable` `on` `do` `if` `else` `match` `then` `return` `true` `false` `where` `is`, `pure` `state` `shell` before `module`, `scope` before `{`, and `spawn` before a name
 
 **Built-in types:** `number`, `boolean`, `string`, `void`, `never`, `List<T>`, `integer`, `Map<K, V>`, `Option<T>`, `Pointer<T>`, `Reference<h, T>`, `Integer<a, b>`, `Reply<T>`, `Ack`, `Decoded<T>`
 
@@ -2107,7 +2148,7 @@ The first compiler covers a subset: no `pause`, no work after `resume`, no memor
 - How closures and strings are allocated and released.
 - How the effects of `onRelease` show up in `uses`.
 - The handler for `Heap`, and how `h` stops cells escaping.
-- Concurrency and geometry, both set aside for now.
+- Timers, channels and `race`. Geometry, set aside for now.
 - How releasing a very deep structure avoids deep recursion.
 - Whether a named shape can refer to itself.
 - Renaming imports.

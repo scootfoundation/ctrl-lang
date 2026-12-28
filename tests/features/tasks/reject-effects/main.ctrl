@@ -1,0 +1,14 @@
+shell module main exports { main };
+
+import { Process } from shell module standard/system;
+import { await } from pure module standard/task;
+
+effect Log { mutation log: (string) => void; }
+
+quiet: () => void
+quiet = () => scope {
+  a = spawn Log.log("hello");   // error: the task's effects are the function's
+};
+
+main: () => void
+main = () => { quiet(); };

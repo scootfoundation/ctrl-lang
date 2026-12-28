@@ -1,0 +1,15 @@
+shell module main exports { main };
+
+import { await } from pure module standard/task;
+
+one: () => integer
+one = () => 1;
+
+later: () => integer
+later = () => scope {
+  make = () => spawn one();   // error: spawn is written in the scope, not in a function inside it
+  return await(make());
+};
+
+main: () => void
+main = () => { later(); };

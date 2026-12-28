@@ -1,0 +1,16 @@
+shell module main exports { main };
+
+import { Process } from shell module standard/system;
+import { await } from pure module standard/task;
+
+made: () => (once () => integer)
+made = () => () => 1;
+
+kept: () => integer
+kept = () => scope {
+  a = spawn made();   // error: a task cannot give back a value that runs once
+  return 1;
+};
+
+main: () => void
+main = () => { kept(); };

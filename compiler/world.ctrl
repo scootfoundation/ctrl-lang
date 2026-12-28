@@ -545,7 +545,9 @@ declare: (World, Module, string) => World uses {Types, Abort}
 declare = (world, tree, path) => match tree {
   Module(line, _, name, exported, imports, declarations) then {
     before = builtinNames();
-    supplied = fold(intrinsicsOf(name), before.values, intrinsic);
+    // what `scope` and `spawn` are read as
+    sugared = set(set(before.values, "scope$", "standard/task.scoped"), "spawn$", "standard/task.started");
+    supplied = fold(intrinsicsOf(name), sugared, intrinsic);
     start = { home: name, path: path, line: line, visible: { ...before, values: supplied }, own: noNames,
       exported: noNames, ownValues: [], ownTypes: [], ownEffects: [] };
     scope = fold(imports, start, (sofar, one) => importInto(world, sofar, one));
@@ -586,6 +588,10 @@ intrinsicsOf = (name) => {
   if (name == "standard/number") { return ["toString", "toNumber", "truncate"]; }
   if (name == "standard/map") { return ["emptyMap", "get", "set", "remove", "keys"]; }
   if (name == "standard/json") { return ["encode", "decode"]; }
+  if (name == "standard/task") {
+    return ["taskGroup", "taskStart", "taskKeep", "taskTake", "taskClaim", "taskNext", "taskOpen",
+      "taskResult", "taskStop"];
+  }
   return [];
 };
 
@@ -594,6 +600,7 @@ standardHome: (string) => Option<string>
 standardHome = (name) => {
   if (name == "leafAt") { return None; }
   if (contains(["map", "filter", "fold", "all"], name)) { return Some("standard/list"); }
+  if (contains(["await", "cancel", "parallelMap"], name)) { return Some("standard/task"); }
   if (contains(["find", "split", "replace", "startsWith", "endsWith", "trim", "toLower", "toUpper",
     "parseInteger"], name)) { return Some("standard/string"); }
   modules = ["standard/list", "standard/string", "standard/number", "standard/map", "standard/json"];

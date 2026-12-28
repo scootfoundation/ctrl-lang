@@ -1,0 +1,58 @@
+shell module main exports { main };
+
+import { Process } from shell module standard/system;
+import { toString } from pure module standard/number;
+import { await, cancel, parallelMap } from pure module standard/task;
+import { sum } from pure module standard/list;
+import { join } from pure module standard/string;
+
+busy: (integer, integer) => integer
+busy = (n, total) => if (n == 0) then total else busy(n - 1, (total + n) % 1000003);
+
+upTo: (integer, List<integer>) => List<integer>
+upTo = (n, done) => if (n == 0) then done else upTo(n - 1, [...done, n]);
+
+pair: (integer) => string
+pair = (n) => scope {
+  first = spawn busy(n, 0);
+  second = spawn toString(busy(n, 1));
+  unused = spawn busy(n, 2);
+  dropped = spawn busy(n, 3);
+  cancel(dropped);
+  return toString(await(first)) + " " + await(second);
+};
+
+// each task is held while the next level runs
+tree: (integer) => integer
+tree = (depth) => {
+  if (depth == 0) { return 1; }
+  return scope {
+    left = spawn tree(depth - 1);
+    right = spawn tree(depth - 1);
+    return await(left) + await(right);
+  };
+};
+
+// a scope inside a scope
+inner: () => integer
+inner = () => scope {
+  a = spawn busy(10, 0);
+  b = scope {
+    c = spawn busy(20, 0);
+    return await(c);
+  };
+  return await(a) + b;
+};
+
+main: () => void uses Process
+main = () => {
+  Process.print(toString(inner()) + "\n");
+  Process.print(pair(100000) + "\n");
+  Process.print(toString(tree(8)) + "\n");
+  table = upTo(100, []);
+  totals = parallelMap(upTo(1000, []), (i) => busy(1000, i) + table[i % 100]);
+  Process.print(toString(sum(totals)) + "\n");
+  words = parallelMap(upTo(200, []), (i) => toString(i));
+  Process.print(join(words, ",") + "\n");
+  Process.print(join(parallelMap(upTo(0, []), (i) => toString(i)), ",") + "done\n");
+};

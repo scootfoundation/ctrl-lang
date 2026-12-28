@@ -1,6 +1,6 @@
 # Standard modules
 
-No function is available without an import. The ones that come with ctrl are in modules whose names start `standard/`, and your own modules cannot use such a name. All are `pure` except `standard/system` and `standard/browser`, which are `shell`. Types such as `List`, `Map` and `Option`, and their cases, need no import.
+No function is available without an import. The ones that come with ctrl are in modules whose names start `standard/`, and your own modules cannot use such a name. Those in `standard/task` are on the [Tasks](concurrency.html) page. All are `pure` except `standard/system` and `standard/browser`, which are `shell`. Types such as `List`, `Map` and `Option`, and their cases, need no import.
 
 | Module | Function | What it gives |
 | --- | --- | --- |
@@ -19,6 +19,7 @@ No function is available without an import. The ones that come with ctrl are in 
 | | `truncate(x)` | A `number` as an `integer` |
 | `standard/map` | `emptyMap()`, `get`, `set`, `remove`, `keys` | Maps. `set` and `remove` give a new map, and `get` gives an `Option`. |
 | `standard/json` | `encode(value)`, `decode<T>(text)` | [Writing](basics.md#writing-json) and [reading](basics.md#reading-json) JSON |
+| `standard/task` | `await`, `cancel`, `parallelMap` | [Tasks](concurrency.md) |
 
 Templates and operators are part of the language and need no import.
 
