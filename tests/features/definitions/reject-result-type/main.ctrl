@@ -1,0 +1,7 @@
+shell module main exports { main };
+
+main: () => void
+main = () => { name(); };
+
+name: () => string
+name = () => 5;   // error: expected string

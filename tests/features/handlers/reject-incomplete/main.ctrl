@@ -1,0 +1,15 @@
+shell module main exports { main };
+
+effect State {
+  query get: () => integer;
+  mutation put: (integer) => void;
+}
+
+main: () => void
+main = () => {
+  try {
+    State.put(State.get());
+  } handle {   // error: no clause for State.put
+    on State.get do () => resume(1);
+  }
+};

@@ -1,0 +1,7 @@
+shell module main exports { main };
+
+main: () => void
+main = () => {};
+
+use: (Missing) => void   // error: Missing is not defined
+use = (value) => {};

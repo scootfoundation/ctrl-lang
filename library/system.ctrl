@@ -1,0 +1,13 @@
+shell module system exports { Files, Process };
+
+// what the runtime supplies, so there are no bodies
+external effect Files {
+  query read: (string) => Option<string>;
+  mutation write: (string, string) => boolean;
+}
+
+external effect Process {
+  query arguments: () => List<string>;
+  mutation print: (string) => void;
+  final exit: (integer) => never;
+}

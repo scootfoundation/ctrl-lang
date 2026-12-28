@@ -1,0 +1,7 @@
+shell module main exports { main };
+
+main: () => void
+main = () => {
+  mutable x = 1;
+  x = "one";   // error: expected integer
+};

@@ -1,0 +1,27 @@
+shell module main exports { main };
+
+import { Process } from module system;
+
+limit = 10;
+
+greeting: string
+greeting = "limit " + toString(limit);
+
+// uses functions defined further down
+main: () => void uses Process
+main = () => {
+  Process.print(greeting + "\n");
+  Process.print(toString(isEven(limit)) + "\n");
+};
+
+isEven: (integer) => integer
+isEven = (n) => {
+  if (n == 0) { return 1; }
+  return isOdd(n - 1);
+};
+
+isOdd: (integer) => integer
+isOdd = (n) => {
+  if (n == 0) { return 0; }
+  return isEven(n - 1);
+};

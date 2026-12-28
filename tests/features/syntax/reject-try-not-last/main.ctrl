@@ -1,0 +1,13 @@
+shell module main exports { main };
+
+effect Fail { final fail: () => never; }
+
+main: () => void
+main = () => {
+  try {
+    Fail.fail();
+  } handle {
+    on Fail.fail do () => {};
+  }
+  toString(1);   // error: unexpected toString
+};

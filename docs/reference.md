@@ -359,7 +359,7 @@ toFahrenheit = (celsius) => celsius * 9 / 5 + 32;
 
 ### `integer`
 
-A 64-bit signed whole number, used for counts and positions. A literal without a decimal point is an `integer`, unless a `number` is expected. The two never mix on their own: use `toNumber` or `truncate`. Division drops the remainder, which `%` gives.
+A 64-bit signed whole number, used for counts and positions. A literal without a decimal point is a `number` where one is expected, including by how the value is used later in the same function, and is an `integer` otherwise. The two never mix on their own: use `toNumber` or `truncate`. Division drops the remainder, which `%` gives.
 
 ```typescript
 pure module pages exports { pagesFor };

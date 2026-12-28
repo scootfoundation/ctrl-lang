@@ -1,0 +1,6 @@
+from the file
+no file
+written
+line one
+line two
+not written

@@ -1,0 +1,32 @@
+shell module main exports { main };
+
+import { Process } from module system;
+
+main: () => void uses Process
+main = () => {
+  Process.print(toString(total([1, 2, 3])) + "\n");
+  Process.print(toString(present([Some(4), None, Some(5)])) + "\n");
+  Process.print(firstTwo(["a", "b", "c"]) + firstTwo(["a"]) + firstTwo([]) + "\n");
+};
+
+total: (List<integer>) => integer
+total = (list) => match list {
+  []              then 0
+  [head, ...tail] then head + total(tail)
+};
+
+present: (List<Option<integer>>) => integer
+present = (list) => match list {
+  [Some(value), ...rest] then value + present(rest)
+  [None, ...rest]        then present(rest)
+  []                     then 0
+};
+
+firstTwo: (List<string>) => string
+firstTwo = (list) => match list {
+  []             then "none "
+  [a, ...others] then match others {
+    []         then a + " alone "
+    [b, ..._]  then a + b + " "
+  }
+};

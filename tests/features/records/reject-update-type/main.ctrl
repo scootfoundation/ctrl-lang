@@ -1,0 +1,8 @@
+shell module main exports { main };
+
+main: () => void
+main = () => {
+  point = { x: 1 };
+  moved = { ...point, x: "far" };   // error: expected integer
+  toString(moved.x);
+};

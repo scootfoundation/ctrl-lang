@@ -1,0 +1,19 @@
+shell module main exports { main };
+
+import { Process } from module system;
+
+main: () => void uses Process
+main = () => {
+  Process.print(toString(orStop(Some(4))) + "\n");
+  Process.print(toString(orStop(None)) + "\n");
+};
+
+// return in an arm leaves orStop, not only the match
+orStop: (Option<integer>) => integer
+orStop = (option) => {
+  value = match option {
+    Some(found) then found
+    None        then { return -1; }
+  };
+  return value * 10;
+};

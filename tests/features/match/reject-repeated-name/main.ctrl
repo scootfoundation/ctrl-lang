@@ -1,0 +1,11 @@
+shell module main exports { main };
+
+type Pair = Pair(integer, integer);
+
+main: () => void
+main = () => { f(Pair(1, 2)); };
+
+f: (Pair) => integer
+f = (pair) => match pair {
+  Pair(a, a) then a   // error: a is already bound
+};

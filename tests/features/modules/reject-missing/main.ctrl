@@ -1,0 +1,6 @@
+shell module main exports { main };
+
+import { anything } from module nowhere;   // error: no module nowhere
+
+main: () => void
+main = () => {};

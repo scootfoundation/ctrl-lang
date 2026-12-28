@@ -1,0 +1,11 @@
+shell module main exports { main };
+
+type Box = Box(integer);
+
+main: () => void
+main = () => { open(Box("one")); };   // error: expected integer
+
+open: (Box) => integer
+open = (box) => match box {
+  Box(value) then value
+};

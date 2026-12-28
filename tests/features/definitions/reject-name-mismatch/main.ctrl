@@ -1,0 +1,7 @@
+shell module main exports { main };
+
+main: () => void
+main = () => { double(2); };
+
+double: (integer) => integer
+triple = (n) => n * 3;   // error: expected the definition of double

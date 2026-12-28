@@ -1,0 +1,12 @@
+shell module main exports { main };
+
+effect Ask { query ask: () => integer; }
+
+main: () => void
+main = () => {
+  try {
+    toString(Ask.ask());
+  } handle {
+    on Ask.ask do () => resume("five");   // error: expected integer
+  }
+};

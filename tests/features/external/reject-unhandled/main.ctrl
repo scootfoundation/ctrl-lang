@@ -1,0 +1,6 @@
+shell module main exports { main };
+
+effect Ask { query ask: () => integer; }
+
+main: () => void uses Ask   // error: nothing handles Ask
+main = () => { toString(Ask.ask()); };

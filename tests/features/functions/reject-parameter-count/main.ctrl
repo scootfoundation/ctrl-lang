@@ -1,0 +1,7 @@
+shell module main exports { main };
+
+main: () => void
+main = () => { add(1, 2); };
+
+add: (integer, integer) => integer
+add = (a) => a;   // error: the type line has 2 parameters

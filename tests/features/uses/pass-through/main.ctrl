@@ -1,0 +1,27 @@
+shell module main exports { main };
+
+import { Process } from module system;
+
+type Task<E>: () => void uses {Process, E};
+
+main: () => void uses Process
+main = () => {
+  Process.print(toString(applyTwice((n) => n + 1, 5)) + "\n");   // pure here
+  applyTwice(noisy, 5);
+  Process.print("\n");
+  map([1, 2], noisy);
+  Process.print("\n");
+  runTask(() => Process.print("task\n"));
+};
+
+applyTwice<T, E>: (T => T uses E, T) => T uses E
+applyTwice = (step, value) => step(step(value));
+
+runTask<E>: (Task<E>) => void uses {Process, E}
+runTask = (task) => task();
+
+noisy: (integer) => integer uses Process
+noisy = (n) => {
+  Process.print(toString(n));
+  return n + 1;
+};

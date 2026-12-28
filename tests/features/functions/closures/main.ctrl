@@ -1,0 +1,25 @@
+shell module main exports { main };
+
+import { Process } from module system;
+
+type Transform: (integer) => integer;
+
+main: () => void uses Process
+main = () => {
+  addThree = makeAdder(3);
+  Process.print(toString(twice(addThree, 10)) + "\n");
+  mutable count = 1;
+  frozen = () => count;   // copies the current value
+  count = 5;
+  Process.print(toString(frozen()) + toString(count) + "\n");
+  steps = { up: makeAdder(1), all: [makeAdder(10), makeAdder(100)] };
+  chosen = steps.all[1];
+  Process.print(toString(steps.up(0) + chosen(0)) + "\n");
+  Process.print(toString(twice((n) => { doubled = n * 2; return doubled; }, 3)) + "\n");
+};
+
+makeAdder: (integer) => Transform
+makeAdder = (amount) => (n) => n + amount;
+
+twice<T>: (T => T, T) => T
+twice = (f, value) => f(f(value));

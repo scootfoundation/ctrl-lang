@@ -1,0 +1,9 @@
+shell module main exports { main };
+
+type Point: { x: integer, y: integer };
+
+main: () => void
+main = () => { origin(); };
+
+origin: () => Point
+origin = () => { x: 0 };   // error: missing field y

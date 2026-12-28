@@ -1,0 +1,15 @@
+shell module main exports { main };
+
+effect Ask { query ask: () => integer; }
+
+main: () => void
+main = () => {
+  try {
+    toString(Ask.ask());
+  } handle {
+    on Ask.ask do () => {
+      later = resume;   // error: storing resume is not supported yet
+      return later(1);
+    };
+  }
+};

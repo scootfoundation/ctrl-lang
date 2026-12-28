@@ -1,0 +1,7 @@
+shell module main exports { main };
+
+main: () => void
+main = () => { f(emptyMap()); };
+
+f: (Map<string, integer>) => Map<string, integer>
+f = (table) => set(table, "a", "one");   // error: expected integer

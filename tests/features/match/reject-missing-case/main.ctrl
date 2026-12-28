@@ -1,0 +1,12 @@
+shell module main exports { main };
+
+type Colour = Red | Green | Blue;
+
+main: () => void
+main = () => { name(Red); };
+
+name: (Colour) => string
+name = (colour) => match colour {   // error: not covered: Blue
+  Red   then "r"
+  Green then "g"
+};

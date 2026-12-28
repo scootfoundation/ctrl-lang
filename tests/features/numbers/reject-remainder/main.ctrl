@@ -1,0 +1,7 @@
+shell module main exports { main };
+
+main: () => void
+main = () => { f(1); };
+
+f: (number) => number
+f = (n) => n % 2;   // error: % needs integer

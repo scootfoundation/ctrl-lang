@@ -1,0 +1,12 @@
+shell module main exports { main };
+
+type Box = Box(Option<integer>);
+
+main: () => void
+main = () => { f(Box(None)); };
+
+f: (Box) => integer
+f = (box) => match box {
+  Box(_)       then 0
+  Box(Some(n)) then n   // error: this arm can never run
+};

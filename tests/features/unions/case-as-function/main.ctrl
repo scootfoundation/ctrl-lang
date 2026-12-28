@@ -1,0 +1,16 @@
+shell module main exports { main };
+
+import { Process } from module system;
+
+type Box = Box(integer);
+
+main: () => void uses Process
+main = () => {
+  boxes = map([1, 2, 3], Box);
+  Process.print(toString(sum(map(boxes, open))) + "\n");
+};
+
+open: (Box) => integer
+open = (box) => match box {
+  Box(value) then value * 2
+};

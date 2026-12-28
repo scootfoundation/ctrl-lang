@@ -1,0 +1,10 @@
+shell module main exports { main };
+
+main: () => void
+main = () => { first(3); };
+
+first: (integer) => integer
+first = (n) => second(n);   // error: expected integer
+
+second: (integer) => string
+second = (n) => toString(n);

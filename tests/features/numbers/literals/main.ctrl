@@ -1,0 +1,22 @@
+shell module main exports { main };
+
+import { Process } from module system;
+
+limit: number
+limit = 10;
+
+// a whole-number literal takes its type from how the function uses it,
+// and is an integer when nothing says otherwise
+main: () => void uses Process
+main = () => {
+  scores = [3, 5, 9];
+  Process.print(toString(half(sum(scores))) + "\n");
+  mixed = [1, 2.5];
+  Process.print(toString(sum(mixed)) + "\n");
+  count = 9;
+  Process.print(toString(count / 2) + "\n");
+  Process.print(toString(limit / 4) + "\n");
+};
+
+half: (number) => number
+half = (n) => n / 2;

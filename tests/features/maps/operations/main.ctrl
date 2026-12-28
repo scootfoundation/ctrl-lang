@@ -1,0 +1,21 @@
+shell module main exports { main };
+
+import { Process } from module system;
+
+main: () => void uses Process
+main = () => {
+  ages = emptyMap() |> set("mia", 30) |> set("bo", 41) |> set("al", 7);
+  older = set(ages, "mia", 31);
+  Process.print(join(keys(ages), " ") + "\n");
+  Process.print(show(get(ages, "mia")) + show(get(older, "mia")) + show(get(ages, "zed")) + "\n");
+  fewer = ages |> remove("bo") |> remove("nobody");
+  Process.print(join(keys(fewer), " ") + show(get(ages, "bo")) + "\n");
+  byNumber = emptyMap() |> set(10, "ten") |> set(-1, "minus one") |> set(9, "nine");
+  Process.print(join(map(keys(byNumber), (n) => toString(n)), " ") + "\n");
+};
+
+show: (Option<integer>) => string
+show = (option) => match option {
+  Some(age) then toString(age) + "."
+  None      then "none."
+};

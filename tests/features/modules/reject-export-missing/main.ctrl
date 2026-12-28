@@ -1,0 +1,4 @@
+shell module main exports { main, helper };   // error: helper is not defined
+
+main: () => void
+main = () => {};

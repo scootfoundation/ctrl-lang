@@ -1,0 +1,12 @@
+shell module main exports { main };
+
+type Colour = Red | Green;
+
+main: () => void
+main = () => { f(None); };
+
+f: (Option<integer>) => integer
+f = (option) => match option {
+  Some(n) then n
+  Red     then 0   // error: Red is not a case of Option
+};

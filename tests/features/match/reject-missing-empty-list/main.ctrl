@@ -1,0 +1,9 @@
+shell module main exports { main };
+
+main: () => void
+main = () => { first([1]); };
+
+first: (List<integer>) => integer
+first = (list) => match list {   // error: not covered: []
+  [head, ..._] then head
+};

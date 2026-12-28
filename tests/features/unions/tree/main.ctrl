@@ -1,0 +1,33 @@
+shell module main exports { main };
+
+import { Process } from module system;
+
+type Tree<T> = Leaf | Branch(Tree<T>, T, Tree<T>);
+
+main: () => void uses Process
+main = () => {
+  tree = Leaf |> insert(5) |> insert(2) |> insert(8) |> insert(1);
+  Process.print(show(tree) + "\n");
+  Process.print(toString(size(tree)) + "\n");
+};
+
+insert: (Tree<integer>, integer) => Tree<integer>
+insert = (tree, value) => match tree {
+  Leaf then Branch(Leaf, value, Leaf)
+  Branch(left, here, right) then {
+    if (value < here) { return Branch(insert(left, value), here, right); }
+    return Branch(left, here, insert(right, value));
+  }
+};
+
+show: (Tree<integer>) => string
+show = (tree) => match tree {
+  Leaf                      then "."
+  Branch(left, here, right) then "(" + show(left) + toString(here) + show(right) + ")"
+};
+
+size<T>: (Tree<T>) => integer
+size = (tree) => match tree {
+  Leaf                   then 0
+  Branch(left, _, right) then size(left) + 1 + size(right)
+};

@@ -1,0 +1,7 @@
+shell module main exports { main };
+
+main: () => void
+main = () => { same(1, "one"); };   // error: expected integer
+
+same<T>: (T, T) => void
+same = (a, b) => {};

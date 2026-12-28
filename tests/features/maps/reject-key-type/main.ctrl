@@ -1,0 +1,7 @@
+shell module main exports { main };
+
+main: () => void
+main = () => {};
+
+f: (Map<number, string>) => void   // error: map keys must be integer or string
+f = (table) => {};

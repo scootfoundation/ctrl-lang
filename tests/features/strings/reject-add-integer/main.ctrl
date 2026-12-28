@@ -1,0 +1,7 @@
+shell module main exports { main };
+
+main: () => void
+main = () => { f(1); };
+
+f: (integer) => string
+f = (n) => "n is " + n;   // error: expected string

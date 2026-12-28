@@ -1,0 +1,12 @@
+pure module shapes/area exports { area };
+
+import { Shape, Circle, Square } from module shapes/shape;
+
+area: (Shape) => integer
+area = (shape) => match shape {
+  Circle(radius) then describe(radius)
+  Square(side)   then side * side
+};
+
+describe: (integer) => integer
+describe = (radius) => 3 * radius * radius;

@@ -1,0 +1,29 @@
+shell module main exports { main };
+
+import { Process } from module system;
+
+// an external effect can be handled like any other
+main: () => void uses Process
+main = () => Process.print(captured(() => greet("Mia")) + "\n");
+
+greet: (string) => void uses Process
+greet = (name) => {
+  Process.print("hello ");
+  Process.print(name);
+};
+
+captured: (() => void uses Process) => string
+captured = (action) => {
+  mutable output = "";
+  try {
+    action();
+    return "<" + output + ">";
+  } handle {
+    on Process.print do (text) => {
+      output = output + text;
+      return resume();
+    };
+    on Process.arguments do () => resume([]);
+    on Process.exit do (status) => "exit " + toString(status);
+  }
+};

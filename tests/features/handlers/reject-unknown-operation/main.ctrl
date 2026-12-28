@@ -1,0 +1,13 @@
+shell module main exports { main };
+
+effect Ask { query ask: () => integer; }
+
+main: () => void
+main = () => {
+  try {
+    toString(Ask.ask());
+  } handle {
+    on Ask.ask do () => resume(1);
+    on Ask.tell do () => resume(1);   // error: Ask has no operation tell
+  }
+};

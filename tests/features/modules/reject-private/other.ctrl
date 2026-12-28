@@ -1,0 +1,7 @@
+pure module other exports { shown };
+
+shown: () => integer
+shown = () => hidden();
+
+hidden: () => integer
+hidden = () => 1;

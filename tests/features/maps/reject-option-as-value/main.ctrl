@@ -1,0 +1,7 @@
+shell module main exports { main };
+
+main: () => void
+main = () => { f(emptyMap()); };
+
+f: (Map<string, integer>) => integer
+f = (table) => get(table, "a") + 1;   // error: + needs integer, number or string

@@ -1,0 +1,7 @@
+shell module main exports { main };
+
+main: () => void
+main = () => {
+  point = { x: 1, y: 2 };
+  toString(point.z);   // error: no field z
+};

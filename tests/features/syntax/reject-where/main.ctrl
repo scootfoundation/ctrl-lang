@@ -1,0 +1,6 @@
+shell module main exports { main };
+
+type Email: string where hasAt;   // error: where is not supported yet
+
+main: () => void
+main = () => {};

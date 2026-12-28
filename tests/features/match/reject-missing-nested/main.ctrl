@@ -1,0 +1,12 @@
+shell module main exports { main };
+
+type Pair = Pair(Option<integer>, Option<integer>);
+
+main: () => void
+main = () => { f(Pair(None, None)); };
+
+f: (Pair) => integer
+f = (pair) => match pair {   // error: not covered: Pair(None, Some(_))
+  Pair(Some(a), _)    then a
+  Pair(None, None)    then 0
+};

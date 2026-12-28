@@ -1,0 +1,7 @@
+shell module main exports { main };
+
+main: () => void
+main = () => { f(1, 2); };
+
+f<T>: (T, T) => T
+f = (a, b) => a + b;   // error: + needs integer, number or string

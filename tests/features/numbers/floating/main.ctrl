@@ -1,0 +1,16 @@
+shell module main exports { main };
+
+import { Process } from module system;
+
+main: () => void uses Process
+main = () => {
+  show(7 / 2);
+  show(3);
+  show(0.1 + 0.2);
+  show(-1.5 * 2);
+  show(toNumber(7) / 4);
+  if (0.5 < 1) { Process.print("less\n"); }
+};
+
+show: (number) => void uses Process
+show = (n) => Process.print(toString(n) + "\n");

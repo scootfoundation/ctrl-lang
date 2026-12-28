@@ -1,0 +1,7 @@
+shell module main exports { main };
+
+main: () => void
+main = () => {
+  list = [1, "two"];   // error: expected integer
+  length(list);
+};

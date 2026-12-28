@@ -1,0 +1,9 @@
+shell module main exports { main };
+
+import { Process } from module system;
+
+main: () => void uses Process
+main = () => { quiet(); };
+
+quiet: () => void
+quiet = () => Process.print("not so quiet");   // error: quiet does not say it uses Process

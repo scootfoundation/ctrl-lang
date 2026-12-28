@@ -1,0 +1,25 @@
+shell module main exports { main };
+
+import { Process } from module system;
+
+main: () => void uses Process
+main = () => {
+  text =
+    [1, 2, 3, 4]
+      |> filter((n) => n > 2)
+      |> map((n) => n * 10)
+      |> sum
+      |> toString;
+  text |> Process.print;
+  "\n" |> Process.print();
+  1 + 1 |> subtract(5) |> Some |> show |> Process.print;
+};
+
+subtract: (integer, integer) => integer
+subtract = (a, b) => a - b;
+
+show: (Option<integer>) => string
+show = (option) => match option {
+  Some(n) then toString(n) + "\n"
+  None    then "none\n"
+};

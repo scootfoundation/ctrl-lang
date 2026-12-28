@@ -1,0 +1,6 @@
+hello|world||
+11 104
+2
+a, b, c|
+equal
+tab	quote" slash\

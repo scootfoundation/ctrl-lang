@@ -1,0 +1,18 @@
+shell module main exports { main };
+
+import { Files, Process } from module system;
+
+main: () => void uses {Files, Process}
+main = () => {
+  Process.print(show(Files.read("input.txt")));
+  Process.print(show(Files.read("missing.txt")) + "\n");
+  if (Files.write("copy.txt", "line one\nline two\n")) { Process.print("written\n"); }
+  Process.print(show(Files.read("copy.txt")));
+  if (!Files.write("no/such/folder.txt", "x")) { Process.print("not written\n"); }
+};
+
+show: (Option<string>) => string
+show = (contents) => match contents {
+  Some(text) then text
+  None       then "no file"
+};

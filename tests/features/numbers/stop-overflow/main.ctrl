@@ -1,0 +1,12 @@
+shell module main exports { main };
+
+import { Process } from module system;
+
+main: () => void uses Process
+main = () => {
+  Process.print("before\n");
+  Process.print(toString(next(9223372036854775807)));
+};
+
+next: (integer) => integer
+next = (n) => n + 1;

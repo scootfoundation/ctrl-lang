@@ -1,0 +1,26 @@
+shell module main exports { main };
+
+import { Process } from module system;
+
+main: () => void uses Process
+main = () => {
+  show(true && !false);
+  show(false || false);
+  show(true == false);
+  show(true != false);
+  // the right side runs only when it is needed
+  show(false && noisy());
+  show(true || noisy());
+  show(true && noisy());
+};
+
+noisy: () => boolean uses Process
+noisy = () => {
+  Process.print("ran ");
+  return true;
+};
+
+show: (boolean) => void uses Process
+show = (value) => {
+  if (value) { Process.print("true\n"); } else { Process.print("false\n"); }
+};

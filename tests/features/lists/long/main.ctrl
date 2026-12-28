@@ -1,0 +1,23 @@
+shell module main exports { main };
+
+import { Process } from module system;
+
+// quadratic copying would take far too long here
+main: () => void uses Process
+main = () => {
+  list = build([], 0, 200000);
+  changed = replace(list, 0);
+  Process.print(toString(length(changed)) + " " + toString(changed[199999]) + " " + toString(list[199999]) + "\n");
+};
+
+build: (List<integer>, integer, integer) => List<integer>
+build = (list, n, limit) => {
+  if (n == limit) { return list; }
+  return build([...list, n], n + 1, limit);
+};
+
+replace: (List<integer>, integer) => List<integer>
+replace = (list, index) => {
+  if (index == length(list)) { return list; }
+  return replace(set(list, index, list[index] * 2), index + 1);
+};
