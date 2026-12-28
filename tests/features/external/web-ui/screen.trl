@@ -1,0 +1,39 @@
+pure module screen exports { State, Msg, Drafted, Added, Removed, Counted, start, update, view };
+
+// A page with a component in it and a list whose buttons carry what they are for.
+
+import { Html, main, div, ul, li, input, button, link, text, wrap, class, value, inputType, disabled, checked,
+  href, onClick, onInput } from pure module web/html;
+import { Tally, TallyMsg, Up, tallyUpdate, tallyView } from pure module tally;
+import { map, filter } from pure module standard/list;
+
+type State: { draft: string, items: List<string>, tally: Tally };
+type Msg = Drafted(string) | Added | Removed(string) | Counted(TallyMsg);
+
+start: State
+start = { draft: "", items: [], tally: { count: 0 } };
+
+update: (State, Msg) => State
+update = (state, message) => match message {
+  Drafted(words) then { ...state, draft: words }
+  Added then { ...state, draft: "", items: [...state.items, state.draft] }
+  Removed(item) then { ...state, items: filter(state.items, (other) => other != item) }
+  Counted(inner) then { ...state, tally: tallyUpdate(state.tally, inner) }
+};
+
+view: (State) => Html<Msg>
+view = (state) => main([class("a\"b")], [
+  wrap(tallyView(state.tally), (message) => Counted(message)),
+  input([value(state.draft), onInput((words) => Drafted(words))]),
+  input([inputType("checkbox"), checked(state.draft != ""), disabled(false)]),
+  button([onClick(Added), disabled(state.draft == "")], [text("Add")]),
+  ul([], map(state.items, row)),
+  div([], [
+    link([href("books/?q=a:b")], [text("here")]),
+    link([href("https://example.com")], [text("there")]),
+    link([href(" JavaScript:alert(1)")], [text("nowhere")])
+  ])
+]);
+
+row: (string) => Html<Msg>
+row = (item) => li([], [text(item), button([onClick(Removed(item))], [text("x")])]);

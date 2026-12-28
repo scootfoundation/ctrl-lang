@@ -3,7 +3,7 @@
 
 export function whyNot(files) {
   const source = Object.values(files).join('\n');
-  if (source.includes('module standard/browser')) {
+  if (source.includes('module standard/browser') || source.includes('module web/app')) {
     return 'This program is a web page of its own, so it cannot run here.';
   }
   if (source.includes('external effect')) {

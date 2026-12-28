@@ -9,5 +9,6 @@
 - `docs/guide/playground/highlight.js` colours the code on the site; its keywords are those of `docs/grammar.md`.
 - `docs/guide/playground.html` runs Trellis in the browser. `tools/playground/build.mjs` builds what it loads and runs the site's examples that way; The examples on the other pages run through the same worker (`playground/examples.js`), except those `playground/runnable.js` rules out. `playground/wasmify.js` depends on the form of the IR the compiler writes.
 - `./trellis --web` builds a program for a web page: `library/standard/browser.trl`, the `Page` section of the runtime and `web/loader.js` have to agree. No test runs them in a browser, so try `examples/counter` in one after changing them.
+- `libraries/` holds libraries that are not part of the language. `libraries/web/` is the web UI library; `docs/guide/ui.md` describes it, and `tests/features/external/web-ui/` drives it.
 - The compiler in `compiler/` builds from `seed/trellisc.ll`; see `docs/compiler.md` before using a new language feature in it.
 - Raise a bug you notice and are not fixing in your current change as a GitHub issue, with what reproduces it, after checking that no open issue covers it. This goes for subagents too. Open issues are cleared out daily.

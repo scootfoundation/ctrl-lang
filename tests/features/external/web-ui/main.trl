@@ -1,0 +1,38 @@
+shell module main exports { main };
+
+// The web UI library, driven by events of the test's own.
+
+import { Process } from shell module standard/system;
+import { Page } from shell module standard/browser;
+import { run } from shell module web/app;
+import { start, update, view } from pure module screen;
+
+main: () => void uses Process
+main = () => {
+  mutable waiting = [
+    ["click", "0", ""],
+    ["input", "0", "a<b"],
+    ["click", "1", ""],
+    ["click", "7", ""],
+    ["input", "1", "x"],
+    ["click", "add", ""],
+    ["click", "2", ""]
+  ];
+  try {
+    run(start, view, update);
+  } handle {
+    on Page.put do (html) => {
+      Process.print(html + "\n");
+      return resume();
+    };
+    on Page.wait do () => {
+      match waiting {
+        [] then { Process.exit(0); }
+        [first, ...rest] then { waiting = rest; return resume(first); }
+      };
+    };
+    on Page.fetch do (tag, url) => resume();
+    on Page.keep do (name, text) => resume();
+    on Page.kept do (name) => resume(None);
+  }
+};

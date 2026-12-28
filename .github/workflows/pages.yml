@@ -3,7 +3,7 @@ name: Docs
 on:
   push:
     branches: [main]
-    paths: [docs/guide/**, compiler/**, runtime/**, library/**, seed/**, tools/playground/**, web/**, examples/**, .github/workflows/pages.yml]
+    paths: [docs/guide/**, compiler/**, runtime/**, library/**, libraries/**, seed/**, tools/playground/**, web/**, examples/**, .github/workflows/pages.yml]
   workflow_dispatch:
 
 permissions:

@@ -9,7 +9,9 @@ python3 -m http.server --directory out
 
 This needs Node as well as clang. The browser needs JSPI, which recent versions of the major browsers have.
 
-## A counter
+For an app, use the [web UI library](ui.md), where events are values of your own types. This page is what it is built on.
+
+## A counter by hand
 
 ```typescript
 shell module main exports { main };

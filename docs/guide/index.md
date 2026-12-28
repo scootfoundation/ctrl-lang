@@ -27,6 +27,7 @@ Start with the [tour](tour.html): a walk through the language in nine stops. The
 - [Tasks](concurrency.html): running work on several cores
 - [Modules](modules.html): modules and their roles
 - [Web pages](web.html): programs that run in a browser
+- [Web UI library](ui.html): apps built from a state, a view and an update
 - [Native code](native.html): calling C
 - [Standard modules](library.html)
 - [What is missing](limits.html)

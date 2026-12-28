@@ -1,0 +1,209 @@
+pure module web/html exports {
+  Html, Attribute, Screen,
+  main, section, header, footer, nav, div, p, h1, h2, h3, ul, ol, li, span, button, link, input,
+  text, wrap, screen,
+  class, id, placeholder, value, inputType, disabled, checked, href, onClick, onInput
+};
+
+import { map, fold, length, contains } from pure module standard/list;
+import { byteAt, slice, join, find, toLower, startsWith, trim } from pure module standard/string;
+import { toString } from pure module standard/number;
+
+// A page as plain data, whose events are values of the program's own type `Msg`.
+// Only this module can say which tags and attribute names there are.
+
+type Attribute<Msg> = Written(string, string) | Flag(string)
+  | OnClick(Msg) | OnInput((string) => Msg);
+
+type Html<Msg> = Words(string) | Element(string, List<Attribute<Msg>>, List<Html<Msg>>);
+
+// The page as HTML text, and what each number written in it stands for.
+type Screen<Msg>: { html: List<string>, clicks: List<Msg>, inputs: List<(string) => Msg> };
+
+// ---- elements
+
+text<Msg>: (string) => Html<Msg>
+text = (words) => Words(words);
+
+main<Msg>: (List<Attribute<Msg>>, List<Html<Msg>>) => Html<Msg>
+main = (attributes, children) => Element("main", attributes, children);
+
+section<Msg>: (List<Attribute<Msg>>, List<Html<Msg>>) => Html<Msg>
+section = (attributes, children) => Element("section", attributes, children);
+
+header<Msg>: (List<Attribute<Msg>>, List<Html<Msg>>) => Html<Msg>
+header = (attributes, children) => Element("header", attributes, children);
+
+footer<Msg>: (List<Attribute<Msg>>, List<Html<Msg>>) => Html<Msg>
+footer = (attributes, children) => Element("footer", attributes, children);
+
+nav<Msg>: (List<Attribute<Msg>>, List<Html<Msg>>) => Html<Msg>
+nav = (attributes, children) => Element("nav", attributes, children);
+
+div<Msg>: (List<Attribute<Msg>>, List<Html<Msg>>) => Html<Msg>
+div = (attributes, children) => Element("div", attributes, children);
+
+p<Msg>: (List<Attribute<Msg>>, List<Html<Msg>>) => Html<Msg>
+p = (attributes, children) => Element("p", attributes, children);
+
+h1<Msg>: (List<Attribute<Msg>>, List<Html<Msg>>) => Html<Msg>
+h1 = (attributes, children) => Element("h1", attributes, children);
+
+h2<Msg>: (List<Attribute<Msg>>, List<Html<Msg>>) => Html<Msg>
+h2 = (attributes, children) => Element("h2", attributes, children);
+
+h3<Msg>: (List<Attribute<Msg>>, List<Html<Msg>>) => Html<Msg>
+h3 = (attributes, children) => Element("h3", attributes, children);
+
+ul<Msg>: (List<Attribute<Msg>>, List<Html<Msg>>) => Html<Msg>
+ul = (attributes, children) => Element("ul", attributes, children);
+
+ol<Msg>: (List<Attribute<Msg>>, List<Html<Msg>>) => Html<Msg>
+ol = (attributes, children) => Element("ol", attributes, children);
+
+li<Msg>: (List<Attribute<Msg>>, List<Html<Msg>>) => Html<Msg>
+li = (attributes, children) => Element("li", attributes, children);
+
+span<Msg>: (List<Attribute<Msg>>, List<Html<Msg>>) => Html<Msg>
+span = (attributes, children) => Element("span", attributes, children);
+
+button<Msg>: (List<Attribute<Msg>>, List<Html<Msg>>) => Html<Msg>
+button = (attributes, children) => Element("button", attributes, children);
+
+// an `a` element
+link<Msg>: (List<Attribute<Msg>>, List<Html<Msg>>) => Html<Msg>
+link = (attributes, children) => Element("a", attributes, children);
+
+// takes no children
+input<Msg>: (List<Attribute<Msg>>) => Html<Msg>
+input = (attributes) => Element("input", attributes, []);
+
+// ---- attributes
+
+class<Msg>: (string) => Attribute<Msg>
+class = (names) => Written("class", names);
+
+id<Msg>: (string) => Attribute<Msg>
+id = (name) => Written("id", name);
+
+placeholder<Msg>: (string) => Attribute<Msg>
+placeholder = (words) => Written("placeholder", words);
+
+value<Msg>: (string) => Attribute<Msg>
+value = (words) => Written("value", words);
+
+// the `type` of an input, such as "search" or "checkbox"
+inputType<Msg>: (string) => Attribute<Msg>
+inputType = (name) => Written("type", name);
+
+disabled<Msg>: (boolean) => Attribute<Msg>
+disabled = (isOn) => if (isOn) then Flag("disabled") else Flag("");
+
+checked<Msg>: (boolean) => Attribute<Msg>
+checked = (isOn) => if (isOn) then Flag("checked") else Flag("");
+
+// An address on this site, or one starting `http:`, `https:` or `mailto:`.
+// Any other kind, such as `javascript:`, is left out.
+href<Msg>: (string) => Attribute<Msg>
+href = (address) => if (isSafe(address)) then Written("href", address) else Flag("");
+
+onClick<Msg>: (Msg) => Attribute<Msg>
+onClick = (message) => OnClick(message);
+
+// the message is made from what is in the box after each change
+onInput<Msg>: ((string) => Msg) => Attribute<Msg>
+onInput = (made) => OnInput(made);
+
+isSafe: (string) => boolean
+isSafe = (address) => {
+  lower = toLower(trim(address));
+  if (startsWith(lower, "http:") || startsWith(lower, "https:") || startsWith(lower, "mailto:")) { return true; }
+  return !hasScheme(lower, 0);
+};
+
+// whether a `:` comes before anything that would make it part of a path
+hasScheme: (string, integer) => boolean
+hasScheme = (address, at) => {
+  if (at >= length(address)) { return false; }
+  byte = byteAt(address, at);
+  if (byte == 58) { return true; }
+  if (contains([47, 63, 35], byte)) { return false; }
+  return hasScheme(address, at + 1);
+};
+
+// ---- components
+
+// A component speaks its own messages. `wrap` turns them into its parent's.
+wrap<A, B>: (Html<A>, (A) => B) => Html<B>
+wrap = (page, outer) => match page {
+  Words(words) then Words(words)
+  Element(tag, attributes, children) then Element(tag,
+    map(attributes, (attribute) => wrapAttribute(attribute, outer)),
+    map(children, (child) => wrap(child, outer)))
+};
+
+wrapAttribute<A, B>: (Attribute<A>, (A) => B) => Attribute<B>
+wrapAttribute = (attribute, outer) => match attribute {
+  Written(name, words) then Written(name, words)
+  Flag(name) then Flag(name)
+  OnClick(message) then OnClick(outer(message))
+  OnInput(made) then OnInput((words) => outer(made(words)))
+};
+
+// ---- showing
+
+// The HTML is collected in pieces, as joining as it goes would copy it over and over.
+screen<Msg>: (Html<Msg>) => Screen<Msg>
+screen = (page) => add({ html: [], clicks: [], inputs: [] }, page);
+
+add<Msg>: (Screen<Msg>, Html<Msg>) => Screen<Msg>
+add = (done, page) => match page {
+  Words(words) then put(done, escape(words))
+  Element(tag, attributes, children) then element(done, tag, attributes, children)
+};
+
+put<Msg>: (Screen<Msg>, string) => Screen<Msg>
+put = (done, piece) => { ...done, html: [...done.html, piece] };
+
+element<Msg>: (Screen<Msg>, string, List<Attribute<Msg>>, List<Html<Msg>>) => Screen<Msg>
+element = (done, tag, attributes, children) => {
+  opened = put(fold(attributes, put(done, "<" + tag), written), ">");
+  if (tag == "input") { return opened; }
+  return put(fold(children, opened, add), "</" + tag + ">");
+};
+
+written<Msg>: (Screen<Msg>, Attribute<Msg>) => Screen<Msg>
+written = (done, attribute) => match attribute {
+  Written(name, words) then put(done, " " + name + "=\"" + escape(words) + "\"")
+  Flag(name) then if (name == "") then done else put(done, " " + name)
+  OnClick(message) then {
+    ...done,
+    html: [...done.html, " data-click=\"" + toString(length(done.clicks)) + "\""],
+    clicks: [...done.clicks, message]
+  }
+  OnInput(made) then {
+    ...done,
+    html: [...done.html, " data-input=\"" + toString(length(done.inputs)) + "\""],
+    inputs: [...done.inputs, made]
+  }
+};
+
+escape: (string) => string
+escape = (words) => join(escaped(words, 0, 0, []), "");
+
+escaped: (string, integer, integer, List<string>) => List<string>
+escaped = (words, start, at, done) => {
+  if (at >= length(words)) { return [...done, slice(words, start, at)]; }
+  entity = entityFor(byteAt(words, at));
+  if (entity == "") { return escaped(words, start, at + 1, done); }
+  return escaped(words, at + 1, at + 1, [...done, slice(words, start, at), entity]);
+};
+
+entityFor: (integer) => string
+entityFor = (byte) => {
+  if (byte == 38) { return "&amp;"; }
+  if (byte == 60) { return "&lt;"; }
+  if (byte == 62) { return "&gt;"; }
+  if (byte == 34) { return "&quot;"; }
+  return "";
+};

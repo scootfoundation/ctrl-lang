@@ -1,0 +1,14 @@
+pure module tally exports { Tally, TallyMsg, Up, tallyUpdate, tallyView };
+
+import { Html, button, text, onClick } from pure module web/html;
+
+type Tally: { count: integer };
+type TallyMsg = Up;
+
+tallyUpdate: (Tally, TallyMsg) => Tally
+tallyUpdate = (tally, message) => match message {
+  Up then { count: tally.count + 1 }
+};
+
+tallyView: (Tally) => Html<TallyMsg>
+tallyView = (tally) => button([onClick(Up)], [text(`${tally.count}`)]);
