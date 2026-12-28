@@ -2,7 +2,7 @@
 """Compile and run every example in docs/guide/.
 
 Each ```typescript block is a module. Blocks gather until the `main` module,
-which makes a program. A ```text block after it is what the program prints,
+which makes a program with any blocks that follow it directly. A ```text block after them is what the program prints,
 and a `// error: message` comment says it must not compile. A ```c block before
 `main` is the program's native code. A program for a web page is only compiled.
 
@@ -16,6 +16,8 @@ import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 FENCE = re.compile(r"^```(typescript|text|c)\n(.*?)^```$", re.M | re.S)
+MODULE = re.compile(r"(?:trusted )?(?:pure|state|shell) module (\w+)")
+BETWEEN = re.compile(r"(?:\s|<!--[^\n]*-->)*")   # nothing that parts two blocks
 
 
 def run(modules, output, native):
@@ -58,29 +60,38 @@ def unmatched(page):
 def main():
     count, problems = 0, []
     for page in sorted((ROOT / "docs/guide").glob("*.md")):
-        blocks = FENCE.findall(page.read_text())
+        text = page.read_text()
+        blocks = list(FENCE.finditer(text))
         problems += unmatched(page)
-        modules, native = {}, []
-        for at, (kind, body) in enumerate(blocks):
+        modules, native, at = {}, [], 0
+        while at < len(blocks):
+            kind, body = blocks[at].groups()
+            at += 1
             if kind == "c":
                 native.append(body)
             if kind != "typescript":
                 continue
-            found = re.match(r"(?:trusted )?(?:pure|state|shell) module (\w+)", body)
+            found = MODULE.match(body)
             if not found:
                 problems.append(f"{page.name}: a block does not start with a module line")
                 continue
             modules[found[1]] = body
-            if found[1] == "main":
-                following = blocks[at + 1] if at + 1 < len(blocks) else None
-                output = following[1] if following and following[0] == "text" else None
-                problem = run(modules, output, native)
-                count += 1
-                if problem:
-                    problems.append(f"{page.name}, example {count}: {problem}")
-                modules, native = {}, []
+            if found[1] != "main":
+                continue
+            while at < len(blocks) and blocks[at][1] == "typescript" and BETWEEN.fullmatch(text, blocks[at - 1].end(), blocks[at].start()):
+                after = MODULE.match(blocks[at][2])
+                if not after or after[1] == "main":
+                    break
+                modules[after[1]] = blocks[at][2]
+                at += 1
+            output = blocks[at][2] if at < len(blocks) and blocks[at][1] == "text" else None
+            problem = run(modules, output, native)
+            count += 1
+            if problem:
+                problems.append(f"{page.name}, example {count}: {problem}")
+            modules, native = {}, []
         if modules:
-            problems.append(f"{page.name}: modules with no main after them")
+            problems.append(f"{page.name}: modules with no main")
     # the programs in examples/, some of which the site publishes
     for folder in sorted((ROOT / "examples").iterdir()):
         with tempfile.TemporaryDirectory() as out:

@@ -51,14 +51,23 @@ const tools = {
 };
 let count = 0, failed = 0;
 for (const page of fs.readdirSync(path.join(root, 'docs/guide')).filter(name => name.endsWith('.md'))) {
-  const blocks = [...read(path.join(root, 'docs/guide', page)).matchAll(/^```(typescript|text)\n(.*?)^```$/gms)];
+  const source = read(path.join(root, 'docs/guide', page));
+  const blocks = [...source.matchAll(/^```(typescript|text)\n(.*?)^```$/gms)];
+  const moduleName = body => body.match(/^(?:trusted )?(?:pure|state|shell) module (\w+)/)?.[1];
+  // nothing but space and comments between a block and the one before it
+  const follows = at => /^(?:\s|<!--[^\n]*-->)*$/.test(source.slice(blocks[at - 1].index + blocks[at - 1][0].length, blocks[at].index));
   let files = {};
   for (let at = 0; at < blocks.length; at++) {
     const [, kind, body] = blocks[at];
     if (kind !== 'typescript') continue;
-    const name = body.match(/^(?:trusted )?(?:pure|state|shell) module (\w+)/)?.[1];
+    const name = moduleName(body);
     files[name + '.trl'] = body;
     if (name !== 'main') continue;
+    // and the modules listed right after main
+    while (blocks[at + 1]?.[1] === 'typescript' && follows(at + 1) && moduleName(blocks[at + 1][2]) !== 'main') {
+      at++;
+      files[moduleName(blocks[at][2]) + '.trl'] = blocks[at][2];
+    }
     const program = files;
     files = {};
     if (whyNot(program)) continue;

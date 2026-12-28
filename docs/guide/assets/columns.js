@@ -2,7 +2,7 @@
 // drawings, code and demos, on the right. On a narrow screen the style sheet puts
 // them back in the order they were written.
 
-const SHOWN = 'figure, div.highlighter-rouge, .language-text, .trellis-bar, .trellis-output, .trellis-note, .demo';
+const SHOWN = 'figure, .file, div.highlighter-rouge, .language-text, .trellis-bar, .trellis-output, .trellis-note, .demo';
 
 const make = className => Object.assign(document.createElement('div'), { className });
 const main = document.querySelector('main');
