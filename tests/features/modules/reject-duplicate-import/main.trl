@@ -1,0 +1,8 @@
+shell module main exports { main };
+
+import { Process } from shell module standard/system;
+import { say } from pure module first;
+import { say } from pure module second; // error: two modules give the name say
+
+main: () => void uses Process
+main = () => { Process.print(say()); };

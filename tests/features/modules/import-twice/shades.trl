@@ -1,0 +1,9 @@
+pure module shades exports { Shade, Light, Dark, name };
+
+type Shade = Light | Dark;
+
+name: (Shade) => string
+name = (shade) => match shade {
+  Light then "light"
+  Dark  then "dark"
+};
