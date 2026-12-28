@@ -114,9 +114,9 @@ use: (Walk, integer, string) => void uses {Abort, Flow}
 use = (walk, line, name) => {
   names = Flow.names();
   if (!marked(get(names.bound, name))) {
-    Abort.abort(walk.path, line, name + " runs once, so a function inside cannot hold on to it");
+    Abort.abort(walk.path, line, `${name} runs once, so a function inside cannot hold on to it`);
   }
-  if (marked(get(names.spent, name))) { Abort.abort(walk.path, line, name + " is already used"); }
+  if (marked(get(names.spent, name))) { Abort.abort(walk.path, line, `${name} is already used`); }
   Flow.setNames({ ...names, spent: set(names.spent, name, true) });
 };
 
@@ -164,22 +164,19 @@ onceUnionsOf = (world, found) => {
 };
 
 noteUnion: (World, Map<string, boolean>, string) => Map<string, boolean> uses Types
-noteUnion = (world, found, name) => {
-  if (anyCase(found, casesOf(world, name), 0)) { return set(found, name, true); }
-  return found;
-};
+noteUnion = (world, found, name) =>
+  if (anyCase(found, casesOf(world, name), 0)) then set(found, name, true)
+  else found;
 
 anyCase: (Map<string, boolean>, List<CaseInfo>, integer) => boolean uses Types
-anyCase = (unions, cases, at) => {
-  if (at >= length(cases)) { return false; }
-  return anyType(unions, cases[at].fields, 0) || anyCase(unions, cases, at + 1);
-};
+anyCase = (unions, cases, at) =>
+  if (at >= length(cases)) then false
+  else anyType(unions, cases[at].fields, 0) || anyCase(unions, cases, at + 1);
 
 anyType: (Map<string, boolean>, List<Type>, integer) => boolean uses Types
-anyType = (unions, types, at) => {
-  if (at >= length(types)) { return false; }
-  return holds(unions, emptyMap(), types[at]) || anyType(unions, types, at + 1);
-};
+anyType = (unions, types, at) =>
+  if (at >= length(types)) then false
+  else holds(unions, emptyMap(), types[at]) || anyType(unions, types, at + 1);
 
 // ---- generic functions
 
@@ -189,7 +186,7 @@ instance: (Walk, integer, string, List<Type>) => void uses {Types, Abort, Flow}
 instance = (walk, line, id, typeArgs) => {
   flags = map(typeArgs, (kind) => linear(walk, kind));
   if (length(filter(flags, (flag) => flag)) == 0) { return; }
-  key = id + ":" + join(map(flags, letter), "");
+  key = `${id}:${join(map(flags, letter), "")}`;
   if (Flow.seen(key)) { return; }
   Flow.see(key);
   info = valueInfo(walk.world, id);
@@ -204,16 +201,12 @@ instance = (walk, line, id, typeArgs) => {
 };
 
 letter: (boolean) => string
-letter = (flag) => {
-  if (flag) { return "1"; }
-  return "0";
-};
+letter = (flag) => if (flag) then "1" else "0";
 
 filled: (List<string>, List<boolean>, integer, Map<string, boolean>) => Map<string, boolean>
-filled = (names, flags, at, done) => {
-  if (at >= length(names)) { return done; }
-  return filled(names, flags, at + 1, set(done, names[at], flags[at]));
-};
+filled = (names, flags, at, done) =>
+  if (at >= length(names)) then done
+  else filled(names, flags, at + 1, set(done, names[at], flags[at]));
 
 // ---- expressions
 
@@ -439,10 +432,7 @@ conditional = (walk, yes, otherwise) => {
 };
 
 carried: (boolean, Map<string, boolean>) => Map<string, boolean> uses Flow
-carried = (left, before) => {
-  if (left) { return before; }
-  return Flow.names().spent;
-};
+carried = (left, before) => if (left) then before else Flow.names().spent;
 
 elseReturns: (TElse) => boolean
 elseReturns = (otherwise) => match otherwise {

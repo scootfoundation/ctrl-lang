@@ -1,5 +1,5 @@
 pure module util exports {
-  Pair, sortedNames, union, without, within, both, indexOf, smallest, shortName, plural, number
+  Pair, sortedNames, union, without, within, both, indexOf, smallest, hasDot, shortName, plural, number
 };
 
 // Small helpers over lists. A set of names is a sorted list without repeats,
@@ -36,22 +36,19 @@ indexFrom = (names, wanted, at) => {
 smallest: (List<string>) => string
 smallest = (names) => sortedNames(names)[0];
 
+// whether a name says which module it is from
+hasDot: (string) => boolean
+hasDot = (name) => length(split(name, ".")) > 1;
+
 // the part after the last dot
 shortName: (string) => string
-shortName = (name) => afterDot(name, length(name) - 1);
-
-afterDot: (string, integer) => string
-afterDot = (name, at) => {
-  if (at < 0) { return name; }
-  if (byteAt(name, at) == 46) { return slice(name, at + 1, length(name)); }
-  return afterDot(name, at - 1);
+shortName = (name) => {
+  parts = split(name, ".");
+  return parts[length(parts) - 1];
 };
 
 plural: (integer) => string
-plural = (count) => {
-  if (count == 1) { return ""; }
-  return "s";
-};
+plural = (count) => if (count == 1) then "" else "s";
 
 number: (integer) => string
 number = (value) => toString(value);

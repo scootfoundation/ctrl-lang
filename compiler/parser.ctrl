@@ -54,10 +54,7 @@ parseTokens = (tokens) => {
 };
 
 smaller: (integer, integer) => integer
-smaller = (a, b) => {
-  if (a < b) { return a; }
-  return b;
-};
+smaller = (a, b) => if (a < b) then a else b;
 
 // ---- reading tokens
 
@@ -66,10 +63,9 @@ current = () => Cursor.peek(0);
 
 // is this token the symbol or reserved word `text`?
 matches: (Token, string) => boolean
-matches = (token, text) => {
-  if (text == "[") { return (token.kind == "symbol" || token.kind == "index") && token.text == "["; }
-  return (token.kind == "symbol" || token.kind == "word") && token.text == text;
-};
+matches = (token, text) =>
+  if (text == "[") then (token.kind == "symbol" || token.kind == "index") && token.text == "["
+  else (token.kind == "symbol" || token.kind == "word") && token.text == text;
 
 next: (string) => boolean uses Cursor
 next = (text) => matches(current(), text);
@@ -85,29 +81,24 @@ unexpected<T>: () => T uses {Cursor, Fail}
 unexpected = () => {
   token = current();
   if (token.kind == "string") { return Fail.fail(token.line, "unexpected a string"); }
-  return Fail.fail(token.line, "unexpected " + token.text);
+  return Fail.fail(token.line, `unexpected ${token.text}`);
 };
 
 failHere<T>: (string) => T uses {Cursor, Fail}
 failHere = (message) => Fail.fail(current().line, message);
 
 expect: (string) => Token uses {Cursor, Fail}
-expect = (text) => {
-  if (next(text)) { return Cursor.advance(); }
-  return failHere("expected " + text + " before " + current().text);
-};
+expect = (text) =>
+  if (next(text)) then Cursor.advance()
+  else failHere(`expected ${text} before ${current().text}`);
 
 name: (string) => string uses {Cursor, Fail}
-name = (kind) => {
-  if (current().kind == kind) { return Cursor.advance().text; }
-  return failHere("expected " + wanted(kind) + " before " + current().text);
-};
+name = (kind) =>
+  if (current().kind == kind) then Cursor.advance().text
+  else failHere(`expected ${wanted(kind)} before ${current().text}`);
 
 wanted: (string) => string
-wanted = (kind) => {
-  if (kind == "lower") { return "a name"; }
-  return "a capitalised name";
-};
+wanted = (kind) => if (kind == "lower") then "a name" else "a capitalised name";
 
 lower: () => string uses {Cursor, Fail}
 lower = () => name("lower");
@@ -184,7 +175,7 @@ sourceModule = () => {
   first = current();
   if (!contains(["pure", "state", "shell"], first.text)) {
     if (first.text == "model" || first.text == "trusted") {
-      return failHere(first.text + " is not supported yet");
+      return failHere(`${first.text} is not supported yet`);
     }
     return failHere("a file starts with pure, state or shell");
   }
@@ -221,10 +212,7 @@ moduleName: () => string uses {Cursor, Fail}
 moduleName = () => moduleParts(lower());
 
 moduleParts: (string) => string uses {Cursor, Fail}
-moduleParts = (done) => {
-  if (take("/")) { return moduleParts(done + "/" + lower()); }
-  return done;
-};
+moduleParts = (done) => if (take("/")) then moduleParts(`${done}/${lower()}`) else done;
 
 nameList: () => List<Name> uses {Cursor, Fail}
 nameList = () => {
@@ -251,7 +239,7 @@ declaration = () => {
     expect(":");
     annotation = typeExpression();
     valueLine = current().line;
-    if (lower() != title) { return Fail.fail(valueLine, "expected the definition of " + title); }
+    if (lower() != title) { return Fail.fail(valueLine, `expected the definition of ${title}`); }
     return definition(line, title, params, Some(annotation), valueLine);
   }
   return definition(line, title, params, None, line);
@@ -266,10 +254,7 @@ definition = (line, title, params, annotation, valueLine) => {
 };
 
 typeParameters: () => List<string> uses {Cursor, Fail}
-typeParameters = () => {
-  if (!take("<")) { return []; }
-  return separated(upper, ">");
-};
+typeParameters = () => if (!take("<")) then [] else separated(upper, ">");
 
 typeDeclaration: () => Decl uses {Cursor, Fail}
 typeDeclaration = () => {
@@ -374,10 +359,7 @@ parameterType = () => {
 };
 
 afterNamed: (integer, TypeExpr) => TypeExpr uses {Cursor, Fail}
-afterNamed = (line, named) => {
-  if (next("=>")) { return functionType(line, [named]); }
-  return named;
-};
+afterNamed = (line, named) => if (next("=>")) then functionType(line, [named]) else named;
 
 functionType: (integer, List<TypeExpr>) => TypeExpr uses {Cursor, Fail}
 functionType = (line, params) => {
@@ -447,10 +429,7 @@ bound = () => {
 };
 
 minus: (boolean) => string
-minus = (found) => {
-  if (found) { return "-"; }
-  return "";
-};
+minus = (found) => if (found) then "-" else "";
 
 fieldType: () => FieldType uses {Cursor, Fail}
 fieldType = () => {
@@ -582,16 +561,10 @@ lambdaParameters = () => {
 };
 
 parameterNames: () => List<string> uses {Cursor, Fail}
-parameterNames = () => {
-  if (take(")")) { return []; }
-  return separated(parameterName, ")");
-};
+parameterNames = () => if (take(")")) then [] else separated(parameterName, ")");
 
 parameterName: () => string uses {Cursor, Fail}
-parameterName = () => {
-  if (take("...")) { return "..." + lower(); }
-  return lower();
-};
+parameterName = () => if (take("...")) then `...${lower()}` else lower();
 
 // `if (condition) then a else b`
 choiceExpression: () => Expr uses {Cursor, Fail}
@@ -656,19 +629,13 @@ listPattern = (line) => {
 };
 
 tailPattern: (integer) => Pattern uses {Cursor, Fail}
-tailPattern = (line) => {
-  if (take("_")) { return Pattern(line, PWild); }
-  return Pattern(line, PName(lower()));
-};
+tailPattern = (line) => if (take("_")) then Pattern(line, PWild) else Pattern(line, PName(lower()));
 
 pipe: () => Expr uses {Cursor, Fail}
 pipe = () => pipeRest(binary(0));
 
 pipeRest: (Expr) => Expr uses {Cursor, Fail}
-pipeRest = (value) => {
-  if (!take("|>")) { return value; }
-  return pipeRest(pipeTarget(value));
-};
+pipeRest = (value) => if (!take("|>")) then value else pipeRest(pipeTarget(value));
 
 pipeTarget: (Expr) => Expr uses {Cursor, Fail}
 pipeTarget = (value) => {
@@ -686,10 +653,7 @@ pipeTarget = (value) => {
 };
 
 optionalArguments: () => List<Expr> uses {Cursor, Fail}
-optionalArguments = () => {
-  if (next("(")) { return arguments(); }
-  return [];
-};
+optionalArguments = () => if (next("(")) then arguments() else [];
 
 fields: (Expr, integer) => Expr uses {Cursor, Fail}
 fields = (value, line) => {
@@ -709,10 +673,7 @@ operators = (level) => {
 };
 
 binary: (integer) => Expr uses {Cursor, Fail}
-binary = (level) => {
-  if (level == 5) { return unary(); }
-  return binaryRest(level, binary(level + 1));
-};
+binary = (level) => if (level == 5) then unary() else binaryRest(level, binary(level + 1));
 
 operatorNext: (integer) => boolean uses Cursor
 operatorNext = (level) => current().kind == "symbol" && contains(operators(level), current().text);
@@ -822,26 +783,7 @@ isEmptyText: (Expr) => boolean
 isEmptyText = (value) => match value {
   Expr(_, node) then match node {
     StrLit(text) then text == ""
-    IntLit(_) then false
-    NumLit(_) then false
-    BoolLit(_) then false
-    VarRef(_) then false
-    ResumeRef then false
-    SpreadArg(_) then false
-    IsExpr(_, _) then false
-    DecodeExpr(_, _) then false
-    Construct(_, _) then false
-    Perform(_, _, _) then false
-    CallExpr(_, _) then false
-    FieldExpr(_, _) then false
-    IndexExpr(_, _) then false
-    RecordExpr(_, _) then false
-    ListExpr(_) then false
-    LambdaExpr(_, _) then false
-    MatchExpr(_, _) then false
-    BinaryExpr(_, _, _) then false
-    ChooseExpr(_, _, _) then false
-    UnaryExpr(_, _) then false
+    _ then false
   }
 };
 
@@ -869,10 +811,9 @@ literal = (line, node) => {
 };
 
 listExpression: (integer) => Expr uses {Cursor, Fail}
-listExpression = (line) => {
-  if (take("]")) { return Expr(line, ListExpr([])); }
-  return Expr(line, ListExpr(separated(item, "]")));
-};
+listExpression = (line) =>
+  if (take("]")) then Expr(line, ListExpr([]))
+  else Expr(line, ListExpr(separated(item, "]")));
 
 item: () => Item uses {Cursor, Fail}
 item = () => {
