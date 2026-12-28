@@ -186,6 +186,8 @@ main = () => {
 ab12! too long
 ```
 
+<div class="ranges"></div>
+
 A checked value works wherever its base type does, and arithmetic or joining gives the base type again. A constant out of bounds does not compile:
 
 ```typescript

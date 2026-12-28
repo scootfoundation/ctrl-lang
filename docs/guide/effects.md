@@ -67,6 +67,8 @@ main = () => {
 too big
 ```
 
+<div class="walkthrough" data-name="counter"></div>
+
 ## Work after resume
 
 `resume` returns what the rest of the `try` block gives, so a clause can carry on after it.
@@ -101,6 +103,8 @@ main = () => {
 ```text
 done, two, one
 ```
+
+<div class="walkthrough" data-name="traced"></div>
 
 ## Keeping resume
 
@@ -155,6 +159,8 @@ b starts
 a ends
 b ends
 ```
+
+<div class="walkthrough" data-name="scheduler"></div>
 
 A `pause` clause that drops `resume` without calling it ends the paused code, and what that code held is released.
 
