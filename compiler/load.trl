@@ -25,7 +25,10 @@ load: (string, string) => List<Pair> uses {Files, Abort}
 load = (library, root) => {
   folders = { library: library, root: root, others: listed(root) };
   start = { done: emptyMap(), order: [] };
-  return visit(folders, "main", fileIn(root, "main"), 1, [], start).order;
+  found = visit(folders, "main", fileIn(root, "main"), 1, [], start);
+  // the compiler calls this itself, in place of `map`
+  if (!isLoaded(found, "standard/list")) { return found.order; }
+  return visit(folders, "standard/spread", fileIn(library, "standard/spread"), 1, [], found).order;
 };
 
 // each line of `library.paths` is a folder, from the program's own unless it starts with `/`

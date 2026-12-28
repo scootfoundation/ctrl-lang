@@ -1,5 +1,8 @@
 shell module inline exports { inline };
 
+// A `map` over a function with no effects is left to `standard/spread`, which
+// shares a long one among the threads (`spread`).
+//
 // First, a `map`, `filter`, `fold` or `sum` over what a `map` or `filter` gives
 // is made one pass (`fused`).
 //
@@ -207,7 +210,7 @@ inNode = (found, node) => match node {
     given = inAll(found, args);
     return match get(found, id) {
       Some(callee) then copied(callee, given)
-      None then fused(TDirect(id, typeArgs, given, passed, effects))
+      None then spread(found, fused(TDirect(id, typeArgs, given, passed, effects)))
     };
   }
   TResume(value) then TResume(inOption(found, value))
@@ -312,10 +315,48 @@ callTo = (wanted, expr) => match expr {
     Some(_) then None
     None then match node {
       TDirect(id, typeArgs, args, passed, _) then
-        if (id == wanted && length(passed) == 0) then Some({ typeArgs: typeArgs, args: args })
+        if ((id == wanted || (wanted == "standard/list.map" && id == spreading))
+          && length(passed) == 0) then Some({ typeArgs: typeArgs, args: args })
         else None
       _ then None
     }
+  }
+};
+
+spreading: string
+spreading = "standard/spread.spreadMap";
+
+spread: (Map<string, Callee>, TNode) => TNode uses Types
+spread = (found, node) => match node {
+  TDirect(id, typeArgs, args, passed, effects) then
+    if (id == "standard/list.map" && length(passed) == 0 && hasNoEffects(args[1])
+      && !isQuick(found, args[1]))
+    then TDirect(spreading, typeArgs, args, passed, effects)
+    else node
+  _ then node
+};
+
+// Whether a function is one that calls nothing, which is never worth a thread.
+isQuick: (Map<string, Callee>, TExpr) => boolean
+isQuick = (found, expr) => match expr {
+  TExpr(_, _, _, node) then match node {
+    TLambda(_, body, _) then match onlyResult(body) {
+      Some(result) then isSmallLeaf(result)
+      None then false
+    }
+    TFunctionRef(id, _) then match get(found, id) {
+      Some(_) then true
+      None then false
+    }
+    _ then false
+  }
+};
+
+hasNoEffects: (TExpr) => boolean uses Types
+hasNoEffects = (expr) => match expr {
+  TExpr(_, found, coercion, _) then match coercion {
+    Some(_) then false
+    None then isPure(found)
   }
 };
 

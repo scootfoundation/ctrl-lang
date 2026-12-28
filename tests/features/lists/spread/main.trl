@@ -1,0 +1,51 @@
+shell module main exports { main };
+
+// A long `map` over a function with no effects, which the runtime may share
+// among threads, gives what it would give on one.
+
+import { Process } from shell module standard/system;
+import { length, map, fold } from pure module standard/list;
+import { toString } from pure module standard/number;
+import { emptyMap, get, set } from pure module standard/map;
+
+type Point: { x: integer, name: string };
+
+build: (integer, List<integer>) => List<integer>
+build = (n, done) => {
+  if (n == 0) { return done; }
+  return build(n - 1, [...done, n]);
+};
+
+spin: (integer, integer) => integer
+spin = (n, x) => if (n == 0) then x else spin(n - 1, (x * 31 + 7) % 1000003);
+
+table: (integer, Map<integer, string>) => Map<integer, string>
+table = (n, done) => {
+  if (n == 0) { return done; }
+  return table(n - 1, set(done, n, toString(n * 3)));
+};
+
+named: (Option<string>) => string
+named = (found) => match found {
+  Some(name) then name
+  None then "?"
+};
+
+total: (List<integer>) => integer
+total = (items) => fold(items, 0, (sum, x) => (sum * 7 + x) % 1000003);
+
+main: () => void uses Process
+main = () => {
+  items = build(100000, []);
+  names = table(100, emptyMap());
+  numbers = map(items, (x) => spin(200, x));
+  Process.print(toString(total(numbers)) + " " + toString(numbers[0]) + " " + toString(numbers[99999]) + "\n");
+  points = map(items, (x) => { x: spin(100, x), name: named(get(names, x % 120)) });
+  Process.print(toString(length(points)) + " " + points[1].name + " " + points[99990].name + " " + toString(total(map(points, (p) => p.x))) + "\n");
+  // the list that was read by other threads is as good as before
+  more = [...items, ...items];
+  Process.print(toString(total(items)) + " " + toString(total(more)) + " " + toString(items[500]) + "\n");
+  // a map within a map
+  grid = map(build(64, []), (row) => total(map(build(2000, []), (x) => spin(20, x + row))));
+  Process.print(toString(total(grid)) + "\n");
+};

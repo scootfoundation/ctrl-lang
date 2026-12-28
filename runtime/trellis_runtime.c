@@ -2579,6 +2579,29 @@ value trellis_task_spawn(value thunk, value boxed) {
     return VAL(h);
 }
 
+// nanoseconds on a clock that only goes forwards
+value trellis_ticks(void) {
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return (value)now.tv_sec * 1000000000 + now.tv_nsec;
+}
+
+// how many threads can work at once, counting the program's own
+value trellis_cores(void) {
+#ifdef MAX_THREADS
+    static _Thread_local long found;
+    if (!found) {
+        const char *wanted = getenv("TRELLIS_THREADS");
+        found = wanted ? atol(wanted) + 1 : sysconf(_SC_NPROCESSORS_ONLN);
+        if (found < 1) found = 1;
+        if (found > MAX_THREADS) found = MAX_THREADS;
+    }
+    return found;
+#else
+    return 1;
+#endif
+}
+
 value trellis_task_claim(value of) {
     task *t = TASK_OF(of);
     return claim(t) ? trellis_list_push(0, t->thunk, 1) : 0;

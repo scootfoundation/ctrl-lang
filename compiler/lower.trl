@@ -187,7 +187,7 @@ runtimeNames = [
   "trellis_fiber_load/2", "trellis_fiber_switch/3", "trellis_fiber_result/1", "trellis_fiber_operation/1",
   "trellis_fiber_take/2", "trellis_fiber_suspensions/1", "trellis_fiber_arg/2", "trellis_fiber_suspend/2",
   "trellis_task_spawn/2", "trellis_task_claim/1", "trellis_task_next/1", "trellis_task_first/1",
-  "trellis_task_none/0", "trellis_task_result/1", "trellis_concurrent_winner/1",
+  "trellis_task_none/0", "trellis_ticks/0", "trellis_cores/0", "trellis_task_result/1", "trellis_concurrent_winner/1",
   "trellis_task_cancel/1", "trellis_task_own/1", "trellis_task_owns/1", "trellis_task_current/0",
   "trellis_task_ask/1", "trellis_task_answer/3"
 ];
@@ -223,7 +223,7 @@ emitProgram: (Program) => string uses {Out, Types, Abort}
 emitProgram = (program) => {
   Out.define(fiberStart);
   world = program.world;
-  if (hasTasks(world)) { Out.define(taskCall); }
+  if (hasTasks(world) || contains(world.order, "standard/spread")) { Out.define(taskCall); }
   map(world.order, (home) => emitModule(program, home));
   emitJobs(program, 0);
   scope = scopeOf(world, "main");
@@ -2640,6 +2640,7 @@ builtinValue = (context, name, operands, about) => {
     return value(`bitcast double ${converted} to i64`);
   }
   if (name == "emptyMap") { return "0"; }
+  if (name == "ticks" || name == "cores") { return runtime(`trellis_${name}`, []); }
   if (startsWith(name, "task")) { return taskValue(context, name, operands, about); }
   if (name == "sum") { return runtime(`trellis_list_sum_${typeName(about)}`, operands); }
   if (name == "contains") { return runtime("trellis_list_contains", [...operands, equalityKind(about)]); }

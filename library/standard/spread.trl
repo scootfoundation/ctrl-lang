@@ -1,0 +1,85 @@
+pure module standard/spread exports { spreadMap };
+
+// `map` over a function with no effects, which the compiler calls in place of
+// `map`. It works through the list here, timing itself, and shares what is left
+// among the threads only once that is sure to be worth their cost.
+
+import { length, map } from pure module standard/list;
+
+// how long, in nanoseconds, it works alone before it judges, and how much work
+// has to be left to be shared
+alone: integer
+alone = 1000000;
+
+worthIt: integer
+worthIt = 4000000;
+
+// items cheaper than this, in nanoseconds, are never shared: handing them over
+// and putting the results together would cost more
+dear: integer
+dear = 200;
+
+// how many items are timed to tell whether they are that dear
+sample: integer
+sample = 16;
+
+// It has the signature of `map`, so that the call of `map` below is not itself
+// taken to be of a function with no effects.
+spreadMap<A, B, E>: (List<A>, A => B uses E) => List<B> uses E
+spreadMap = (list, f) =>
+  if (length(list) <= 256) then map(list, f)
+  else judged(list, f, ticks());
+
+// Cheap items are left to `map`, which the program's compiler can make much
+// faster than a loop that stops to look at the clock. The sample is then worked
+// out a second time, which nothing can tell.
+judged<A, B, E>: (List<A>, A => B uses E, integer) => List<B> uses E
+judged = (list, f, start) => {
+  first = range(list, f, 0, sample, []);
+  if (ticks() - start < sample * dear) { return map(list, f); }
+  return timed(list, f, length(first), sample, start, first);
+};
+
+range<A, B, E>: (List<A>, A => B uses E, integer, integer, List<B>) => List<B> uses E
+range = (list, f, at, high, done) => {
+  if (at >= high) { return done; }
+  next = f(list[at]);
+  return range(list, f, at + 1, high, [...done, next]);
+};
+
+// the next `batch` items, and then a look at the clock
+timed<A, B, E>: (List<A>, A => B uses E, integer, integer, integer, List<B>) => List<B> uses E
+timed = (list, f, at, batch, start, done) => {
+  size = length(list);
+  high = if (at + batch < size) then at + batch else size;
+  more = range(list, f, at, high, done);
+  if (high == size) { return more; }
+  spent = ticks() - start;
+  if (spent >= alone && spent / high >= dear && spent * (size - high) / high >= worthIt
+    && cores() > 1) {
+    return shared(list, f, high, more);
+  }
+  return timed(list, f, high, batch * 2, start, more);
+};
+
+// what is left, in a few parts for each thread
+shared<A, B, E>: (List<A>, A => B uses E, integer, List<B>) => List<B> uses E
+shared = (list, f, at, done) => {
+  grain = (length(list) - at) / (cores() * 4) + 1;
+  rest = split(list, f, at, length(list), grain);
+  return [...done, ...rest];
+};
+
+// halved until small, with the second half offered to the threads
+split<A, B, E>: (List<A>, A => B uses E, integer, integer, integer) => List<B> uses E
+split = (list, f, low, high, grain) => {
+  if (high - low <= grain) { return range(list, f, low, high, []); }
+  middle = (low + high) / 2;
+  right = taskStart(() => split(list, f, middle, high, grain));
+  left = split(list, f, low, middle, grain);
+  waiting = taskClaim(right);
+  if (length(waiting) == 1) { return [...left, ...waiting[0]()]; }
+  // the task performs nothing, so this only waits for it to end
+  asked = taskNext(right);
+  return [...left, ...taskResult(right)];
+};
