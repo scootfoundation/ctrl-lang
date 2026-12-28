@@ -1,12 +1,23 @@
 # ctrl
 
 <div class="hero">
-  <h1>Control flow you can program</h1>
-  <p>ctrl is a small, strict, immutable functional language where control flow is programmed with effect handlers. Its compiler is written in ctrl.</p>
-  <div class="hero-links">
-    <a href="effects.html">See effects run</a>
-    <a href="playground.html">Open the playground</a>
+  <div>
+    <h1>Control flow<br>you can <em>program</em></h1>
+    <p>ctrl is a small, strict, immutable functional language where control flow is programmed with effect handlers. Its compiler is written in ctrl.</p>
+    <div class="hero-links">
+      <a href="effects.html">See effects run</a>
+      <a href="playground.html">Open the playground</a>
+    </div>
   </div>
+  <pre class="hero-code highlight" aria-label="A handler answering an operation"><code><span class="k">effect</span> <span class="kt">Ask</span> {
+  <span class="k">query</span> ask: () =&gt; <span class="kt">integer</span>;
+}
+
+<span class="k">try</span> {
+  <span class="k">return</span> <span class="kt">Ask</span>.ask() + <span class="mi">1</span>;
+} <span class="k">handle</span> {
+  <span class="k">on</span> <span class="kt">Ask</span>.ask <span class="k">do</span> () =&gt; <span class="k">resume</span>(<span class="mi">41</span>);
+}</code></pre>
 </div>
 
 ## The idea

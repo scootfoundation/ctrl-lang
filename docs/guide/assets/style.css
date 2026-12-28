@@ -79,15 +79,12 @@ th, td { padding: 0.45rem 0.9rem 0.45rem 0; border-bottom: 1px solid var(--line)
 
 code, pre, textarea { font-family: var(--mono); }
 code { font-size: 0.9em; background: var(--panel); padding: 0.1em 0.35em; border-radius: 4px; }
-pre, textarea { font-size: 13.5px; line-height: 1.5; tab-size: 2; }
+pre, textarea { font-size: 13.5px; font-variant-ligatures: none; line-height: 1.5; tab-size: 2; }
 pre { margin: 1rem 0; padding: 0.9rem 1rem; overflow-x: auto; background: var(--panel);
   border: 1px solid var(--line); border-radius: 8px; }
 pre code { font-size: inherit; background: none; padding: 0; }
-textarea { display: block; width: 100%; padding: 0.9rem 1rem; white-space: pre; resize: vertical;
-  color: var(--text); background: var(--page); border: 1px solid var(--accent); border-radius: 8px; }
-
 /* what an example prints */
-.language-text pre, pre.ctrl-output, #output { border-left: 4px solid var(--good); }
+.language-text pre, pre.ctrl-output { border-left: 4px solid var(--good); }
 .language-text::before { content: "Output"; display: block; margin-bottom: -0.75rem;
   font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--faint); }
 
@@ -96,6 +93,24 @@ textarea { display: block; width: 100%; padding: 0.9rem 1rem; white-space: pre; 
 .highlight .s, .highlight .s1, .highlight .s2, .highlight .se, .highlight .dl, .highlight .sb { color: var(--string); }
 .highlight .mi, .highlight .mf { color: var(--number); }
 .highlight .c, .highlight .c1, .highlight .cm { color: var(--comment); font-style: italic; }
+
+/* ---- editing: see-through text over the same text in colour */
+
+.code-editor { margin: 1rem 0; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+.code-editor:focus-within { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.code-sheet { position: relative; width: max-content; min-width: 100%; min-height: 100%; }
+.code-sheet pre { margin: 0; overflow: visible; border: 0; background: none; }
+.code-sheet textarea { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0.9rem 1rem;
+  overflow: hidden; resize: none; border: 0; outline: 0; white-space: pre; letter-spacing: normal;
+  color: transparent; background: transparent; caret-color: var(--text); }
+.code-sheet textarea::selection { color: transparent; background: color-mix(in srgb, var(--accent) 30%, transparent); }
+
+/* ---- the playground */
+
+.playground { margin: 1.5rem 0 1rem; padding: 0.25rem 1rem; border: 1px solid var(--line); border-radius: 12px;
+  border-top: 4px solid var(--accent); }
+.playground select { margin-left: auto; }
+.playground .code-editor { height: 55vh; min-height: 16rem; resize: vertical; }
 
 /* ---- running */
 
@@ -111,9 +126,6 @@ button.primary { color: var(--accent-text); background: var(--accent); border-co
 .ctrl-note { margin-top: -0.5rem; }
 pre.ctrl-output, #output { max-height: 20rem; overflow: auto; white-space: pre-wrap; }
 
-#source { height: 55vh; white-space: pre-wrap; }
-#output { min-height: 6rem; }
-.ctrl-editor { margin: 1rem 0; }
 h1 + h2 { margin-top: 1.5rem; padding-top: 0; border-top: 0; }
 
 /* ---- the front page */
@@ -121,12 +133,21 @@ h1 + h2 { margin-top: 1.5rem; padding-top: 0; border-top: 0; }
 /* the banner is the front page's heading */
 h1:has(+ .hero) { display: none; }
 
-.hero { position: relative; overflow: hidden; padding: 2.5rem 2rem; margin: 0.5rem 0 1.5rem; border-radius: 16px;
-  color: #fff; background: linear-gradient(135deg, #2b2175 0%, #4b3fd6 55%, #0b7a8f 100%); }
-.hero h1 { font-size: clamp(1.8rem, 5vw, 2.7rem); margin: 0 0 0.75rem; }
-.hero p { margin: 0 0 1.5rem; max-width: 34rem; opacity: 0.92; }
+.hero { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(19rem, 100%), 1fr)); gap: 1.5rem; align-items: center;
+  padding: 2.5rem 1.75rem; margin: 0.5rem 0 1.5rem; border-radius: 16px; color: #e4e3de; border: 1px solid #2e313b;
+  background-color: #0b0c10;
+  background-image: radial-gradient(circle at 85% 0%, #4b3fd666, transparent 55%), radial-gradient(circle at 0% 100%, #0b7a8f55, transparent 50%),
+    linear-gradient(#ffffff0a 1px, transparent 1px), linear-gradient(90deg, #ffffff0a 1px, transparent 1px);
+  background-size: auto, auto, 28px 28px, 28px 28px; }
+.hero h1 { font-size: clamp(1.7rem, 3.5vw, 2.3rem); margin: 0 0 0.75rem; }
+.hero h1 em { font-style: normal; color: #a59cff; }
+.hero h1 em::after { content: "_"; animation: blink 1.1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .hero h1 em::after { animation: none; } }
+.hero p { margin: 0 0 1.5rem; opacity: 0.9; }
+.hero-code { margin: 0; font-size: 12.5px; }
 .hero-links { display: flex; flex-wrap: wrap; gap: 0.75rem; }
-.hero-links a { padding: 0.5rem 1.1rem; border-radius: 8px; font-weight: 600; text-decoration: none;
+.hero-links a { padding: 0.45rem 0.9rem; font-size: 0.9rem; border-radius: 8px; font-weight: 600; text-decoration: none;
   color: #fff; border: 1px solid #fff8; }
 .hero-links a:first-child { background: #fff; color: #2b2175; border-color: #fff; }
 
@@ -208,3 +229,26 @@ pre.walk-output { margin: 0.4rem 0 0; min-height: 3rem; border-left: 4px solid v
 .range-track { height: 1.25rem; margin-top: 0.75rem; border: 2px solid var(--line); border-radius: 99px; overflow: hidden; }
 .range-fill { height: 100%; background: linear-gradient(90deg, var(--accent), var(--good)); }
 .range-ends { display: flex; justify-content: space-between; font: 0.85rem var(--mono); color: var(--faint); }
+
+/* ---- code is always a dark window, in both themes */
+
+div.language-typescript, div.language-text, div.language-plaintext, .code-editor, .walk-code, pre.walk-output, pre.ctrl-output, .hero-code {
+  --panel: #101116; --page: #101116; --line: #2e313b; --text: #e4e3de; --faint: #989ca8; --accent: #a59cff;
+  --good: #6fd3a2; --keyword: #d2a2ff; --string: #8fd9ae; --number: #f0ab6b; --type: #7cccea; --comment: #878c99;
+  color: var(--text);
+}
+div.language-typescript pre, div.language-plaintext pre, .language-text pre { color: var(--text); }
+
+/* a title bar with the file's name */
+div.language-typescript[data-file], .code-editor[data-file] { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+div.language-typescript[data-file] { margin: 1rem 0; }
+div.language-typescript[data-file] pre { margin: 0; border: 0; }
+[data-file]::before { content: "● ● ●   " attr(data-file); display: block; position: sticky; left: 0; white-space: pre;
+  padding: 0.35rem 1rem; font: 0.75rem var(--mono); color: var(--faint); border-bottom: 1px solid var(--line); }
+
+/* ---- headings read like the language */
+
+h1, h2, .logo, .walk-head strong { font-family: var(--mono); }
+h2::before { content: "// "; color: var(--accent); }
+main h1::after { content: ";"; color: var(--accent); }
+.hero h1::after { content: none; }
