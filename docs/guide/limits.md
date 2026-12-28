@@ -1,6 +1,6 @@
 # What is missing
 
-The compiler accepts a [subset](https://github.com/scootfoundation/ctrl-lang/blob/main/docs/grammar.md) of the [reference](https://github.com/scootfoundation/ctrl-lang/blob/main/docs/reference.md).
+The compiler accepts a [subset](https://github.com/scootfoundation/trellis-lang/blob/main/docs/grammar.md) of the [reference](https://github.com/scootfoundation/trellis-lang/blob/main/docs/reference.md).
 
 ## Not built yet
 
