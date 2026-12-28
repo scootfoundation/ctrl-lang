@@ -2,7 +2,9 @@ shell module inline exports { inline };
 
 // A call to a small function that calls nothing else is replaced by the
 // function's body, with its parameters bound to the arguments. This saves the
-// call, and lets what the body makes be seen where it is used.
+// call, and lets what the body makes be seen where it is used: a record that is
+// only ever read one field at a time is not built, and its fields are bound
+// under names of their own.
 
 import { Program, Definition, FunctionDefinition, ConstantDefinition } from shell module check;
 import { World, ValueInfo } from shell module world;
@@ -252,9 +254,7 @@ copied: (Callee, List<TExpr>) => TNode uses Copies
 copied = (callee, args) => {
   copy = `#${toString(Copies.next())}.`;
   bindings = bound(callee.params, args, copy, 0, []);
-  return match renamed(callee.body, copy) {
-    TExpr(line, kind, coercion, node) then TLetIn(bindings, TExpr(line, kind, coercion, node))
-  };
+  return unbuilt(bindings, renamed(callee.body, copy), 0);
 };
 
 bound: (List<string>, List<TExpr>, string, integer, List<TFieldValue>) => List<TFieldValue>
@@ -305,4 +305,133 @@ renamedNode = (node, copy) => match node {
 renamedField: (TFieldValue, string) => TFieldValue
 renamedField = (field, copy) => match field {
   TFieldValue(name, value) then TFieldValue(name, renamed(value, copy))
+};
+
+// ---- records that are not built
+//
+// Bindings and what uses them are only ever the expressions of a copied body,
+// which are all that can name a binding.
+
+unbuilt: (List<TFieldValue>, TExpr, integer) => TNode
+unbuilt = (bindings, result, at) => {
+  if (at >= length(bindings)) { return TLetIn(bindings, result); }
+  return match bindings[at] {
+    TFieldValue(name, value) then match value {
+      TExpr(_, _, coercion, node) then match node {
+        TRecordValue(spread, values, layout) then match coercion {
+          Some(_) then unbuilt(bindings, result, at + 1)
+          None then match spread {
+            Some(_) then unbuilt(bindings, result, at + 1)
+            None then
+              if (onlyRead(result, name) && all(bindings, (one) => onlyRead(fieldExpr(one), name)))
+              then apart(bindings, result, at, name, values, layout)
+              else unbuilt(bindings, result, at + 1)
+          }
+        }
+        _ then unbuilt(bindings, result, at + 1)
+      }
+    }
+  };
+};
+
+// the record bound at `at` as one binding for each of its fields
+apart: (List<TFieldValue>, TExpr, integer, string, List<TFieldValue>, List<string>) => TNode
+apart = (bindings, result, at, name, values, layout) => {
+  before = keptBefore(bindings, at, 0, []);
+  fields = map(values, (one) => prefixed(one, name));
+  after = readsAfter(bindings, at + 1, name, layout, []);
+  next = length(before) + length(fields);
+  return unbuilt([...before, ...fields, ...after], reads(result, name, layout), next);
+};
+
+keptBefore: (List<TFieldValue>, integer, integer, List<TFieldValue>) => List<TFieldValue>
+keptBefore = (bindings, stop, at, done) =>
+  if (at >= stop) then done else keptBefore(bindings, stop, at + 1, [...done, bindings[at]]);
+
+readsAfter: (List<TFieldValue>, integer, string, List<string>, List<TFieldValue>) => List<TFieldValue>
+readsAfter = (bindings, at, name, layout, done) => {
+  if (at >= length(bindings)) { return done; }
+  next = match bindings[at] {
+    TFieldValue(bound, value) then TFieldValue(bound, reads(value, name, layout))
+  };
+  return readsAfter(bindings, at + 1, name, layout, [...done, next]);
+};
+
+prefixed: (TFieldValue, string) => TFieldValue
+prefixed = (field, name) => match field {
+  TFieldValue(own, value) then TFieldValue(`${name}.${own}`, value)
+};
+
+// whether every mention of a name takes a field from it
+onlyRead: (TExpr, string) => boolean
+onlyRead = (expr, wanted) => match expr {
+  TExpr(_, _, _, node) then match node {
+    TLocal(name) then name != wanted
+    TField(record, _) then isLocal(record) || onlyRead(record, wanted)
+    TIndex(items, at) then onlyRead(items, wanted) && onlyRead(at, wanted)
+    TBinary(_, left, right, _) then onlyRead(left, wanted) && onlyRead(right, wanted)
+    TNot(operand) then onlyRead(operand, wanted)
+    TNegate(operand) then onlyRead(operand, wanted)
+    TLiteral(operand) then onlyRead(operand, wanted)
+    TChoose(condition, yes, no) then
+      onlyRead(condition, wanted) && onlyRead(yes, wanted) && onlyRead(no, wanted)
+    TConstruct(_, args) then all(args, (one) => onlyRead(one, wanted))
+    TRecordValue(spread, values, _) then
+      (match spread {
+        Some(base) then onlyRead(base, wanted)
+        None then true
+      }) && all(values, (one) => onlyRead(fieldExpr(one), wanted))
+    TLetIn(bindings, result) then
+      onlyRead(result, wanted) && all(bindings, (one) => onlyRead(fieldExpr(one), wanted))
+    _ then true
+  }
+};
+
+isLocal: (TExpr) => boolean
+isLocal = (expr) => match expr {
+  TExpr(_, _, _, node) then match node {
+    TLocal(_) then true
+    _ then false
+  }
+};
+
+// reads of a field of `wanted` become reads of the name the field is bound to
+reads: (TExpr, string, List<string>) => TExpr
+reads = (expr, wanted, layout) => match expr {
+  TExpr(line, kind, coercion, node) then TExpr(line, kind, coercion, readsNode(node, wanted, layout))
+};
+
+readsNode: (TNode, string, List<string>) => TNode
+readsNode = (node, wanted, layout) => match node {
+  TField(record, offset) then match record {
+    TExpr(_, _, _, inner) then match inner {
+      TLocal(name) then
+        if (name == wanted) then TLocal(`${wanted}.${layout[offset]}`) else node
+      _ then TField(reads(record, wanted, layout), offset)
+    }
+  }
+  TIndex(items, at) then TIndex(reads(items, wanted, layout), reads(at, wanted, layout))
+  TBinary(operator, left, right, about) then
+    TBinary(operator, reads(left, wanted, layout), reads(right, wanted, layout), about)
+  TNot(operand) then TNot(reads(operand, wanted, layout))
+  TNegate(operand) then TNegate(reads(operand, wanted, layout))
+  TLiteral(operand) then TLiteral(reads(operand, wanted, layout))
+  TChoose(condition, yes, no) then TChoose(reads(condition, wanted, layout),
+    reads(yes, wanted, layout), reads(no, wanted, layout))
+  TConstruct(tag, args) then TConstruct(tag, map(args, (one) => reads(one, wanted, layout)))
+  TRecordValue(spread, values, order) then TRecordValue(
+    match spread {
+      Some(base) then Some(reads(base, wanted, layout))
+      None then None
+    },
+    map(values, (one) => readsField(one, wanted, layout)),
+    order)
+  TLetIn(bindings, result) then
+    TLetIn(map(bindings, (one) => readsField(one, wanted, layout)), reads(result, wanted, layout))
+  _ then node
+};
+
+readsField: (TFieldValue, string, List<string>) => TFieldValue
+readsField = (field, wanted, layout) => match field {
+  TFieldValue(name, value) then TFieldValue(name, reads(value, wanted, layout))
 };
