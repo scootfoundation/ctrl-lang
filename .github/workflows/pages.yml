@@ -34,6 +34,9 @@ jobs:
           npm ci --prefix tools/playground
           node tools/playground/build.mjs build/ctrlc.ll _site/playground
           ./ctrl --web examples/books _site/books
+          # the front page's demo, shown beside the source it was built from
+          ./ctrl --web examples/maze _site/maze
+          cp examples/maze/main.ctrl _site/maze/
       - uses: actions/upload-pages-artifact@v5
 
   deploy:

@@ -20,6 +20,12 @@
 }</code></pre>
 </div>
 
+## Play it
+
+This game is written in ctrl and compiled to WebAssembly. Use the buttons, or click the game and use the arrow keys. The code beside it is all of it: walking into a wall performs `Wall.bump`, and the handler leaves you where you were.
+
+<div class="demo" data-app="maze"></div>
+
 ## The idea
 
 Code asks for something by performing an operation. A handler further out decides what happens, and can send an answer back.
