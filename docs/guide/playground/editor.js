@@ -9,7 +9,7 @@ export function editor(source, label, run) {
   colours.setAttribute('aria-hidden', 'true');
   colours.append(code);
   const input = document.createElement('textarea');
-  Object.assign(input, { spellcheck: false, autocomplete: 'off', autocapitalize: 'off', wrap: 'off' });
+  Object.assign(input, { spellcheck: false, autocomplete: 'off', autocapitalize: 'off' });
   input.setAttribute('aria-label', label);
   const sheet = document.createElement('div');
   sheet.className = 'code-sheet';
