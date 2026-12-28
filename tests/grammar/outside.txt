@@ -4,16 +4,11 @@
 
 
 # where, is, decode
-where shell module signup exports { Email, hasAt, Mail, subscribe };
-is state module search exports {
+: shell module signup exports { Email, hasAt, Mail, subscribe };
 < shell module web exports { Api, perform };
 
 # Bounded integers
-13 // added to module signup. Decoded<T> is built in: Valid(T) | Invalid(List<string>)
-0 pure module pricing exports { Price, Quantity, Money, total };
-1 shell module checkout exports { OrderId, Outcome, Accepted, Refused, Store, Payments, Stop, checkout, recover };
-1 pure module books exports { BookId, Query, Title, Book, notEmpty };
-0 state module vault exports { Account, Event, start, step };
+> // added to module signup. Decoded<T> is built in: Valid(T) | Invalid(List<string>)
 
 # check and model
 frozenBalanceStays check frozenBalanceStays: (Account, Event) => boolean

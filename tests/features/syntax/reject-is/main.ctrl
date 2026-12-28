@@ -1,6 +1,0 @@
-shell module main exports { main };
-
-main: () => void
-main = () => {
-  if ("a" is Email) {}   // error: is is not supported yet
-};

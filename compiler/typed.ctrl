@@ -1,6 +1,6 @@
 pure module typed exports {
   Coercion, TExpr, TNode, TInt, TNum, TStr, TBool, TLocal, TFunctionRef, TConstantRef,
-  TResume, TResumeValue, TBuiltin, TDirect, TClosureCall, TPerform, TField, TIndex, TRecordValue, TListValue,
+  TResume, TResumeValue, TIs, TBuiltin, TDirect, TClosureCall, TPerform, TField, TIndex, TRecordValue, TListValue,
   TLambda, TMatch, TBinary, TNot, TNegate, TLiteral, TConstructValue, TNullary, TConstruct,
   TFieldValue, TItem, TStmt, TLet, TReturn, TIf, TExprStmt, TTry, TBlock, TElse, TNoElse, TElseIf,
   TElseBlock, TClause, TArm, TPattern, TPAny, TPName, TPNil, TPCons, TPCase, TBody, TExprBody,
@@ -28,6 +28,7 @@ type TNode = TInt(string)
   | TConstantRef(string)
   | TResume(Option<TExpr>)
   | TResumeValue
+  | TIs(TExpr, Type, string)
   | TBuiltin(string, List<TExpr>, Type)
   | TDirect(string, List<Type>, List<TExpr>, List<string>, Effects)
   | TClosureCall(TExpr, List<TExpr>, List<string>, Effects)

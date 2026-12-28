@@ -1,0 +1,15 @@
+shell module main exports { main };
+
+type Email: string where always;
+
+always: (string) => boolean
+always = (text) => true;
+
+send: (Email) => void
+send = (email) => {};
+
+pass: (string) => void
+pass = (raw) => send(raw);   // error: expected Email; check the value with is
+
+main: () => void
+main = () => {};

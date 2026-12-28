@@ -18,9 +18,9 @@ CASES = ROOT / "tests/grammar/cases.txt"
 OUTSIDE = ROOT / "tests/grammar/outside.txt"
 
 RESERVED = set(
-    "module exports import from type external effect query mutation pause once final uses try handle "
+    "module exports import from type external effect query mutation pause once where is final uses try handle "
     "resume mutable on do if else match then return true false "
-    "using where is trusted".split()
+    "using trusted".split()
 )
 TERMINALS = {"lowerName", "upperName", "integerLiteral", "numberLiteral", "stringLiteral", "indexOpen"}
 

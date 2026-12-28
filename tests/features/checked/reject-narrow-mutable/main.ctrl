@@ -1,0 +1,15 @@
+shell module main exports { main };
+
+type Small: Integer<0, 9>;
+
+use: (Small) => void
+use = (n) => {};
+
+f: (integer) => void
+f = (start) => {
+  mutable n = start;
+  if (n is Small) { use(n); }   // error: expected Integer<0, 9>
+};
+
+main: () => void
+main = () => {};

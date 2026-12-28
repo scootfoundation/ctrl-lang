@@ -6,12 +6,12 @@ import { Problem, Result } from module errors;
 import { Token, tokenize } from module lexer;
 import {
   Name, TypeExpr, TypeName, TypeFunction, TypeRecord, FieldType,
-  Expr, Node, IntLit, NumLit, StrLit, BoolLit, VarRef, ResumeRef, SpreadArg, Construct, Perform,
+  Expr, Node, IntLit, NumLit, StrLit, BoolLit, VarRef, ResumeRef, SpreadArg, IsExpr, Construct, Perform,
   CallExpr, FieldExpr, IndexExpr, RecordExpr, ListExpr, LambdaExpr, MatchExpr, BinaryExpr,
   UnaryExpr, FieldValue, Item, Body, ExprBody, BlockBody, Block, Arm,
   Stmt, LetStmt, ReturnStmt, IfStmt, ExprStmt, TryStmt, Else, NoElse, ElseIf, ElseBlock, Clause,
   Pattern, PatternKind, PWild, PName, PCase, PNil, PCons,
-  Decl, TypeDecl, EffectDecl, ValueDecl, TypeBody, Cases, Alias, CaseDecl, Operation,
+  Decl, TypeDecl, EffectDecl, ValueDecl, TypeBody, Cases, Alias, Refined, CaseDecl, Operation,
   Import, Module
 } from module syntax;
 
@@ -286,7 +286,10 @@ typeBody: () => TypeBody uses {Cursor, Fail}
 typeBody = () => {
   if (take("=")) { return Cases(cases([oneCase()])); }
   expect(":");
-  return Alias(typeExpression());
+  base = typeExpression();
+  if (!take("where")) { return Alias(base); }
+  line = current().line;
+  return Refined(base, Name(line, lower()));
 };
 
 cases: (List<CaseDecl>) => List<CaseDecl> uses {Cursor, Fail}
@@ -417,10 +420,33 @@ plainType = () => {
     Cursor.advance();
     return TypeName(line, token.text, []);
   }
-  if (token.kind == "integer") { return failHere("bounded integers are not supported yet"); }
   title = upper();
+  if (title == "Integer" && take("<")) {
+    low = bound();
+    expect(",");
+    high = bound();
+    expect(">");
+    return TypeName(line, title, [low, high]);
+  }
   if (take("<")) { return TypeName(line, title, separated(typeExpression, ">")); }
   return TypeName(line, title, []);
+};
+
+// a bound of `Integer<low, high>`, kept as the name of a type
+bound: () => TypeExpr uses {Cursor, Fail}
+bound = () => {
+  line = current().line;
+  sign = minus(take("-"));
+  token = current();
+  if (token.kind != "integer") { return failHere("expected a whole number"); }
+  Cursor.advance();
+  return TypeName(line, sign + token.text, []);
+};
+
+minus: (boolean) => string
+minus = (found) => {
+  if (found) { return "-"; }
+  return "";
 };
 
 fieldType: () => FieldType uses {Cursor, Fail}
@@ -676,6 +702,11 @@ operatorNext = (level) => current().kind == "symbol" && contains(operators(level
 
 binaryRest: (integer, Expr) => Expr uses {Cursor, Fail}
 binaryRest = (level, left) => {
+  // `value is T` is at the level of the comparisons
+  if (level == 2 && next("is")) {
+    line = Cursor.advance().line;
+    return binaryRest(level, Expr(line, IsExpr(left, typeExpression())));
+  }
   if (!operatorNext(level)) { return left; }
   operator = Cursor.advance();
   right = binary(level + 1);

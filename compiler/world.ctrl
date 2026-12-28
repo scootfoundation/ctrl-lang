@@ -1,7 +1,7 @@
 shell module world exports {
   Abort, World, Scope, TypeInfo, CaseInfo, CaseRef, EffectInfo, OperationInfo, ValueInfo,
   emptyWorld, declare, scopeOf, valueInfo, casesOf, caseInfo, effectInfo, lineOfExpr, isLambda,
-  kindsOf
+  kindsOf, resolveWritten
 };
 
 // Module-level names and written types.
@@ -9,7 +9,7 @@ shell module world exports {
 import { union, sortedNames, plural, number } from module util;
 import { Type, Effects, Field, Argument } from module shapes;
 import {
-  Types, integerType, numberType, booleanType, stringType, voidType, neverType, listOf, noEffects, onlyPassed, onlyHeld, typeName, isNever, allEffects, substitute, keyNames, onceOf, isArrow, restOf
+  Types, integerType, numberType, booleanType, stringType, voidType, neverType, listOf, noEffects, onlyPassed, onlyHeld, typeName, isNever, allEffects, substitute, keyNames, onceOf, isArrow, restOf, rangeType, refinedType
 } from module types;
 import {
   Name, TypeExpr, FieldType, Expr, Decl, TypeBody, CaseDecl, Operation, Import, Module, Node
@@ -116,6 +116,7 @@ isLambda = (expr) => match expr {
     VarRef(_) then false
     ResumeRef then false
     SpreadArg(_) then false
+    IsExpr(_, _) then false
     Construct(_, _) then false
     Perform(_, _, _) then false
     CallExpr(_, _) then false
@@ -168,6 +169,7 @@ kindsOf = (world, id, visiting) => {
 namesInBody: (World, Scope, TypeBody, List<string>) => List<string> uses Abort
 namesInBody = (world, scope, body, visiting) => match body {
   Alias(written) then effectNames(world, scope, written, visiting)
+  Refined(written, _) then effectNames(world, scope, written, visiting)
   Cases(cases) then fold(cases, [], (found, one) => match one {
     CaseDecl(_, _, fields) then fold(fields, found, (more, written) =>
       [...more, ...effectNames(world, scope, written, visiting)])
@@ -308,6 +310,9 @@ resolveName = (world, scope, line, name, args, params, busy) => {
   if (name == "string") { return stringType; }
   if (name == "void") { return voidType; }
   if (name == "never") { return neverType; }
+  if (name == "Integer" && length(args) == 2) {
+    return rangeType(writtenName(args[0]), writtenName(args[1]));
+  }
   if (name == "...") {
     return restOf(resolve(world, scope, args[0], params, busy));
   }
@@ -338,6 +343,7 @@ resolveName = (world, scope, line, name, args, params, busy) => {
   return match info.body {
     Cases(_) then TCon(id, resolved)
     Alias(_) then expandAlias(world, info, kinds, resolved, busy)
+    Refined(_, _) then aliasOf(world, info, kinds, busy)
   };
 };
 
@@ -424,8 +430,33 @@ aliasOf = (world, info, kinds, busy) => {
   return match info.body {
     Alias(written) then resolve(world, scope, written, parameters(info.params, kinds), [...busy, info.id])
     Cases(_) then Abort.abort(scope.path, info.line, info.name + " is not an alias")
+    Refined(written, check) then
+      refinement(world, scope, info, written, check, [...busy, info.id])
   };
 };
+
+refinement: (World, Scope, TypeInfo, TypeExpr, Name, List<string>) => Type uses {Types, Abort}
+refinement = (world, scope, info, written, check, busy) => {
+  if (length(info.params) > 0) {
+    Abort.abort(scope.path, info.line, "a type with a check takes no type parameters");
+  }
+  base = resolve(world, scope, written, emptyMap(), busy);
+  // the check is looked up where it is used, as values are declared after types
+  return match check {
+    Name(_, name) then refinedType(info.home + ":" + name, info.name, base)
+  };
+};
+
+writtenName: (TypeExpr) => string
+writtenName = (written) => match written {
+  TypeName(_, name, _) then name
+  TypeFunction(_, _, _, _) then ""
+  TypeRecord(_, _) then ""
+};
+
+// a type written inside an expression
+resolveWritten: (World, Scope, TypeExpr) => Type uses {Types, Abort}
+resolveWritten = (world, scope, written) => resolve(world, scope, written, emptyMap(), []);
 
 expandAlias: (World, TypeInfo, List<boolean>, List<Argument>, List<string>) => Type uses {Types, Abort}
 expandAlias = (world, info, kinds, args, busy) => {
@@ -587,6 +618,7 @@ addType = (building, line, name, params, body) => {
   return match body {
     Cases(cases) then addCases(added, id, cases, 0)
     Alias(_)     then added
+    Refined(_, _) then added
   };
 };
 
@@ -641,6 +673,10 @@ completeType = (world, id) => {
   kinds = kindsOf(world, id, []);
   return match info.body {
     Alias(_) then {
+      aliasOf(world, info, kinds, []);
+      return world;
+    }
+    Refined(_, _) then {
       aliasOf(world, info, kinds, []);
       return world;
     }

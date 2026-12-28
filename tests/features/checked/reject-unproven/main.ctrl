@@ -1,0 +1,9 @@
+shell module main exports { main };
+
+type Money: Integer<0, 100>;
+
+add: (Money, Money) => Money
+add = (a, b) => a + b;   // error: expected Integer<0, 100>
+
+main: () => void
+main = () => {};
