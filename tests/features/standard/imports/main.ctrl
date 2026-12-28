@@ -1,0 +1,19 @@
+shell module main exports { main };
+
+import { length, map } from pure module standard/list;
+import { join, length, toUpper } from pure module standard/string;
+import { toString } from pure module standard/number;
+import { emptyMap, keys, set } from pure module standard/map;
+import { decode, encode } from pure module standard/json;
+import { Process } from shell module standard/system;
+
+main: () => void uses Process
+main = () => {
+  words = map(["a", "bb"], toUpper);
+  table = set(emptyMap(), join(words, "+"), length(words));
+  Process.print(join(keys(table), " ") + " " + toString(length("abc")) + " " + encode(words) + "\n");
+  match decode<List<integer>>("[1]") {
+    Valid(numbers) then Process.print(encode(numbers) + "\n")
+    Invalid(_) then {}
+  };
+};

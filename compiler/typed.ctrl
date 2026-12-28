@@ -12,7 +12,7 @@ pure module typed exports {
 // needs: its type, how a name or call resolves, and where a function value has
 // to be adapted to take its handlers differently.
 
-import { Type, Effects } from module shapes;
+import { Type, Effects } from pure module shapes;
 
 // the type a function value has, and the type wanted of it
 type Coercion = Coercion(Type, Type);

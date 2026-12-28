@@ -1,0 +1,4 @@
+pure module standard/number exports { toString, toNumber, truncate };
+
+// Numbers to text, and between the two kinds of number.
+// The compiler supplies these.

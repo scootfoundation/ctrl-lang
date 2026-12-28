@@ -3,14 +3,15 @@ shell module main exports { main };
 // The command line:
 //   ctrlc build <library folder> <source folder> <program.ll>
 
-import { Files, Process } from module system;
-import { load } from module load;
-import { lower } from module lower;
-import { checkProgram } from module check;
-import { Abort } from module world;
+import { Files, Process } from shell module standard/system;
+import { load } from shell module load;
+import { lower } from shell module lower;
+import { checkProgram } from shell module check;
+import { Abort } from shell module world;
 import {
   withTypes
-} from module types;
+} from shell module types;
+import { length } from pure module standard/list;
 
 main: () => void uses {Files, Process}
 main = () => match Process.arguments() {

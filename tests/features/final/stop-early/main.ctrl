@@ -1,6 +1,8 @@
 shell module main exports { main };
 
-import { Process } from module system;
+import { Process } from shell module standard/system;
+import { sum, map } from pure module standard/list;
+import { toString } from pure module standard/number;
 
 type Result<T> = Ok(T) | Err(string);
 

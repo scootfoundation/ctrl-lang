@@ -2,6 +2,11 @@ pure module util exports {
   Pair, sortedNames, union, without, within, both, indexOf, smallest, hasDot, shortName, plural, number
 };
 
+import { length, contains, filter, fold, all } from pure module standard/list;
+import { split } from pure module standard/string;
+import { toString } from pure module standard/number;
+import { emptyMap, keys, set } from pure module standard/map;
+
 // Small helpers over lists. A set of names is a sorted list without repeats,
 // which `keys` of a map gives.
 

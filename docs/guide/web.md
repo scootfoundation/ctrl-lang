@@ -14,8 +14,9 @@ This needs Node as well as clang. The browser needs JSPI, which recent versions 
 ```typescript
 shell module main exports { main };
 
-import { Page, show, next, Clicked, Changed, Received } from module browser;
-import { Html, Text, Element, Attr, OnClick } from module html;
+import { Page, show, next, Clicked, Changed, Received } from shell module standard/browser;
+import { Html, Text, Element, Attr, OnClick } from pure module standard/html;
+import { toString } from pure module standard/number;
 
 main: () => void uses Page
 main = () => { loop(0); };
@@ -49,15 +50,15 @@ view = (count) => Element("div", [], [
 
 [Book search](books/) is published with these pages. It searches a JSON file of books and keeps a reading list in the browser. [Its source](https://github.com/scootfoundation/ctrl-lang/tree/main/examples/books) keeps the decisions in pure modules, so a test drives the whole app with events of its own, including a reply that arrives late. Files in a program's `static/` folder are copied into what is built.
 
-## The html module
+## The standard/html module
 
-`import { Html, Text, Element, Attr, OnClick, OnInput, render } from module html;`
+`import { Html, Text, Element, Attr, OnClick, OnInput, render } from pure module standard/html;`
 
 A page is plain data: `Text(words)`, or `Element(tag, attributes, children)`. An attribute is `Attr(name, value)`, `OnClick(name)` or `OnInput(name)`. Words and values are escaped. Tag and attribute names are not, so do not build them from what someone typed. `render` gives the HTML text.
 
-## The browser module
+## The standard/browser module
 
-`import { Page, Event, Clicked, Changed, Received, show, next } from module browser;` in a `shell` module.
+`import { Page, Event, Clicked, Changed, Received, show, next } from shell module standard/browser;` in a `shell` module.
 
 | Name | What it does |
 | --- | --- |
@@ -67,4 +68,4 @@ A page is plain data: `Text(words)`, or `Element(tag, attributes, children)`. An
 | `Page.keep(name, text)` | Keeps text in the browser |
 | `Page.kept(name)` | What was kept, or `None` |
 
-Every operation is in the `Page` effect, so a test can handle it and drive the program with events of its own. `html` and `browser` are built in, so your own modules cannot have those names.
+Every operation is in the `Page` effect, so a test can handle it and drive the program with events of its own. `standard/html` and `standard/browser` come with ctrl.

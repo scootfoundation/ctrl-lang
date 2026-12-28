@@ -2,7 +2,8 @@ shell module main exports { main };
 
 // State kept by a handler, performed from a loop.
 
-import { Process } from module system;
+import { Process } from shell module standard/system;
+import { toString } from pure module standard/number;
 
 effect Counter {
   query read: () => integer;

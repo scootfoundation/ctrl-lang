@@ -1,0 +1,6 @@
+shell module main exports { main };
+
+import { twice } from pure module standard/mine;   // error: standard/mine is reserved: standard/ is for the built-in modules
+
+main: () => void
+main = () => {};

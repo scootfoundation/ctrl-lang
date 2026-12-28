@@ -16,7 +16,7 @@ This game is written in ctrl and compiled to WebAssembly. Use the buttons, or cl
 - [Effects](effects.html): effects and handlers
 - [Modules](modules.html): modules and their roles
 - [Web pages](web.html): programs that run in a browser
-- [Built-in functions and effects](library.html)
+- [Standard modules](library.html)
 - [What is missing](limits.html)
 - [Book search](books/): a small web app written in ctrl
 
@@ -37,7 +37,7 @@ Save this as `hello/main.ctrl`:
 ```typescript
 shell module main exports { main };
 
-import { Process } from module system;
+import { Process } from shell module standard/system;
 
 main: () => void uses Process
 main = () => {

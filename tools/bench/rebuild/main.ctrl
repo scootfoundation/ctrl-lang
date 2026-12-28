@@ -2,7 +2,8 @@ shell module main exports { main };
 
 // Rebuilding a tree that nothing else holds.
 
-import { Process } from module system;
+import { Process } from shell module standard/system;
+import { toString } from pure module standard/number;
 type Tree = Leaf | Node(Tree, integer, Tree);
 make: (integer) => Tree
 make = (depth) => {

@@ -1,5 +1,7 @@
 shell module main exports { main };
 
+import { length } from pure module standard/list;
+
 effect Cell<S> { query get: () => S; }
 
 main: () => void

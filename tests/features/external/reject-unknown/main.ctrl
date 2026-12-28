@@ -1,5 +1,7 @@
 shell module main exports { main };
 
+import { toString } from pure module standard/number;
+
 external effect Clock {   // error: the runtime does not supply Clock
   query now: () => integer;
 }

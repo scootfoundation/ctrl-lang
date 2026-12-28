@@ -1,4 +1,5 @@
 shell module world exports {
+  standardHome,
   Abort, World, Scope, TypeInfo, CaseInfo, CaseRef, EffectInfo, OperationInfo, ValueInfo,
   emptyWorld, declare, scopeOf, valueInfo, casesOf, caseInfo, effectInfo, lineOfExpr, isLambda,
   kindsOf, resolveWritten
@@ -6,14 +7,17 @@ shell module world exports {
 
 // Module-level names and written types.
 
-import { union, sortedNames, plural, number } from module util;
-import { Type, Effects, EffectArgs, Field, Argument } from module shapes;
+import { union, sortedNames, plural, number } from pure module util;
+import { Type, Effects, EffectArgs, Field, Argument } from pure module shapes;
 import {
   Types, integerType, numberType, booleanType, stringType, voidType, neverType, listOf, noEffects, onlyPassed, onlyHeld, passedWith, argsFor, argsOf, typeName, isNever, allEffects, substitute, keyNames, onceOf, isArrow, restOf, rangeType, refinedType
-} from module types;
+} from shell module types;
 import {
   Name, TypeExpr, Use, FieldType, Expr, Decl, TypeBody, CaseDecl, Operation, Import, Module, Node
-} from module syntax;
+} from pure module syntax;
+import { length, contains, map, filter, fold, all } from pure module standard/list;
+import { startsWith } from pure module standard/string;
+import { emptyMap, get, keys, set } from pure module standard/map;
 
 // a compile error: file, line, message
 effect Abort { final abort: (string, integer, string) => never; }
@@ -540,7 +544,9 @@ effectMeanings = (names, args, at, done) => {
 declare: (World, Module, string) => World uses {Types, Abort}
 declare = (world, tree, path) => match tree {
   Module(line, _, name, exported, imports, declarations) then {
-    start = { home: name, path: path, line: line, visible: preludeNames(world, name), own: noNames,
+    before = builtinNames();
+    supplied = fold(intrinsicsOf(name), before.values, intrinsic);
+    start = { home: name, path: path, line: line, visible: { ...before, values: supplied }, own: noNames,
       exported: noNames, ownValues: [], ownTypes: [], ownEffects: [] };
     scope = fold(imports, start, (sofar, one) => importInto(world, sofar, one));
     typed = fold(declarations, { world: world, scope: scope }, (sofar, decl) => declareType(sofar, decl));
@@ -564,17 +570,38 @@ store = (world, scope) => {
   return { ...world, scopes: set(world.scopes, scope.home, scope) };
 };
 
-preludeNames: (World, string) => Names
-preludeNames = (world, name) => {
+// the cases every module has
+builtinNames: () => Names
+builtinNames = () => {
   optional = set(set(emptyMap(), "None", { union: "Option", name: "None" }), "Some", { union: "Option", name: "Some" });
   decoded = set(set(optional, "Valid", { union: "Decoded", name: "Valid" }), "Invalid", { union: "Decoded", name: "Invalid" });
-  base = { ...noNames, cases: decoded };
-  if (name == "prelude") { return base; }
-  return match get(world.scopes, "prelude") {
-    Some(prelude) then { ...base, values: prelude.exported.values }
-    None          then base
-  };
+  return { ...noNames, cases: decoded };
 };
+
+// the functions of the standard modules that the compiler itself supplies
+intrinsicsOf: (string) => List<string>
+intrinsicsOf = (name) => {
+  if (name == "standard/list") { return ["length", "sum", "contains", "set"]; }
+  if (name == "standard/string") { return ["length", "byteAt", "slice", "join"]; }
+  if (name == "standard/number") { return ["toString", "toNumber", "truncate"]; }
+  if (name == "standard/map") { return ["emptyMap", "get", "set", "remove", "keys"]; }
+  if (name == "standard/json") { return ["encode", "decode"]; }
+  return [];
+};
+
+// the standard module to import a name from, for the message when it is missing
+standardHome: (string) => Option<string>
+standardHome = (name) => {
+  if (contains(["map", "filter", "fold", "all"], name)) { return Some("standard/list"); }
+  if (contains(["find", "split", "replace", "startsWith", "endsWith", "trim", "toLower", "toUpper",
+    "parseInteger"], name)) { return Some("standard/string"); }
+  modules = ["standard/list", "standard/string", "standard/number", "standard/map", "standard/json"];
+  homes = filter(modules, (one) => contains(intrinsicsOf(one), name));
+  return if (length(homes) == 0) then None else Some(homes[0]);
+};
+
+intrinsic: (Map<string, string>, string) => Map<string, string>
+intrinsic = (values, name) => set(values, name, `intrinsic.${name}`);
 
 nameText: (Name) => string
 nameText = (name) => match name {
@@ -583,7 +610,7 @@ nameText = (name) => match name {
 
 importInto: (World, Scope, Import) => Scope uses Abort
 importInto = (world, scope, one) => match one {
-  Import(_, names, source) then {
+  Import(_, names, source, _) then {
     origin = scopeOf(world, source).exported;
     return fold(names, scope, (sofar, imported) => importName(world, sofar, origin, source, imported));
   }
@@ -600,7 +627,7 @@ importName = (world, scope, origin, source, imported) => match imported {
       || present(origin.types, name) || present(origin.effects, name);
     // A union brings the cases its module exports.
     brought = broughtCases(world, origin, name, cases);
-    if (!found || source == "prelude") {
+    if (!found) {
       Abort.abort(scope.path, line, `module ${source} does not export ${name}`);
     }
     visible = { values: values, types: types, cases: brought, effects: effects };
@@ -708,7 +735,7 @@ addEffect: (Building, integer, string, List<string>, boolean) => Building uses A
 addEffect = (building, line, name, params, outside) => {
   scope = building.scope;
   id = `${scope.home}.${name}`;
-  if (outside && scope.home != "system" && scope.home != "browser") {
+  if (outside && scope.home != "standard/system" && scope.home != "standard/browser") {
     Abort.abort(scope.path, line, `the runtime does not supply ${name}`);
   }
   taken(building, present(scope.own.effects, name), present(scope.visible.effects, name), line, name);
@@ -822,8 +849,7 @@ addValue: (Building, integer, string, List<string>, Option<TypeExpr>, Expr, inte
 addValue = (building, line, name, params, annotation, value, valueLine) => {
   scope = building.scope;
   id = `${scope.home}.${name}`;
-  fromPrelude = startsWithPrelude(scope.visible.values, name);
-  taken(building, present(scope.own.values, name), present(scope.visible.values, name) && !fromPrelude, line, name);
+  taken(building, present(scope.own.values, name), present(scope.visible.values, name), line, name);
   visible = { ...scope.visible, values: set(scope.visible.values, name, id) };
   own = { ...scope.own, values: set(scope.own.values, name, id) };
   added = { ...scope, visible: visible, own: own, ownValues: [...scope.ownValues, id] };
@@ -834,12 +860,6 @@ addValue = (building, line, name, params, annotation, value, valueLine) => {
     None then withoutTypeLine(world, added, info)
     Some(written) then withTypeLine(world, added, info, params, written)
   };
-};
-
-startsWithPrelude: (Map<string, string>, string) => boolean
-startsWithPrelude = (table, name) => match get(table, name) {
-  Some(id) then startsWith(id, "prelude.")
-  None     then false
 };
 
 withoutTypeLine: (World, Scope, ValueInfo) => Building uses Abort
@@ -873,8 +893,9 @@ exportNames: (Scope, List<Name>) => Scope uses Abort
 exportNames = (scope, exported) => {
   map(exported, (one) => exportCheck(scope, one));
   names = map(exported, nameText);
+  supplied = fold(intrinsicsOf(scope.home), scope.own.values, intrinsic);
   return { ...scope, exported: {
-    values: restrict(scope.own.values, names),
+    values: restrict(supplied, names),
     types: restrict(scope.own.types, names),
     cases: restrictCases(scope.own.cases, names),
     effects: restrict(scope.own.effects, names)
@@ -885,7 +906,8 @@ exportCheck: (Scope, Name) => boolean uses Abort
 exportCheck = (scope, one) => match one {
   Name(_, name) then {
     if (!(present(scope.own.values, name) || present(scope.own.types, name)
-        || presentCase(scope.own.cases, name) || present(scope.own.effects, name))) {
+        || presentCase(scope.own.cases, name) || present(scope.own.effects, name)
+        || contains(intrinsicsOf(scope.home), name))) {
       Abort.abort(scope.path, scope.line, `${name} is not defined`);
     }
     return true;

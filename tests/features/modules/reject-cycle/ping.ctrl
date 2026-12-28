@@ -1,6 +1,6 @@
 pure module ping exports { ping };
 
-import { pong } from module pong;
+import { pong } from pure module pong;
 
 ping: (integer) => integer
 ping = (n) => pong(n);

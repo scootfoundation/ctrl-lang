@@ -1,4 +1,7 @@
-pure module html exports { Html, Text, Element, Attribute, Attr, OnClick, OnInput, render };
+pure module standard/html exports { Html, Text, Element, Attribute, Attr, OnClick, OnInput, render };
+
+import { length, contains, map } from pure module standard/list;
+import { byteAt, slice, join } from pure module standard/string;
 
 // A page as plain data. A view builds it, and the `browser` module shows it.
 

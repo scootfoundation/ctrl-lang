@@ -31,7 +31,7 @@ def run(modules, output):
         if built.returncode:
             return "did not compile: " + built.stdout + built.stderr
         ran = subprocess.run([program], capture_output=True, text=True, timeout=60)
-        if "from module browser" in "".join(modules.values()):
+        if "module standard/browser" in "".join(modules.values()):
             return None   # it runs only on a web page
         if output is None:
             return "no ```text block says what it prints"

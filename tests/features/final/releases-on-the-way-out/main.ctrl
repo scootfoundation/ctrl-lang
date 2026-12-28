@@ -1,7 +1,10 @@
 // A final operation leaves through frames that hold strings, lists and records.
 shell module main exports { main };
 
-import { Process } from module system;
+import { Process } from shell module standard/system;
+import { length, map } from pure module standard/list;
+import { join } from pure module standard/string;
+import { toString } from pure module standard/number;
 
 effect Stop { final stop: (string) => never; }
 

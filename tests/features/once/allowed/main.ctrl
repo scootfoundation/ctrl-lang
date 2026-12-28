@@ -2,7 +2,7 @@ shell module main exports { main };
 
 // what a value that runs once may do
 
-import { Process } from module system;
+import { Process } from shell module standard/system;
 
 type Job = Job(once () => string) | Idle;
 

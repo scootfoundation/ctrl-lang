@@ -2,7 +2,8 @@ shell module main exports { main };
 
 // Many small objects made, walked and freed.
 
-import { Process } from module system;
+import { Process } from shell module standard/system;
+import { toString } from pure module standard/number;
 
 type Tree = Leaf | Node(Tree, integer, Tree);
 

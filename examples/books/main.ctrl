@@ -1,7 +1,7 @@
 shell module main exports { main };
 
-import { Page } from module browser;
-import { run } from module app;
+import { Page } from shell module standard/browser;
+import { run } from shell module app;
 
 main: () => void uses Page
 main = () => { run(); };

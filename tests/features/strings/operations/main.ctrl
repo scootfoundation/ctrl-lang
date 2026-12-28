@@ -1,6 +1,8 @@
 shell module main exports { main };
 
-import { Process } from module system;
+import { Process } from shell module standard/system;
+import { byteAt, slice, join, length } from pure module standard/string;
+import { toString } from pure module standard/number;
 
 main: () => void uses Process
 main = () => {

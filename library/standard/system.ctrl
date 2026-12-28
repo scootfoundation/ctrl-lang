@@ -1,4 +1,4 @@
-shell module system exports { Files, Process };
+shell module standard/system exports { Files, Process };
 
 // what the runtime supplies, so there are no bodies
 external effect Files {

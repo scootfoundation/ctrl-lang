@@ -1,7 +1,8 @@
 shell module main exports { main };
 
-import { Page, show, next, Clicked, Changed, Received } from module browser;
-import { Html, Text, Element, Attr, OnClick } from module html;
+import { Page, show, next, Clicked, Changed, Received } from shell module standard/browser;
+import { Html, Text, Element, Attr, OnClick } from pure module standard/html;
+import { slice } from pure module standard/string;
 
 type Point: { x: integer, y: integer };
 type Game: { path: List<Point>, note: string };

@@ -3,12 +3,15 @@ shell module load exports { load };
 // Finding, parsing and ordering the modules of a program. Module `a/b` is the file `a/b.ctrl` under the source
 // folder. The built-in modules are in the compiler's library folder.
 
-import { Files } from module system;
-import { Problem, Result, Ok, Err } from module errors;
-import { parse } from module parser;
-import { Name, Import, Module } from module syntax;
-import { Abort } from module world;
-import { Pair } from module check;
+import { Files } from shell module standard/system;
+import { Problem, Result, Ok, Err } from pure module errors;
+import { parse } from pure module parser;
+import { Name, Import, Module } from pure module syntax;
+import { Abort } from shell module world;
+import { Pair } from shell module check;
+import { length, contains } from pure module standard/list;
+import { byteAt, slice, join, startsWith } from pure module standard/string;
+import { emptyMap, get, set } from pure module standard/map;
 
 type Found: { done: Map<string, boolean>, order: List<Pair> };
 
@@ -18,9 +21,7 @@ load: (string, string) => List<Pair> uses {Files, Abort}
 load = (library, root) => {
   folders = { library: library, root: root };
   start = { done: emptyMap(), order: [] };
-  first = visit(folders, "prelude", fileIn(library, "prelude"), 1, [], start);
-  second = visit(folders, "main", fileIn(root, "main"), 1, [], first);
-  return second.order;
+  return visit(folders, "main", fileIn(root, "main"), 1, [], start).order;
 };
 
 fileIn: (string, string) => string
@@ -49,10 +50,21 @@ visit = (folders, name, path, line, loading, found) => {
     Abort.abort(path, line, `import cycle: ${join([...loading, name], " -> ")}`);
   }
   if (isLoaded(found, name)) { return found; }
+  if (startsWith(name, "standard/")) { checkReserved(folders, name, path, line); }
   source = fileIn(base(folders, name), name);
   return match Files.read(source) {
     None then Abort.abort(path, line, `no module ${name}`)
     Some(text) then enter(folders, name, source, parse(checked(source, text)), loading, found)
+  };
+};
+
+// a program cannot have modules of its own under standard/
+checkReserved: (Folders, string, string, integer) => void uses {Files, Abort}
+checkReserved = (folders, name, path, line) => {
+  if (folders.root == folders.library) { return; }
+  match Files.read(fileIn(folders.root, name)) {
+    Some(_) then { Abort.abort(path, line, `${name} is reserved: standard/ is for the built-in modules`); }
+    None then {}
   };
 };
 
@@ -107,7 +119,7 @@ continues = (text, at, end) => {
 
 base: (Folders, string) => string
 base = (folders, name) =>
-  if (contains(["prelude", "system", "html", "browser"], name)) then folders.library
+  if (startsWith(name, "standard/")) then folders.library
   else folders.root;
 
 enter: (Folders, string, string, Result<Module>, List<string>, Found) => Found uses {Files, Abort}
@@ -131,7 +143,7 @@ visitAll: (Folders, List<Import>, string, List<string>, Found) => Found uses {Fi
 visitAll = (folders, imports, source, loading, found) => match imports {
   [] then found
   [first, ...rest] then match first {
-    Import(line, _, origin) then
+    Import(line, _, origin, _) then
       visitAll(folders, rest, source, loading, visit(folders, origin, source, line, loading, found))
   }
 };

@@ -1,5 +1,7 @@
 shell module main exports { main };
 
+import { decode } from pure module standard/json;
+
 type Shape = Round | Square;
 
 main: () => void

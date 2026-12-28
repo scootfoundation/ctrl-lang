@@ -31,8 +31,8 @@ fs.writeFileSync(path.join(out, 'runtime.o'), runtime);
 fs.writeFileSync(path.join(out, 'ctrlc.wasm'), linked['ctrlc.wasm']);
 
 const library = {};
-for (const name of fs.readdirSync(path.join(root, 'library'))) {
-  library[name] = read(path.join(root, 'library', name));
+for (const name of fs.readdirSync(path.join(root, 'library/standard'))) {
+  library['standard/' + name] = read(path.join(root, 'library/standard', name));
 }
 fs.writeFileSync(path.join(out, 'library.json'), JSON.stringify(library));
 

@@ -2,29 +2,32 @@ shell module check exports { checkProgram, Pair, Program, Definition, FunctionDe
 
 // Type, effect and exhaustiveness checking.
 
-import { sortedNames, union, without, hasDot, shortName, plural, number } from module util;
-import { Type, Effects, EffectArgs, Field, Argument } from module shapes;
+import { sortedNames, union, without, hasDot, shortName, plural, number } from pure module util;
+import { Type, Effects, EffectArgs, Field, Argument } from pure module shapes;
 import {
   Types, integerType, numberType, booleanType, stringType, voidType, neverType, listOf, noEffects, onlyPassed, onlyHeld, onlyMeta, argsOf, argsFor, freshVar, anyVar, prune, typeName, isNever, isNamed, allEffects, absorb, unify, substitute, onceOf, restItem, isChecked, isRange, bounds, checkOf, widen, isOnce, isArrow, unonce, show, numericNames, addableNames, comparableNames, keyNames
-} from module types;
+} from shell module types;
 import {
   Name, Expr, Node, IntLit, NumLit, StrLit, BoolLit, VarRef, ResumeRef, SpreadArg, IsExpr, DecodeExpr, Construct, Perform,
   CallExpr, FieldExpr, IndexExpr, RecordExpr, ListExpr, LambdaExpr, MatchExpr, BinaryExpr, ChooseExpr,
   UnaryExpr, FieldValue, Item, Body, Block, Arm, Stmt, Else, Clause, Pattern, PatternKind, Module, TypeExpr
-} from module syntax;
+} from pure module syntax;
 import {
   Abort, World, Scope, ValueInfo, CaseInfo, OperationInfo, EffectInfo,
   emptyWorld, declare, scopeOf, valueInfo, casesOf, caseInfo, effectInfo, lineOfExpr, isLambda,
-  kindsOf, resolveWritten
-} from module world;
+  kindsOf, resolveWritten, standardHome
+} from shell module world;
 import {
   TExpr, TNode, TBody, TStmt, TBlock, TElse, TClause, TArm, TPattern, TFieldValue, TItem,
   Coercion, lineOf, typeOf, TExprBody, TIs, TDecode, TEncode, JsonType, JInteger, JNumber, JBoolean, JString, JRange, JWhere,
   JList, JRecord, JsonField
-} from module typed;
-import { Shape, Sibling, useful, render } from module exhaust;
-import { ExportedType, checkImports, checkExports } from module roles;
-import { checkOnce } from module linear;
+} from pure module typed;
+import { Shape, Sibling, useful, render } from pure module exhaust;
+import { ExportedType, checkImports, checkExports } from shell module roles;
+import { checkOnce } from shell module linear;
+import { length, contains, map, filter, fold, all } from pure module standard/list;
+import { byteAt, slice, join, split, startsWith } from pure module standard/string;
+import { emptyMap, get, keys, set } from pure module standard/map;
 
 type Definition = FunctionDefinition(List<string>, List<string>, TBody)
   | ConstantDefinition(TExpr);
@@ -628,6 +631,10 @@ isTest = (context, line, subject, written) => {
 // `decode<T>(text)` reads JSON, and gives `Valid` or `Invalid`
 decodeText: (Context, integer, TypeExpr, Expr) => Checked uses {Types, Abort, Store}
 decodeText = (context, line, written, text) => {
+  match get(scopeOf(context.world, context.home).visible.values, "decode") {
+    Some(_) then {}
+    None then { missing(context, line, "decode"); }
+  };
   target = resolveWritten(context.world, scopeOf(context.world, context.home), written);
   wanted = shapeOf(context, line, target);
   checked = expression(context, text, Some(stringType));
@@ -1705,11 +1712,8 @@ checkResumption = (context, line) => match context.resumption {
   Resumption(_, _, _) then {}
 };
 
-isBuiltin: (string) => boolean
-isBuiltin = (name) => contains([
-  "length", "byteAt", "slice", "join", "toString", "toNumber", "truncate", "emptyMap", "get",
-  "set", "remove", "keys", "sum", "contains", "encode"
-], name);
+isIntrinsic: (string) => boolean
+isIntrinsic = (id) => startsWith(id, "intrinsic.");
 
 variableRef: (Context, integer, string) => Checked uses {Types, Abort, Store}
 variableRef = (context, line, name) => match find(context, name) {
@@ -1719,11 +1723,17 @@ variableRef = (context, line, name) => match find(context, name) {
 
 globalRef: (Context, integer, string) => Checked uses {Types, Abort, Store}
 globalRef = (context, line, name) => match get(scopeOf(context.world, context.home).visible.values, name) {
-  Some(id) then knownRef(context, line, valueInfo(context.world, id))
-  None then {
-    if (isBuiltin(name)) { return Abort.abort(context.path, line, `${name} can only be called`); }
-    return Abort.abort(context.path, line, `${name} is not defined`);
+  Some(id) then {
+    if (isIntrinsic(id)) { return Abort.abort(context.path, line, `${name} can only be called`); }
+    return knownRef(context, line, valueInfo(context.world, id));
   }
+  None then missing(context, line, name)
+};
+
+missing: (Context, integer, string) => Checked uses Abort
+missing = (context, line, name) => match standardHome(name) {
+  Some(home) then Abort.abort(context.path, line, `${name} is not defined: import it from module ${home}`)
+  None then Abort.abort(context.path, line, `${name} is not defined`)
 };
 
 knownRef: (Context, integer, ValueInfo) => Checked uses {Types, Abort, Store}
@@ -1790,8 +1800,8 @@ namedCall = (context, line, function, name, args, expected) => {
   if (!isLocal(context, name)) {
     known = get(scopeOf(context.world, context.home).visible.values, name);
     match known {
-      Some(_) then {}
-      None then { if (isBuiltin(name)) { return builtin(context, line, name, args, expected); } }
+      Some(id) then { if (isIntrinsic(id)) { return builtin(context, line, name, args, expected); } }
+      None then {}
     };
   }
   return valueCall(context, line, function, name, args);

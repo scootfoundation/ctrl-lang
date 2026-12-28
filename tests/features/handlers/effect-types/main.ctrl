@@ -1,7 +1,10 @@
 shell module main exports { main };
 
-import { Process } from module system;
-import { State, stateful } from module state;
+import { Process } from shell module standard/system;
+import { State, stateful } from shell module state;
+import { map } from pure module standard/list;
+import { join } from pure module standard/string;
+import { toString } from pure module standard/number;
 
 main: () => void uses Process
 main = () => {

@@ -1,5 +1,7 @@
 shell module main exports { main };
 
+import { emptyMap, set } from pure module standard/map;
+
 main: () => void
 main = () => { f(emptyMap()); };
 

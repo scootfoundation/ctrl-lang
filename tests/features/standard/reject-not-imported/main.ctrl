@@ -1,0 +1,6 @@
+shell module main exports { main };
+
+main: () => void
+main = () => {
+  x = join(["a"], ",");   // error: join is not defined: import it from module standard/string
+};

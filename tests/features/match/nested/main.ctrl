@@ -1,6 +1,7 @@
 shell module main exports { main };
 
-import { Process } from module system;
+import { Process } from shell module standard/system;
+import { toString } from pure module standard/number;
 
 type Pair<A, B> = Pair(A, B);
 type Colour = Red | Green | Blue;

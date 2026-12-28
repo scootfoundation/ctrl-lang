@@ -1,5 +1,7 @@
 shell module main exports { main };
 
+import { toString } from pure module standard/number;
+
 main: () => void
 main = () => {
   point = { x: 1, x: 2 };   // error: x is given twice

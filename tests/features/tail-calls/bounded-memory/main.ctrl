@@ -1,7 +1,10 @@
 // A loop that would need far more memory than it uses if nothing were released.
 shell module main exports { main };
 
-import { Process } from module system;
+import { Process } from shell module standard/system;
+import { length } from pure module standard/list;
+import { toString } from pure module standard/number;
+import { emptyMap, keys, set } from pure module standard/map;
 
 effect Counter {
   mutation add: (string) => void;
