@@ -21,7 +21,7 @@ FENCE = re.compile(r"^```(typescript|text|c)\n(.*?)^```$", re.M | re.S)
 def run(modules, output, native):
     with tempfile.TemporaryDirectory() as folder:
         for name, source in modules.items():
-            pathlib.Path(folder, name + ".ctrl").write_text(source)
+            pathlib.Path(folder, name + ".trl").write_text(source)
         for at, source in enumerate(native):
             pathlib.Path(folder, f"native{at}.c").write_text(source)
         program = str(pathlib.Path(folder, "program"))

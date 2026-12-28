@@ -56,7 +56,7 @@ if [ ! -x "$compiler" ] || [ ! -f "$runtime" ] || [ -n "$(find "$here/compiler" 
 fi
 
 if [ -n "$web" ]; then
-    if grep -rqs --include='*.ctrl' 'external effect' "$1"; then
+    if grep -rqs --include='*.trl' 'external effect' "$1"; then
         echo "$1: native code cannot be built into a web page" >&2
         exit 1
     fi
@@ -70,7 +70,7 @@ fi
 
 if [ "$1" != "--build" ]; then
     "$compiler" build "$here/library" "$1" "$2.ll" >&2
-    # The C files beside main.ctrl are the program's native code. They are
+    # The C files beside main.trl are the program's native code. They are
     # compiled first, so that the runtime is only joined to the ctrl program.
     # native.flags, if there, holds what else clang needs, such as -lsqlite3.
     source=$1

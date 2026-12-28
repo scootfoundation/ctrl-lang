@@ -19,7 +19,7 @@ const button = (label, onclick) => element('button', { type: 'button', textConte
 
 function addControls(modules) {
   const last = modules[modules.length - 1].block;
-  const originals = Object.fromEntries(modules.map(({ name, block }) => [name + '.ctrl', block.textContent]));
+  const originals = Object.fromEntries(modules.map(({ name, block }) => [name + '.trl', block.textContent]));
   const reason = whyNot(originals);
   if (reason) {
     last.after(element('p', { className: 'ctrl-note', textContent: reason }));
@@ -28,7 +28,7 @@ function addControls(modules) {
 
   let editors;   // one for each module, while editing
   const files = () => editors
-    ? Object.fromEntries(modules.map(({ name }, at) => [name + '.ctrl', editors[at].value]))
+    ? Object.fromEntries(modules.map(({ name }, at) => [name + '.trl', editors[at].value]))
     : originals;
 
   const output = element('pre', { className: 'ctrl-output', hidden: true });
@@ -53,9 +53,9 @@ function addControls(modules) {
 
   const editButton = button('Edit', () => {
     editors = modules.map(({ name, block }) => {
-      const source = originals[name + '.ctrl'].replace(/\n$/, '');
-      const made = editor(source, name + '.ctrl', () => { if (!runButton.disabled) start(); });
-      made.element.dataset.file = name + '.ctrl';
+      const source = originals[name + '.trl'].replace(/\n$/, '');
+      const made = editor(source, name + '.trl', () => { if (!runButton.disabled) start(); });
+      made.element.dataset.file = name + '.trl';
       block.hidden = true;
       block.after(made.element);
       return made;
@@ -84,7 +84,7 @@ function addControls(modules) {
 for (const code of document.querySelectorAll('div.language-typescript code')) {
   code.innerHTML = highlight(code.textContent);
   const name = code.textContent.match(/^(?:trusted )?(?:pure|state|shell) module (\w+)/)?.[1];
-  if (name) code.closest('div.language-typescript').dataset.file = `${name}.ctrl`;
+  if (name) code.closest('div.language-typescript').dataset.file = `${name}.trl`;
 }
 
 let modules = [];

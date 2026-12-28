@@ -1,6 +1,6 @@
 # Native code
 
-A program can call C. An `external effect` names the functions, and the `.c` files beside `main.ctrl` define them. `./ctrl` compiles and links them with the program.
+A program can call C. An `external effect` names the functions, and the `.c` files beside `main.trl` define them. `./ctrl` compiles and links them with the program.
 
 ## Calling C
 
@@ -167,7 +167,7 @@ Nothing frees what a `Pointer` points at. The program calls a C function that do
 
 ## Libraries
 
-Put what else clang needs in `native.flags` beside `main.ctrl`, such as `-lsqlite3`. Building a program runs its C through your compiler with those flags, so only build code you would run.
+Put what else clang needs in `native.flags` beside `main.trl`, such as `-lsqlite3`. Building a program runs its C through your compiler with those flags, so only build code you would run.
 
 ## Tasks
 

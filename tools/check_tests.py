@@ -35,14 +35,14 @@ def check_source(rules, path, marked_line, expect_failure, problems):
 def main():
     rules = read_grammar(GRAMMAR.read_text())
     problems = []
-    for path in sorted(LIBRARY.rglob("*.ctrl")):
+    for path in sorted(LIBRARY.rglob("*.trl")):
         check_source(rules, path, None, False, problems)
     kinds, count = {}, 0
     for feature in sorted(FEATURES.iterdir()):
         kinds[feature.name] = set()
         for test in sorted(feature.iterdir()):
             count += 1
-            sources = sorted(test.rglob("*.ctrl"))
+            sources = sorted(test.rglob("*.trl"))
             marked = [
                 (path, number)
                 for path in sources
@@ -51,8 +51,8 @@ def main():
             ]
             runs = (test / "expected.txt").exists()
             kinds[feature.name].add("runs" if runs else "fails")
-            if not (test / "main.ctrl").exists():
-                problems.append(f"{test.name}: no main.ctrl")
+            if not (test / "main.trl").exists():
+                problems.append(f"{test.name}: no main.trl")
             if len(marked) != (0 if runs else 1):
                 problems.append(f"{feature.name}/{test.name}: {len(marked)} error markers")
             for path in sources:

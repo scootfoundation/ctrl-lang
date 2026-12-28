@@ -42,7 +42,7 @@ These were filled in to unblock the work. Change them if they cause trouble, and
 
 **Blocks.** `return` inside a block in a `match` arm returns from the function. `{` after `=>` or `then` opens a block unless it is followed by `name:` or `...`, which makes it a record.
 
-**Modules.** Module `a/b` is the file `src/a/b.ctrl`. Import cycles are an error. No renaming.
+**Modules.** Module `a/b` is the file `src/a/b.trl`. Import cycles are an error. No renaming.
 
 **Tail calls.** A call in return position reuses the frame, including between different functions. A call inside `try` is not a tail call. Use LLVM `tailcc` with `musttail`.
 
@@ -80,7 +80,7 @@ Each milestone ends with something that runs. Do them in order.
 | # | Build | Done when |
 | --- | --- | --- |
 | 0 | A written grammar for the subset, including `;` rules and operator precedence | every example in the reference that is inside the subset parses on paper, or the reference is corrected |
-| 1 | Test programs: `tests/<name>/*.ctrl` with expected output, plus programs that must fail with a given error line | each feature in the subset has at least one of each |
+| 1 | Test programs: `tests/<name>/*.trl` with expected output, plus programs that must fail with a given error line | each feature in the subset has at least one of each |
 | 2 | Python: lexer, parser, module loading | all tests parse |
 | 3 | Python: names, types, `uses`, exhaustiveness | all must-fail tests fail correctly |
 | 4 | Small runtime in C (allocation, strings, lists, maps, files) and IR for functions, data, `match`, closures, tail calls | the tests without effects pass |

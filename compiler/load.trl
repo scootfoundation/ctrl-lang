@@ -1,6 +1,6 @@
 shell module load exports { load };
 
-// Finding, parsing and ordering the modules of a program. Module `a/b` is the file `a/b.ctrl` under the source
+// Finding, parsing and ordering the modules of a program. Module `a/b` is the file `a/b.trl` under the source
 // folder. The built-in modules are in the compiler's library folder.
 
 import { Files } from shell module standard/system;
@@ -27,8 +27,8 @@ load = (library, root) => {
 fileIn: (string, string) => string
 fileIn = (folder, name) => {
   trimmed = withoutSlash(folder);
-  if (trimmed == "." || trimmed == "") { return `${name}.ctrl`; }
-  return `${trimmed}/${name}.ctrl`;
+  if (trimmed == "." || trimmed == "") { return `${name}.trl`; }
+  return `${trimmed}/${name}.trl`;
 };
 
 withoutSlash: (string) => string

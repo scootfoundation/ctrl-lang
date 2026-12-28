@@ -57,7 +57,7 @@ for (const page of fs.readdirSync(path.join(root, 'docs/guide')).filter(name => 
     const [, kind, body] = blocks[at];
     if (kind !== 'typescript') continue;
     const name = body.match(/^(?:trusted )?(?:pure|state|shell) module (\w+)/)?.[1];
-    files[name + '.ctrl'] = body;
+    files[name + '.trl'] = body;
     if (name !== 'main') continue;
     const program = files;
     files = {};

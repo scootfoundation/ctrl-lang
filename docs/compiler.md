@@ -3,7 +3,7 @@
 A compiler from the [subset](grammar.md) to LLVM IR, written in ctrl.
 
 ```
-./ctrl <folder holding main.ctrl> <program>     # needs only clang
+./ctrl <folder holding main.trl> <program>     # needs only clang
 python3 tools/run_tests.py                      # every program under tests/features/
 ```
 
@@ -18,7 +18,7 @@ python3 tools/run_tests.py                      # every program under tests/feat
 | `linear` | That a `once` value is used at most once, on the typed tree. A generic function is walked again for type parameters filled with `once` values. |
 | `lower` | The typed tree to LLVM IR |
 
-`runtime/ctrl_runtime.c` has strings, lists, maps, files and stopping. `library/standard/` has the modules programs import as `standard/…`: the list and text functions written in ctrl, the external effects, and the names of the functions the compiler supplies (`intrinsicsOf` in `world.ctrl`).
+`runtime/ctrl_runtime.c` has strings, lists, maps, files and stopping. `library/standard/` has the modules programs import as `standard/…`: the list and text functions written in ctrl, the external effects, and the names of the functions the compiler supplies (`intrinsicsOf` in `world.trl`).
 
 The type variables are an effect, `Types`, with one handler around both checking and code generation, so no pass is needed to write the solved types back into the tree. A number literal such as `1.5` is written into the IR as it is, and LLVM turns it into bits, because ctrl has no operation that gives the bits of a double. A compile error is printed on standard output, because ctrl has no operation for standard error; `./ctrl` moves it to standard error.
 
@@ -50,7 +50,7 @@ Run a program with `CTRL_CHECK_MEMORY=1` to have it report how many objects were
 
 ### Last reads and updates in place
 
-A name that holds an object keeps its reference in a stack slot. Every read is first written as a placeholder. When the whole function has been built, `moving` in `lower.ctrl` works out from its jumps which slots are read again. A read with a later one takes a new reference, and the last read empties the slot, so that the release at the end of the scope finds nothing.
+A name that holds an object keeps its reference in a stack slot. Every read is first written as a placeholder. When the whole function has been built, `moving` in `lower.trl` works out from its jumps which slots are read again. A read with a later one takes a new reference, and the last read empties the slot, so that the release at the end of the scope finds nothing.
 
 The runtime's `_owned` functions and `ctrl_string_append` change a part of a list, map or string where it is when its count is one, and copy it otherwise. Which of the two happens cannot be told from inside ctrl. A list built by appending, or a map updated in a loop, is then changed in place. A mutable that a handler shares gives its reference up for `name = set(name, ...)` and `name = [...name, x]`, where nothing else in the expression could read it.
 
@@ -60,7 +60,7 @@ For `[first, ...rest]` the arm takes the subject over once `first` is bound, and
 
 ## Native code
 
-An operation of an external effect outside `standard/` is the C function of its name. `lower.ctrl` writes a function around each which converts the words ctrl passes to the C types and back, and releases the arguments. A `trusted` module's functions start with the handler of every such effect, so a call that no `uses` or `try` accounts for reaches C. The checker lets exactly those go unsaid.
+An operation of an external effect outside `standard/` is the C function of its name. `lower.trl` writes a function around each which converts the words ctrl passes to the C types and back, and releases the arguments. A `trusted` module's functions start with the handler of every such effect, so a call that no `uses` or `try` accounts for reaches C. The checker lets exactly those go unsaid.
 
 `standard/math` is written this way, over the C library. `standard/crypto`, `standard/random` and `standard/time` are external effects whose C is in the runtime as `ctrl_…` functions, which take and give ctrl's own values, so a string keeps its zero bytes. A trusted module may leave `Crypto` unsaid, as it may a C effect, and not the other two.
 
@@ -98,7 +98,7 @@ The value holds the paused code. Dropping it unrun unwinds that code the way a `
 
 ## Tasks
 
-`spawn x` is read by the parser as a call to `started` in `library/standard/task.ctrl`, under the name `spawn$`, which a program cannot write. The rest of the feature is that module, `standard/race`, a few built-in operations on a task, and the runtime.
+`spawn x` is read by the parser as a call to `started` in `library/standard/task.trl`, under the name `spawn$`, which a program cannot write. The rest of the feature is that module, `standard/race`, a few built-in operations on a task, and the runtime.
 
 A `Task` holds the runtime's handle for its task, a counted object. Releasing the last reference cancels the task, so cancellation needs nothing from the compiler beyond what it does for any value. The task itself is allocated apart from the handle, and is freed by whichever of the handle and its thread is done with it last.
 

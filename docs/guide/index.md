@@ -34,7 +34,7 @@ cd ctrl-lang
 mkdir hello
 ```
 
-Save this as `hello/main.ctrl`:
+Save this as `hello/main.trl`:
 
 ```typescript
 shell module main exports { main };
