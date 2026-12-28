@@ -1,18 +1,22 @@
 // Runs off the page's thread, so that a program that never ends can be stopped.
 
-import { compile, runProgram } from './compile.js';
 import { runClang } from './clang/bundle.js';
 import * as wasi from './wasi/index.js';
+
+// The page asks for this file as worker.js?v=<build>. What changes between builds
+// is loaded with the same ending, so that a browser never mixes two of them.
+const build = new URL(import.meta.url).search;
 
 let loading;
 
 async function load() {
   const get = async url => {
-    const response = await fetch(new URL(url, import.meta.url));
+    const response = await fetch(new URL(url + build, import.meta.url));
     if (!response.ok) throw new Error(`could not load ${url}: ${response.status}`);
     return response;
   };
-  const [compiler, runtime, library] = await Promise.all([
+  const [{ compile, runProgram }, compiler, runtime, library] = await Promise.all([
+    import('./compile.js' + build),
     get('./trellisc.wasm').then(r => r.arrayBuffer()).then(b => WebAssembly.compile(b)),
     get('./runtime.o').then(r => r.arrayBuffer()).then(b => new Uint8Array(b)),
     get('./library.json').then(r => r.json()),
@@ -24,7 +28,7 @@ async function load() {
       if (percent < 100) self.postMessage({ kind: 'status', text: `Loading clang: ${percent}%` });
     },
   });
-  return { compiler, runtime, library, runClang: clang, wasi };
+  return { compile, runProgram, compiler, runtime, library, runClang: clang, wasi };
 }
 
 self.onmessage = async ({ data }) => {
@@ -34,10 +38,10 @@ self.onmessage = async ({ data }) => {
     loading ??= load();
     const tools = await loading;
     say('status', 'Compiling…');
-    const result = await compile(tools, data.files);
+    const result = await tools.compile(tools, data.files);
     if (!result.program) return say('failed', result.errors);
     say('status', 'Running…');
-    const status = await runProgram(tools, result.program, text => say('output', text));
+    const status = await tools.runProgram(tools, result.program, text => say('output', text));
     say('done', status ? `Ended with status ${status}` : 'Done');
   } catch (error) {
     loading = undefined;
