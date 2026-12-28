@@ -24,6 +24,16 @@ The type variables are an effect, `Types`, with one handler around both checking
 
 [Where ctrl made this awkward](findings.md).
 
+## Speed
+
+`python3 tools/bench.py` times the compiler on its own source and runs the programs under `tools/bench/`.
+
+`./ctrl` builds programs with clang's `-O2`. A program with less than 1 MB of IR also has the runtime joined to it before it is optimized (`-mlink-bitcode-file`), so that reference counting and list reads are inlined. Larger programs, such as the compiler, have so many of these calls that inlining them makes clang take several times as long, so there the runtime is compiled beside them.
+
+A list is a balanced tree whose leaves hold up to 32 items side by side.
+
+Whether each type parameter stands for effects, and which unions can hold a `once` value, are worked out once for a module or program. Working them out again at each use took time that grew exponentially with types that refer to each other.
+
 ## Memory
 
 Memory is reference counted. Every object has a 16-byte header: the number of holders, its size, its kind and which of its words are objects. The compiler adds the calls that take and release references, following one rule: every name in scope and every result is an owner.

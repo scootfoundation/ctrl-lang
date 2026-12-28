@@ -1,0 +1,28 @@
+shell module main exports { main };
+
+// A simulation that replaces a record at every step.
+
+import { Process } from module system;
+
+type State: { at: integer, speed: integer, bounces: integer, name: string };
+
+move: (State) => State
+move = (state) => {
+  next = state.at + state.speed;
+  if (next < 0 || next > 1000) {
+    return { ...state, speed: 0 - state.speed, bounces: state.bounces + 1 };
+  }
+  return { ...state, at: next };
+};
+
+run: (integer, State) => State
+run = (left, state) => {
+  if (left == 0) { return state; }
+  return run(left - 1, move(state));
+};
+
+main: () => void uses Process
+main = () => {
+  last = run(30000000, { at: 0, speed: 7, bounces: 0, name: "ball" });
+  Process.print(last.name + " " + toString(last.bounces) + "\n");
+};

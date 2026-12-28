@@ -29,7 +29,8 @@ effect Flow {
 
 // `linear` names the type parameters that are filled with once values
 type Walk: {
-  world: World, definitions: Map<string, Body>, path: string, linear: Map<string, boolean>
+  world: World, definitions: Map<string, Body>, path: string, linear: Map<string, boolean>,
+  onceUnions: Map<string, boolean>
 };
 
 // the parameters and body of a top-level function; a constant has no parameters
@@ -39,8 +40,10 @@ checkOnce: (World, Map<string, Body>) => void uses {Types, Abort}
 checkOnce = (world, definitions) => {
   mutable current = { bound: emptyMap(), spent: emptyMap() };
   mutable done = emptyMap();
+  start = { world: world, definitions: definitions, path: "", linear: emptyMap(),
+    onceUnions: onceUnionsOf(world, emptyMap()) };
   try {
-    each(world, definitions, keys(definitions), 0);
+    each(start, keys(definitions), 0);
   } handle {
     on Flow.names do () => resume(current);
     on Flow.setNames do (names) => {
@@ -61,11 +64,11 @@ marked = (found) => match found {
   None then false
 };
 
-each: (World, Map<string, Body>, List<string>, integer) => void uses {Types, Abort, Flow}
-each = (world, definitions, ids, at) => {
+each: (Walk, List<string>, integer) => void uses {Types, Abort, Flow}
+each = (walk, ids, at) => {
   if (at >= length(ids)) { return; }
-  walkDefinition({ world: world, definitions: definitions, path: "", linear: emptyMap() }, ids[at]);
-  each(world, definitions, ids, at + 1);
+  walkDefinition(walk, ids[at]);
+  each(walk, ids, at + 1);
 };
 
 walkDefinition: (Walk, string) => void uses {Types, Abort, Flow}
@@ -120,54 +123,62 @@ use = (walk, line, name) => {
 // ---- whether a type is, or holds, a function that runs once
 
 linear: (Walk, Type) => boolean uses Types
-linear = (walk, kind) => holds(walk.world, walk.linear, kind, emptyMap());
+linear = (walk, kind) => holds(walk.onceUnions, walk.linear, kind);
 
-holds: (World, Map<string, boolean>, Type, Map<string, boolean>) => boolean uses Types
-holds = (world, rigid, kind, within) => match prune(kind) {
+holds: (Map<string, boolean>, Map<string, boolean>, Type) => boolean uses Types
+holds = (unions, rigid, kind) => match prune(kind) {
   TVar(_) then false
   TRigid(name) then marked(get(rigid, name))
   TFun(_, _, _) then false
   TCon(name, args) then
-    name == "once" || anyArgument(world, rigid, args, 0, within) || holdsCases(world, name, within)
-  TRecord(fields) then anyField(world, rigid, fields, 0, within)
+    name == "once" || anyArgument(unions, rigid, args, 0) || marked(get(unions, name))
+  TRecord(fields) then anyField(unions, rigid, fields, 0)
 };
 
-anyArgument: (World, Map<string, boolean>, List<Argument>, integer, Map<string, boolean>) => boolean uses Types
-anyArgument = (world, rigid, args, at, within) => {
+anyArgument: (Map<string, boolean>, Map<string, boolean>, List<Argument>, integer) => boolean uses Types
+anyArgument = (unions, rigid, args, at) => {
   if (at >= length(args)) { return false; }
   here = match args[at] {
-    ArgumentType(kind) then holds(world, rigid, kind, within)
+    ArgumentType(kind) then holds(unions, rigid, kind)
     ArgumentEffects(_) then false
   };
-  return here || anyArgument(world, rigid, args, at + 1, within);
+  return here || anyArgument(unions, rigid, args, at + 1);
 };
 
-anyField: (World, Map<string, boolean>, List<Field>, integer, Map<string, boolean>) => boolean uses Types
-anyField = (world, rigid, fields, at, within) => {
+anyField: (Map<string, boolean>, Map<string, boolean>, List<Field>, integer) => boolean uses Types
+anyField = (unions, rigid, fields, at) => {
   if (at >= length(fields)) { return false; }
   here = match fields[at] {
-    Field(_, kind) then holds(world, rigid, kind, within)
+    Field(_, kind) then holds(unions, rigid, kind)
   };
-  return here || anyField(world, rigid, fields, at + 1, within);
+  return here || anyField(unions, rigid, fields, at + 1);
 };
 
-// a union holds one if a case does; `within` stops a union looking at itself
-holdsCases: (World, string, Map<string, boolean>) => boolean uses Types
-holdsCases = (world, name, within) => {
-  if (marked(get(within, name))) { return false; }
-  return anyCase(world, casesOf(world, name), 0, set(within, name, true));
+// The unions with a case that holds a once value. Unions may refer to each
+// other, so this goes round until no more are found.
+onceUnionsOf: (World, Map<string, boolean>) => Map<string, boolean> uses Types
+onceUnionsOf = (world, found) => {
+  next = fold(keys(world.cases), found, (sofar, name) => noteUnion(world, sofar, name));
+  if (length(keys(next)) == length(keys(found))) { return found; }
+  return onceUnionsOf(world, next);
 };
 
-anyCase: (World, List<CaseInfo>, integer, Map<string, boolean>) => boolean uses Types
-anyCase = (world, cases, at, within) => {
+noteUnion: (World, Map<string, boolean>, string) => Map<string, boolean> uses Types
+noteUnion = (world, found, name) => {
+  if (anyCase(found, casesOf(world, name), 0)) { return set(found, name, true); }
+  return found;
+};
+
+anyCase: (Map<string, boolean>, List<CaseInfo>, integer) => boolean uses Types
+anyCase = (unions, cases, at) => {
   if (at >= length(cases)) { return false; }
-  return anyType(world, cases[at].fields, 0, within) || anyCase(world, cases, at + 1, within);
+  return anyType(unions, cases[at].fields, 0) || anyCase(unions, cases, at + 1);
 };
 
-anyType: (World, List<Type>, integer, Map<string, boolean>) => boolean uses Types
-anyType = (world, types, at, within) => {
+anyType: (Map<string, boolean>, List<Type>, integer) => boolean uses Types
+anyType = (unions, types, at) => {
   if (at >= length(types)) { return false; }
-  return holds(world, emptyMap(), types[at], within) || anyType(world, types, at + 1, within);
+  return holds(unions, emptyMap(), types[at]) || anyType(unions, types, at + 1);
 };
 
 // ---- generic functions

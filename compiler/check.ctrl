@@ -2494,7 +2494,7 @@ paramsOfUnion = (world, id) => match get(world.types, id) {
 };
 
 kindsOfUnion: (World, string) => List<boolean> uses Abort
-kindsOfUnion = (world, id) => kindsOf(world, id, []);
+kindsOfUnion = (world, id) => kindsOf(world, id);
 
 typeSlots: (List<string>, List<boolean>, integer, Map<string, Type>) => Map<string, Type> uses Types
 typeSlots = (params, kinds, at, done) => {

@@ -21,7 +21,7 @@ FEATURES = ROOT / "tests/features"
 COMPILER = ROOT / "build/ctrlc"
 LIBRARY = ROOT / "library"
 RUNTIME = ROOT / "runtime/ctrl_runtime.c"
-CLANG = ["clang", "-O1", "-Wno-override-module"]
+CLANG = ["clang", "-O2", "-Wno-override-module"]
 
 
 def marked_lines(test):
@@ -31,6 +31,11 @@ def marked_lines(test):
         for number, line in enumerate(path.read_text(errors="replace").splitlines(), 1)
         if re.search(r"// error: ", line)
     }
+
+
+def link(llvm, runtime, program):
+    """The command ./ctrl links with: the runtime's bitcode is optimized with the program."""
+    return [*CLANG, "-Xclang", "-mlink-bitcode-file", "-Xclang", runtime, llvm, "-o", program, "-lm", "-lpthread"]
 
 
 def run_test(test, runtime, scratch):
@@ -53,7 +58,7 @@ def run_test(test, runtime, scratch):
     if compiled.returncode:
         return "did not compile: " + (errors + compiled.stderr).strip()[-2000:]
     program = scratch / name
-    built = subprocess.run([*CLANG, llvm, runtime, "-o", program, "-lm", "-lpthread"], capture_output=True, text=True)
+    built = subprocess.run(link(llvm, runtime, program), capture_output=True, text=True)
     if built.returncode:
         return "clang failed: " + built.stderr.strip()[:2000]
     folder = scratch / f"{name}.run"
@@ -85,7 +90,7 @@ def rebuilds_itself(runtime, scratch):
     """Does the compiler, compiled by itself, give the same IR again?"""
     first, second, again = scratch / "first.ll", scratch / "second.ll", scratch / "ctrlc"
     subprocess.run([COMPILER, "build", LIBRARY, ROOT / "compiler", first], check=True)
-    subprocess.run([*CLANG, first, runtime, "-o", again, "-lm", "-lpthread"], check=True)
+    subprocess.run([*CLANG, runtime, first, "-o", again, "-lm", "-lpthread"], check=True)
     subprocess.run([again, "build", LIBRARY, ROOT / "compiler", second], check=True)
     return first.read_bytes() == second.read_bytes()
 
@@ -100,10 +105,10 @@ def main():
     ]
     with tempfile.TemporaryDirectory() as folder:
         scratch = Path(folder)
-        runtime = scratch / "runtime.o"
-        subprocess.run([*CLANG, "-DCTRL_CHECK_RELEASED", "-c", RUNTIME, "-o", runtime], check=True)
-        plain = scratch / "plain.o"
-        subprocess.run([*CLANG, "-c", RUNTIME, "-o", plain], check=True)
+        runtime = scratch / "runtime.bc"
+        subprocess.run([*CLANG, "-DCTRL_CHECK_RELEASED", "-c", "-emit-llvm", RUNTIME, "-o", runtime], check=True)
+        plain = scratch / "plain.bc"
+        subprocess.run([*CLANG, "-c", "-emit-llvm", RUNTIME, "-o", plain], check=True)
         with ThreadPoolExecutor(os.cpu_count()) as pool:
             results = list(pool.map(lambda test: run_test(test, runtime, scratch), tests))
         fixed = bool(wanted) or rebuilds_itself(plain, scratch)

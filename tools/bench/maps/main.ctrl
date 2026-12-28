@@ -1,0 +1,29 @@
+shell module main exports { main };
+
+// Counting with integer and string keys.
+
+import { Process } from module system;
+
+count: (Map<string, integer>, string) => Map<string, integer>
+count = (counts, key) => match get(counts, key) {
+  Some(n) then set(counts, key, n + 1)
+  None    then set(counts, key, 1)
+};
+
+step: (integer, Map<string, integer>, Map<integer, integer>) => integer
+step = (n, words, numbers) => {
+  if (n == 0) {
+    return fold(keys(words), length(keys(numbers)), (total, key) => total + value(get(words, key)));
+  }
+  word = "word" + toString(n * 7919 % 5000);
+  return step(n - 1, count(words, word), set(numbers, n * 104729 % 100000, n));
+};
+
+value: (Option<integer>) => integer
+value = (found) => match found {
+  Some(n) then n
+  None    then 0
+};
+
+main: () => void uses Process
+main = () => Process.print(toString(step(600000, emptyMap(), emptyMap())) + "\n");

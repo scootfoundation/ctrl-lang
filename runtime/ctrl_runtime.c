@@ -147,10 +147,16 @@ static void lose(value v) {
     pending[pending_length++] = v;
 }
 
+// A list is a balanced tree whose leaves hold up to CHUNK items side by side.
+// A leaf has height 1 and its items in place of two children.
 typedef struct list {
-    struct list *left, *right;
-    value size, height, item;
+    value size, height;
+    union {
+        struct { struct list *left, *right; };
+        value items[0];
+    };
 } list;
+#define CHUNK 32
 
 typedef struct map {
     struct map *left, *right;
@@ -159,7 +165,7 @@ typedef struct map {
 
 static void abandon(value v);
 
-void ctrl_drop(value v) {
+static __attribute__((noinline)) void drop_last(value v) {
     lose(v);
     while (pending_length) {
         value next = pending[--pending_length];
@@ -169,9 +175,12 @@ void ctrl_drop(value v) {
             for (uint64_t mask = BOXED(h); mask; mask &= mask - 1) lose(words[__builtin_ctzll(mask)]);
         } else if (KIND(h) == LIST) {
             list *l = PTR(list, next);
-            lose(VAL(l->left));
-            lose(VAL(l->right));
-            if (BOXED(h)) lose(l->item);
+            if (l->height > 1) {
+                lose(VAL(l->left));
+                lose(VAL(l->right));
+            } else if (BOXED(h)) {
+                for (value i = 0; i < l->size; i++) lose(l->items[i]);
+            }
         } else if (KIND(h) == MAP) {
             map *m = PTR(map, next);
             lose(VAL(m->left));
@@ -185,6 +194,15 @@ void ctrl_drop(value v) {
     }
 }
 
+
+// Small enough to be inlined: most calls only take one from a count.
+void ctrl_drop(value v) {
+    if (!v) return;
+    header *h = HEADER(v);
+    check_alive(h);
+    if (h->count > 1) h->count--;
+    else if (h->count == 1) drop_last(v);
+}
 
 // An object of `bytes` bytes whose words marked in `boxed` are objects.
 value ctrl_object(value bytes, value boxed) { return VAL(allocate((size_t)bytes, BLOCK, (uint64_t)boxed)); }
@@ -457,10 +475,10 @@ value ctrl_truncate(value bits) {
     return (value)d;
 }
 
-// ---- lists: balanced trees ordered by position, so an update copies one path
+// ---- lists: an update copies one leaf and the path to it
 //
-// Inside these functions a node or item passed in is owned by the callee, and
-// `boxed` says whether items are objects.
+// Inside these functions a node passed in is owned by the callee, and `boxed`
+// says whether items are objects.
 
 static value size_of(list *l) { return l ? l->size : 0; }
 static value height_of(list *l) { return l ? l->height : 0; }
@@ -475,86 +493,124 @@ static value held(value item, int boxed) {
     return item;
 }
 
-static list *node(list *left, value item, list *right, int boxed) {
+static list *new_leaf(value size, int boxed) {
+    list *n = allocate(sizeof(list) - 2 * sizeof(list *) + (size_t)size * sizeof(value), LIST, (uint64_t)boxed);
+    n->size = size;
+    n->height = 1;
+    return n;
+}
+
+static void copy_items(value *to, const value *from, value count, int boxed) {
+    for (value i = 0; i < count; i++) to[i] = held(from[i], boxed);
+}
+
+static list *node(list *left, list *right, int boxed) {
     list *n = allocate(sizeof(list), LIST, (uint64_t)boxed);
     n->left = left;
     n->right = right;
-    n->item = item;
-    n->size = size_of(left) + size_of(right) + 1;
-    value a = height_of(left), b = height_of(right);
+    n->size = left->size + right->size;
+    value a = left->height, b = right->height;
     n->height = (a > b ? a : b) + 1;
     return n;
 }
 
-// Take a node apart, giving up the reference to it.
-static void open(list *n, list **left, value *item, list **right, int boxed) {
+// Take an inner node apart, giving up the reference to it.
+static void open(list *n, list **left, list **right) {
     *left = keep(n->left);
-    *item = held(n->item, boxed);
     *right = keep(n->right);
     ctrl_drop(VAL(n));
 }
 
 // For two sides whose heights differ by at most two.
-static list *balance(list *left, value item, list *right, int boxed) {
-    value a = height_of(left), b = height_of(right);
+static list *balance(list *left, list *right, int boxed) {
     list *x, *y, *z, *w;
-    value first, second;
-    if (a > b + 1) {
-        open(left, &x, &first, &y, boxed);
-        if (height_of(x) >= height_of(y)) return node(x, first, node(y, item, right, boxed), boxed);
-        open(y, &z, &second, &w, boxed);
-        return node(node(x, first, z, boxed), second, node(w, item, right, boxed), boxed);
+    if (left->height > right->height + 1) {
+        open(left, &x, &y);
+        if (x->height >= y->height) return node(x, node(y, right, boxed), boxed);
+        open(y, &z, &w);
+        return node(node(x, z, boxed), node(w, right, boxed), boxed);
     }
-    if (b > a + 1) {
-        open(right, &x, &first, &y, boxed);
-        if (height_of(y) >= height_of(x)) return node(node(left, item, x, boxed), first, y, boxed);
-        open(x, &z, &second, &w, boxed);
-        return node(node(left, item, z, boxed), second, node(w, first, y, boxed), boxed);
+    if (right->height > left->height + 1) {
+        open(right, &x, &y);
+        if (y->height >= x->height) return node(node(left, x, boxed), y, boxed);
+        open(x, &z, &w);
+        return node(node(left, z, boxed), node(w, y, boxed), boxed);
     }
-    return node(left, item, right, boxed);
+    return node(left, right, boxed);
 }
 
-static list *join_lists(list *left, value item, list *right, int boxed) {
+// Everything in `a`, then everything in `b`. A small leaf goes into the leaf
+// next to it, so that leaves stay full.
+static list *join_lists(list *a, list *b, int boxed) {
+    if (!a) return b;
+    if (!b) return a;
     list *x, *y;
-    value other;
-    if (height_of(left) > height_of(right) + 1) {
-        open(left, &x, &other, &y, boxed);
-        return balance(x, other, join_lists(y, item, right, boxed), boxed);
+    if (a->height == 1 && b->height == 1 && a->size + b->size <= CHUNK) {
+        list *n = new_leaf(a->size + b->size, boxed);
+        copy_items(n->items, a->items, a->size, boxed);
+        copy_items(n->items + a->size, b->items, b->size, boxed);
+        ctrl_drop(VAL(a));
+        ctrl_drop(VAL(b));
+        return n;
     }
-    if (height_of(right) > height_of(left) + 1) {
-        open(right, &x, &other, &y, boxed);
-        return balance(join_lists(left, item, x, boxed), other, y, boxed);
+    if (a->height > 1 && (a->height > b->height + 1 || b->height == 1)) {
+        open(a, &x, &y);
+        return balance(x, join_lists(y, b, boxed), boxed);
     }
-    return node(left, item, right, boxed);
+    if (b->height > 1 && (b->height > a->height + 1 || a->height == 1)) {
+        open(b, &x, &y);
+        return balance(join_lists(a, x, boxed), y, boxed);
+    }
+    return node(a, b, boxed);
+}
+
+static list *single(value item, int boxed) {
+    list *n = new_leaf(1, boxed);
+    n->items[0] = item;
+    return n;
 }
 
 static list *without_first(list *l, int boxed) {
-    list *x, *y;
-    value item;
-    open(l, &x, &item, &y, boxed);
-    if (!x) {
-        if (boxed) ctrl_drop(item);
-        return y;
+    if (l->height == 1) {
+        list *rest = NULL;
+        if (l->size > 1) {
+            rest = new_leaf(l->size - 1, boxed);
+            copy_items(rest->items, l->items + 1, l->size - 1, boxed);
+        }
+        ctrl_drop(VAL(l));
+        return rest;
     }
-    return balance(without_first(x, boxed), item, y, boxed);
+    list *x, *y;
+    open(l, &x, &y);
+    x = without_first(x, boxed);
+    if (!x) return y;
+    // a shorter left side is at most two levels short, unless it merges
+    return join_lists(x, y, boxed);
 }
 
 static int items_boxed(list *l) { return l ? (int)BOXED(HEADER(VAL(l))) : 0; }
 
 value ctrl_list_length(value l) { return size_of(PTR(list, l)); }
 
-static value borrowed_item(list *n, value index) {
+// The items of the leaf that holds position `index`, from there to its end.
+static const value *run_at(list *n, value index, value *count) {
     if (index < 0 || index >= size_of(n)) ctrl_stop("list index out of range");
-    for (;;) {
-        value before = size_of(n->left);
-        if (index == before) return n->item;
+    while (n->height > 1) {
+        value before = n->left->size;
         if (index < before) {
             n = n->left;
         } else {
-            index -= before + 1;
+            index -= before;
             n = n->right;
         }
     }
+    *count = n->size - index;
+    return n->items + index;
+}
+
+static value borrowed_item(list *n, value index) {
+    value count;
+    return *run_at(n, index, &count);
 }
 
 value ctrl_list_get(value l, value index) {
@@ -563,14 +619,17 @@ value ctrl_list_get(value l, value index) {
 }
 
 static list *replaced(list *n, value index, value item, int boxed) {
-    value before = size_of(n->left);
+    if (n->height == 1) {
+        list *copy = new_leaf(n->size, boxed);
+        for (value i = 0; i < n->size; i++) copy->items[i] = i == index ? item : held(n->items[i], boxed);
+        ctrl_drop(VAL(n));
+        return copy;
+    }
+    value before = n->left->size;
     list *left, *right;
-    value here;
-    open(n, &left, &here, &right, boxed);
-    if (index < before) return node(replaced(left, index, item, boxed), here, right, boxed);
-    if (index > before) return node(left, here, replaced(right, index - before - 1, item, boxed), boxed);
-    if (boxed) ctrl_drop(here);
-    return node(left, item, right, boxed);
+    open(n, &left, &right);
+    if (index < before) return node(replaced(left, index, item, boxed), right, boxed);
+    return node(left, replaced(right, index - before, item, boxed), boxed);
 }
 
 value ctrl_list_update(value l, value index, value item, value boxed) {
@@ -579,19 +638,12 @@ value ctrl_list_update(value l, value index, value item, value boxed) {
 }
 
 value ctrl_list_push(value l, value item, value boxed) {
-    return VAL(join_lists(keep(PTR(list, l)), held(item, (int)boxed), NULL, (int)boxed));
+    return VAL(join_lists(keep(PTR(list, l)), single(held(item, (int)boxed), (int)boxed), (int)boxed));
 }
 
 value ctrl_list_concat(value a, value b) {
-    if (!a || !b) {
-        value other = a ? a : b;
-        ctrl_dup(other);
-        return other;
-    }
-    int boxed = items_boxed(PTR(list, b));
-    value first = ctrl_list_get(b, 0);
-    list *rest = without_first(keep(PTR(list, b)), boxed);
-    return VAL(join_lists(keep(PTR(list, a)), first, rest, boxed));
+    int boxed = items_boxed(PTR(list, a ? a : b));
+    return VAL(join_lists(keep(PTR(list, a)), keep(PTR(list, b)), boxed));
 }
 
 value ctrl_list_tail(value l) {
@@ -606,23 +658,32 @@ static int equal(value a, value b, value kind) {
 }
 
 value ctrl_list_contains(value l, value wanted, value kind) {
-    list *n = PTR(list, l);
-    if (!n) return 0;
-    return equal(n->item, wanted, kind) || ctrl_list_contains(VAL(n->left), wanted, kind) ||
-           ctrl_list_contains(VAL(n->right), wanted, kind);
+    value length = ctrl_list_length(l), count;
+    for (value at = 0; at < length; at += count) {
+        const value *items = run_at(PTR(list, l), at, &count);
+        for (value i = 0; i < count; i++)
+            if (equal(items[i], wanted, kind)) return 1;
+    }
+    return 0;
 }
 
 value ctrl_list_sum_integer(value l) {
-    value total = 0, length = ctrl_list_length(l);
-    for (value i = 0; i < length; i++)
-        if (__builtin_add_overflow(total, borrowed_item(PTR(list, l), i), &total)) ctrl_overflow();
+    value total = 0, length = ctrl_list_length(l), count;
+    for (value at = 0; at < length; at += count) {
+        const value *items = run_at(PTR(list, l), at, &count);
+        for (value i = 0; i < count; i++)
+            if (__builtin_add_overflow(total, items[i], &total)) ctrl_overflow();
+    }
     return total;
 }
 
 value ctrl_list_sum_number(value l) {
     double total = 0;
-    value length = ctrl_list_length(l), bits;
-    for (value i = 0; i < length; i++) total += as_double(borrowed_item(PTR(list, l), i));
+    value length = ctrl_list_length(l), count, bits;
+    for (value at = 0; at < length; at += count) {
+        const value *items = run_at(PTR(list, l), at, &count);
+        for (value i = 0; i < count; i++) total += as_double(items[i]);
+    }
     memcpy(&bits, &total, sizeof bits);
     return bits;
 }
@@ -775,7 +836,7 @@ value ctrl_map_remove(value m, value key, value kind) {
 static list *keys_into(map *m, list *result, int boxed) {
     if (!m) return result;
     result = keys_into(m->left, result, boxed);
-    result = join_lists(result, held(m->key, boxed), NULL, boxed);
+    result = join_lists(result, single(held(m->key, boxed), boxed), boxed);
     return keys_into(m->right, result, boxed);
 }
 
@@ -1198,7 +1259,7 @@ value ctrl_process_arguments(void) {
     list *result = NULL;
     for (int i = 1; i < argument_count; i++) {
         value one = new_string(argument_values[i], (value)strlen(argument_values[i]));
-        result = join_lists(result, one, NULL, 1);
+        result = join_lists(result, single(one, 1), 1);
     }
     return VAL(result);
 }
