@@ -115,10 +115,10 @@ Sooner or later a program has to print, save or send. Those are side effects, an
 
 <!-- vary: «|Process.print("psst\\n"); »return n * 2; -->
 ```typescript
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
-import { toString } from pure module standard/number;
+import Process from shell module standard/system;
+import toString from pure module standard/number;
 
 double: (integer) => integer
 double = (n) => {
@@ -260,11 +260,11 @@ Click the boxed `held` to forget to cancel, and see how many it catches.
 
 <!-- vary: cancelled = «held|[]»; -->
 ```typescript
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
-import { contains, filter, length } from pure module standard/list;
-import { toString } from pure module standard/number;
+import Process from shell module standard/system;
+import contains, filter, length from pure module standard/list;
+import toString from pure module standard/number;
 
 effect Desk {
   query full: (string) => boolean;
