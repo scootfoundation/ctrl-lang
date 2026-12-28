@@ -38,25 +38,24 @@ lists = () => {
   say(numbers(twice));
   mutable grown = first;
   kept = grown;
-  for (n in [6, 7, 8]) { grown = [...grown, n]; }
+  grown = fold([6, 7, 8], grown, (list, n) => [...list, n]);
   grown = set(grown, 0, length(grown));
   say(numbers(grown) + " | " + numbers(kept) + " | " + numbers(first));
 };
 
-// a name read on every pass of a loop keeps its value
-loops: () => void uses Process
-loops = () => {
-  base = [1];
-  word = "ab";
-  mutable all = [];
-  mutable text = "";
-  mutable i = 0;
-  while (i < 3) {
-    all = [...all, ...base, i];
-    text = text + word;
-    i = i + 1;
+// a name read on every call of a repeating function keeps its value
+repeats: () => void uses Process
+repeats = () => {
+  repeat([1], "ab", [], "", 0);
+};
+
+repeat: (List<integer>, string, List<integer>, string, integer) => void uses Process
+repeat = (base, word, all, text, i) => {
+  if (i == 3) {
+    say(numbers(all) + " " + text + " " + word + " " + numbers(base));
+    return;
   }
-  say(numbers(all) + " " + text + " " + word + " " + numbers(base));
+  return repeat(base, word, [...all, ...base, i], text + word, i + 1);
 };
 
 tables: () => void uses Process
@@ -67,7 +66,7 @@ tables = () => {
   other = set(one, "a", 3);
   say(counts(one) + " | " + counts(two) + " | " + counts(other));
   mutable table = two;
-  for (key in ["c", "a", "d", "e", "f", "g"]) { table = set(table, key, length(keys(table))); }
+  table = fold(["c", "a", "d", "e", "f", "g"], table, (found, key) => set(found, key, length(keys(found))));
   say(counts(table) + " | " + counts(two));
 };
 
@@ -134,7 +133,7 @@ leave = () => Stop.stop("left");
 main: () => void uses Process
 main = () => {
   lists();
-  loops();
+  repeats();
   tables();
   strings();
   list = [7];

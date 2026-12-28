@@ -558,8 +558,6 @@ statement = (context, node) => match node {
   ReturnStmt(line, value) then returnStatement(context, line, value)
   IfStmt(line, condition, yes, otherwise) then ifStatement(context, line, condition, yes, otherwise)
   ExprStmt(line, value) then expressionStatement(context, line, value)
-  WhileStmt(line, condition, body) then whileStatement(context, line, condition, body)
-  ForStmt(line, name, items, body) then forStatement(context, line, name, items, body)
   TryStmt(line, tried, clauses, handleLine) then tryStatement(context, line, tried, clauses, handleLine)
 };
 
@@ -848,25 +846,6 @@ elseBlock = (context, line, tested, first, second) => {
     done: second.done && first.done,
     tree: TIf(line, tested, first.tree, TElseBlock(second.tree))
   };
-};
-
-// a loop may run no times, so it never counts as returning
-whileStatement: (Context, integer, Expr, Block) => StmtResult uses {Types, Abort, Store}
-whileStatement = (context, line, condition, body) => {
-  tested = expression(context, condition, Some(booleanType));
-  inside = block(narrowed(context, condition, tested.tree), body);
-  return { context: context, done: false, tree: TWhile(line, tested.tree, inside.tree) };
-};
-
-forStatement: (Context, integer, string, Expr, Block) => StmtResult uses {Types, Abort, Store}
-forStatement = (context, line, name, items, body) => {
-  checked = expression(context, items, None);
-  item = anyVar();
-  if (!unify(widen(checked.found), TCon("List", [ArgumentType(item)]))) {
-    Abort.abort(context.path, line, "for goes through a list");
-  }
-  inside = block(bind(context, line, name, item, false), body);
-  return { context: context, done: false, tree: TFor(line, name, item, checked.tree, inside.tree) };
 };
 
 expressionStatement: (Context, integer, Expr) => StmtResult uses {Types, Abort, Store}
@@ -1222,8 +1201,6 @@ statementAnswer = (one) => match one {
     conditional(resumes(condition), blockAnswer(yes), elseAnswer(otherwise))
   TExprStmt(_, value)     then exprAnswer(value)
   TTry(_, tried, _, _)    then blockAnswer(tried)
-  TWhile(_, _, _)         then Pending
-  TFor(_, _, _, _, _)     then Pending
 };
 
 returned: (boolean) => Answer
@@ -1405,8 +1382,6 @@ endsWell = (context, clauseLine, statements) => {
     TLet(_, _, _, _, _) then { Abort.abort(context.path, clauseLine, notLast); }
     TReturn(_, _) then { Abort.abort(context.path, clauseLine, notLast); }
     TTry(_, _, _, _) then { Abort.abort(context.path, clauseLine, notLast); }
-    TWhile(_, _, _) then { Abort.abort(context.path, clauseLine, notLast); }
-    TFor(_, _, _, _, _) then { Abort.abort(context.path, clauseLine, notLast); }
   };
 };
 
@@ -1433,8 +1408,6 @@ tailStatement = (context, clauseLine, statements, at, isTail) => {
     TExprStmt(_, value) then { tailValue(context, clauseLine, statements, at, value, isTail && isLast); }
     TLet(_, _, _, _, _) then { noResume(context, statements, at); }
     TTry(_, _, _, _) then { noResume(context, statements, at); }
-    TWhile(_, _, _) then { noResume(context, statements, at); }
-    TFor(_, _, _, _, _) then { noResume(context, statements, at); }
   };
 };
 
@@ -1519,8 +1492,6 @@ statementLine = (one) => match one {
   TIf(line, _, _, _)     then line
   TExprStmt(line, _)     then line
   TTry(line, _, _, _)    then line
-  TWhile(line, _, _)     then line
-  TFor(line, _, _, _, _) then line
 };
 
 noResume: (Context, List<TStmt>, integer) => void uses Abort
@@ -1545,8 +1516,6 @@ tailConditional = (context, clauseLine, one, isTail) => match one {
   TReturn(_, _) then {}
   TExprStmt(_, _) then {}
   TTry(_, _, _, _) then {}
-  TWhile(_, _, _) then {}
-  TFor(_, _, _, _, _) then {}
 };
 
 // does this expression call `resume`, outside any lambda?
@@ -1641,8 +1610,6 @@ statementResumes = (one) => match one {
     resumes(condition) || blockResumes(yes) || elseResumes(otherwise)
   TExprStmt(_, value)     then resumes(value)
   TTry(_, tried, clauses, _) then blockResumes(tried)
-  TWhile(_, condition, body)  then resumes(condition) || blockResumes(body)
-  TFor(_, _, _, items, body)  then resumes(items) || blockResumes(body)
 };
 
 elseResumes: (TElse) => boolean

@@ -50,7 +50,7 @@ Run a program with `CTRL_CHECK_MEMORY=1` to have it report how many objects were
 
 ### Last reads and updates in place
 
-A name that holds an object keeps its reference in a stack slot. Every read is first written as a placeholder. When the whole function has been built, `moving` in `lower.ctrl` works out from its jumps which slots are read again, loops included. A read with a later one takes a new reference, and the last read empties the slot, so that the release at the end of the scope finds nothing.
+A name that holds an object keeps its reference in a stack slot. Every read is first written as a placeholder. When the whole function has been built, `moving` in `lower.ctrl` works out from its jumps which slots are read again. A read with a later one takes a new reference, and the last read empties the slot, so that the release at the end of the scope finds nothing.
 
 The runtime's `_owned` functions and `ctrl_string_append` change a part of a list, map or string where it is when its count is one, and copy it otherwise. Which of the two happens cannot be told from inside ctrl. A list built by appending, or a map updated in a loop, is then changed in place. A mutable that a handler shares gives its reference up for `name = set(name, ...)` and `name = [...name, x]`, where nothing else in the expression could read it.
 
