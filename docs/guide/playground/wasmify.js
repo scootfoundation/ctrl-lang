@@ -39,3 +39,7 @@ export function wasmify(ir) {
 // what clang is told, both for the runtime and for a program
 export const clangFlags = ['--target=wasm32-wasip1', '-O1', '-mtail-call', '-Wno-override-module'];
 export const linkFlags = ['-Wl,-z,stack-size=8388608'];
+// For a program's IR. LLVM's optimiser gathers a function's returns into one,
+// after which the WebAssembly backend no longer sees its tail calls, and a
+// browser runs out of stack. Without those passes the calls stay where they are.
+export const irFlags = ['-Xclang', '-disable-llvm-passes'];
