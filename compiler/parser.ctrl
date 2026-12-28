@@ -610,8 +610,8 @@ arms = (done) => {
 arm: () => Arm uses {Cursor, Fail}
 arm = () => {
   line = current().line;
-  if (!(current().kind == "upper" || next("["))) {
-    return failHere("an arm starts with a case or a list pattern");
+  if (!(current().kind == "upper" || next("[") || next("_"))) {
+    return failHere("an arm starts with a case, a list pattern or _");
   }
   found = pattern();
   expect("then");

@@ -1,0 +1,12 @@
+shell module main exports { main };
+
+type Switch = On | Off;
+
+main: () => void
+main = () => {
+  x = match On {
+    On then 1
+    Off then 2
+    _ then 3   // error: this arm can never run
+  };
+};

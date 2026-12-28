@@ -1,0 +1,35 @@
+shell module main exports { main };
+
+import { Process } from module system;
+
+type Colour = Red | Green | Blue | Grey(integer);
+
+name: (Colour) => string
+name = (colour) => match colour {
+  Red then "red"
+  Grey(level) then "grey " + toString(level)
+  _ then "other"
+};
+
+first: (List<string>) => string
+first = (items) => match items {
+  [one, ..._] then one
+  _ then "none"
+};
+
+deep: (Option<Colour>) => string
+deep = (found) => match found {
+  Some(Red) then "red"
+  _ then "not red"
+};
+
+main: () => void uses Process
+main = () => {
+  Process.print(join(map([Red, Green, Blue, Grey(3)], name), ", ") + "\n");
+  Process.print(first(["a"]) + " " + first([]) + "\n");
+  Process.print(deep(Some(Red)) + ", " + deep(Some(Grey(1))) + ", " + deep(None) + "\n");
+  match Green {
+    Red then {}
+    _ then Process.print("statement\n")
+  };
+};
