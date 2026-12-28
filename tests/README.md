@@ -26,7 +26,7 @@ The plan and reference do not say these, so the tests settle them. Each can stil
 1. `Files` and `Process` are imported from `module system`, which is `library/system.ctrl`.
 2. A test folder is the source root, as `src/` is in a project.
 3. `toString` writes a `number` as the shortest text that reads back as the same value, with no `.0` on whole numbers: `3`, `3.5`, `0.30000000000000004`.
-4. A parameter cannot reuse a name that is already bound.
+4. A parameter cannot reuse a local name that is already bound.
 5. A statement may discard a value.
 6. A case with values can be passed as a function, as in `map(list, Box)`.
 7. `sum` works on a list of `integer` or of `number`.

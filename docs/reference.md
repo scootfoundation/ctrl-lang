@@ -112,7 +112,7 @@ sumOfSquares = (a, b) => {
 2. Passing it to a function, or capturing it in a lambda, gives a copy of the current value.
 3. A function that uses `mutable` is still pure from outside, so nothing shows in `uses`.
 4. A clause that touches a `mutable` cannot let `resume` leave the function.
-5. Binding an existing name again without `mutable` is an error, so `x = 5` is never ambiguous.
+5. Binding a local again without `mutable` is an error, so `x = 5` is never ambiguous. A local may hide a name that belongs to the whole module.
 
 ### Holding a value to the end of a block
 
@@ -294,7 +294,7 @@ area = (shape) => match shape {
 };
 ```
 
-Another module imports the names it wants. A union’s cases are names too, so they are exported and imported like anything else: importing `Shape` alone does not bring in `Square`.
+Another module imports the names it wants. A union’s cases are names too, and are exported like anything else. Importing the union brings the cases its module exports, so importing `Shape` also brings `Square`.
 
 ```typescript
 pure module floor exports { main };
@@ -412,7 +412,7 @@ shiftRight = (point) => {
 
 ### Unions
 
-A union lists the cases a value can be. Each case is a constructor and may carry values. `match` is how you find out which one you have.
+A union lists the cases a value can be. Each case is a constructor and may carry values. `match` is how you find out which one you have. Where no case carries values, `==` and `!=` work too.
 
 ```typescript
 pure module tree exports { main };
@@ -1984,7 +1984,7 @@ With LLVM the target is WebAssembly, with JavaScript glue because WebAssembly ca
 | --- | --- |
 | `+` `-` `*` `/` | `number`, `integer`; `+` also joins strings |
 | `%` | `integer` |
-| `==` `!=` | `number`, `boolean`, `string` |
+| `==` `!=` | `number`, `integer`, `boolean`, `string`, and unions whose cases carry no values |
 | `<` `<=` `>` `>=` | `number` |
 | `&&` `\|\|` `!` | `boolean` |
 

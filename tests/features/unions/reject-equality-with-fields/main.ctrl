@@ -1,0 +1,9 @@
+shell module main exports { main };
+
+type Box = Empty | Full(integer);
+
+main: () => void
+main = () => { f(Empty); };
+
+f: (Box) => boolean
+f = (box) => box == Empty;   // error: == needs integer, number, boolean or string

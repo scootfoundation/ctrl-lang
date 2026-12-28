@@ -1,0 +1,10 @@
+pure module colours exports { Colour, Red, Green, Blue, next };
+
+type Colour = Red | Green | Blue;
+
+next: (Colour) => Colour
+next = (colour) => match colour {
+  Red   then Green
+  Green then Blue
+  Blue  then Red
+};

@@ -65,15 +65,10 @@ class Body:
         return None
 
     def bind(self, line, name, type_, mutable=False):
-        if self.find(name) or self.is_taken(name):
+        if self.find(name):
             self.fail(line, f"{name} is already bound")
         self.locals[-1][name] = found = Local(name, type_, mutable, self.depth)
         return found
-
-    def is_taken(self, name):
-        """A module-level name, which a local cannot reuse."""
-        found = self.scope.values.get(name)
-        return found is not None and not found.id.startswith("prelude.")
 
     def require(self, line, effects):
         for effect in sorted(effects):
@@ -91,10 +86,12 @@ class Checker:
     def __init__(self, modules):
         self.modules = modules
         self.scopes = {}
+        self.unions = {}
 
     def run(self):
         for module in self.modules:
             scope = self.scopes[module.name] = declare(module, self.scopes)
+            self.unions.update({info.id: info for info in scope.own["types"].values() if info.cases})
             for info in scope.own["values"].values():
                 self.check_value(info)
         main = self.scopes["main"]
@@ -220,7 +217,7 @@ class Checker:
             self.expr(body, node.value, existing.type)
             node.assigns = True
             return
-        if existing or body.is_taken(node.name):
+        if existing:
             body.fail(node.line, f"{node.name} is already bound")
         found = self.expr(body, node.value)
         if t.is_never(found):
@@ -712,15 +709,22 @@ class Checker:
             allowed = frozenset({"integer"})
         else:
             allowed = t.NUMERIC
-        operand = body.var(allowed)
         found = self.expr(body, node.left)
-        if not t.unify(operand, found):
+        plain = op in ("==", "!=") and self.plain_union(found)
+        operand = found if plain else body.var(allowed)
+        if not plain and not t.unify(operand, found):
             names = sorted(allowed)
             what = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " or " + names[-1]
             body.fail(node.line, f"{op} needs {what}")
         self.expr(body, node.right, operand)
         node.operand = operand
         return t.BOOLEAN if op in ("==", "!=", "<", "<=", ">", ">=") else operand
+
+    def plain_union(self, type_):
+        """A union in which no case has fields, whose values can be compared."""
+        found = t.prune(type_)
+        info = self.unions.get(found.name) if isinstance(found, t.TCon) else None
+        return info is not None and not any(case.fields for case in info.cases)
 
     def expr_Unary(self, body, node, expected):
         if node.op == "!":

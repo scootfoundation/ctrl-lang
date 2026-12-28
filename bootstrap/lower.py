@@ -674,6 +674,8 @@ class Function:
         left = self.expr(node.left)
         right = self.expr(node.right)
         kind = type_name(node.operand)
+        if "." in kind:  # a union without fields: the tags say which case
+            left, right = self.load(left), self.load(right)
         if kind == "string":
             if op == "+":
                 return self.runtime("ctrl_string_concat", left, right)
