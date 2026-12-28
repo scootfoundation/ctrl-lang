@@ -40,6 +40,8 @@ main = () => {
     };
     on Page.fetch do (tag, url) => resume();
     on Page.keep do (name, text) => resume();
+    on Page.address do () => resume("");
+    on Page.go do (address) => resume();
     on Page.kept do (name) => resume(None);
   }
 };

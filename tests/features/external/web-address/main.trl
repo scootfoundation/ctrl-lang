@@ -1,0 +1,37 @@
+shell module main exports main;
+
+// An app with addresses, driven by events of the test's own.
+
+import Process from shell module standard/system;
+import Page from shell module standard/browser;
+import runWithAddresses from shell module web/app;
+import start, update, view, Opened from pure module site;
+
+main: () => void uses Process
+main = () => {
+  // a link, the back button, and a button that goes somewhere itself
+  mutable waiting = [["moved", "dracula"], ["moved", ""], ["click", "0", ""], ["moved", "emma"]];
+  try {
+    runWithAddresses(start, Opened, view, update);
+  } handle {
+    on Page.put do (html) => {
+      Process.print(html + "\n");
+      return resume();
+    };
+    on Page.wait do () => {
+      match waiting {
+        [] then { Process.exit(0); }
+        [first, ...rest] then { waiting = rest; return resume(first); }
+      };
+    };
+    // the app opens at a link to a book
+    on Page.address do () => resume("emma");
+    on Page.go do (address) => {
+      Process.print("go " + address + "\n");
+      return resume();
+    };
+    on Page.fetch do (tag, url) => resume();
+    on Page.keep do (name, text) => resume();
+    on Page.kept do (name) => resume(None);
+  }
+};

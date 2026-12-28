@@ -177,7 +177,7 @@ runtimeNames = [
   "trellis_list_sum_integer/1", "trellis_list_sum_number/1",
   "trellis_map_get/3", "trellis_map_insert/5", "trellis_map_remove/3", "trellis_map_keys/1",
   "trellis_files_read/1", "trellis_files_write/2", "trellis_process_arguments/0",
-  "trellis_page_put/1", "trellis_page_wait/0", "trellis_page_fetch/2", "trellis_page_keep/2", "trellis_page_kept/1",
+  "trellis_page_put/1", "trellis_page_wait/0", "trellis_page_fetch/2", "trellis_page_keep/2", "trellis_page_kept/1", "trellis_page_address/0", "trellis_page_go/1",
   "trellis_process_print/1",
   "trellis_crypto_digest/1", "trellis_crypto_mac/2", "trellis_crypto_derive/3", "trellis_crypto_equals/2",
   "trellis_random_between/2", "trellis_random_hex/1", "trellis_clock_now/0", "trellis_clock_ticks/0", "trellis_clock_sleep/1", "trellis_process_exit/1", "trellis_fiber_new/0", "trellis_fiber_id/1",

@@ -16,7 +16,7 @@ For an app, use the [web UI library](ui.md), where events are values of your own
 ```typescript
 shell module main exports main;
 
-import Page, show, next, Clicked, Changed, Received from shell module standard/browser;
+import Page, show, next, Clicked, Changed, Received, Moved from shell module standard/browser;
 import Html, Text, Element, Attr, OnClick from pure module standard/html;
 import toString from pure module standard/number;
 
@@ -30,6 +30,7 @@ loop = (count) => {
     Clicked(name) then step(count, name)
     Changed(name, text) then count
     Received(tag, reply) then count
+    Moved(address) then count
   };
   return loop(changed);
 };
@@ -60,15 +61,19 @@ A page is plain data: `Text(words)`, or `Element(tag, attributes, children)`. An
 
 ## The standard/browser module
 
-`import Page, Event, Clicked, Changed, Received, show, next from shell module standard/browser;` in a `shell` module.
+`import Page, Event, Clicked, Changed, Received, Moved, show, next from shell module standard/browser;` in a `shell` module.
 
 | Name | What it does |
 | --- | --- |
 | `show(page)` | Puts the page on screen. Elements that stay are kept, so typing is not interrupted. |
-| `next()` | Waits, then gives `Clicked(name)`, `Changed(name, text)` for typing, or `Received(tag, reply)` |
+| `next()` | Waits, then gives `Clicked(name)`, `Changed(name, text)` for typing, `Received(tag, reply)`, or `Moved(address)` |
 | `Page.fetch(tag, url)` | Starts a request. The reply arrives later through `next`, with `None` if it failed. |
 | `Page.keep(name, text)` | Keeps text in the browser |
 | `Page.kept(name)` | What was kept, or `None` |
+| `Page.address()` | The address: what comes after the `#` in the browser's, or `""` |
+| `Page.go(address)` | Changes the address. `Moved` follows, unless it was already there. |
+
+A link to `#books` changes the address too, and so does the back button.
 
 Submitting a form never loads another page. The [web UI library](ui.md) also reports forms, keys and checkboxes.
 

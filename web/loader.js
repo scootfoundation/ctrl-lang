@@ -45,6 +45,16 @@ app.addEventListener('keydown', event => {
   happened('input', target.dataset.keys, event.key);
 });
 
+// The address is what comes after the `#`, so that any server can serve every
+// one of them. Links to `#…`, the back button and `Page.go` all change it.
+function address() {
+  // a `%` that stands for itself must not stop the rest being read
+  return location.hash.slice(1).replace(/(%[0-9a-f]{2})+/gi, run => {
+    try { return decodeURIComponent(run); } catch { return run; }
+  });
+}
+addEventListener('hashchange', () => happened('moved', address(), ''));
+
 // Change what is on the page into what is wanted, keeping the elements that
 // stay, so that typing is not interrupted. An element with `data-key` is matched
 // by its key, and everything else by its place among the rest.
@@ -153,6 +163,8 @@ const page = {
     give([found]);
     return 1;
   },
+  address() { give([address()]); },
+  go(at, length) { location.hash = encodeURI(text(at, length)); },
 };
 
 async function start() {

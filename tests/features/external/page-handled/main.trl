@@ -1,7 +1,7 @@
 shell module main exports main;
 
 import Process from shell module standard/system;
-import Page, next, show, Clicked, Changed, Received from shell module standard/browser;
+import Page, next, show, Clicked, Changed, Received, Moved from shell module standard/browser;
 import Text from pure module standard/html;
 
 main: () => void uses Process
@@ -24,6 +24,8 @@ main = () => {
     };
     on Page.fetch do (tag, url) => resume();
     on Page.keep do (name, text) => resume();
+    on Page.address do () => resume("");
+    on Page.go do (address) => resume();
     on Page.kept do (name) => resume(None);
   }
 };
@@ -35,6 +37,7 @@ report = (left) => {
     Clicked(name) then "clicked " + name
     Changed(name, text) then name + " is " + text
     Received(tag, reply) then tag + " " + replied(reply)
+    Moved(address) then "moved to " + address
   };
   Process.print(line + "\n");
   return report(left - 1);
