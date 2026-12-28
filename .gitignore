@@ -2,3 +2,4 @@ __pycache__/
 /build/
 *.ll
 !/seed/ctrlc.ll
+node_modules/

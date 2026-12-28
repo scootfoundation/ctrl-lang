@@ -2,4 +2,5 @@
 
 - `docs/guide/` is the public site, published by `.github/workflows/pages.yml`. It describes the language as it works today. Any change to what the compiler accepts or does must update it in the same pull request, including `limits.md`.
 - `python3 tools/check_docs.py` compiles and runs every example on the site. Run it with `tools/run_tests.py`, `tools/check_grammar.py` and `tools/check_tests.py`.
+- `docs/guide/playground.html` runs ctrl in the browser. `tools/playground/build.mjs` builds what it loads and runs the site's examples that way; `playground/wasmify.js` depends on the form of the IR the compiler writes.
 - The compiler in `compiler/` builds from `seed/ctrlc.ll`; see `docs/compiler.md` before using a new language feature in it.

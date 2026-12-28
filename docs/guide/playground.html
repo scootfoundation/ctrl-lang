@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ctrl playground</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body { font: 16px/1.5 system-ui, sans-serif; max-width: 60rem; margin: 0 auto; padding: 1rem; }
+    textarea, pre { font: 14px/1.45 ui-monospace, monospace; width: 100%; box-sizing: border-box;
+      border: 1px solid #8886; border-radius: 6px; padding: 0.75rem; }
+    textarea { height: 55vh; resize: vertical; tab-size: 2; }
+    pre { min-height: 6rem; max-height: 40vh; overflow: auto; white-space: pre-wrap; }
+    .bar { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin: 0.5rem 0; }
+    button, select { font: inherit; padding: 0.25rem 0.9rem; }
+  </style>
+</head>
+<body>
+  <p><a href="index.html">ctrl</a></p>
+  <h1>Playground</h1>
+  <p>Write a <code>main</code> module, then compile and run it in your browser. Nothing is sent anywhere.
+     The first run downloads the compiler, about 25 MB.
+     <code>pause</code>, keeping <code>resume</code> and working after it do not run here yet.</p>
+  <div class="bar">
+    <button id="run">Run</button>
+    <button id="stop" disabled>Stop</button>
+    <select id="example" aria-label="Example"><option value="">Examples…</option></select>
+    <span id="status" role="status"></span>
+  </div>
+  <textarea id="source" spellcheck="false" autocomplete="off" aria-label="Source"></textarea>
+  <h2>Output</h2>
+  <pre id="output"></pre>
+  <script type="module" src="playground/page.js"></script>
+</body>
+</html>
