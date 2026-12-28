@@ -134,6 +134,11 @@ button.knob:empty::after { content: attr(data-add); }
   .columns .prose, .columns .stage { display: block; min-width: 0; }
   .columns .prose > p { margin: 0.75rem 0; }
   .columns :is(.prose, .stage) > :first-child { margin-top: 0; }
+  /* what a section shows is framed as a plate, with a double rule */
+  .columns .stage, .columns > .demo { --paper: #fafbf7; background: var(--paper); border: 1px solid var(--ink); outline: 1px solid var(--ink); outline-offset: 4px; padding: 1rem 1.5rem 1.25rem; }
+  .columns .stage > :is(.file, div.highlighter-rouge):first-child { margin-top: 0; border-top: 0; }
+  .columns .stage > :last-child { margin-bottom: 0; }
+  .columns .stage:empty { display: none; }
 }
 
 /* ---- editing: see-through text over the same text in colour */

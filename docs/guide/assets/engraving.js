@@ -7,7 +7,8 @@
 // only for what does not compile.
 
 export const INK = '#18261d', RED = '#b92a19';
-const PAPER = '#f1f4ee', PEAR = '#ecd976';
+let PAPER = '#f1f4ee';   // of whatever the canvas being painted lies on
+const PEAR = '#ecd976';
 const NAMES = 'italic 17px Playfair', CODE = '13px "Spline Sans Mono"';
 const TURN = Math.PI * 2;
 
@@ -382,6 +383,7 @@ export function plate(canvas, draw) {
   let wide = 0, high = 0;
   const paint = () => {
     if (!wide) return;
+    PAPER = getComputedStyle(canvas).getPropertyValue('--paper').trim() || PAPER;
     c.setTransform(canvas.width / wide, 0, 0, canvas.height / high, 0, 0);
     c.clearRect(0, 0, wide, high);
     c.lineCap = c.lineJoin = 'round';
