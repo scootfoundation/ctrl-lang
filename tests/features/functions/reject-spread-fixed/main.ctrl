@@ -1,0 +1,9 @@
+shell module main exports { main };
+
+f: (integer) => void
+f = (a) => {};
+
+main: () => void
+main = () => {
+  f(...[1]);   // error: ... here is only for a variadic function
+};

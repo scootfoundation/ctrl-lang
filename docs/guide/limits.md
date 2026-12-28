@@ -7,8 +7,7 @@ The compiler accepts a [subset](https://github.com/scootfoundation/ctrl-lang/blo
 ## Not built yet
 
 - Type parameters on effects and operations, and `Pointer` and `Reference`
-- Bounded integers, variadic functions and string templates
-- A lambda parameter without parentheses, as in `x => x`
+- Bounded integers and string templates
 - `where`, `is`, `decode`, `trusted` and `onRelease`
 - `check` and model modules, and native code
 

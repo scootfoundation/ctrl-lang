@@ -9,7 +9,7 @@ shell module world exports {
 import { union, sortedNames, plural, number } from module util;
 import { Type, Effects, Field, Argument } from module shapes;
 import {
-  Types, integerType, numberType, booleanType, stringType, voidType, neverType, listOf, noEffects, onlyPassed, onlyHeld, typeName, isNever, allEffects, substitute, keyNames, onceOf, isArrow
+  Types, integerType, numberType, booleanType, stringType, voidType, neverType, listOf, noEffects, onlyPassed, onlyHeld, typeName, isNever, allEffects, substitute, keyNames, onceOf, isArrow, restOf
 } from module types;
 import {
   Name, TypeExpr, FieldType, Expr, Decl, TypeBody, CaseDecl, Operation, Import, Module, Node
@@ -115,6 +115,7 @@ isLambda = (expr) => match expr {
     BoolLit(_) then false
     VarRef(_) then false
     ResumeRef then false
+    SpreadArg(_) then false
     Construct(_, _) then false
     Perform(_, _, _) then false
     CallExpr(_, _) then false
@@ -250,8 +251,23 @@ givenOnce = (scope, line, names, name) => {
 resolveFunction: (World, Scope, List<TypeExpr>, TypeExpr, List<Name>, Map<string, Parameter>, List<string>) => Type uses {Types, Abort}
 resolveFunction = (world, scope, takes, result, used, params, busy) => {
   effects = resolveUses(world, scope, used, params, noEffects);
+  restOnlyLast(scope, takes, 0);
   resolved = map(takes, (one) => resolve(world, scope, one, params, busy));
   return TFun(resolved, resolve(world, scope, result, params, busy), effects);
+};
+
+// only the last parameter can take any number of values
+restOnlyLast: (Scope, List<TypeExpr>, integer) => void uses Abort
+restOnlyLast = (scope, takes, at) => {
+  if (at >= length(takes) - 1) { return; }
+  match takes[at] {
+    TypeName(line, name, _) then {
+      if (name == "...") { Abort.abort(scope.path, line, "only the last parameter can be written with ..."); }
+    }
+    TypeFunction(_, _, _, _) then {}
+    TypeRecord(_, _) then {}
+  };
+  restOnlyLast(scope, takes, at + 1);
 };
 
 resolveUses: (World, Scope, List<Name>, Map<string, Parameter>, Effects) => Effects uses Abort
@@ -292,6 +308,9 @@ resolveName = (world, scope, line, name, args, params, busy) => {
   if (name == "string") { return stringType; }
   if (name == "void") { return voidType; }
   if (name == "never") { return neverType; }
+  if (name == "...") {
+    return restOf(resolve(world, scope, args[0], params, busy));
+  }
   if (name == "once") {
     inner = resolve(world, scope, args[0], params, busy);
     if (!isArrow(inner)) { Abort.abort(scope.path, line, "once is written before a function type"); }

@@ -6,7 +6,7 @@ import { Problem, Result } from module errors;
 import { Token, tokenize } from module lexer;
 import {
   Name, TypeExpr, TypeName, TypeFunction, TypeRecord, FieldType,
-  Expr, Node, IntLit, NumLit, StrLit, BoolLit, VarRef, ResumeRef, Construct, Perform,
+  Expr, Node, IntLit, NumLit, StrLit, BoolLit, VarRef, ResumeRef, SpreadArg, Construct, Perform,
   CallExpr, FieldExpr, IndexExpr, RecordExpr, ListExpr, LambdaExpr, MatchExpr, BinaryExpr,
   UnaryExpr, FieldValue, Item, Body, ExprBody, BlockBody, Block, Arm,
   Stmt, LetStmt, ReturnStmt, IfStmt, ExprStmt, TryStmt, Else, NoElse, ElseIf, ElseBlock, Clause,
@@ -126,6 +126,21 @@ separatedFrom = (one, close, done) => {
   return done;
 };
 
+// a call may spread a list into a variadic function
+callArguments: () => List<Expr> uses {Cursor, Fail}
+callArguments = () => {
+  expect("(");
+  if (take(")")) { return []; }
+  return separated(callArgument, ")");
+};
+
+callArgument: () => Expr uses {Cursor, Fail}
+callArgument = () => {
+  line = current().line;
+  if (take("...")) { return Expr(line, SpreadArg(expression())); }
+  return expression();
+};
+
 arguments: () => List<Expr> uses {Cursor, Fail}
 arguments = () => {
   expect("(");
@@ -147,7 +162,11 @@ followedByArrow = (ahead, depth) => {
 };
 
 opensLambda: () => boolean uses Cursor
-opensLambda = () => next("(") && followedByArrow(0, 0);
+opensLambda = () => next("(") && followedByArrow(0, 0) || bareLambda();
+
+// a lambda of one argument, written without brackets
+bareLambda: () => boolean uses Cursor
+bareLambda = () => Cursor.peek(0).kind == "lower" && matches(Cursor.peek(1), "=>");
 
 opensRecord: () => boolean uses Cursor
 opensRecord = () => {
@@ -333,7 +352,7 @@ typeExpression = () => {
     if (!followedByArrow(0, 0)) { return plainType(); }
     Cursor.advance();
     if (take(")")) { return functionType(line, []); }
-    return functionType(line, separated(typeExpression, ")"));
+    return functionType(line, separated(parameterType, ")"));
   }
   named = plainType();
   return match named {
@@ -341,6 +360,13 @@ typeExpression = () => {
     TypeFunction(_, _, _, _) then named
     TypeRecord(_, _)         then named
   };
+};
+
+parameterType: () => TypeExpr uses {Cursor, Fail}
+parameterType = () => {
+  line = current().line;
+  if (take("...")) { return TypeName(line, "...", [typeExpression()]); }
+  return typeExpression();
 };
 
 afterNamed: (integer, TypeExpr) => TypeExpr uses {Cursor, Fail}
@@ -511,17 +537,30 @@ expression = () => {
 
 lambda: () => Expr uses {Cursor, Fail}
 lambda = () => {
-  line = expect("(").line;
-  params = parameterNames();
+  line = current().line;
+  params = lambdaParameters();
   expect("=>");
   if (opensBlock()) { return Expr(line, LambdaExpr(params, BlockBody(body()))); }
   return Expr(line, LambdaExpr(params, ExprBody(expression())));
 };
 
+lambdaParameters: () => List<string> uses {Cursor, Fail}
+lambdaParameters = () => {
+  if (bareLambda()) { return [lower()]; }
+  expect("(");
+  return parameterNames();
+};
+
 parameterNames: () => List<string> uses {Cursor, Fail}
 parameterNames = () => {
   if (take(")")) { return []; }
-  return separated(lower, ")");
+  return separated(parameterName, ")");
+};
+
+parameterName: () => string uses {Cursor, Fail}
+parameterName = () => {
+  if (take("...")) { return "..." + lower(); }
+  return lower();
 };
 
 matchExpression: () => Expr uses {Cursor, Fail}
@@ -672,7 +711,7 @@ postfix = (value) => {
     return postfix(found);
   }
   if (next("(")) {
-    called = Expr(token.line, CallExpr(value, arguments()));
+    called = Expr(token.line, CallExpr(value, callArguments()));
     return postfix(called);
   }
   if (token.kind == "index") {

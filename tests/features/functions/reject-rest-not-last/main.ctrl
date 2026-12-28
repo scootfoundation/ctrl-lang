@@ -1,0 +1,7 @@
+shell module main exports { main };
+
+f: (...integer, string) => void   // error: only the last parameter can be written with ...
+f = (...a, b) => {};
+
+main: () => void
+main = () => {};

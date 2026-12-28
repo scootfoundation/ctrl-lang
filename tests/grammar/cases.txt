@@ -74,7 +74,7 @@ Type | (A => B uses E, A) => B uses {E, Log}
 Type | (number) => (number => number)
 Type | Map<string, List<List<integer>>>
 Type ! (number) => number => number
-Type ! (...number) => number
+Type | (...number) => number
 Type ! Integer<0, 5>
 Type ! (number)
 

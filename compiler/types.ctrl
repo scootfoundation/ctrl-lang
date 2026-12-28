@@ -19,6 +19,8 @@ shell module types exports {
   isNamed,
   allEffects,
   onceOf,
+  restOf,
+  restItem,
   isOnce,
   isArrow,
   unonce,
@@ -171,6 +173,29 @@ isNamed = (kind, name) => typeName(kind) == name;
 // a function type that may be called at most one time
 onceOf: (Type) => Type
 onceOf = (function) => TCon("once", [ArgumentType(function)]);
+
+// the type of a last parameter that takes any number of values
+restOf: (Type) => Type
+restOf = (item) => TCon("...", [ArgumentType(item)]);
+
+// what each of those values is, if this is such a parameter
+restItem: (Type) => Option<Type> uses Types
+restItem = (kind) => match prune(kind) {
+  TCon(name, args) then firstType(name == "...", args)
+  TVar(_) then None
+  TRigid(_) then None
+  TFun(_, _, _) then None
+  TRecord(_) then None
+};
+
+firstType: (boolean, List<Argument>) => Option<Type>
+firstType = (wanted, args) => {
+  if (!wanted) { return None; }
+  return match args[0] {
+    ArgumentType(kind) then Some(kind)
+    ArgumentEffects(_) then None
+  };
+};
 
 isOnce: (Type) => boolean uses Types
 isOnce = (kind) => isNamed(kind, "once");
@@ -479,6 +504,7 @@ show = (kind) => {
 
 showNamed: (string, List<Argument>) => string uses Types
 showNamed = (name, args) => {
+  if (name == "...") { return "..." + join(map(typeArguments(args, []), show), ""); }
   if (name == "once") { return "once " + join(map(typeArguments(args, []), show), ""); }
   return shortName(name) + showArguments(typeArguments(args, []));
 };
