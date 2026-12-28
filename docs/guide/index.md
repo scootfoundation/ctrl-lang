@@ -12,11 +12,11 @@ In the drawings on this site, the trellis is the code you wrote and the plant is
 
 The tour has [the source](tour.html#ask-and-be-answered), with values you can change.
 
-## Play it
+## A booking that undoes itself
 
-This game is written in Trellis and compiled to WebAssembly. Use the buttons, or click the game and use the arrow keys. The code beside it is all of it: walking into a wall performs `Wall.bump`, and the handler leaves you where you were.
+Make any desk full and book the trip. `trip` books a flight, a hotel and a car, and says nothing about undoing: its handler remembers what it holds, and cancels it if a desk turns out to be full. **Only plan it** runs the same `trip` with a handler that books nothing. This page is written in Trellis, compiled to WebAssembly, and the code beside it is all of it.
 
-<div class="demo" data-app="maze"></div>
+<div class="demo" data-app="booking"></div>
 
 ## Pages
 

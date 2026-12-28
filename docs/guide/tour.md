@@ -308,8 +308,8 @@ More on [modules](modules.html).
 
 ## 9. Out in the open
 
-All of this builds real programs. This game is written in Trellis and compiled to WebAssembly. Use the buttons, or click the game and use the arrow keys. Walking into a wall performs `Wall.bump`, and the handler leaves you where you were.
+Here it all is in one real program, written in Trellis and compiled to WebAssembly. The car desk is full: book the trip, and watch what stop 4 showed put to work, cancelling what it already holds. `trip` itself is three lines that know nothing about it. **Only plan it** is stop 5: the same code, with a handler that books nothing.
 
-<div class="demo" data-app="maze"></div>
+<div class="demo" data-app="booking"></div>
 
 That is the walk. Write something of your own in the [playground](playground.html), or [build Trellis](index.html#try-it) and grow it at home.
