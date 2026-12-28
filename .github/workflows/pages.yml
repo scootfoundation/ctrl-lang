@@ -36,7 +36,7 @@ jobs:
           ./trellis --web examples/books _site/books
           # the front page's demo, shown beside the source it was built from
           ./trellis --web examples/booking _site/booking
-          cp examples/booking/screen.trl _site/booking/
+          cp examples/booking/*.trl _site/booking/
       - uses: actions/upload-pages-artifact@v5
 
   deploy:

@@ -119,10 +119,6 @@ button.knob:empty::after { content: attr(data-add); }
 .columns .prose, .columns .stage { display: contents; }
 @media (min-width: 75rem) {
   main.columns { max-width: 100rem; }
-  /* the introduction has nothing to show beside it, so it sits in the middle */
-  .columns > :not(.row) { max-width: 44rem; margin-inline: auto; text-align: center; }
-  .columns > .actions { justify-content: center; }
-  .columns > ul:not(.row) { width: fit-content; text-align: left; }
   .columns .row { display: grid; grid-template-columns: minmax(18rem, 2fr) minmax(0, 3fr); gap: 3rem; align-items: start; margin-top: 4.5rem; }
   .columns .row.minor { margin-top: 2.5rem; }
   .columns .prose, .columns .stage { display: block; min-width: 0; }
@@ -145,10 +141,15 @@ button.knob:empty::after { content: attr(data-add); }
 
 /* ---- a program running beside its source */
 
-.demo { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(19rem, 100%), 1fr)); gap: 1.5rem; margin: 1.25rem 0 2rem; }
-.demo-code { height: 29rem; overflow: auto; border-block: 1px solid var(--ink); }
+.demo { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr)); gap: 1.5rem; margin: 1.5rem 0 2rem; }
+.demo-source { display: flex; flex-direction: column; min-width: 0; height: 36rem; }
+.demo-tabs { display: flex; flex-wrap: wrap; gap: 1.3rem; }
+.demo-tabs button { padding: 0.15rem 0; font: 13.5px/1.6 var(--mono); color: var(--soft); border: 0; border-bottom: 2px solid transparent; }
+.demo-tabs button:hover { color: var(--ink); background: none; }
+.demo-tabs button[aria-pressed="true"] { color: var(--ink); border-color: var(--ink); }
+.demo-code { flex: 1; overflow: auto; border-block: 1px solid var(--ink); }
 .demo-code pre { overflow: visible; width: max-content; font-size: 12.5px; }
-.demo iframe { width: 100%; height: 29rem; border: 0; border-block: 1px solid var(--ink); }
+.demo iframe { width: 100%; height: 36rem; border: 0; border-block: 1px solid var(--ink); }
 
 @media (max-width: 60rem) {
   body { font-size: 17px; }

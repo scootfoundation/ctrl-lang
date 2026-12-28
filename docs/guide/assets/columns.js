@@ -8,7 +8,9 @@ const make = className => Object.assign(document.createElement('div'), { classNa
 const main = document.querySelector('main');
 let prose, stage, at;
 for (const node of [...main.children]) {
-  if (node.matches('h2, h3')) {
+  // a wide section keeps the whole width
+  if (node.matches('.wide')) prose = undefined;
+  else if (node.matches('h2, h3')) {
     const row = make(node.matches('h2') ? 'row' : 'row minor');
     node.before(row);
     prose = make('prose');
