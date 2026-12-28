@@ -209,6 +209,12 @@ static void abandon(value v);
 static void release_task(value v);
 
 static __attribute__((noinline)) void drop_last(value v) {
+    header *first = HEADER(v);
+    // a record of plain words holds nothing else to let go of
+    if (first->info == BLOCK && first->count == 1) {
+        release(first);
+        return;
+    }
     lose(v);
     while (pending_length) {
         value next = pending[--pending_length];
