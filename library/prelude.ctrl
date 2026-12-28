@@ -1,6 +1,10 @@
-pure module prelude exports { map, filter, fold, all };
+pure module prelude exports {
+  map, filter, fold, all, find, split, replace, startsWith, endsWith, trim, toLower, toUpper,
+  parseInteger
+};
 
-// The list operations that take a function. Every module can use them without
+// The list operations that take a function, and functions on text. Every
+// module can use them without
 // an import. They are written in ctrl so that effects pass through them.
 
 map<A, B, E>: (List<A>, A => B uses E) => List<B> uses E
@@ -42,4 +46,119 @@ allFrom = (list, test, index) => {
   if (index == length(list)) { return true; }
   if (!test(list[index])) { return false; }
   return allFrom(list, test, index + 1);
+};
+
+// Text. Positions and lengths count bytes, and only the letters a to z have a
+// case.
+
+find: (string, string) => Option<integer>
+find = (text, part) => findFrom(text, part, 0);
+
+split: (string, string) => List<string>
+split = (text, separator) => {
+  if (separator == "") { return [text]; }
+  return splitFrom(text, separator, 0, []);
+};
+
+replace: (string, string, string) => string
+replace = (text, part, other) => join(split(text, part), other);
+
+startsWith: (string, string) => boolean
+startsWith = (text, part) => length(part) <= length(text) && matchesAt(text, part, 0, 0);
+
+endsWith: (string, string) => boolean
+endsWith = (text, part) =>
+  length(part) <= length(text) && matchesAt(text, part, length(text) - length(part), 0);
+
+trim: (string) => string
+trim = (text) => {
+  start = firstInked(text, 0);
+  return slice(text, start, endOfInk(text, start, length(text)));
+};
+
+toLower: (string) => string
+toLower = (text) => recased(text, 65, "abcdefghijklmnopqrstuvwxyz", 0, 0, []);
+
+toUpper: (string) => string
+toUpper = (text) => recased(text, 97, "ABCDEFGHIJKLMNOPQRSTUVWXYZ", 0, 0, []);
+
+parseInteger: (string) => Option<integer>
+parseInteger = (text) => {
+  start = signLength(text);
+  if (start == length(text)) { return None; }
+  return signed(digitsFrom(text, start, 0), start == 1);
+};
+
+matchesAt: (string, string, integer, integer) => boolean
+matchesAt = (text, part, at, done) => {
+  if (done == length(part)) { return true; }
+  if (byteAt(text, at + done) != byteAt(part, done)) { return false; }
+  return matchesAt(text, part, at, done + 1);
+};
+
+findFrom: (string, string, integer) => Option<integer>
+findFrom = (text, part, at) => {
+  if (at > length(text) - length(part)) { return None; }
+  if (matchesAt(text, part, at, 0)) { return Some(at); }
+  return findFrom(text, part, at + 1);
+};
+
+splitFrom: (string, string, integer, List<string>) => List<string>
+splitFrom = (text, separator, start, done) => match findFrom(text, separator, start) {
+  None then [...done, slice(text, start, length(text))]
+  Some(at) then splitFrom(text, separator, at + length(separator), [...done, slice(text, start, at)])
+};
+
+isSpace: (integer) => boolean
+isSpace = (byte) => byte == 32 || byte == 9 || byte == 10 || byte == 13;
+
+firstInked: (string, integer) => integer
+firstInked = (text, at) => {
+  if (at < length(text) && isSpace(byteAt(text, at))) { return firstInked(text, at + 1); }
+  return at;
+};
+
+endOfInk: (string, integer, integer) => integer
+endOfInk = (text, start, end) => {
+  if (end > start && isSpace(byteAt(text, end - 1))) { return endOfInk(text, start, end - 1); }
+  return end;
+};
+
+// `first` is the byte of the letter that becomes the first of `letters`
+recased: (string, integer, string, integer, integer, List<string>) => string
+recased = (text, first, letters, at, kept, done) => {
+  if (at == length(text)) { return join([...done, slice(text, kept, at)], ""); }
+  place = byteAt(text, at) - first;
+  if (place < 0 || place > 25) { return recased(text, first, letters, at + 1, kept, done); }
+  added = [...done, slice(text, kept, at), slice(letters, place, place + 1)];
+  return recased(text, first, letters, at + 1, at + 1, added);
+};
+
+signLength: (string) => integer
+signLength = (text) => {
+  if (length(text) > 0 && byteAt(text, 0) == 45) { return 1; }
+  return 0;
+};
+
+// the digits are added up below zero, where there is room for one more number
+digitsFrom: (string, integer, integer) => Option<integer>
+digitsFrom = (text, at, done) => {
+  if (at == length(text)) { return Some(done); }
+  digit = byteAt(text, at) - 48;
+  if (digit < 0 || digit > 9) { return None; }
+  if (done < -922337203685477580 || done == -922337203685477580 && digit > 8) { return None; }
+  return digitsFrom(text, at + 1, done * 10 - digit);
+};
+
+signed: (Option<integer>, boolean) => Option<integer>
+signed = (found, isNegative) => match found {
+  None then None
+  Some(below) then unsigned(below, isNegative)
+};
+
+unsigned: (integer, boolean) => Option<integer>
+unsigned = (below, isNegative) => {
+  if (isNegative) { return Some(below); }
+  if (below < -9223372036854775807) { return None; }
+  return Some(-below);
 };

@@ -1,0 +1,26 @@
+shell module main exports { main };
+
+import { Process } from module system;
+
+shown: (List<string>) => string
+shown = (parts) => `[${join(parts, "|")}]`;
+
+at: (Option<integer>) => string
+at = (found) => match found {
+  Some(n) then `${n}`
+  None then "none"
+};
+
+main: () => void uses Process
+main = () => {
+  for (parts in [split("a,b,,c,", ","), split("", ","), split("abc", ""), split("a::b", "::")]) {
+    Process.print(shown(parts) + `${length(parts)} `);
+  }
+  Process.print(`\n${at(find("banana", "na"))} ${at(find("banana", "x"))} ${at(find("ab", ""))} ${at(find("a", "ab"))}\n`);
+  Process.print(`${replace("banana", "na", "NA")} ${startsWith("banana", "ban")} ${startsWith("ba", "ban")} ${endsWith("banana", "ana")} ${endsWith("a", "ana")}\n`);
+  Process.print(`[${trim("  \t x y \n")}] [${trim("   ")}] [${trim("")}]\n`);
+  Process.print(`${toLower("Héllo, World 42!")} ${toUpper("Héllo, World 42!")} [${toLower("")}]\n`);
+  numbers = ["0", "42", "-7", "007", "9223372036854775807", "-9223372036854775808",
+    "9223372036854775808", "-9223372036854775809", "", "-", "+1", " 1", "1.5", "12a"];
+  for (text in numbers) { Process.print(at(parseInteger(text)) + " "); }
+};

@@ -1,0 +1,8 @@
+shell module main exports { main };
+
+type Shape = Square | Round;
+
+main: () => void
+main = () => {
+  x = encode([Square]);   // error: JSON cannot hold a union yet
+};

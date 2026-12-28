@@ -1,0 +1,4 @@
+{"items":[{"count":-3,"name":"a \"pen\"\n\tand \\ é","price":1.5,"sold":false},{"count":0,"name":"","price":2,"sold":true}],"open":true}
+true
+[[1,2],[]]"x"3false
+[null,null,0.25]

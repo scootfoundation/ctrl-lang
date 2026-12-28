@@ -24,6 +24,27 @@ Ada 42
 
 Names are letters and digits, with no underscores. Comments run from `//` to the end of the line.
 
+## Templates
+
+Text in backticks is a template. `${value}` puts a `string`, `integer`, `number` or `boolean` into it, and it may run over lines.
+
+```typescript
+shell module main exports { main };
+
+import { Process } from module system;
+
+main: () => void uses Process
+main = () => {
+  name = "Ada";
+  count = 2;
+  Process.print(`Hello ${name}, you have ${count} new message${if (count == 1) then "" else "s"}.\n`);
+};
+```
+
+```text
+Hello Ada, you have 2 new messages.
+```
+
 ## Types
 
 | Type | Values |
@@ -293,3 +314,22 @@ Emma
 ```
 
 `T` can be `integer`, `number`, `boolean`, `string`, a list, a record, or a checked type made from these. A record is read from an object, and fields that `T` lacks are ignored. Unions, maps and `Option` cannot be read yet.
+
+## Writing JSON
+
+`encode(value)` writes a value as JSON text, for the same types `decode` reads. The fields of a record come out in alphabetical order. A `number` that is infinite or not a number is written as `null`.
+
+```typescript
+shell module main exports { main };
+
+import { Process } from module system;
+
+type Book: { id: integer, title: string };
+
+main: () => void uses Process
+main = () => Process.print(encode([{ id: 3, title: "Emma" }]) + "\n");
+```
+
+```text
+[{"id":3,"title":"Emma"}]
+```

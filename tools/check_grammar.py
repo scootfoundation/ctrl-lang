@@ -22,7 +22,9 @@ RESERVED = set(
     "resume mutable on do if else match then for while return true false "
     "using trusted".split()
 )
-TERMINALS = {"lowerName", "upperName", "integerLiteral", "numberLiteral", "stringLiteral", "indexOpen"}
+TERMINALS = {
+    "lowerName", "upperName", "integerLiteral", "numberLiteral", "stringLiteral", "indexOpen", "templateText",
+}
 
 TOKEN = re.compile(
     r"""(?P<space>\s+|//[^\n]*)
@@ -31,7 +33,7 @@ TOKEN = re.compile(
       | (?P<stringLiteral>"(?:[^"\\\n]|\\[nrt"\\])*")
       | (?P<lowerName>[a-z][A-Za-z0-9]*)
       | (?P<upperName>[A-Z][A-Za-z0-9]*)
-      | (?P<symbol>\.\.\.|=>|\|>|==|!=|<=|>=|&&|\|\||[(){}\[\]<>,;:.=|+\-*/%!_])""",
+      | (?P<symbol>\.\.\.|=>|\|>|==|!=|<=|>=|&&|\|\||[(){}\[\]<>,;:.=|+\-*/%!_`])""",
     re.VERBOSE,
 )
 
@@ -42,9 +44,14 @@ class SyntaxProblem(Exception):
         self.token = token
 
 
+# what a template holds up to its closing backtick or next ${
+TEMPLATE_TEXT = re.compile(r"""(?:[^`\\$]|\\[nrt"\\`$]|\$(?!\{))*""")
+
+
 def tokenize(source):
     """Return (kind, text, line) triples, ending with an "end" token."""
     tokens, at, line, touching = [], 0, 1, False
+    holes = []  # for each ${ being read, the number of { open inside it
     while at < len(source):
         found = TOKEN.match(source, at)
         if not found:
@@ -56,6 +63,28 @@ def tokenize(source):
             if text == "[" and touching and (tokens[-1][0] == "lowerName" or tokens[-1][1] in (")", "]")):
                 kind = "indexOpen"
             tokens.append((kind, text, line))
+            starts = text == "`"
+            if holes and text == "{":
+                holes[-1] += 1
+            elif holes and text == "}":
+                starts = holes[-1] == 0
+                if starts:
+                    holes.pop()
+                else:
+                    holes[-1] -= 1
+            if starts:
+                body = TEMPLATE_TEXT.match(source, found.end()).group()
+                tokens.append(("templateText", body, line))
+                line += body.count("\n")
+                end = found.end() + len(body)
+                closer = "`" if source.startswith("`", end) else "${"
+                if not source.startswith(closer, end):
+                    raise SyntaxProblem("this template is not closed", "`", line)
+                tokens.append(("symbol", closer, line))
+                if closer == "${":
+                    holes.append(0)
+                at, touching = end + len(closer), closer == "`"
+                continue
         touching = kind != "space"
         line += text.count("\n")
         at = found.end()

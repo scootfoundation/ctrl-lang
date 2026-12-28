@@ -1,0 +1,26 @@
+shell module main exports { main };
+
+import { Process } from module system;
+
+type Item: { name: string, count: integer };
+
+describe: (Item) => string
+describe = (item) => `${item.name}: ${item.count}`;
+
+plural: (integer) => string
+plural = (n) => `${n} item${if (n == 1) then "" else "s"}`;
+
+greeting = `hello`;
+
+main: () => void uses Process
+main = () => {
+  name = "Ada";
+  Process.print(`Hello ${name}, you have ${plural(2)} and ${plural(1)}.\n`);
+  Process.print(`${describe({ name: "pens", count: 3 })}; ${1.5}; ${true} ${1 > 2}\n`);
+  Process.print(`nested ${`[${ { name: `${name}!`, count: 1 }.name }]`} done\n`);
+  Process.print(`braces { } $ \${not} a \` tick "quoted" ${greeting}${""}\n`);
+  Process.print(`two
+lines ${length(`abc`)}\n`);
+  Process.print(``);
+  Process.print(`${"only"}`);
+};

@@ -1,0 +1,6 @@
+[a|b||c|]5 []1 [abc]1 [a|b]2 
+2 none 0 none
+baNANA true false true false
+[x y] [] []
+héllo, world 42! HéLLO, WORLD 42! []
+0 42 -7 7 9223372036854775807 -9223372036854775808 none none none none none none none none 

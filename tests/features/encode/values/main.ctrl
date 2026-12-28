@@ -1,0 +1,29 @@
+shell module main exports { main };
+
+import { Process } from module system;
+
+type Item: { name: string, count: integer, price: number, sold: boolean };
+type Shop: { items: List<Item>, open: boolean };
+
+shopText: (Shop) => string
+shopText = (shop) => encode(shop);
+
+same: (Shop) => boolean
+same = (shop) => match decode<Shop>(encode(shop)) {
+  Valid(back) then encode(back) == encode(shop)
+  Invalid(_) then false
+};
+
+main: () => void uses Process
+main = () => {
+  shop = {
+    open: true,
+    items: [{ name: "a \"pen\"\n\tand \\ é", count: -3, price: 1.5, sold: false },
+      { name: "", count: 0, price: 2.0, sold: true }]
+  };
+  Process.print(shopText(shop) + "\n");
+  Process.print(`${same(shop)}\n`);
+  Process.print(encode([[1, 2], []]) + encode("x") + encode(3) + encode(false) + "\n");
+  zero = 0.0;
+  Process.print(encode([zero / zero, 1.0 / zero, 0.25]) + "\n");
+};

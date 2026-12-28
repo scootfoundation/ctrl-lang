@@ -5,9 +5,8 @@ The compiler accepts a [subset](https://github.com/scootfoundation/ctrl-lang/blo
 ## Not built yet
 
 - `Pointer` and `Reference`
-- String templates
 - `trusted` and `onRelease`
-- `decode` of unions, maps and `Option`
+- `decode` and `encode` of unions, maps and `Option`
 - `check` and model modules, and native code
 
 ## Differences from the reference

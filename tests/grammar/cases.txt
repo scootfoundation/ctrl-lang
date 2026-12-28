@@ -68,6 +68,13 @@ Statement ! while n > 0 {}
 Expression | if (a) then 1 else 2
 Expression ! if (a) then 1
 
+# Templates
+Expression | `a ${b} c ${ { x: `${d}` }.x }`
+Expression | ``
+Expression ! `a ${} b`
+Expression ! `a ${b c}`
+Expression ! `open
+
 # Patterns
 Expression | match p { Pair(Some(a), _) then a Pair(_, [None, ..._]) then b }
 Expression | match p { _ then 0 }

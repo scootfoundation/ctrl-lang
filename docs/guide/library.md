@@ -15,6 +15,7 @@
 | `contains(list, item)` | Whether the item is in the list |
 | `emptyMap()`, `get`, `set`, `remove`, `keys` | Maps. `set` and `remove` give a new map, and `get` gives an `Option`. |
 | `map`, `filter`, `fold`, `all` | List functions that take a function |
+| `encode(value)` | A value as JSON. See [Writing JSON](basics.md#writing-json). |
 
 ```typescript
 shell module main exports { main };
@@ -35,6 +36,45 @@ main = () => {
 to be or not
 9
 hand
+```
+
+## Text
+
+These need no import either. Positions count bytes, and only the letters a to z have a case.
+
+| Function | What it gives |
+| --- | --- |
+| `split(text, separator)` | The parts between the separators |
+| `find(text, part)` | Where `part` first is, as an `Option<integer>` |
+| `replace(text, part, other)` | The text with every `part` changed to `other` |
+| `startsWith(text, part)`, `endsWith(text, part)` | Whether it does |
+| `trim(text)` | The text without spaces and line ends around it |
+| `toLower(text)`, `toUpper(text)` | The text in one case |
+| `parseInteger(text)` | An `Option<integer>`: `None` if it is not one, or is too large |
+
+```typescript
+shell module main exports { main };
+
+import { Process } from module system;
+
+total: (string) => integer
+total = (line) => {
+  mutable sum = 0;
+  for (part in split(line, ",")) {
+    match parseInteger(trim(part)) {
+      Some(n) then { sum = sum + n; }
+      None then {}
+    };
+  }
+  return sum;
+};
+
+main: () => void uses Process
+main = () => Process.print(`${toUpper("total")}: ${total("3, 4, five, 5")}\n`);
+```
+
+```text
+TOTAL: 12
 ```
 
 ## The system module

@@ -10,12 +10,16 @@ effect Fail { final fail: (integer, string) => never; }
 // "index" or "end"
 type Token: { kind: string, text: string, line: integer };
 
-type Scan: { at: integer, line: integer, touching: boolean, tokens: List<Token> };
+// `holes` has one entry for each template `${` being read, the innermost first:
+// the number of `{` open inside it
+type Scan: {
+  at: integer, line: integer, touching: boolean, holes: List<integer>, tokens: List<Token>
+};
 
 tokenize: (string) => Result<List<Token>>
 tokenize = (source) => {
   try {
-    return Ok(scan(source, { at: 0, line: 1, touching: false, tokens: [] }));
+    return Ok(scan(source, { at: 0, line: 1, touching: false, holes: [], tokens: [] }));
   } handle {
     on Fail.fail do (line, message) => Err(Problem(line, message));
   }
@@ -44,12 +48,41 @@ scan = (source, state) => {
 
 // add a token that runs from state.at to `end`
 push: (string, Scan, string, string, integer) => List<Token> uses Fail
-push = (source, state, kind, text, end) => scan(source, {
-  at: end,
-  line: state.line,
-  touching: true,
-  tokens: [...state.tokens, { kind: kind, text: text, line: state.line }]
-});
+push = (source, state, kind, text, end) => scan(source, added(state, kind, text, end));
+
+added: (Scan, string, string, integer) => Scan
+added = (state, kind, text, end) => {
+  token = { kind: kind, text: text, line: state.line };
+  return { ...state, at: end, touching: true, tokens: [...state.tokens, token] };
+};
+
+// the text of a template, from state.at up to its closing backtick or next `${`
+scanTemplate: (string, Scan) => List<Token> uses Fail
+scanTemplate = (source, state) => {
+  end = endOfText(source, state.at, state.line);
+  text = unescape(source, state.at, end, state.line, true, "");
+  after = added(state, "string", text, end);
+  moved = { ...after, line: after.line + newlines(source, state.at, end) };
+  if (byteAt(source, end) == 96) { return push(source, moved, "word", "`", end + 1); }
+  opened = { ...moved, holes: [0, ...moved.holes] };
+  return push(source, opened, "word", "${", end + 2);
+};
+
+endOfText: (string, integer, integer) => integer uses Fail
+endOfText = (source, at, line) => {
+  if (at >= length(source)) { return Fail.fail(line, "this template is not closed"); }
+  c = byteAt(source, at);
+  if (c == 96 || c == 36 && byteOr(source, at + 1) == 123) { return at; }
+  if (c == 92) { return endOfText(source, at + 2, line); }
+  return endOfText(source, at + 1, line);
+};
+
+newlines: (string, integer, integer) => integer
+newlines = (source, at, end) => {
+  if (at >= end) { return 0; }
+  if (byteAt(source, at) == 10) { return 1 + newlines(source, at + 1, end); }
+  return newlines(source, at + 1, end);
+};
 
 scanNumber: (string, Scan) => List<Token> uses Fail
 scanNumber = (source, state) => {
@@ -79,7 +112,7 @@ scanName = (source, state) => {
 scanString: (string, Scan) => List<Token> uses Fail
 scanString = (source, state) => {
   close = closingQuote(source, state.at + 1, state.line);
-  text = unescape(source, state.at + 1, close, state.line, "");
+  text = unescape(source, state.at + 1, close, state.line, false, "");
   return push(source, state, "string", text, close + 1);
 };
 
@@ -96,19 +129,20 @@ closingQuote = (source, at, line) => {
   return closingQuote(source, at + 1, line);
 };
 
-unescape: (string, integer, integer, integer, string) => string uses Fail
-unescape = (source, at, end, line, done) => {
+unescape: (string, integer, integer, integer, boolean, string) => string uses Fail
+unescape = (source, at, end, line, template, done) => {
   if (at >= end) { return done; }
   if (byteAt(source, at) != 92) {
-    return unescape(source, at + 1, end, line, done + slice(source, at, at + 1));
+    return unescape(source, at + 1, end, line, template, done + slice(source, at, at + 1));
   }
   escape = slice(source, at + 1, at + 2);
-  meant = escaped(escape, line);
-  return unescape(source, at + 2, end, line, done + meant);
+  meant = escaped(escape, line, template);
+  return unescape(source, at + 2, end, line, template, done + meant);
 };
 
-escaped: (string, integer) => string uses Fail
-escaped = (escape, line) => {
+escaped: (string, integer, boolean) => string uses Fail
+escaped = (escape, line, template) => {
+  if (template && (escape == "`" || escape == "$")) { return escape; }
   if (escape == "n") { return "\n"; }
   if (escape == "r") { return "\r"; }
   if (escape == "t") { return "\t"; }
@@ -125,13 +159,30 @@ scanSymbol = (source, state) => {
     return push(source, state, "symbol", two, state.at + 2);
   }
   one = slice(source, state.at, state.at + 1);
-  singles = ["(", ")", "{", "}", "[", "]", "<", ">", ",", ";", ":", ".", "=", "|", "+", "-",
+  if (one == "`") { return scanTemplate(source, added(state, "word", one, state.at + 1)); }
+  if (one == "{" || one == "}") { return scanBrace(source, state, one); }
+  singles = ["(", ")", "[", "]", "<", ">", ",", ";", ":", ".", "=", "|", "+", "-",
     "*", "/", "%", "!", "_"];
   if (!contains(singles, one)) { return Fail.fail(state.line, "unexpected character " + one); }
   if (one == "[" && state.touching && readsElement(state.tokens)) {
     return push(source, state, "index", one, state.at + 1);
   }
   return push(source, state, "symbol", one, state.at + 1);
+};
+
+// a `}` that closes no `{` of its own goes back to the template around it
+scanBrace: (string, Scan, string) => List<Token> uses Fail
+scanBrace = (source, state, one) => match state.holes {
+  [] then push(source, state, "symbol", one, state.at + 1)
+  [open, ...outer] then {
+    if (one == "{") {
+      return push(source, { ...state, holes: [open + 1, ...outer] }, "symbol", one, state.at + 1);
+    }
+    if (open > 0) {
+      return push(source, { ...state, holes: [open - 1, ...outer] }, "symbol", one, state.at + 1);
+    }
+    return scanTemplate(source, added({ ...state, holes: outer }, "symbol", one, state.at + 1));
+  }
 };
 
 // `[` touching a name, `)` or `]` reads an element
