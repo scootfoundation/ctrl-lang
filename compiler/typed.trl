@@ -3,6 +3,7 @@ pure module typed exports {
   TResume, TResumeValue, TIs, TDecode, TEncode, JsonType, JInteger, JNumber, JBoolean, JString, JRange, JWhere,
   JList, JRecord, JsonField, TBuiltin, TDirect, TClosureCall, TPerform, TField, TIndex, TRecordValue, TListValue,
   TLambda, TMatch, TBinary, TNot, TChoose, TNegate, TLiteral, TConstructValue, TNullary, TConstruct,
+  TLetIn,
   TFieldValue, TItem, TStmt, TLet, TReturn, TIf, TExprStmt, TTry, TBlock, TElse, TNoElse, TElseIf,
   TElseBlock, TClause, TArm, TPattern, TPAny, TPName, TPNil, TPCons, TPCase, TBody, TExprBody,
   TBlockBody, lineOf, typeOf
@@ -49,7 +50,9 @@ type TNode = TInt(string)
   | TLiteral(TExpr)
   | TConstructValue(integer, integer)
   | TNullary(integer)
-  | TConstruct(integer, List<TExpr>);
+  | TConstruct(integer, List<TExpr>)
+  // names bound in order, then what is worked out with them; made by `inline`
+  | TLetIn(List<TFieldValue>, TExpr);
 
 // What `decode` has to find in the text. A range has its bounds, and a `where`
 // type its check, by id and by name. A record's fields are in layout order.

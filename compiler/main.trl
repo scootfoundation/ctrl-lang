@@ -7,6 +7,7 @@ import { Files, Process } from shell module standard/system;
 import { load } from shell module load;
 import { lower } from shell module lower;
 import { checkProgram } from shell module check;
+import { inline } from shell module inline;
 import { Abort } from shell module world;
 import {
   withTypes
@@ -38,7 +39,7 @@ buildProgram: (string, string, string) => void uses {Files, Process}
 buildProgram = (library, source, output) => {
   try {
     modules = load(library, source);
-    text = withTypes(() => lower(checkProgram(modules)));
+    text = withTypes(() => lower(inline(checkProgram(modules))));
     write(output, text);
   } handle {
     on Abort.abort do (path, line, message) => {

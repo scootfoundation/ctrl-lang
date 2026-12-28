@@ -1,0 +1,308 @@
+shell module inline exports { inline };
+
+// A call to a small function that calls nothing else is replaced by the
+// function's body, with its parameters bound to the arguments. This saves the
+// call, and lets what the body makes be seen where it is used.
+
+import { Program, Definition, FunctionDefinition, ConstantDefinition } from shell module check;
+import { World, ValueInfo } from shell module world;
+import {
+  TExpr, TNode, TInt, TNum, TStr, TBool, TLocal, TFunctionRef, TConstantRef, TResume, TResumeValue,
+  TIs, TDecode, TEncode, TBuiltin, TDirect, TClosureCall, TPerform, TField, TIndex, TRecordValue,
+  TListValue, TLambda, TMatch, TBinary, TNot, TChoose, TNegate, TLiteral, TConstructValue, TNullary,
+  TConstruct, TLetIn, TFieldValue, TItem, TStmt, TLet, TReturn, TIf, TExprStmt, TTry, TBlock, TElse,
+  TNoElse, TElseIf, TElseBlock, TClause, TArm, TBody, TExprBody, TBlockBody
+} from pure module typed;
+import { length, map, all, fold, sum } from pure module standard/list;
+import { toString } from pure module standard/number;
+import { emptyMap, get, keys, set } from pure module standard/map;
+
+// the largest body, in expressions, that is copied into its callers
+limit: integer
+limit = 40;
+
+type Callee: { params: List<string>, body: TExpr };
+
+// numbers the copies, so that no two bind the same name
+effect Copies { mutation next: () => integer; }
+
+inline: (Program) => Program
+inline = (program) => {
+  found = fold(keys(program.definitions), emptyMap(), (table, id) => candidate(program, table, id));
+  mutable count = 0;
+  try {
+    definitions = fold(keys(program.definitions), program.definitions,
+      (table, id) => rewritten(found, table, id));
+    return { ...program, definitions: definitions };
+  } handle {
+    on Copies.next do () => {
+      count = count + 1;
+      return resume(count);
+    };
+  }
+};
+
+candidate: (Program, Map<string, Callee>, string) => Map<string, Callee>
+candidate = (program, table, id) => match get(program.definitions, id) {
+  Some(found) then match found {
+    FunctionDefinition(params, passed, body) then
+      if (length(passed) > 0 || isGeneric(program.world, id)) then table
+      else match onlyResult(body) {
+        Some(result) then
+          if (isSmallLeaf(result)) then set(table, id, { params: params, body: result }) else table
+        None then table
+      }
+    ConstantDefinition(_) then table
+  }
+  None then table
+};
+
+isGeneric: (World, string) => boolean
+isGeneric = (world, id) => match get(world.values, id) {
+  Some(info) then length(info.typeParams) > 0
+  None then true
+};
+
+// what a body gives, when that is all it does
+onlyResult: (TBody) => Option<TExpr>
+onlyResult = (body) => match body {
+  TExprBody(result) then Some(result)
+  TBlockBody(code) then match code {
+    TBlock(_, statements, _) then
+      if (length(statements) != 1) then None
+      else match statements[0] {
+        TReturn(_, result) then result
+        _ then None
+      }
+  }
+};
+
+// Whether an expression calls no function, binds no name, and is within the
+// size that is copied.
+isSmallLeaf: (TExpr) => boolean
+isSmallLeaf = (expr) => match size(expr) {
+  Some(count) then count <= limit
+  None then false
+};
+
+// how many expressions there are, unless one of them rules the whole out
+size: (TExpr) => Option<integer>
+size = (expr) => match expr {
+  TExpr(_, _, coercion, node) then match coercion {
+    Some(_) then None
+    None then match node {
+      TInt(_) then Some(1)
+      TNum(_) then Some(1)
+      TStr(_) then Some(1)
+      TBool(_) then Some(1)
+      TLocal(_) then Some(1)
+      TNullary(_) then Some(1)
+      TField(record, _) then sizes([record])
+      TIndex(items, at) then sizes([items, at])
+      TBinary(_, left, right, _) then sizes([left, right])
+      TNot(operand) then sizes([operand])
+      TNegate(operand) then sizes([operand])
+      TLiteral(operand) then sizes([operand])
+      TChoose(condition, yes, no) then sizes([condition, yes, no])
+      TConstruct(_, args) then sizes(args)
+      TRecordValue(spread, values, _) then match spread {
+        Some(base) then sizes([base, ...map(values, fieldExpr)])
+        None then sizes(map(values, fieldExpr))
+      }
+      _ then None
+    }
+  }
+};
+
+sizes: (List<TExpr>) => Option<integer>
+sizes = (items) => fold(items, Some(1), (total, item) => match total {
+  Some(count) then match size(item) {
+    Some(more) then Some(count + more)
+    None then None
+  }
+  None then None
+});
+
+fieldExpr: (TFieldValue) => TExpr
+fieldExpr = (field) => match field {
+  TFieldValue(_, value) then value
+};
+
+rewritten: (Map<string, Callee>, Map<string, Definition>, string) => Map<string, Definition> uses Copies
+rewritten = (found, table, id) => match get(table, id) {
+  Some(definition) then match definition {
+    FunctionDefinition(params, passed, body) then
+      set(table, id, FunctionDefinition(params, passed, inBody(found, body)))
+    ConstantDefinition(value) then set(table, id, ConstantDefinition(inExpr(found, value)))
+  }
+  None then table
+};
+
+inBody: (Map<string, Callee>, TBody) => TBody uses Copies
+inBody = (found, body) => match body {
+  TExprBody(result) then TExprBody(inExpr(found, result))
+  TBlockBody(code) then TBlockBody(inBlock(found, code))
+};
+
+inBlock: (Map<string, Callee>, TBlock) => TBlock uses Copies
+inBlock = (found, code) => match code {
+  TBlock(line, statements, returns) then
+    TBlock(line, map(statements, (one) => inStatement(found, one)), returns)
+};
+
+inStatement: (Map<string, Callee>, TStmt) => TStmt uses Copies
+inStatement = (found, statement) => match statement {
+  TLet(line, name, value, isMutable, assigns) then
+    TLet(line, name, inExpr(found, value), isMutable, assigns)
+  TReturn(line, value) then TReturn(line, inOption(found, value))
+  TIf(line, condition, yes, otherwise) then
+    TIf(line, inExpr(found, condition), inBlock(found, yes), inElse(found, otherwise))
+  TExprStmt(line, value) then TExprStmt(line, inExpr(found, value))
+  TTry(line, tried, clauses, handled) then
+    TTry(line, inBlock(found, tried), map(clauses, (one) => inClause(found, one)), handled)
+};
+
+inElse: (Map<string, Callee>, TElse) => TElse uses Copies
+inElse = (found, otherwise) => match otherwise {
+  TNoElse then TNoElse
+  TElseIf(statement) then TElseIf(inStatement(found, statement))
+  TElseBlock(code) then TElseBlock(inBlock(found, code))
+};
+
+inClause: (Map<string, Callee>, TClause) => TClause uses Copies
+inClause = (found, clause) => match clause {
+  TClause(line, owner, index, kind, resumes, params, body, kinds, given) then
+    TClause(line, owner, index, kind, resumes, params, inBody(found, body), kinds, given)
+};
+
+inArm: (Map<string, Callee>, TArm) => TArm uses Copies
+inArm = (found, arm) => match arm {
+  TArm(line, pattern, body) then TArm(line, pattern, inBody(found, body))
+};
+
+inOption: (Map<string, Callee>, Option<TExpr>) => Option<TExpr> uses Copies
+inOption = (found, value) => match value {
+  Some(one) then Some(inExpr(found, one))
+  None then None
+};
+
+inAll: (Map<string, Callee>, List<TExpr>) => List<TExpr> uses Copies
+inAll = (found, items) => map(items, (one) => inExpr(found, one));
+
+inExpr: (Map<string, Callee>, TExpr) => TExpr uses Copies
+inExpr = (found, expr) => match expr {
+  TExpr(line, kind, coercion, node) then TExpr(line, kind, coercion, inNode(found, node))
+};
+
+inNode: (Map<string, Callee>, TNode) => TNode uses Copies
+inNode = (found, node) => match node {
+  TDirect(id, typeArgs, args, passed, effects) then {
+    given = inAll(found, args);
+    return match get(found, id) {
+      Some(callee) then copied(callee, given)
+      None then TDirect(id, typeArgs, given, passed, effects)
+    };
+  }
+  TResume(value) then TResume(inOption(found, value))
+  TIs(subject, target, check) then TIs(inExpr(found, subject), target, check)
+  TDecode(subject, wanted) then TDecode(inExpr(found, subject), wanted)
+  TEncode(subject, wanted) then TEncode(inExpr(found, subject), wanted)
+  TBuiltin(name, args, about) then TBuiltin(name, inAll(found, args), about)
+  TClosureCall(callee, args, passed, effects) then
+    TClosureCall(inExpr(found, callee), inAll(found, args), passed, effects)
+  TPerform(owner, index, isFinal, args, typeArgs) then
+    TPerform(owner, index, isFinal, inAll(found, args), typeArgs)
+  TField(record, offset) then TField(inExpr(found, record), offset)
+  TIndex(items, at) then TIndex(inExpr(found, items), inExpr(found, at))
+  TRecordValue(spread, values, layout) then
+    TRecordValue(inOption(found, spread), map(values, (one) => inField(found, one)), layout)
+  TListValue(items) then TListValue(map(items, (one) => inItem(found, one)))
+  TLambda(params, body, passed) then TLambda(params, inBody(found, body), passed)
+  TMatch(subject, arms) then TMatch(inExpr(found, subject), map(arms, (one) => inArm(found, one)))
+  TBinary(operator, left, right, about) then
+    TBinary(operator, inExpr(found, left), inExpr(found, right), about)
+  TNot(operand) then TNot(inExpr(found, operand))
+  TChoose(condition, yes, no) then
+    TChoose(inExpr(found, condition), inExpr(found, yes), inExpr(found, no))
+  TNegate(operand) then TNegate(inExpr(found, operand))
+  TLiteral(operand) then TLiteral(inExpr(found, operand))
+  TConstruct(tag, args) then TConstruct(tag, inAll(found, args))
+  TLetIn(bindings, result) then
+    TLetIn(map(bindings, (one) => inField(found, one)), inExpr(found, result))
+  _ then node
+};
+
+inField: (Map<string, Callee>, TFieldValue) => TFieldValue uses Copies
+inField = (found, field) => match field {
+  TFieldValue(name, value) then TFieldValue(name, inExpr(found, value))
+};
+
+inItem: (Map<string, Callee>, TItem) => TItem uses Copies
+inItem = (found, item) => match item {
+  TItem(spread, value) then TItem(spread, inExpr(found, value))
+};
+
+// ---- copying a body
+//
+// The arguments are bound in order, then the body is worked out. An argument
+// that is itself a copy gives up its bindings to this one, so that all of them
+// stand in one list.
+
+copied: (Callee, List<TExpr>) => TNode uses Copies
+copied = (callee, args) => {
+  copy = `#${toString(Copies.next())}.`;
+  bindings = bound(callee.params, args, copy, 0, []);
+  return match renamed(callee.body, copy) {
+    TExpr(line, kind, coercion, node) then TLetIn(bindings, TExpr(line, kind, coercion, node))
+  };
+};
+
+bound: (List<string>, List<TExpr>, string, integer, List<TFieldValue>) => List<TFieldValue>
+bound = (params, args, copy, at, done) => {
+  if (at >= length(params)) { return done; }
+  name = copy + params[at];
+  next = match args[at] {
+    TExpr(_, _, coercion, node) then match node {
+      TLetIn(inner, result) then match coercion {
+        None then [...done, ...inner, TFieldValue(name, result)]
+        Some(_) then [...done, TFieldValue(name, args[at])]
+      }
+      _ then [...done, TFieldValue(name, args[at])]
+    }
+  };
+  return bound(params, args, copy, at + 1, next);
+};
+
+// a body whose names, which are all parameters, are those of this copy
+renamed: (TExpr, string) => TExpr
+renamed = (expr, copy) => match expr {
+  TExpr(line, kind, coercion, node) then TExpr(line, kind, coercion, renamedNode(node, copy))
+};
+
+renamedNode: (TNode, string) => TNode
+renamedNode = (node, copy) => match node {
+  TLocal(name) then TLocal(copy + name)
+  TField(record, offset) then TField(renamed(record, copy), offset)
+  TIndex(items, at) then TIndex(renamed(items, copy), renamed(at, copy))
+  TBinary(operator, left, right, about) then
+    TBinary(operator, renamed(left, copy), renamed(right, copy), about)
+  TNot(operand) then TNot(renamed(operand, copy))
+  TNegate(operand) then TNegate(renamed(operand, copy))
+  TLiteral(operand) then TLiteral(renamed(operand, copy))
+  TChoose(condition, yes, no) then
+    TChoose(renamed(condition, copy), renamed(yes, copy), renamed(no, copy))
+  TConstruct(tag, args) then TConstruct(tag, map(args, (one) => renamed(one, copy)))
+  TRecordValue(spread, values, layout) then TRecordValue(
+    match spread {
+      Some(base) then Some(renamed(base, copy))
+      None then None
+    },
+    map(values, (one) => renamedField(one, copy)),
+    layout)
+  _ then node
+};
+
+renamedField: (TFieldValue, string) => TFieldValue
+renamedField = (field, copy) => match field {
+  TFieldValue(name, value) then TFieldValue(name, renamed(value, copy))
+};

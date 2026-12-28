@@ -1,0 +1,73 @@
+shell module main exports { main };
+
+// Small functions that call nothing have their bodies copied into their
+// callers. A call still works out its arguments once each, in order, and gives
+// what the function would.
+
+import { Process } from shell module standard/system;
+import { toString } from pure module standard/number;
+import { map, length } from pure module standard/list;
+
+type Point: { x: integer, y: integer };
+type Named: { name: string, at: Point };
+
+add: (Point, Point) => Point
+add = (a, b) => { x: a.x + b.x, y: a.y + b.y };
+
+flip: (Point) => Point
+flip = (p) => { x: p.y, y: p.x };
+
+first: (integer, integer) => integer
+first = (a, b) => a;
+
+twice: (string) => string
+twice = (s) => s + s;
+
+pair: (string, string) => List<string>
+pair = (a, b) => [a, b];
+
+named: (string, Point) => Named
+named = (name, at) => { name: name, at: at };
+
+sum: (Point) => integer
+sum = (p) => p.x + p.y;
+
+pick: (boolean, Point, Point) => Point
+pick = (which, a, b) => if (which) then a else b;
+
+whole: (Point, Point) => integer
+whole = (a, b) => sum(a) * 1000 + b.x;
+
+moved: (Point, integer) => Point
+moved = (p, n) => { ...p, x: p.x + n };
+
+said: (string, integer) => integer uses Process
+said = (word, n) => {
+  Process.print(word + " ");
+  return n;
+};
+
+walk: (integer, Point) => Point
+walk = (n, at) => if (n == 0) then at else walk(n - 1, add(flip(at), { x: 1, y: 0 }));
+
+show: (Point) => string
+show = (p) => toString(p.x) + "," + toString(p.y);
+
+main: () => void uses Process
+main = () => {
+  one = { x: 1, y: 2 };
+  total = add(add(one, flip(one)), { x: 10, y: 20 });
+  Process.print(show(total) + " " + show(one) + "\n");
+  chosen = first(said("a", 1), said("b", 2)) + sum({ x: said("c", 3), y: said("d", 4) });
+  Process.print(toString(chosen) + "\n");
+  word = "ha";
+  Process.print(twice(twice(word)) + " " + pair(word, twice(word))[1] + " " + word + "\n");
+  here = named(twice("o"), add(one, one));
+  Process.print(here.name + " " + show(here.at) + "\n");
+  Process.print(show(pick(true, one, total)) + " " + toString(whole(flip(total), add(one, total))) + "\n");
+  Process.print(show(moved(add(one, one), 5)) + " " + show(walk(7, one)) + "\n");
+  mutable seen = one;
+  seen = add(seen, seen);
+  later = map([1, 2, 3], (n) => sum(add(seen, { x: n, y: n })));
+  Process.print(show(seen) + " " + toString(later[2]) + "\n");
+};
