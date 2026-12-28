@@ -950,9 +950,10 @@ value ctrl_list_tail_owned(value l) {
 value ctrl_list_concat_owned(value a, value b) {
     int boxed = items_boxed(PTR(list, a ? a : b));
     list *first = PTR(list, a), *second = PTR(list, b);
-    // one leaf onto the end of another that is ours alone leaves one leaf
+    // A small leaf added to a leaf that is ours alone leaves one leaf. Only a small
+    // one, or `[x, ...list]`, which comes here too, would copy the whole list.
     if (first && second && first != second && first->height == 1 && second->height == 1 && alone(first)
-        && first->size + second->size <= FLAT) {
+        && second->size <= CHUNK && first->size + second->size <= FLAT) {
         for (value i = 0; i < second->size; i++) first = pushed_in_place(first, held(ITEMS(second)[i], boxed), FLAT, boxed);
         return VAL(first);
     }
