@@ -1,0 +1,32 @@
+pure module parts exports Part, Flight, Hotel, Car, Total, name, total, has, toggled;
+
+import contains, filter, map from pure module standard/list;
+
+type Part = Flight | Hotel | Car;
+type Price: Integer<0, 500>;
+type Total: Integer<0, 1500>;
+
+// the bounds on Price guarantee that the sum fits
+total: () => Total
+total = () => price(Flight) + price(Hotel) + price(Car);
+
+price: (Part) => Price
+price = (part) => match part {
+  Flight then 320
+  Hotel then 450
+  Car then 90
+};
+
+name: (Part) => string
+name = (part) => match part {
+  Flight then "flight"
+  Hotel then "hotel"
+  Car then "car"
+};
+
+has: (List<Part>, Part) => boolean
+has = (parts, part) => contains(map(parts, name), name(part));
+
+toggled: (List<Part>, Part) => List<Part>
+toggled = (parts, part) =>
+  if (has(parts, part)) then filter(parts, (other) => name(other) != name(part)) else [...parts, part];

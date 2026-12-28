@@ -1,40 +1,38 @@
-pure module screen exports State, Msg, Toggle, Book, Plan, start, update, view;
+state module screen exports view;
 
-import Part, Flight, Hotel, Car, name, booked, planned from pure module booking;
+import Trip, Status, Ready, Holding, Booked, Cancelled, Event, Toggle, Book from state module trip;
+import Part, Flight, Hotel, Car, name, total, has from pure module parts;
 import Html, div, ol, li, button, text, class, onClick from pure module web/html;
-import contains, filter, map from pure module standard/list;
+import length, map from pure module standard/list;
+import join from pure module standard/string;
+import toString from pure module standard/number;
 
-type State: { full: List<string>, log: List<string> };
-type Msg = Toggle(Part) | Book | Plan;
-
-start: State
-start = { full: ["car"], log: [] };
-
-update: (State, Msg) => State
-update = (state, message) => match message {
-  Toggle(part) then { full: toggled(state.full, name(part)), log: [] }
-  Book then { ...state, log: booked(state.full) }
-  Plan then { ...state, log: planned() }
-};
-
-view: (State) => Html<Msg>
-view = (state) => div([], [
-  div([class("desks")], [desk(state, Flight), desk(state, Hotel), desk(state, Car)]),
-  div([class("keys")], [
-    button([onClick(Book), class("primary")], [text("Book the trip")]),
-    button([onClick(Plan)], [text("Only plan it")])
-  ]),
-  ol([], map(state.log, (words) => li([], [text(words)])))
+view: (Trip) => Html<Event>
+view = (trip) => div([], [
+  div([class("desks")], [desk(trip, Flight), desk(trip, Hotel), desk(trip, Car)]),
+  div([class("keys")], [button([onClick(Book), class("primary")], [text("Book the trip")])]),
+  // the states the trip has been through
+  ol([], map(trip.path, row))
 ]);
 
-desk: (State, Part) => Html<Msg>
-desk = (state, part) => {
-  full = contains(state.full, name(part));
+desk: (Trip, Part) => Html<Event>
+desk = (trip, part) => {
+  full = has(trip.full, part);
   return button([onClick(Toggle(part)), class(if (full) then "full" else "open")], [
     text(name(part) + ": " + (if (full) then "full" else "free"))
   ]);
 };
 
-toggled: (List<string>, string) => List<string>
-toggled = (full, part) =>
-  if (contains(full, part)) then filter(full, (other) => other != part) else [...full, part];
+// a new state does not compile until it can be drawn
+row: (Status) => Html<Event>
+row = (status) => match status {
+  Ready then li([], [text("Ready")])
+  Holding(held) then li([], [text("Holding " + list(held))])
+  Booked(_) then li([class("booked")], [text("Booked. $" + toString(total()) + " to pay.")])
+  Cancelled(part, held) then li([class("cancelled")], [
+    text("No " + name(part) + " left. Released " + list(held) + ". Nothing to pay.")
+  ])
+};
+
+list: (List<Part>) => string
+list = (parts) => if (length(parts) == 0) then "nothing" else join(map(parts, name), ", ");

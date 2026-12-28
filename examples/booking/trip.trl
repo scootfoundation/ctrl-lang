@@ -1,0 +1,41 @@
+state module trip exports
+  Trip, Status, Ready, Holding, Booked, Cancelled,
+  Event, Toggle, Book, Held, SoldOut, Confirmed, start, step;
+
+import Part, Car, has, toggled from pure module parts;
+import length from pure module standard/list;
+
+// every state a trip can be in
+type Status = Ready | Holding(List<Part>) | Booked(List<Part>) | Cancelled(Part, List<Part>);
+
+type Trip: { full: List<Part>, path: List<Status> };
+
+// everything that can happen to one
+type Event = Toggle(Part) | Book | Held(Part) | SoldOut(Part) | Confirmed;
+
+start: Trip
+start = { full: [Car], path: [Ready] };
+
+step: (Trip, Event) => Trip
+step = (trip, event) => match event {
+  Toggle(part) then { full: toggled(trip.full, part), path: [Ready] }
+  Book then { ...trip, path: [Ready, Holding([])] }
+  Held(part) then match now(trip) {
+    Holding(held) then move(trip, Holding([...held, part]))
+    _ then trip
+  }
+  SoldOut(part) then match now(trip) {
+    Holding(held) then move(trip, Cancelled(part, held))
+    _ then trip
+  }
+  Confirmed then match now(trip) {
+    Holding(held) then move(trip, Booked(held))
+    _ then trip
+  }
+};
+
+now: (Trip) => Status
+now = (trip) => trip.path[length(trip.path) - 1];
+
+move: (Trip, Status) => Trip
+move = (trip, status) => { ...trip, path: [...trip.path, status] };
