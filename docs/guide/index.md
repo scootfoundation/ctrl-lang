@@ -10,7 +10,7 @@ In the drawings on this site, the trellis is the code you wrote and the plant is
 
 <figure class="drawing" data-drawing="run"></figure>
 
-The tour has [the source](tour.html#ask-and-be-answered), with values you can change.
+The tour has [the source](tour.html#effect-handlers), with values you can change.
 
 ## A booking that undoes itself
 
