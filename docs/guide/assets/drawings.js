@@ -310,69 +310,6 @@ function match(figure, example) {
   };
 }
 
-// ---- handlers: the same code twice, answered differently
-
-function gardeners(figure, example) {
-  const canvas = canvasIn(figure, 'Two identical trellises with rails for plan and forecast. On each, plan asks how much rain there is and forecast answers. The answers differ, so the pears say different things.', 270, 760);
-  const PLAN = 82, FORECAST = 196;
-  const grow = growing(canvas, 1500, (c, wide, high, grown) => {
-    const answers = [...example.textContent.matchAll(/forecast\((\d+)\)/g)].map(found => Number(found[1]));
-    label(c, 'plan', 70, PLAN, { name: true, align: 'right' });
-    label(c, 'forecast', 70, FORECAST, { name: true, align: 'right' });
-    const half = (wide - 82) / 2;
-    answers.forEach((millimetres, i) => {
-      const left = 82 + i * half, right = left + half - 26, ask = left + half * 0.3;
-      for (const y of [PLAN, FORECAST]) wire(c, left, right, y);
-      for (const x of [left, right]) post(c, x, 36, high - 30);
-      vine(along(left + 4, ask, PLAN, 3, 181), { width: 7.5, taper: 0.1, seed: 182 }).draw(c, part(0, 0.25, grown));
-      shoot([[ask + 6, PLAN], [ask + 36, PLAN + 30], [ask + 30, FORECAST - 38], [ask + 48, FORECAST]], 183).draw(c, part(0.3, 0.55, grown));
-      vine(along(ask, right - 46, PLAN, 3, 184), { width: 6, seed: 185 }).draw(c, part(0.6, 0.85, grown));
-      const answered = ease(part(0.55, 0.65, grown));
-      if (grown > 0.2 && answered < 0.5) blossom(c, ask, PLAN - 2, 13 * (1 - answered));
-      pear(c, ask - 12, PLAN + 4, 32 * answered);
-      if (grown > 0.2) label(c, 'Weather.rain()', ask, 22, { align: 'center' });
-      if (grown > 0.52) {
-        tie(c, ask + 48, FORECAST);
-        label(c, `resume(${millimetres})`, ask + 48, FORECAST + 36, { align: 'center' });
-      }
-      pear(c, right - 46, PLAN + 3, 40 * ease(part(0.85, 1, grown)));
-      if (grown > 0.93) label(c, millimetres > 2 ? 'stay in' : 'prune the pear', right - 24, PLAN + 62, { align: 'right' });
-    });
-  });
-  again(figure, grow);
-  return grow;
-}
-
-// ---- every failure: a stem for each way the desks can be, cut where one is full
-
-function every(figure, example) {
-  const canvas = canvasIn(figure, 'Eight stems, one for each way the flight, hotel and car desks can be free or full. A stem is cut below the first full desk and cancels what it holds. One climbs past all three and sets a pear.', 350, 680);
-  const grow = growing(canvas, 1800, (c, wide, high, grown) => {
-    const forgets = /cancelled = \[\]/.test(example.textContent);
-    const DESKS = ['flight', 'hotel', 'car'], RAILS = [214, 148, 82], FOOT = 280, LEFT = 82;
-    DESKS.forEach((name, i) => {
-      wire(c, LEFT - 6, wide - 14, RAILS[i]);
-      label(c, name, LEFT - 18, RAILS[i], { name: true, align: 'right' });
-    });
-    for (const x of [LEFT, wide - 14]) post(c, x, 40, FOOT + 8);
-    for (let way = 0; way < 8; way++) {
-      const x = lerp(LEFT + 36, wide - 50, way / 7);
-      const full = DESKS.findIndex((_, i) => way & (4 >> i));   // the first full desk
-      const booked = full < 0 ? 3 : full;
-      const top = full < 0 ? 46 : RAILS[full] + 24;
-      vine([[x, FOOT], [x + 4, lerp(FOOT, top, 0.35)], [x - 4, lerp(FOOT, top, 0.7)], [x, top]],
-        { width: 5, taper: 0.2, size: 14, gap: 24, seed: 200 + way }).draw(c, part(0, 0.6, grown));
-      if (grown > 0.6 && full >= 0) cut(c, x, top);
-      // what it still holds when it ends
-      const held = full < 0 || forgets ? booked : 0;
-      for (let i = 0; i < held; i++) pear(c, x + 13, RAILS[i] + 3, 24 * ease(part(0.6, 0.85, grown)));
-      if (grown > 0.85) label(c, full < 0 ? 'booked' : `holds ${held}`, x, FOOT + 28, { align: 'center' });
-    }
-  });
-  again(figure, grow);
-  return grow;
-}
-
 // ---- checked integers: what a product can reach, against a ruler
 
 function checked(figure, example) {
@@ -405,25 +342,6 @@ function checked(figure, example) {
     label(c, 'Money', x(money), PRODUCT - 48, { name: true, align: 'center' });
     if (over) label(c, `up to ${most}`, x(most) + 4, PRODUCT - 40, { ink: RED, align: 'center' });
     else pear(c, x(most) - 24, PRODUCT + 3, 28 * ease(part(0.8, 1, grown)));
-  });
-}
-
-// ---- resume: one blossom sets one fruit
-
-function once(figure, example) {
-  const canvas = canvasIn(figure, 'A blossom for Ask.ask() on a branch, with the one pear it can set. A second pear is drawn in red.', 330, 560);
-  return growing(canvas, 1100, (c, wide, high, grown) => {
-    const y = 92, first = wide * 0.36, second = wide * 0.65, twice = /^\s*resume\(2\)/m.test(example.textContent);
-    wire(c, 0, wide, y);
-    vine([[0, y + 6], [wide * 0.2, y - 6], [first, y + 2], [wide * 0.6, y - 5], [wide * 0.82, y + 4], [wide - 14, y - 3]],
-      { width: 17, taper: 0.55, size: 44, gap: 36, seed: 91 }).draw(c);
-    blossom(c, wide * 0.16, y - 4, 27);
-    label(c, 'Ask.ask()', wide * 0.16 + 48, y - 60);
-    pear(c, first, y + 5, 168 * ease(part(0, 0.8, grown)));
-    label(c, 'resume(1)', first + 84, y + 134);
-    if (!twice) return;
-    pear(c, second, y + 2, 92 * ease(part(0.3, 1, grown)), RED, '#f1f4ee');
-    if (grown > 0.8) label(c, 'resume(2)', second + 56, y + 84, { ink: RED });
   });
 }
 
@@ -515,7 +433,7 @@ function modules(figure) {
   update();
 }
 
-const DRAWINGS = { flow, match, gardeners, every, run, checked, once, tasks, modules };
+const DRAWINGS = { flow, match, run, checked, tasks, modules };
 
 await fonts;
 for (const figure of document.querySelectorAll('figure.drawing')) {
