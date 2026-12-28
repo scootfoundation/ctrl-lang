@@ -16,7 +16,7 @@ python3 tools/run_tests.py                      # every program under tests/feat
 | `shapes` | What a type is |
 | `types`, `check`, `exhaust` | Types, effects and coverage of `match`, giving a `typed` tree |
 | `linear` | That a `once` value is used at most once, on the typed tree. A generic function is walked again for type parameters filled with `once` values. |
-| `inline` | Copies the bodies of small functions that call nothing into their callers, and does not build a record that such a body only reads fields of |
+| `inline` | Copies the bodies of small functions that call nothing into their callers, and does not build a record that such a body only reads fields of. Before that, makes one pass of a `map`, `filter`, `fold` or `sum` over what a `map` or `filter` gives, when the functions passed are pure |
 | `lower` | The typed tree to LLVM IR |
 
 `runtime/trellis_runtime.c` has strings, lists, maps, files and stopping. `library/standard/` has the modules programs import as `standard/…`: the list and text functions written in Trellis, the external effects, and the names of the functions the compiler supplies (`intrinsicsOf` in `world.trl`).

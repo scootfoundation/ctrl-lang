@@ -1,0 +1,8 @@
+121 91
+9 0
+[tea][coffee][cake] 16
+coffee cake 3
+tea!? coffee!? cake!?
+9 >[tea][coffee][cake]
+map 7, map 8, keep 7, keep 8, 15
+map 1, map 2, 300
