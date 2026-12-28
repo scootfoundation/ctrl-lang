@@ -2,7 +2,7 @@
 
 Trellis is a small, strict, immutable functional language where control flow is programmed with effect handlers. Its compiler is written in Trellis.
 
-<p class="actions"><a class="primary" href="playground.html">Open the playground</a> <a href="basics.html">Read the docs</a></p>
+<p class="actions"><a class="primary" href="tour.html">Take the tour</a> <a href="playground.html">Open the playground</a></p>
 
 ## A program, drawn
 
@@ -10,7 +10,7 @@ In the drawings on this site, the trellis is the code you wrote and the plant is
 
 <figure class="drawing" data-drawing="run"></figure>
 
-The [Effects](effects.html#answering) page has the source, with values you can change.
+The tour has [the source](tour.html#ask-and-be-answered), with values you can change.
 
 ## Play it
 
@@ -19,6 +19,8 @@ This game is written in Trellis and compiled to WebAssembly. Use the buttons, or
 <div class="demo" data-app="maze"></div>
 
 ## Pages
+
+Start with the [tour](tour.html): a walk through the language in nine stops. The reference pages are for looking things up.
 
 - [Basics](basics.html): values, functions, control flow and types
 - [Effects](effects.html): effects and handlers

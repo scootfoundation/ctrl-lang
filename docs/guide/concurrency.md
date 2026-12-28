@@ -81,8 +81,6 @@ A `spawn` whose task nothing keeps, written as a statement of its own, does not 
 
 A task can perform effects. When the handler is outside the task, **whoever awaits the task performs the operation for it**, at the `await`. So a handler runs on one thread, one operation at a time, and can change a `mutable` as usual.
 
-<figure class="drawing" data-drawing="tasks"></figure>
-
 <!-- vary: return «await(b) + await(a)|await(a) + await(b)»; -->
 
 ```typescript

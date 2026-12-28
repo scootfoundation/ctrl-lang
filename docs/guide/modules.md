@@ -45,8 +45,6 @@ Every module has a role, which limits what it can import and export.
 
 A module can import from its own shelter or a safer one:
 
-<figure class="drawing" data-drawing="modules"></figure>
-
 A role can have `trusted` in front, for a module that wraps [native code](native.md).
 
 A `pure` or `state` module may use effects that it handles itself, and may pass through the effects of a function given to it. It cannot export an effect, or anything whose type names one.
