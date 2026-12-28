@@ -122,6 +122,9 @@ button.knob:empty::after { content: attr(data-add); }
 
 /* ---- the tour: text beside what it shows */
 
+/* the introduction runs the width of the page */
+.columns > :is(p, ul) { max-width: none; }
+.columns > .actions { margin-top: 4.5rem; }
 .columns .row { display: flex; flex-direction: column; }
 .columns .prose, .columns .stage { display: contents; }
 @media (min-width: 75rem) {
