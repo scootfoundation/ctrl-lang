@@ -1,0 +1,49 @@
+shell module main exports { main };
+
+import { Process } from module system;
+import { Book, Shelf } from module books;
+
+main: () => void uses Process
+main = () => {
+  text = "{\"books\": [{\"id\": 3, \"title\": \"Caf\\u00e9 \\ud83d\\ude00\", \"tags\": [\"a\", \"b\\n\"], \"extra\": {\"x\": [null]}}], \"price\": -2.5e1, \"open\": true, \"count\": 7}";
+  match decode<Shelf>(text) {
+    Valid(shelf) then show(shelf)
+    Invalid(problems) then Process.print(join(problems, "\n") + "\n")
+  };
+  match decode<List<integer>>(" [1, 2, 3] ") {
+    Valid(numbers) then Process.print(toString(sum(numbers)) + "\n")
+    Invalid(problems) then Process.print("bad\n")
+  };
+  match decode<string>("\"alone\"") {
+    Valid(word) then Process.print(word + "\n")
+    Invalid(problems) then Process.print("bad\n")
+  };
+  match decode<List<List<string>>>("[[], [\"x\"]]") {
+    Valid(rows) then Process.print(toString(length(rows)) + "\n")
+    Invalid(problems) then Process.print("bad\n")
+  };
+  repeat(0);
+};
+
+show: (Shelf) => void uses Process
+show = (shelf) => {
+  Process.print(toString(shelf.price) + " " + toString(shelf.count) + "\n");
+  if (shelf.open) { Process.print("open\n"); }
+  map(shelf.books, (book) => one(book));
+};
+
+one: (Book) => void uses Process
+one = (book) => {
+  Process.print(toString(book.id) + " " + book.title + " " + join(book.tags, ",") + "\n");
+};
+
+// many reads, so that anything released twice or never shows up
+repeat: (integer) => void uses Process
+repeat = (at) => {
+  if (at >= 2000) { Process.print("done\n"); return; }
+  match decode<List<{ name: string, sizes: List<integer> }>>("[{\"name\": \"a\", \"sizes\": [1], \"name\": \"b\"}]") {
+    Valid(items) then {}
+    Invalid(problems) then Process.print("bad\n")
+  };
+  return repeat(at + 1);
+};

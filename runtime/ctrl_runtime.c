@@ -11,6 +11,7 @@
 // functions here only borrow their arguments, and give back owned results.
 #include <math.h>
 #include <stdint.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -780,6 +781,381 @@ static list *keys_into(map *m, list *result, int boxed) {
 
 value ctrl_map_keys(value m) {
     return VAL(keys_into(PTR(map, m), NULL, map_boxed(PTR(map, m)) & 1));
+}
+
+// ---- decode
+//
+// `decode<T>` reads JSON into a value of type T. The compiler describes T with
+// constant words: the kind, then what that kind needs.
+
+enum { S_INTEGER, S_NUMBER, S_BOOLEAN, S_STRING, S_RANGE, S_WHERE, S_LIST, S_RECORD };
+#define NESTING 500
+
+typedef struct {
+    const char *at, *end, *start;
+    char path[256];
+    size_t path_length;
+    value problems;     // a ctrl list of strings
+} reader;
+
+static void gap(reader *r) {
+    while (r->at < r->end && (*r->at == ' ' || *r->at == '\n' || *r->at == '\t' || *r->at == '\r')) r->at++;
+}
+
+static int eat(reader *r, char c) {
+    gap(r);
+    if (r->at >= r->end || *r->at != c) return 0;
+    r->at++;
+    return 1;
+}
+
+static int hex_digit(char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
+static int four_digits(const char *p, const char *end) {
+    if (end - p < 4) return -1;
+    int total = 0;
+    for (int i = 0; i < 4; i++) {
+        int digit = hex_digit(p[i]);
+        if (digit < 0) return -1;
+        total = total * 16 + digit;
+    }
+    return total;
+}
+
+static size_t utf8(unsigned code, char *out) {
+    if (code < 0x80) { out[0] = (char)code; return 1; }
+    if (code < 0x800) {
+        out[0] = (char)(0xC0 | code >> 6);
+        out[1] = (char)(0x80 | (code & 63));
+        return 2;
+    }
+    if (code < 0x10000) {
+        out[0] = (char)(0xE0 | code >> 12);
+        out[1] = (char)(0x80 | (code >> 6 & 63));
+        out[2] = (char)(0x80 | (code & 63));
+        return 3;
+    }
+    out[0] = (char)(0xF0 | code >> 18);
+    out[1] = (char)(0x80 | (code >> 12 & 63));
+    out[2] = (char)(0x80 | (code >> 6 & 63));
+    out[3] = (char)(0x80 | (code & 63));
+    return 4;
+}
+
+// Reads a JSON string. With `out`, also gives its bytes, which are never more
+// than were written. Returns 0 if it is not a string.
+static int json_string(reader *r, char *out, size_t *length) {
+    size_t n = 0;
+    char scratch[4];
+    if (!eat(r, '"')) return 0;
+    while (r->at < r->end) {
+        unsigned char c = (unsigned char)*r->at++;
+        if (c == '"') {
+            if (length) *length = n;
+            return 1;
+        }
+        if (c < 32) return 0;
+        if (c != '\\') {
+            if (out) out[n] = (char)c;
+            n++;
+            continue;
+        }
+        if (r->at >= r->end) return 0;
+        char escaped = *r->at++;
+        unsigned code;
+        if (escaped == 'u') {
+            int first = four_digits(r->at, r->end);
+            if (first < 0) return 0;
+            r->at += 4;
+            code = (unsigned)first;
+            if (code >= 0xD800 && code < 0xDC00 && r->end - r->at >= 6 && r->at[0] == '\\' && r->at[1] == 'u') {
+                int second = four_digits(r->at + 2, r->end);
+                if (second >= 0xDC00 && second < 0xE000) {
+                    code = 0x10000 + ((code - 0xD800) << 10) + (unsigned)(second - 0xDC00);
+                    r->at += 6;
+                }
+            }
+            if (code >= 0xD800 && code < 0xE000) code = 0xFFFD;
+        } else if (escaped == '"' || escaped == '\\' || escaped == '/') code = (unsigned char)escaped;
+        else if (escaped == 'b') code = '\b';
+        else if (escaped == 'f') code = '\f';
+        else if (escaped == 'n') code = '\n';
+        else if (escaped == 'r') code = '\r';
+        else if (escaped == 't') code = '\t';
+        else return 0;
+        n += utf8(code, out ? out + n : scratch);
+    }
+    return 0;
+}
+
+static int digits(reader *r) {
+    const char *from = r->at;
+    while (r->at < r->end && *r->at >= '0' && *r->at <= '9') r->at++;
+    return r->at > from;
+}
+
+// Reads a JSON number; `whole` says it has no fraction or exponent.
+static int json_number(reader *r, int *whole) {
+    gap(r);
+    *whole = 1;
+    if (r->at < r->end && *r->at == '-') r->at++;
+    if (r->at < r->end && *r->at == '0') r->at++;
+    else if (!digits(r)) return 0;
+    if (r->at < r->end && *r->at == '.') {
+        r->at++;
+        *whole = 0;
+        if (!digits(r)) return 0;
+    }
+    if (r->at < r->end && (*r->at == 'e' || *r->at == 'E')) {
+        r->at++;
+        *whole = 0;
+        if (r->at < r->end && (*r->at == '+' || *r->at == '-')) r->at++;
+        if (!digits(r)) return 0;
+    }
+    return 1;
+}
+
+static int word(reader *r, const char *wanted) {
+    gap(r);
+    size_t n = strlen(wanted);
+    if ((size_t)(r->end - r->at) < n || memcmp(r->at, wanted, n) != 0) return 0;
+    r->at += n;
+    return 1;
+}
+
+// Passes over one value, and says whether it is well formed.
+static int skip(reader *r, int depth) {
+    int whole;
+    if (depth > NESTING) return 0;
+    gap(r);
+    if (r->at >= r->end) return 0;
+    char c = *r->at;
+    if (c == '"') return json_string(r, NULL, NULL);
+    if (c == '[' || c == '{') {
+        char close = c == '[' ? ']' : '}';
+        r->at++;
+        if (eat(r, close)) return 1;
+        do {
+            if (c == '{' && !(json_string(r, NULL, NULL) && eat(r, ':'))) return 0;
+            if (!skip(r, depth + 1)) return 0;
+        } while (eat(r, ','));
+        return eat(r, close);
+    }
+    if (word(r, "true") || word(r, "false") || word(r, "null")) return 1;
+    return json_number(r, &whole);
+}
+
+static void problem(reader *r, const char *what, const char *detail) {
+    char message[600];
+    int n = r->path_length
+        ? snprintf(message, sizeof message, "%s: %s%s", r->path, what, detail)
+        : snprintf(message, sizeof message, "%s%s", what, detail);
+    if (n >= (int)sizeof message) n = (int)sizeof message - 1;
+    value text = new_string(message, n);
+    value longer = ctrl_list_push(r->problems, text, 1);
+    ctrl_drop(r->problems);
+    ctrl_drop(text);
+    r->problems = longer;
+}
+
+static size_t path_add(reader *r, const char *format, const char *name, long long index) {
+    size_t before = r->path_length;
+    size_t room = sizeof r->path - before;
+    int n = name ? snprintf(r->path + before, room, format, name)
+                 : snprintf(r->path + before, room, format, index);
+    r->path_length = n >= (int)room ? sizeof r->path - 1 : before + (size_t)n;
+    return before;
+}
+
+static void path_back(reader *r, size_t length) {
+    r->path_length = length;
+    r->path[length] = 0;
+}
+
+static int holds_object(const value *shape) {
+    while (shape[0] == S_WHERE) shape = PTR(value, shape[3]);
+    return shape[0] == S_STRING || shape[0] == S_LIST || shape[0] == S_RECORD;
+}
+
+static int expected(reader *r, const char *what) {
+    problem(r, "expected ", what);
+    skip(r, 0);
+    return 0;
+}
+
+// Reads one value of the shape, from text already known to be well formed. On
+// success `*out` is the value, owned by the caller.
+static int decode_value(reader *r, const value *shape, value *out) {
+    int whole;
+    gap(r);
+    const char *from = r->at;
+    char first = *from;
+    int numeric = first == '-' || (first >= '0' && first <= '9');
+    switch (shape[0]) {
+    case S_INTEGER:
+    case S_RANGE: {
+        if (!numeric) return expected(r, "an integer");
+        json_number(r, &whole);
+        if (!whole) { problem(r, "expected ", "an integer"); return 0; }
+        errno = 0;
+        long long n = strtoll(from, NULL, 10);
+        if (errno) { problem(r, "the integer is too large", ""); return 0; }
+        if (shape[0] == S_RANGE && (n < shape[1] || n > shape[2])) {
+            char limits[64];
+            snprintf(limits, sizeof limits, "%lld to %lld", (long long)shape[1], (long long)shape[2]);
+            problem(r, "has to be from ", limits);
+            return 0;
+        }
+        *out = n;
+        return 1;
+    }
+    case S_NUMBER: {
+        if (!numeric) return expected(r, "a number");
+        json_number(r, &whole);
+        double d = strtod(from, NULL);
+        memcpy(out, &d, sizeof d);
+        return 1;
+    }
+    case S_BOOLEAN:
+        if (word(r, "true")) { *out = 1; return 1; }
+        if (word(r, "false")) { *out = 0; return 1; }
+        return expected(r, "a boolean");
+    case S_STRING: {
+        if (first != '"') return expected(r, "a string");
+        reader measure = *r;
+        size_t n = 0;
+        json_string(&measure, NULL, &n);
+        string *s = string_of_length((value)n);
+        json_string(r, s->bytes, &n);
+        *out = VAL(s);
+        return 1;
+    }
+    case S_WHERE: {
+        const value *base = PTR(value, shape[3]);
+        value found;
+        if (!decode_value(r, base, &found)) return 0;
+        value (*check)(value) = (value (*)(value))(uintptr_t)shape[1];
+        if (!check(found)) {
+            problem(r, "does not pass ", PTR(string, shape[2])->bytes);
+            if (holds_object(base)) ctrl_drop(found);
+            return 0;
+        }
+        *out = found;
+        return 1;
+    }
+    case S_LIST: {
+        if (first != '[') return expected(r, "a list");
+        const value *item = PTR(value, shape[1]);
+        int boxed = holds_object(item), ok = 1;
+        value items = 0;
+        long long index = 0;
+        r->at++;
+        if (!eat(r, ']')) {
+            do {
+                value found;
+                size_t before = path_add(r, "[%lld]", NULL, index++);
+                if (!decode_value(r, item, &found)) ok = 0;
+                else {
+                    value longer = ctrl_list_push(items, found, boxed);
+                    ctrl_drop(items);
+                    if (boxed) ctrl_drop(found);
+                    items = longer;
+                }
+                path_back(r, before);
+            } while (eat(r, ','));
+            eat(r, ']');
+        }
+        if (!ok) { ctrl_drop(items); return 0; }
+        *out = items;
+        return 1;
+    }
+    case S_RECORD: {
+        if (first != '{') return expected(r, "an object");
+        value count = shape[1], mask = 0;
+        for (value i = 0; i < count; i++)
+            if (holds_object(PTR(value, shape[3 + 2 * i]))) mask |= (value)1 << i;
+        value record = ctrl_object(8 * count, mask);
+        value *fields = PTR(value, record);
+        char *seen = calloc((size_t)count + 1, 1);
+        if (!seen) ctrl_stop("out of memory");
+        for (value i = 0; i < count; i++) fields[i] = 0;
+        int ok = 1;
+        r->at++;
+        if (!eat(r, '}')) {
+            do {
+                reader measure = *r;
+                size_t n = 0;
+                json_string(&measure, NULL, &n);
+                char *key = malloc((size_t)(measure.at - r->at) + 1);
+                if (!key) ctrl_stop("out of memory");
+                json_string(r, key, &n);
+                eat(r, ':');
+                value i = 0;
+                for (; i < count; i++) {
+                    string *name = PTR(string, shape[2 + 2 * i]);
+                    if ((size_t)name->length == n && memcmp(name->bytes, key, n) == 0) break;
+                }
+                free(key);
+                if (i == count) { skip(r, 0); continue; }   // a field T lacks
+                const value *wanted = PTR(value, shape[3 + 2 * i]);
+                size_t before = path_add(r, r->path_length ? ".%s" : "%s", PTR(string, shape[2 + 2 * i])->bytes, 0);
+                value found;
+                if (!decode_value(r, wanted, &found)) ok = 0;
+                else {
+                    if (holds_object(wanted)) ctrl_drop(fields[i]);   // written twice
+                    fields[i] = found;
+                }
+                seen[i] = 1;
+                path_back(r, before);
+            } while (eat(r, ','));
+            eat(r, '}');
+        }
+        for (value i = 0; i < count; i++) {
+            if (seen[i]) continue;
+            size_t before = path_add(r, r->path_length ? ".%s" : "%s", PTR(string, shape[2 + 2 * i])->bytes, 0);
+            problem(r, "is missing", "");
+            path_back(r, before);
+            ok = 0;
+        }
+        free(seen);
+        if (!ok) { ctrl_drop(record); return 0; }
+        *out = record;
+        return 1;
+    }
+    }
+    ctrl_stop("unknown shape");
+}
+
+// `Valid(value)` or `Invalid(problems)`. The text is only borrowed.
+value ctrl_decode(value text, value shape) {
+    string *s = PTR(string, text);
+    reader r = {0};
+    r.start = r.at = s->bytes;
+    r.end = s->bytes + s->length;
+    reader check = r;
+    int formed = skip(&check, 0);
+    gap(&check);
+    value found = 0;
+    int ok = 0, boxed = 0;
+    if (!formed || check.at != check.end) {
+        char where[32];
+        snprintf(where, sizeof where, "%lld", (long long)(check.at - check.start));
+        problem(&r, "not valid JSON at byte ", where);
+    } else {
+        ok = decode_value(&r, PTR(value, shape), &found);
+        boxed = holds_object(PTR(value, shape));
+        // a record can fail only as a whole, so a value means no problems
+    }
+    value result = ctrl_object(16, ok ? (boxed ? 2 : 0) : 2);
+    value *words = PTR(value, result);
+    words[0] = ok ? 0 : 1;
+    words[1] = ok ? found : r.problems;
+    return result;
 }
 
 // ---- the outside world

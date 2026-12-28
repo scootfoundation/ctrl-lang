@@ -8,7 +8,8 @@ The compiler accepts a [subset](https://github.com/scootfoundation/ctrl-lang/blo
 
 - Type parameters on effects and operations, and `Pointer` and `Reference`
 - String templates
-- `decode`, `trusted` and `onRelease`
+- `trusted` and `onRelease`
+- `decode` of unions, maps and `Option`
 - `check` and model modules, and native code
 
 ## Differences from the reference

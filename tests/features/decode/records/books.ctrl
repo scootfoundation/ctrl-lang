@@ -1,0 +1,9 @@
+pure module books exports { Book, Title, BookId, Shelf, notEmpty };
+
+type BookId: Integer<1, 99>;
+type Title: string where notEmpty;
+type Book: { id: BookId, title: Title, tags: List<string> };
+type Shelf: { books: List<Book>, price: number, open: boolean, count: integer };
+
+notEmpty: (string) => boolean
+notEmpty = (text) => text != "";

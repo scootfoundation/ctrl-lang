@@ -8,7 +8,7 @@ import {
   Types, integerType, numberType, booleanType, stringType, voidType, neverType, listOf, noEffects, onlyPassed, onlyHeld, onlyMeta, freshVar, anyVar, prune, typeName, isNever, isNamed, allEffects, absorb, unify, substitute, onceOf, restItem, isChecked, isRange, bounds, checkOf, widen, isOnce, isArrow, unonce, show, numericNames, addableNames, comparableNames, keyNames
 } from module types;
 import {
-  Name, Expr, Node, IntLit, NumLit, StrLit, BoolLit, VarRef, ResumeRef, SpreadArg, IsExpr, Construct, Perform,
+  Name, Expr, Node, IntLit, NumLit, StrLit, BoolLit, VarRef, ResumeRef, SpreadArg, IsExpr, DecodeExpr, Construct, Perform,
   CallExpr, FieldExpr, IndexExpr, RecordExpr, ListExpr, LambdaExpr, MatchExpr, BinaryExpr,
   UnaryExpr, FieldValue, Item, Body, Block, Arm, Stmt, Else, Clause, Pattern, PatternKind, Module, TypeExpr
 } from module syntax;
@@ -19,7 +19,8 @@ import {
 } from module world;
 import {
   TExpr, TNode, TBody, TStmt, TBlock, TElse, TClause, TArm, TPattern, TFieldValue, TItem,
-  Coercion, lineOf, typeOf, TExprBody, TIs
+  Coercion, lineOf, typeOf, TExprBody, TIs, TDecode, JsonType, JInteger, JNumber, JBoolean, JString, JRange, JWhere,
+  JList, JRecord, JsonField
 } from module typed;
 import { Shape, Sibling, useful, render } from module exhaust;
 import { ExportedType, checkImports, checkExports } from module roles;
@@ -322,6 +323,7 @@ defineBody = (context, info, value, params, result, effects) => match value {
     ResumeRef then Abort.abort(context.path, line, "not a function")
     SpreadArg(_) then Abort.abort(context.path, line, "not a function")
     IsExpr(_, _) then Abort.abort(context.path, line, "not a function")
+    DecodeExpr(_, _) then Abort.abort(context.path, line, "not a function")
     Construct(_, _) then Abort.abort(context.path, line, "not a function")
     Perform(_, _, _) then Abort.abort(context.path, line, "not a function")
     CallExpr(_, _) then Abort.abort(context.path, line, "not a function")
@@ -553,6 +555,7 @@ narrowed: (Context, Expr, TExpr) => Context
 narrowed = (context, condition, tree) => match condition {
   Expr(_, node) then match node {
     IsExpr(subject, _) then narrow(context, variableName(subject), testedType(tree))
+    DecodeExpr(_, _) then context
     IntLit(_) then context
     NumLit(_) then context
     StrLit(_) then context
@@ -579,6 +582,7 @@ variableName = (value) => match value {
   Expr(_, node) then match node {
     VarRef(name) then name
     IsExpr(_, _) then ""
+    DecodeExpr(_, _) then ""
     IntLit(_) then ""
     NumLit(_) then ""
     StrLit(_) then ""
@@ -603,6 +607,7 @@ testedType: (TExpr) => Option<Type>
 testedType = (tree) => match tree {
   TExpr(_, _, _, node) then match node {
     TIs(_, target, _) then Some(target)
+    TDecode(_, _) then None
     TInt(_) then None
     TNum(_) then None
     TStr(_) then None
@@ -660,6 +665,79 @@ isTest = (context, line, subject, written) => {
   id = checkId(context, line, checkOf(target));
   checkCheck(context, line, id, widen(target));
   return made(line, booleanType, TIs(checked.tree, target, id));
+};
+
+// `decode<T>(text)` reads JSON, and gives `Valid` or `Invalid`
+decodeText: (Context, integer, TypeExpr, Expr) => Checked uses {Types, Abort, Store}
+decodeText = (context, line, written, text) => {
+  target = resolveWritten(context.world, scopeOf(context.world, context.home), written);
+  wanted = shapeOf(context, line, target);
+  checked = expression(context, text, Some(stringType));
+  if (!unify(widen(checked.found), stringType)) {
+    Abort.abort(context.path, line, "decode reads a string");
+  }
+  return made(line, TCon("Decoded", [ArgumentType(target)]), TDecode(checked.tree, wanted));
+};
+
+cannotDecode: (Context, integer, Type) => JsonType uses {Types, Abort}
+cannotDecode = (context, line, found) => {
+  return Abort.abort(context.path, line, "decode cannot read " + show(found) + " yet");
+};
+
+shapeOf: (Context, integer, Type) => JsonType uses {Types, Abort}
+shapeOf = (context, line, wanted) => {
+  found = prune(wanted);
+  return match found {
+    TCon(name, args) then namedShape(context, line, found, name, args)
+    TRecord(fields) then JRecord(shapeFields(context, line, sortedFields(fields), 0))
+    TVar(_) then cannotDecode(context, line, found)
+    TRigid(_) then cannotDecode(context, line, found)
+    TFun(_, _, _) then cannotDecode(context, line, found)
+  };
+};
+
+namedShape: (Context, integer, Type, string, List<Argument>) => JsonType uses {Types, Abort}
+namedShape = (context, line, found, name, args) => {
+  if (name == "integer") { return JInteger; }
+  if (name == "number") { return JNumber; }
+  if (name == "boolean") { return JBoolean; }
+  if (name == "string") { return JString; }
+  if (name == "List") { return JList(shapeOf(context, line, argumentType(args[0]))); }
+  if (isRange(found)) {
+    ends = bounds(found);
+    return JRange(ends[0], ends[1]);
+  }
+  if (isChecked(found)) {
+    written = checkOf(found);
+    id = checkId(context, line, written);
+    base = widen(argumentType(args[0]));
+    checkCheck(context, line, id, base);
+    return JWhere(id, written[1], shapeOf(context, line, argumentType(args[0])));
+  }
+  return cannotDecode(context, line, found);
+};
+
+// the order a record's fields are laid out in
+sortedFields: (List<Field>) => List<Field>
+sortedFields = (fields) => {
+  types = fold(fields, emptyMap(), fieldType);
+  return map(keys(types), (name) => Field(name, typeAt(get(types, name))));
+};
+
+fieldType: (Map<string, Type>, Field) => Map<string, Type>
+fieldType = (types, field) => match field {
+  Field(name, found) then set(types, name, found)
+};
+
+shapeFields: (Context, integer, List<Field>, integer) => List<JsonField> uses {Types, Abort}
+shapeFields = (context, line, fields, at) => {
+  if (at >= length(fields)) { return []; }
+  return match fields[at] {
+    Field(name, found) then {
+      first = JsonField(name, shapeOf(context, line, found));
+      return [first, ...shapeFields(context, line, fields, at + 1)];
+    }
+  };
 };
 
 checkId: (Context, integer, List<string>) => string uses Abort
@@ -722,6 +800,7 @@ statementValue = (context, value) => match value {
     ResumeRef then expression(context, value, None)
     SpreadArg(_) then expression(context, value, None)
     IsExpr(_, _) then expression(context, value, None)
+    DecodeExpr(_, _) then expression(context, value, None)
     Construct(_, _) then expression(context, value, None)
     Perform(_, _, _) then expression(context, value, None)
     CallExpr(_, _) then expression(context, value, None)
@@ -871,6 +950,7 @@ checkClause = (context, info, result, used) => match info.value {
     ResumeRef then Abort.abort(context.path, line, "not a clause")
     SpreadArg(_) then Abort.abort(context.path, line, "not a clause")
     IsExpr(_, _) then Abort.abort(context.path, line, "not a clause")
+    DecodeExpr(_, _) then Abort.abort(context.path, line, "not a clause")
     Construct(_, _) then Abort.abort(context.path, line, "not a clause")
     Perform(_, _, _) then Abort.abort(context.path, line, "not a clause")
     CallExpr(_, _) then Abort.abort(context.path, line, "not a clause")
@@ -1056,6 +1136,7 @@ exprAnswer = (value) => match value {
     TResume(_) then answeredIf(resumes(value) || isNever(found))
     TResumeValue then answeredIf(resumes(value) || isNever(found))
     TIs(_, _, _) then answeredIf(resumes(value) || isNever(found))
+    TDecode(_, _) then answeredIf(resumes(value) || isNever(found))
     TBuiltin(_, _, _) then answeredIf(resumes(value) || isNever(found))
     TDirect(_, _, _, _, _) then answeredIf(resumes(value) || isNever(found))
     TClosureCall(_, _, _, _) then answeredIf(resumes(value) || isNever(found))
@@ -1112,6 +1193,7 @@ tailExpr = (context, clauseLine, value) => match value {
     TResume(argument) then { checkArgument(context, argument); }
     TResumeValue then { mustStop(context, line, found); }
     TIs(_, _, _) then { mustStop(context, line, found); }
+    TDecode(_, _) then { mustStop(context, line, found); }
     TMatch(subject, arms) then {
       if (resumes(subject)) { Abort.abort(context.path, line, afterResume); }
       tailArms(context, clauseLine, arms);
@@ -1233,6 +1315,7 @@ tailValue = (context, clauseLine, statements, at, value, isTail) => match value 
     TResume(_) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
     TResumeValue then { plainStatement(context, clauseLine, statements, at, value, isTail); }
     TIs(_, _, _) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
+    TDecode(_, _) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
     TBuiltin(_, _, _) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
     TDirect(_, _, _, _, _) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
     TClosureCall(_, _, _, _) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
@@ -1330,6 +1413,7 @@ resumes = (value) => match value {
     TResume(_) then true
     TResumeValue then true
     TIs(subject, _, _) then resumes(subject)
+    TDecode(subject, _) then resumes(subject)
     TBuiltin(_, args, _)      then anyResumes(args)
     TDirect(_, _, args, _, _) then anyResumes(args)
     TClosureCall(function, args, _, _) then resumes(function) || anyResumes(args)
@@ -1583,6 +1667,7 @@ spanOf = (tree) => match tree {
       TResume(_) then None
       TResumeValue then None
       TIs(_, _, _) then None
+      TDecode(_, _) then None
       TBuiltin(_, _, _) then None
       TDirect(_, _, _, _, _) then None
       TClosureCall(_, _, _, _) then None
@@ -1717,6 +1802,7 @@ dispatch = (context, line, node, expected) => match node {
   ResumeRef then storedResume(context, line)
   SpreadArg(_) then Abort.abort(context.path, line, "... here is only for a variadic function")
   IsExpr(subject, written) then adapted(context, isTest(context, line, subject, written), expected)
+    DecodeExpr(written, text) then adapted(context, decodeText(context, line, written, text), expected)
   Construct(name, args) then adapted(context, construction(context, line, name, args, expected), expected)
   Perform(effectName, opName, args) then adapted(context, performance(context, line, effectName, opName, args), expected)
   CallExpr(function, args) then adapted(context, call(context, line, function, args, expected), expected)
@@ -1844,6 +1930,7 @@ call = (context, line, function, args, expected) => match function {
     ResumeRef then resumeCall(context, line, args)
     SpreadArg(_) then valueCall(context, line, function, "this", args)
     IsExpr(_, _) then valueCall(context, line, function, "this", args)
+    DecodeExpr(_, _) then valueCall(context, line, function, "this", args)
     VarRef(name) then namedCall(context, line, function, name, args, expected)
     IntLit(_) then valueCall(context, line, function, "this", args)
     NumLit(_) then valueCall(context, line, function, "this", args)
@@ -1941,6 +2028,7 @@ restArgument = (arg) => match arg {
   Expr(_, node) then match node {
     SpreadArg(list) then Item(true, list)
     IsExpr(_, _) then Item(false, arg)
+    DecodeExpr(_, _) then Item(false, arg)
     IntLit(_) then Item(false, arg)
     NumLit(_) then Item(false, arg)
     StrLit(_) then Item(false, arg)
@@ -2002,6 +2090,7 @@ callNode = (target, args, passed, effects) => match target {
     TResume(_) then TClosureCall(target, args, passed, effects)
     TResumeValue then TClosureCall(target, args, passed, effects)
     TIs(_, _, _) then TClosureCall(target, args, passed, effects)
+    TDecode(_, _) then TClosureCall(target, args, passed, effects)
     TBuiltin(_, _, _) then TClosureCall(target, args, passed, effects)
     TDirect(_, _, _, _, _) then TClosureCall(target, args, passed, effects)
     TClosureCall(_, _, _, _) then TClosureCall(target, args, passed, effects)
@@ -2217,6 +2306,10 @@ caseType = (context, one) => {
     item = anyVar();
     return { union: TCon("Option", [ArgumentType(item)]), fields: optionFields(one, item) };
   }
+  if (one.union == "Decoded") {
+    item = anyVar();
+    return { union: TCon("Decoded", [ArgumentType(item)]), fields: decodedFields(one, item) };
+  }
   return declaredCaseType(context, one);
 };
 
@@ -2224,6 +2317,12 @@ optionFields: (CaseInfo, Type) => List<Type>
 optionFields = (one, item) => {
   if (length(one.fields) == 0) { return []; }
   return [item];
+};
+
+decodedFields: (CaseInfo, Type) => List<Type>
+decodedFields = (one, item) => {
+  if (one.index == 0) { return [item]; }
+  return one.fields;
 };
 
 declaredCaseType: (Context, CaseInfo) => CaseType uses {Types, Abort}
@@ -2307,7 +2406,7 @@ construction = (context, line, name, args, expected) => {
 
 unknownCase: (Context, integer, string) => Checked uses Abort
 unknownCase = (context, line, name) => {
-  if (contains(["Answered", "Unknown", "Ack", "Valid", "Invalid"], name)) {
+  if (contains(["Answered", "Unknown", "Ack"], name)) {
     return Abort.abort(context.path, line, name + " is not supported yet");
   }
   return Abort.abort(context.path, line, name + " is not defined");
@@ -2798,6 +2897,7 @@ unary = (context, line, operator, operand) => {
       ResumeRef then negation(context, line, operand)
       SpreadArg(_) then negation(context, line, operand)
       IsExpr(_, _) then negation(context, line, operand)
+      DecodeExpr(_, _) then negation(context, line, operand)
       Construct(_, _) then negation(context, line, operand)
       Perform(_, _, _) then negation(context, line, operand)
       CallExpr(_, _) then negation(context, line, operand)

@@ -3,12 +3,8 @@
 
 
 
-# where, is, decode
+# where, is
 : shell module signup exports { Email, hasAt, Mail, subscribe };
-< shell module web exports { Api, perform };
-
-# Bounded integers
-> // added to module signup. Decoded<T> is built in: Valid(T) | Invalid(List<string>)
 
 # check and model
 frozenBalanceStays check frozenBalanceStays: (Account, Event) => boolean

@@ -27,7 +27,8 @@ import {
 import { Program, Definition, FunctionDefinition, ConstantDefinition } from module check;
 import {
   Coercion, TExpr, TNode, TInt, TNum, TStr, TBool, TLocal, TFunctionRef, TConstantRef,
-  TResume, TResumeValue, TIs, TBuiltin, TDirect, TClosureCall, TPerform, TField, TIndex, TRecordValue, TListValue,
+  TResume, TResumeValue, TIs, TDecode, JsonType, JInteger, JNumber, JBoolean, JString, JRange, JWhere,
+  JList, JRecord, JsonField, TBuiltin, TDirect, TClosureCall, TPerform, TField, TIndex, TRecordValue, TListValue,
   TLambda, TMatch, TBinary, TNot, TNegate, TLiteral, TConstructValue, TNullary, TConstruct,
   TFieldValue, TItem, TStmt, TLet, TReturn, TIf, TExprStmt, TTry, TBlock, TElse, TNoElse, TElseIf,
   TElseBlock, TClause, TArm, TPattern, TPAny, TPName, TPNil, TPCons, TPCase, TBody, TExprBody,
@@ -159,7 +160,7 @@ present = (found) => match found {
 
 runtimeNames: List<string>
 runtimeNames = [
-  "ctrl_object/2", "ctrl_string_length/1", "ctrl_string_byte_at/2", "ctrl_string_slice/3",
+  "ctrl_object/2", "ctrl_decode/2", "ctrl_string_length/1", "ctrl_string_byte_at/2", "ctrl_string_slice/3",
   "ctrl_string_concat/2", "ctrl_string_equal/2", "ctrl_string_join/2",
   "ctrl_integer_to_string/1", "ctrl_number_to_string/1", "ctrl_number_literal/1", "ctrl_truncate/1",
   "ctrl_list_length/1", "ctrl_list_get/2", "ctrl_list_update/4", "ctrl_list_push/3",
@@ -888,6 +889,7 @@ freeNode = (node, found) => match node {
   TResume(argument)  then freeOption(argument, noted(found, "resume"))
   TResumeValue then noted(found, "resume")
   TIs(subject, _, _) then freeExpr(subject, found)
+  TDecode(subject, _) then freeExpr(subject, found)
   TBuiltin(_, args, _) then freeList(args, found)
   TDirect(_, _, args, _, _) then freeList(args, found)
   TClosureCall(callee, args, _, _) then freeList(args, freeExpr(callee, found))
@@ -1256,6 +1258,7 @@ isResume = (expr) => match expr {
     TResume(_)        then true
     TResumeValue then false
     TIs(_, _, _) then false
+    TDecode(_, _) then false
     TInt(_)           then false
     TNum(_)           then false
     TStr(_)           then false
@@ -1290,6 +1293,7 @@ isMatch = (expr) => match expr {
     TResume(_)        then false
     TResumeValue then false
     TIs(_, _, _) then false
+    TDecode(_, _) then false
     TInt(_)           then false
     TNum(_)           then false
     TStr(_)           then false
@@ -1862,6 +1866,7 @@ nodeCode = (context, line, found, node, tail) => match node {
   TResume(argument) then resumeCode(context, argument, tail)
   TResumeValue then read(context, "resume")
   TIs(subject, target, check) then isCode(context, subject, target, check)
+  TDecode(subject, wanted) then decodeCode(context, subject, wanted)
   TBuiltin(name, args, about) then builtinCode(context, name, args, about, found)
   TDirect(id, typeArgs, args, passed, effects) then
     directCall(context, id, typeArgs, args, passed, effects, tail)
@@ -1912,6 +1917,76 @@ isCode = (context, subject, target, check) => {
   below = value("icmp sle i64 " + operand + ", " + ends[1]);
   both = value("and i1 " + above + ", " + below);
   return value("zext i1 " + both + " to i64");
+};
+
+// `decode` is done by the runtime, from a description of the type
+decodeCode: (Context, TExpr, JsonType) => string uses {Code, Out, Types, Abort}
+decodeCode = (context, subject, wanted) => {
+  depth = depthNow();
+  text = kept(context, subject);
+  result = runtime("ctrl_decode", [text, shapeData(wanted)]);
+  dropAndForget(depth);
+  return result;
+};
+
+// a constant: the kind of shape, then what that kind needs
+shapeData: (JsonType) => string uses Out
+shapeData = (wanted) => match wanted {
+  JInteger then shapeCell(["0"])
+  JNumber then shapeCell(["1"])
+  JBoolean then shapeCell(["2"])
+  JString then shapeCell(["3"])
+  JRange(low, high) then shapeCell(["4", low, high])
+  JWhere(id, name, base) then whereShape(id, name, base)
+  JList(item) then shapeCell(["6", shapeData(item)])
+  JRecord(fields) then shapeCell(["7", number(length(fields)), ...fieldShapes(fields, 0)])
+};
+
+shapeCell: (List<string>) => string uses Out
+shapeCell = (items) => cell("shape." + number(Out.fresh()), items);
+
+fieldShapes: (List<JsonField>, integer) => List<string> uses Out
+fieldShapes = (fields, at) => {
+  if (at >= length(fields)) { return []; }
+  return match fields[at] {
+    JsonField(name, wanted) then {
+      label = intern(name);
+      inner = shapeData(wanted);
+      return [label, inner, ...fieldShapes(fields, at + 1)];
+    }
+  };
+};
+
+// the runtime cannot make a `tailcc` call, so a check is called through this
+whereShape: (string, string, JsonType) => string uses Out
+whereShape = (id, name, base) => {
+  caller = id + "$decode" + flagText(isHeldShape(base));
+  if (!Out.made(caller)) {
+    Out.mark(caller);
+    held = heldLines(isHeldShape(base));
+    Out.define(join(["define i64 " + symbol(caller) + "(i64 %x) {", ...held,
+      "  %r = call tailcc i64 " + symbol(id) + "(i64 %x)", "  ret i64 %r", "}", ""], "\n"));
+  }
+  return shapeCell(["5", codeAddress(caller), intern(name), shapeData(base)]);
+};
+
+// the check takes over what it is given, and the value is still needed
+heldLines: (boolean) => List<string>
+heldLines = (isHeld) => {
+  if (isHeld) { return ["  call void @ctrl_dup(i64 %x)"]; }
+  return [];
+};
+
+isHeldShape: (JsonType) => boolean
+isHeldShape = (wanted) => match wanted {
+  JInteger then false
+  JNumber then false
+  JBoolean then false
+  JString then true
+  JRange(_, _) then false
+  JWhere(_, _, base) then isHeldShape(base)
+  JList(_) then true
+  JRecord(_) then true
 };
 
 resumeCode: (Context, Option<TExpr>, boolean) => string uses {Code, Out, Types, Abort}

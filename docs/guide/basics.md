@@ -201,3 +201,40 @@ start = 101;   // error: expected Integer<0, 100>
 main: () => void
 main = () => {};
 ```
+
+## Reading JSON
+
+`decode<T>(text)` reads JSON as a `T`. It gives `Valid(value)`, or `Invalid(problems)` with one line for everything that is wrong. It checks ranges and runs `where` checks.
+
+```typescript
+shell module main exports { main };
+
+import { Process } from module system;
+
+type Title: string where notEmpty;
+type Book: { id: Integer<1, 99>, title: Title };
+
+notEmpty: (string) => boolean
+notEmpty = (text) => text != "";
+
+main: () => void uses Process
+main = () => {
+  show("[{\"id\": 3, \"title\": \"Emma\"}]");
+  show("[{\"id\": 300, \"title\": \"\"}, {\"id\": 4}]");
+};
+
+show: (string) => void uses Process
+show = (text) => match decode<List<Book>>(text) {
+  Valid(books) then Process.print(books[0].title + "\n")
+  Invalid(problems) then Process.print(join(problems, "\n") + "\n")
+};
+```
+
+```text
+Emma
+[0].id: has to be from 1 to 99
+[0].title: does not pass notEmpty
+[1].title: is missing
+```
+
+`T` can be `integer`, `number`, `boolean`, `string`, a list, a record, or a checked type made from these. A record is read from an object, and fields that `T` lacks are ignored. Unions, maps and `Option` cannot be read yet.

@@ -1,6 +1,7 @@
 pure module typed exports {
   Coercion, TExpr, TNode, TInt, TNum, TStr, TBool, TLocal, TFunctionRef, TConstantRef,
-  TResume, TResumeValue, TIs, TBuiltin, TDirect, TClosureCall, TPerform, TField, TIndex, TRecordValue, TListValue,
+  TResume, TResumeValue, TIs, TDecode, JsonType, JInteger, JNumber, JBoolean, JString, JRange, JWhere,
+  JList, JRecord, JsonField, TBuiltin, TDirect, TClosureCall, TPerform, TField, TIndex, TRecordValue, TListValue,
   TLambda, TMatch, TBinary, TNot, TNegate, TLiteral, TConstructValue, TNullary, TConstruct,
   TFieldValue, TItem, TStmt, TLet, TReturn, TIf, TExprStmt, TTry, TBlock, TElse, TNoElse, TElseIf,
   TElseBlock, TClause, TArm, TPattern, TPAny, TPName, TPNil, TPCons, TPCase, TBody, TExprBody,
@@ -29,6 +30,7 @@ type TNode = TInt(string)
   | TResume(Option<TExpr>)
   | TResumeValue
   | TIs(TExpr, Type, string)
+  | TDecode(TExpr, JsonType)
   | TBuiltin(string, List<TExpr>, Type)
   | TDirect(string, List<Type>, List<TExpr>, List<string>, Effects)
   | TClosureCall(TExpr, List<TExpr>, List<string>, Effects)
@@ -46,6 +48,15 @@ type TNode = TInt(string)
   | TConstructValue(integer, integer)
   | TNullary(integer)
   | TConstruct(integer, List<TExpr>);
+
+// What `decode` has to find in the text. A range has its bounds, and a `where`
+// type its check, by id and by name. A record's fields are in layout order.
+type JsonType = JInteger | JNumber | JBoolean | JString
+  | JRange(string, string)
+  | JWhere(string, string, JsonType)
+  | JList(JsonType)
+  | JRecord(List<JsonField>);
+type JsonField = JsonField(string, JsonType);
 
 type TFieldValue = TFieldValue(string, TExpr);
 type TItem = TItem(boolean, TExpr);

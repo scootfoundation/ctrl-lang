@@ -104,8 +104,9 @@ Unary        = ( "!" | "-" ) Unary | Construct | Postfix ;
 Construct    = upperName [ Arguments ] ;
 Postfix      = Primary { "." lowerName | Arguments | indexOpen Expression "]" } ;
 Primary      = integerLiteral | numberLiteral | stringLiteral | "true" | "false"
-             | lowerName | "resume" | Perform | Record | List | "(" Expression ")" ;
+             | lowerName | "resume" | Decode | Perform | Record | List | "(" Expression ")" ;
 Perform      = upperName "." lowerName Arguments ;
+Decode       = "decode" "<" Type ">" "(" Expression ")" ;
 Arguments    = "(" [ Argument { "," Argument } ] ")" ;
 Argument     = [ "..." ] Expression ;
 
@@ -157,9 +158,9 @@ A parser reading left to right needs more than the next token in three places:
 
 ## Outside the subset
 
-These fail to parse: `using`, `decode<T>(...)`, `trusted`, `onRelease`, string templates, `check`, `model module`, type parameters on effects and operations, and definitions with no body.
+These fail to parse: `using`, `trusted`, `onRelease`, string templates, `check`, `model module`, type parameters on effects and operations, and definitions with no body.
 
-These parse, and the checker has to reject them: `Reply`, `Ack`, `Decoded`, `Pointer` and `Reference`; a `query` or `mutation` clause with a path that neither calls nor stores `resume`; and an imported or exported name that does not exist.
+These parse, and the checker has to reject them: `Reply`, `Ack`, `Pointer` and `Reference`; a `query` or `mutation` clause with a path that neither calls nor stores `resume`; and an imported or exported name that does not exist.
 
 ## Choices made here
 
