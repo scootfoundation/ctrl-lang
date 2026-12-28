@@ -1,6 +1,6 @@
 pure module syntax exports {
   Name, TypeExpr, TypeName, TypeFunction, TypeRecord, FieldType,
-  Expr, Node, IntLit, NumLit, StrLit, BoolLit, VarRef, ResumeRef, SpreadArg, IsExpr, Construct, Perform,
+  Expr, Node, IntLit, NumLit, StrLit, BoolLit, VarRef, ResumeRef, SpreadArg, IsExpr, DecodeExpr, Construct, Perform,
   CallExpr, FieldExpr, IndexExpr, RecordExpr, ListExpr, LambdaExpr, MatchExpr, BinaryExpr,
   UnaryExpr, FieldValue, Item, Body, ExprBody, BlockBody, Block, Arm,
   Stmt, LetStmt, ReturnStmt, IfStmt, ExprStmt, TryStmt, Else, NoElse, ElseIf, ElseBlock, Clause,
@@ -27,6 +27,7 @@ type Node = IntLit(string)
   | ResumeRef
   | SpreadArg(Expr)
   | IsExpr(Expr, TypeExpr)
+  | DecodeExpr(TypeExpr, Expr)
   | Construct(string, Option<List<Expr>>)
   | Perform(string, string, List<Expr>)
   | CallExpr(Expr, List<Expr>)

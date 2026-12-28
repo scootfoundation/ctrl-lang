@@ -1,0 +1,6 @@
+shell module main exports { main };
+
+type Shape = Round | Square;
+
+main: () => void
+main = () => { x = decode<List<Shape>>("[]"); };   // error: decode cannot read a union yet

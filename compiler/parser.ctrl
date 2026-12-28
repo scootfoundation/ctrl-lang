@@ -6,7 +6,7 @@ import { Problem, Result } from module errors;
 import { Token, tokenize } from module lexer;
 import {
   Name, TypeExpr, TypeName, TypeFunction, TypeRecord, FieldType,
-  Expr, Node, IntLit, NumLit, StrLit, BoolLit, VarRef, ResumeRef, SpreadArg, IsExpr, Construct, Perform,
+  Expr, Node, IntLit, NumLit, StrLit, BoolLit, VarRef, ResumeRef, SpreadArg, IsExpr, DecodeExpr, Construct, Perform,
   CallExpr, FieldExpr, IndexExpr, RecordExpr, ListExpr, LambdaExpr, MatchExpr, BinaryExpr,
   UnaryExpr, FieldValue, Item, Body, ExprBody, BlockBody, Block, Arm,
   Stmt, LetStmt, ReturnStmt, IfStmt, ExprStmt, TryStmt, Else, NoElse, ElseIf, ElseBlock, Clause,
@@ -763,9 +763,7 @@ primary = () => {
   if (token.kind == "string") { return literal(line, StrLit(token.text)); }
   if (token.kind == "lower") {
     Cursor.advance();
-    if (token.text == "decode" && next("<") && isBasic(Cursor.peek(1).text)) {
-      return failHere("decode is not supported yet");
-    }
+    if (token.text == "decode" && next("<")) { return decodeExpression(line); }
     return Expr(line, VarRef(token.text));
   }
   if (take("true")) { return Expr(line, BoolLit(true)); }
@@ -781,8 +779,17 @@ primary = () => {
   return unexpected();
 };
 
-isBasic: (string) => boolean
-isBasic = (text) => contains(["number", "integer", "boolean", "string", "void", "never"], text);
+// `decode<T>(text)`, after the word `decode`
+decodeExpression: (integer) => Expr uses {Cursor, Fail}
+decodeExpression = (line) => {
+  expect("<");
+  wanted = typeExpression();
+  expect(">");
+  expect("(");
+  text = expression();
+  expect(")");
+  return Expr(line, DecodeExpr(wanted, text));
+};
 
 literal: (integer, Node) => Expr uses Cursor
 literal = (line, node) => {

@@ -1,0 +1,20 @@
+shell module main exports { main };
+
+import { Process } from module system;
+import { Book, Shelf } from module books;
+
+main: () => void uses Process
+main = () => {
+  report("{\"books\": [{\"id\": 100, \"title\": \"\", \"tags\": [\"a\", 2]}, 5], \"price\": \"free\", \"open\": 1}");
+  report("{\"books\": [], \"price\": 1, \"open\": false, \"count\": 1.5}");
+  report("[1]");
+  report("{\"books\": [");
+  report("{} {}");
+  report("");
+};
+
+report: (string) => void uses Process
+report = (text) => match decode<Shelf>(text) {
+  Valid(shelf) then Process.print("valid\n")
+  Invalid(problems) then Process.print(join(problems, "\n") + "\n--\n")
+};

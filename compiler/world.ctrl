@@ -60,9 +60,15 @@ optionCases = [
   { name: "Some", index: 1, union: "Option", fields: [TRigid("T")] }
 ];
 
+decodedCases: List<CaseInfo>
+decodedCases = [
+  { name: "Valid", index: 0, union: "Decoded", fields: [TRigid("T")] },
+  { name: "Invalid", index: 1, union: "Decoded", fields: [TCon("List", [ArgumentType(TCon("string", []))])] }
+];
+
 emptyWorld: World
 emptyWorld = {
-  scopes: emptyMap(), types: emptyMap(), cases: set(emptyMap(), "Option", optionCases),
+  scopes: emptyMap(), types: emptyMap(), cases: set(set(emptyMap(), "Option", optionCases), "Decoded", decodedCases),
   effects: emptyMap(), values: emptyMap(), order: []
 };
 
@@ -117,6 +123,7 @@ isLambda = (expr) => match expr {
     ResumeRef then false
     SpreadArg(_) then false
     IsExpr(_, _) then false
+    DecodeExpr(_, _) then false
     Construct(_, _) then false
     Perform(_, _, _) then false
     CallExpr(_, _) then false
@@ -141,25 +148,28 @@ lookupType: (World, Scope, integer, string) => string uses Abort
 lookupType = (world, scope, line, name) => match get(scope.visible.types, name) {
   Some(id) then id
   None then {
-    if (name == "Option") { return "Option"; }
-    if (contains(["Reply", "Ack", "Decoded", "Pointer", "Reference"], name)) {
+    if (name == "Option" || name == "Decoded") { return name; }
+    if (contains(["Reply", "Ack", "Pointer", "Reference"], name)) {
       return Abort.abort(scope.path, line, name + " is not supported yet");
     }
     return Abort.abort(scope.path, line, name + " is not defined");
   }
 };
 
+isBuiltinUnion: (string) => boolean
+isBuiltinUnion = (id) => id == "Option" || id == "Decoded";
+
 // the parameters of a type, and whether each stands for effects
 paramsOf: (World, string) => List<string> uses Abort
 paramsOf = (world, id) => {
-  if (id == "Option") { return ["T"]; }
+  if (isBuiltinUnion(id)) { return ["T"]; }
   return typeInfo(world, id).params;
 };
 
 kindsOf: (World, string, List<string>) => List<boolean> uses Abort
 kindsOf = (world, id, visiting) => {
   params = paramsOf(world, id);
-  if (id == "Option" || contains(visiting, id)) { return map(params, (p) => false); }
+  if (isBuiltinUnion(id) || contains(visiting, id)) { return map(params, (p) => false); }
   info = typeInfo(world, id);
   scope = scopeOf(world, info.home);
   seen = namesInBody(world, scope, info.body, [...visiting, id]);
@@ -338,7 +348,7 @@ resolveName = (world, scope, line, name, args, params, busy) => {
   }
   kinds = kindsOf(world, id, []);
   resolved = resolveArguments(world, scope, args, kinds, params, busy, 0);
-  if (id == "Option") { return TCon(id, resolved); }
+  if (isBuiltinUnion(id)) { return TCon(id, resolved); }
   info = typeInfo(world, id);
   return match info.body {
     Cases(_) then TCon(id, resolved)
@@ -515,7 +525,9 @@ store = (world, scope) => {
 
 preludeNames: (World, string) => Names
 preludeNames = (world, name) => {
-  base = { ...noNames, cases: set(set(emptyMap(), "None", { union: "Option", name: "None" }), "Some", { union: "Option", name: "Some" }) };
+  optional = set(set(emptyMap(), "None", { union: "Option", name: "None" }), "Some", { union: "Option", name: "Some" });
+  decoded = set(set(optional, "Valid", { union: "Decoded", name: "Valid" }), "Invalid", { union: "Decoded", name: "Invalid" });
+  base = { ...noNames, cases: decoded };
   if (name == "prelude") { return base; }
   return match get(world.scopes, "prelude") {
     Some(prelude) then { ...base, values: prelude.exported.values }
@@ -634,7 +646,7 @@ addCase: (Building, string, integer, string, integer) => Building uses Abort
 addCase = (building, id, line, name, index) => {
   scope = building.scope;
   if (name == "Unknown") { Abort.abort(scope.path, line, name + " is reserved"); }
-  builtin = name == "Some" || name == "None";
+  builtin = contains(["Some", "None", "Valid", "Invalid"], name);
   taken(building, presentCase(scope.own.cases, name), presentCase(scope.visible.cases, name) || builtin, line, name);
   ref = { union: id, name: name };
   info = { name: name, index: index, union: id, fields: [] };
