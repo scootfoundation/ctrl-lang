@@ -2579,11 +2579,11 @@ value trellis_task_spawn(value thunk, value boxed) {
     return VAL(h);
 }
 
-// microseconds on a clock that only goes forwards
+// nanoseconds on a clock that only goes forwards
 value trellis_ticks(void) {
     struct timespec now;
     clock_gettime(CLOCK_MONOTONIC, &now);
-    return (value)now.tv_sec * 1000000 + now.tv_nsec / 1000;
+    return (value)now.tv_sec * 1000000000 + now.tv_nsec;
 }
 
 // how many threads can work at once, counting the program's own

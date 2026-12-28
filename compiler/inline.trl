@@ -210,7 +210,7 @@ inNode = (found, node) => match node {
     given = inAll(found, args);
     return match get(found, id) {
       Some(callee) then copied(callee, given)
-      None then spread(fused(TDirect(id, typeArgs, given, passed, effects)))
+      None then spread(found, fused(TDirect(id, typeArgs, given, passed, effects)))
     };
   }
   TResume(value) then TResume(inOption(found, value))
@@ -326,13 +326,30 @@ callTo = (wanted, expr) => match expr {
 spreading: string
 spreading = "standard/spread.spreadMap";
 
-spread: (TNode) => TNode uses Types
-spread = (node) => match node {
+spread: (Map<string, Callee>, TNode) => TNode uses Types
+spread = (found, node) => match node {
   TDirect(id, typeArgs, args, passed, effects) then
-    if (id == "standard/list.map" && length(passed) == 0 && hasNoEffects(args[1]))
+    if (id == "standard/list.map" && length(passed) == 0 && hasNoEffects(args[1])
+      && !isQuick(found, args[1]))
     then TDirect(spreading, typeArgs, args, passed, effects)
     else node
   _ then node
+};
+
+// Whether a function is one that calls nothing, which is never worth a thread.
+isQuick: (Map<string, Callee>, TExpr) => boolean
+isQuick = (found, expr) => match expr {
+  TExpr(_, _, _, node) then match node {
+    TLambda(_, body, _) then match onlyResult(body) {
+      Some(result) then isSmallLeaf(result)
+      None then false
+    }
+    TFunctionRef(id, _) then match get(found, id) {
+      Some(_) then true
+      None then false
+    }
+    _ then false
+  }
 };
 
 hasNoEffects: (TExpr) => boolean uses Types
