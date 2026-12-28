@@ -7,7 +7,6 @@ const SHOWN = 'figure, div.highlighter-rouge, .language-text, .trellis-bar, .tre
 const make = className => Object.assign(document.createElement('div'), { className });
 const main = document.querySelector('main');
 let prose, stage, at;
-const rows = [];
 for (const node of [...main.children]) {
   if (node.matches('h2, h3')) {
     const row = make(node.matches('h2') ? 'row' : 'row minor');
@@ -15,7 +14,6 @@ for (const node of [...main.children]) {
     prose = make('prose');
     stage = make('stage');
     row.append(prose, stage);
-    rows.push(row);
     at = 0;
   }
   if (!prose) continue;   // the introduction
@@ -23,17 +21,6 @@ for (const node of [...main.children]) {
   (node.matches(SHOWN) ? stage : prose).append(node);
 }
 main.classList.add('columns');
-
-// the text stays beside a long example, if all of it fits on the screen
-const stick = () => {
-  for (const row of rows) {
-    const text = row.firstChild;
-    text.classList.toggle('stuck', text.offsetHeight < innerHeight - 40);
-  }
-};
-const sizes = new ResizeObserver(stick);
-rows.forEach(row => sizes.observe(row.firstChild));
-addEventListener('resize', stick);
 
 // a drawing needs a certain width, so in a narrower column it is scaled down
 const fit = new ResizeObserver(entries => {
