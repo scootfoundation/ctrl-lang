@@ -208,6 +208,49 @@ void ctrl_drop(value v) {
 // An object of `bytes` bytes whose words marked in `boxed` are objects.
 value ctrl_object(value bytes, value boxed) { return VAL(allocate((size_t)bytes, BLOCK, (uint64_t)boxed)); }
 
+// ---- reuse
+
+// The arm of a `match` is done with its subject. If nothing else holds it, what
+// its fields held is let go and the memory is given back for another value.
+value ctrl_reuse(value v) {
+    header *h = HEADER(v);
+    check_alive(h);
+    if (h->count != 1) {
+        ctrl_drop(v);
+        return 0;
+    }
+    value *words = PTR(value, v);
+    for (uint64_t mask = BOXED(h); mask; mask &= mask - 1) ctrl_drop(words[__builtin_ctzll(mask)]);
+    h->info = BLOCK;
+    return v;
+}
+
+value ctrl_object_reusing(value spare, value bytes, value boxed) {
+    if (!spare) return ctrl_object(bytes, boxed);
+    HEADER(spare)->info = (uint64_t)boxed << 2 | BLOCK;
+    return spare;
+}
+
+// A record about to have the fields marked in `given` replaced: itself if
+// nothing else holds it, and otherwise a copy, which the caller's reference goes
+// to. Either way the old values of those fields are no longer its own, and the
+// caller stores the new ones.
+value ctrl_unshared(value v, value given) {
+    header *h = HEADER(v);
+    check_alive(h);
+    value *from = PTR(value, v);
+    uint64_t boxed = BOXED(h);
+    if (h->count == 1) {
+        for (uint64_t mask = boxed & (uint64_t)given; mask; mask &= mask - 1) ctrl_drop(from[__builtin_ctzll(mask)]);
+        return v;
+    }
+    value copy = ctrl_object((value)h->words * 8, (value)boxed);
+    memcpy(PTR(value, copy), from, (size_t)h->words * 8);
+    for (uint64_t mask = boxed & ~(uint64_t)given; mask; mask &= mask - 1) ctrl_dup(from[__builtin_ctzll(mask)]);
+    ctrl_drop(v);
+    return copy;
+}
+
 // ---- paused code
 //
 // A `try` with a clause that keeps `resume` runs its block on a stack of its

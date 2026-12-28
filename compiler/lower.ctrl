@@ -81,8 +81,13 @@ type Binding = Binding(Kind, string, boolean);
 // what is true where code is being built
 type Context: {
   world: World, path: string, name: string, boxes: boolean, rigid: Map<string, boolean>,
-  names: Map<string, Binding>, evidence: Map<string, string>
+  names: Map<string, Binding>, evidence: Map<string, string>,
+  // memory that a match has finished with, for a new value of the same size
+  spares: List<Spare>
 };
+
+// the slot holding it, and its size in words
+type Spare: { slot: string, words: integer };
 
 symbol: (string) => string
 symbol = (name) => `@"${name}"`;
@@ -160,7 +165,7 @@ present = (found) => match found {
 
 runtimeNames: List<string>
 runtimeNames = [
-  "ctrl_object/2", "ctrl_decode/2", "ctrl_encode/2", "ctrl_string_length/1", "ctrl_string_byte_at/2", "ctrl_string_slice/3",
+  "ctrl_object/2", "ctrl_object_reusing/3", "ctrl_reuse/1", "ctrl_unshared/2", "ctrl_decode/2", "ctrl_encode/2", "ctrl_string_length/1", "ctrl_string_byte_at/2", "ctrl_string_slice/3",
   "ctrl_string_concat/2", "ctrl_string_equal/2", "ctrl_string_join/2",
   "ctrl_integer_to_string/1", "ctrl_number_to_string/1", "ctrl_truncate/1",
   "ctrl_list_length/1", "ctrl_list_get/2", "ctrl_list_update/4", "ctrl_list_push/3",
@@ -340,7 +345,7 @@ define = (world, info, name, flags, found) => {
   scope = scopeOf(world, info.home);
   rigid = rigidOf(info.typeParams, flags, 0, emptyMap());
   context = { world: world, path: scope.path, name: name, boxes: false, rigid: rigid,
-    names: emptyMap(), evidence: emptyMap() };
+    names: emptyMap(), evidence: emptyMap(), spares: [] };
   match found {
     FunctionDefinition(params, passed, body) then {
       inside = { ...context, boxes: present(get(freeBody(body, emptyMap()), "try")) };
@@ -1253,7 +1258,8 @@ closureCode = (context, name, params, flags, passed, names, found, outer, action
   drop(env);
   args = temps("arg", params);
   inside = {
-    ...context, name: name, evidence: loadedEvidence,
+    // another function cannot reach this one's spare memory
+    ...context, name: name, evidence: loadedEvidence, spares: [],
     names: nameValues(loadedNames, params, args, flags, 0)
   };
   action(inside);
@@ -2379,49 +2385,87 @@ fieldObject = (context, found) => match found {
   None then false
 };
 
-// fields not given are copied from the base, which keeps its own references
-layoutWords: (Option<string>, Map<string, string>, List<string>, List<boolean>, integer) => List<string> uses Code
-layoutWords = (base, given, layout, flags, at) => {
-  if (at >= length(layout)) { return []; }
-  first = layoutWord(base, get(given, layout[at]), flags[at], at);
-  return [first, ...layoutWords(base, given, layout, flags, at + 1)];
-};
-
-layoutWord: (Option<string>, Option<string>, boolean, integer) => string uses Code
-layoutWord = (base, given, isHeld, at) => match given {
-  Some(operand) then operand
-  None then match base {
-    Some(record) then copiedField(record, isHeld, at)
-    None then "0"
-  }
-};
-
-copiedField: (string, boolean, integer) => string uses Code
-copiedField = (record, isHeld, at) => {
-  field = load(record, at);
-  dupIf(isHeld, field);
-  return field;
-};
-
-recordCode: (Context, Option<TExpr>, List<TFieldValue>, List<string>, Type) => string uses {Code, Out, Types, Abort}
-recordCode = (context, spread, values, layout, found) => {
-  depth = depthNow();
-  base = spreadOperand(context, spread);
-  held = depthNow();
-  given = givenValues(context, values, emptyMap());
-  // the new record takes over what was given
-  Code.forget(held);
-  flags = fieldObjects(context, recordTypes(found), layout);
-  items = layoutWords(base, given, layout, flags, 0);
-  made = blockOf(items, flags);
-  dropAndForget(depth);
+// A new object for a record or union case, in spare memory of its size if a
+// match has left some. The runtime allocates if the spare has been used.
+newValue: (Context, List<string>, List<boolean>) => string uses Code
+newValue = (context, items, flags) => {
+  found = filter(context.spares, (spare) => spare.words == length(items));
+  if (length(found) == 0) { return blockOf(items, flags); }
+  slot = found[0].slot;
+  spare = value(`load i64, ptr ${slot}`);
+  Code.emit(`store i64 0, ptr ${slot}`);
+  made = runtime("ctrl_object_reusing", [spare, number(8 * length(items)), number(maskOf(flags, 1, 0))]);
+  storeAll(made, items, 0);
   return made;
 };
 
-spreadOperand: (Context, Option<TExpr>) => Option<string> uses {Code, Out, Types, Abort}
-spreadOperand = (context, spread) => match spread {
-  Some(written) then Some(kept(context, written))
-  None then None
+recordCode: (Context, Option<TExpr>, List<TFieldValue>, List<string>, Type) => string uses {Code, Out, Types, Abort}
+recordCode = (context, spread, values, layout, found) => match spread {
+  Some(written) then updateRecord(context, written, values, layout, found)
+  None then {
+    depth = depthNow();
+    given = givenValues(context, values, emptyMap());
+    // the new record takes over what was given
+    Code.forget(depth);
+    flags = fieldObjects(context, recordTypes(found), layout);
+    return newValue(context, layoutWords(given, layout, 0), flags);
+  }
+};
+
+// `{ ...base, field: value }` changes the base where it is if nothing else
+// holds it, and a copy of it otherwise. A base that is a name is read after the
+// values, where that cannot be told apart, so that values which mention it do
+// not leave it shared.
+updateRecord: (Context, TExpr, List<TFieldValue>, List<string>, Type) => string uses {Code, Out, Types, Abort}
+updateRecord = (context, written, values, layout, found) => {
+  depth = depthNow();
+  nameLast = readsLast(context, written);
+  early = tableOperand(context, written, !nameLast);
+  // held until the values are done, which may not finish
+  ownIf(!nameLast, early);
+  given = givenValues(context, values, emptyMap());
+  base = tableOperand(context, written, nameLast) + early;
+  Code.forget(depth);
+  replaced = map(layout, (field) => match get(given, field) {
+    Some(_) then true
+    None then false
+  });
+  own = runtime("ctrl_unshared", [base, number(maskOf(replaced, 1, 0))]);
+  storeGiven(own, given, layout, 0);
+  return own;
+};
+
+// whether this is a name that no call can assign to
+readsLast: (Context, TExpr) => boolean
+readsLast = (context, written) => match localName(written) {
+  Some(name) then match binding(context, name) {
+    Binding(kind, _, _) then match kind {
+      Box then false
+      _ then true
+    }
+  }
+  None then false
+};
+
+storeGiven: (string, Map<string, string>, List<string>, integer) => void uses Code
+storeGiven = (record, given, layout, at) => {
+  if (at >= length(layout)) { return; }
+  match get(given, layout[at]) {
+    Some(operand) then { store(record, at, operand); }
+    None then {}
+  };
+  storeGiven(record, given, layout, at + 1);
+};
+
+// the words of a record written without a base, in the order of its type
+layoutWords: (Map<string, string>, List<string>, integer) => List<string>
+layoutWords = (given, layout, at) => {
+  if (at >= length(layout)) { return []; }
+  first = match get(given, layout[at]) {
+    Some(operand) then operand
+    None then "0"
+  };
+  return [first, ...layoutWords(given, layout, at + 1)];
 };
 
 listCode: (Context, List<TItem>, string, boolean) => string uses {Code, Out, Types, Abort}
@@ -2451,7 +2495,7 @@ construct: (Context, integer, List<TExpr>) => string uses {Code, Out, Types, Abo
 construct = (context, tag, args) => {
   operands = handedOver(context, args);
   objects = objectsOf(context, args);
-  return blockOf([number(tag), ...operands], [false, ...objects]);
+  return newValue(context, [number(tag), ...operands], [false, ...objects]);
 };
 
 objectsOf: (Context, List<TExpr>) => List<boolean> uses Types
@@ -2652,10 +2696,14 @@ integerOperator = (operator, left, right) => {
 matchCode: (Context, TExpr, List<TArm>, boolean, boolean) => string uses {Code, Out, Types, Abort}
 matchCode = (context, subject, arms, tail, isResult) => {
   depth = depthNow();
-  operand = kept(context, subject);
+  // An arm that takes the fields of a case is done with the subject, which then
+  // goes in a slot that the arm can empty.
+  early = takesFields(arms);
+  operand = if (early) then expression(context, subject, false) else kept(context, subject);
+  held = if (early) then subjectSlot(operand) else "";
   spot = matchSlot(tail);
   done = labels(["matched"]);
-  reached = armsCode(context, operand, typeOf(subject), spot, done[0], arms, tail, isResult, false);
+  reached = armsCode(context, operand, held, spot, done[0], arms, tail, isResult, false);
   stopWith("unreachable");
   if (!reached) {
     Code.forget(depth);
@@ -2670,19 +2718,56 @@ matchCode = (context, subject, arms, tail, isResult) => {
 matchSlot: (boolean) => string uses Code
 matchSlot = (tail) => if (tail) then "" else resultSlot();
 
-armsCode: (Context, string, Type, string, string, List<TArm>, boolean, boolean, boolean) => boolean uses {Code, Out, Types, Abort}
-armsCode = (context, subject, kind, spot, done, arms, tail, isResult, reached) => match arms {
+subjectSlot: (string) => string uses Code
+subjectSlot = (operand) => {
+  slot = resultSlot();
+  Code.emit(`store i64 ${operand}, ptr ${slot}`);
+  Code.own(InSlot(slot));
+  return slot;
+};
+
+takesFields: (List<TArm>) => boolean
+takesFields = (arms) => match arms {
+  [] then false
+  [TArm(_, shape, _), ...rest] then fieldCount(shape) > 0 || takesFields(rest)
+};
+
+fieldCount: (TPattern) => integer
+fieldCount = (shape) => match shape {
+  TPCase(_, _, args) then length(args)
+  _ then 0
+};
+
+// `held` is the slot of the subject, if an arm may let it go early
+armsCode: (Context, string, string, string, string, List<TArm>, boolean, boolean, boolean) => boolean uses {Code, Out, Types, Abort}
+armsCode = (context, subject, held, spot, done, arms, tail, isResult, reached) => match arms {
   [] then reached
   [TArm(_, shape, body), ...rest] then {
     following = labels(["arm"]);
     resumeDead();
     depth = depthNow();
-    inside = matching(context, shape, subject, following[0], depth);
+    matched = matching(context, shape, subject, following[0], depth);
+    inside = letGo(matched, held, fieldCount(shape));
     result = armCode(inside, body, tail, isResult);
     stored = finishArm(result, spot, done, tail, depth);
     Code.enter(following[0]);
-    return armsCode(context, subject, kind, spot, done, rest, tail, isResult, reached || stored);
+    return armsCode(context, subject, held, spot, done, rest, tail, isResult, reached || stored);
   }
+};
+
+// Once the fields are bound, the subject is released. If nothing else held it,
+// its fields are then held by their names alone, so they can be changed in
+// place, and its memory is spare.
+letGo: (Context, string, integer) => Context uses Code
+letGo = (context, held, fields) => {
+  if (fields == 0) { return context; }
+  subject = value(`load i64, ptr ${held}`);
+  Code.emit(`store i64 0, ptr ${held}`);
+  spare = runtime("ctrl_reuse", [subject]);
+  slot = resultSlot();
+  Code.emit(`store i64 ${spare}, ptr ${slot}`);
+  Code.own(InSlot(slot));
+  return { ...context, spares: [{ slot: slot, words: fields + 1 }, ...context.spares] };
 };
 
 armCode: (Context, TBody, boolean, boolean) => string uses {Code, Out, Types, Abort}
