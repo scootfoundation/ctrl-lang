@@ -100,7 +100,7 @@ main = () => {
 
 ## Records and unions
 
-A record names its fields. A union is one of several cases, and `match` must cover all of them. There is no catch-all arm and there are no literal patterns. A list is matched with `[]` and `[first, ...rest]`.
+A record names its fields. A union is one of several cases, and `match` must cover all of them. A last arm `_` catches every case not named above it. Leave it out where you want the compiler to point at each `match` when a case is added. There are no literal patterns. A list is matched with `[]` and `[first, ...rest]`.
 
 ```typescript
 shell module main exports { main };

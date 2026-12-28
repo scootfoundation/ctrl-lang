@@ -135,13 +135,13 @@ A lambda or a `match` used as an operand needs brackets.
 ## Patterns
 
 ```ebnf
-ArmPattern   = CasePattern | ListPattern ;
-Pattern      = ArmPattern | lowerName | "_" ;
+ArmPattern   = CasePattern | ListPattern | "_" ;
+Pattern      = ArmPattern | lowerName ;
 CasePattern  = upperName [ "(" Pattern { "," Pattern } ")" ] ;
 ListPattern  = "[" "]" | "[" Pattern "," "..." ( lowerName | "_" ) "]" ;
 ```
 
-A whole arm cannot be `_` or a bare name, because either would catch everything.
+An arm that is `_` catches whatever the arms above it leave. It has to leave something, and nothing can follow it. A whole arm cannot be a bare name.
 
 ## Where `;` goes
 

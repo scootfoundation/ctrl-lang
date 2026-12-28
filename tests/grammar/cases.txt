@@ -62,7 +62,8 @@ Declaration ! f: (number) => number; f = (n) => n;
 
 # Patterns
 Expression | match p { Pair(Some(a), _) then a Pair(_, [None, ..._]) then b }
-Expression ! match p { _ then 0 }
+Expression | match p { _ then 0 }
+Expression ! match p { other then 0 }
 Expression ! match p { other then 0 }
 Expression ! match p { 1 then 0 }
 Expression ! match p { [a] then 0 }
