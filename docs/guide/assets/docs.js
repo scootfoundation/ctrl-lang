@@ -26,7 +26,7 @@ const paint = plate(canvas, (c, wide, high) => {
   const arms = [...pages.querySelectorAll('a:not(.section)')], top = foot(arms[0]);
   post(c, 14, 0, high);
   arms.forEach((link, i) => {
-    const y = foot(link), long = link === current ? 118 : 44;
+    const y = foot(link), long = link === current ? 170 : 44;
     line(c, [[14, y], [wide - 4, y]], 0.6, INK);
     // leaves only hang, to keep off the words above
     vine([[28, y + 20], [31, y + 7], [40, y + 1], [40 + long / 2, y + 2], [40 + long, y]],
@@ -34,7 +34,7 @@ const paint = plate(canvas, (c, wide, high) => {
   });
   branch(c, curve([[26, high], [29, high * 0.7], [25, high * 0.4], [28, top + 17]]), at => 11 - at * 6, INK, 4);
   if (here >= 0) pear(c, 60, links[here].offsetTop + parseFloat(getComputedStyle(links[here]).paddingTop) - 7, 19);
-  else if (current) pear(c, 150, foot(current) + 1, links.length ? 24 : 28);
+  else if (current) pear(c, 208, foot(current) + 1, 24);
 });
 
 const mark = () => {

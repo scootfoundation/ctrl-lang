@@ -7,11 +7,22 @@
   <meta name="description" content="{{ site.description }}">
   <!-- every page is at the top of the site, so these paths need no prefix -->
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair:ital,opsz,wght@0,5..1200,400..600;1,5..1200,400..600&family=Spline+Sans+Mono:wght@400;600&display=swap">
-  <link rel="stylesheet" href="assets/style.css">
-  <script type="module" src="playground/examples.js"></script>
-  <script type="module" src="assets/visuals.js"></script>
-  <script type="module" src="assets/docs.js"></script>
-  <script type="module" src="assets/drawings.js"></script>
+  <!-- browsers keep these files for a while, so each build of the site gives them new addresses -->
+  {% assign build = site.time | date: "?v=%s" %}
+  <link rel="stylesheet" href="assets/style.css{{ build }}">
+  <script type="importmap">
+  { "imports": {
+    "./assets/engraving.js": "./assets/engraving.js{{ build }}",
+    "./playground/editor.js": "./playground/editor.js{{ build }}",
+    "./playground/highlight.js": "./playground/highlight.js{{ build }}",
+    "./playground/runnable.js": "./playground/runnable.js{{ build }}",
+    "./playground/runner.js": "./playground/runner.js{{ build }}"
+  } }
+  </script>
+  <script type="module" src="playground/examples.js{{ build }}"></script>
+  <script type="module" src="assets/visuals.js{{ build }}"></script>
+  <script type="module" src="assets/docs.js{{ build }}"></script>
+  <script type="module" src="assets/drawings.js{{ build }}"></script>
 </head>
 <body>
   <div class="layout">
