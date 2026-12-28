@@ -1,0 +1,46 @@
+shell module main exports { main };
+
+// The answers change from run to run, so this prints what is always true of
+// them. Then handlers stand in for both.
+import { Process } from shell module standard/system;
+import { Random } from shell module standard/random;
+import { Clock } from shell module standard/time;
+import { length } from pure module standard/string;
+import { toString } from pure module standard/number;
+
+main: () => void uses {Process, Random, Clock}
+main = () => {
+  Process.print(yesNo(inRange(200)) + " " + toString(length(Random.hex(16))) + "\n");
+  before = Clock.ticks();
+  Clock.sleep(20);
+  waited = Clock.ticks() - before;
+  // the start of 2024, so that a clock in seconds would be caught
+  Process.print(yesNo(waited >= 20000) + " " + yesNo(Clock.now() > 1704067200000) + "\n");
+  faked();
+};
+
+inRange: (integer) => boolean uses Random
+inRange = (left) => {
+  if (left == 0) { return true; }
+  drawn = Random.between(-3, 3);
+  return drawn >= -3 && drawn < 3 && inRange(left - 1);
+};
+
+roll: () => integer uses Random
+roll = () => Random.between(1, 7);
+
+faked: () => void uses Process
+faked = () => {
+  try {
+    Process.print(toString(roll()) + " at " + toString(Clock.now()) + "\n");
+  } handle {
+    on Random.between do (low, high) => resume(high - 1);
+    on Random.hex do (count) => resume("00");
+    on Clock.now do () => resume(1000);
+    on Clock.ticks do () => resume(0);
+    on Clock.sleep do (milliseconds) => resume();
+  }
+};
+
+yesNo: (boolean) => string
+yesNo = (flag) => if (flag) then "yes" else "no";

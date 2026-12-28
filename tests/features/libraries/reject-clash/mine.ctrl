@@ -1,0 +1,5 @@
+trusted shell module mine exports { Mine };
+
+external effect Mine {
+  query sqrt: (integer) => integer; // error: standard/math calls sqrt with other types
+}

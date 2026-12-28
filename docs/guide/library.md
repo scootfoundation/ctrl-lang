@@ -1,6 +1,6 @@
 # Standard modules
 
-No function is available without an import. The ones that come with ctrl are in modules whose names start `standard/`, and your own modules cannot use such a name. Those in `standard/task` are on the [Tasks](concurrency.html) page. All are `pure` except `standard/system`, `standard/browser` and `standard/race`, which are `shell`. Types such as `List`, `Map` and `Option`, and their cases, need no import.
+No function is available without an import. The ones that come with ctrl are in modules whose names start `standard/`, and your own modules cannot use such a name. Those in `standard/task` are on the [Tasks](concurrency.html) page. `standard/system`, `standard/browser`, `standard/race`, `standard/random` and `standard/time` are `shell` modules, and the rest are `pure`. Types such as `List`, `Map` and `Option`, and their cases, need no import.
 
 | Module | Function | What it gives |
 | --- | --- | --- |
@@ -19,6 +19,10 @@ No function is available without an import. The ones that come with ctrl are in 
 | | `truncate(x)` | A `number` as an `integer` |
 | `standard/map` | `emptyMap()`, `get`, `set`, `remove`, `keys` | Maps. `set` and `remove` give a new map, and `get` gives an `Option`. |
 | `standard/json` | `encode(value)`, `decode<T>(text)` | [Writing](basics.md#writing-json) and [reading](basics.md#reading-json) JSON |
+| `standard/math` | `sqrt`, `sin`, `log` and the like | [Mathematics](#mathematics) on `number` |
+| `standard/crypto` | `sha256`, `hmacSha256` and the like | [Hashing](#hashing) |
+| `standard/random` | `Random` | [Secure random numbers](#random-numbers-and-time) |
+| `standard/time` | `Clock` | [The time, and waiting](#random-numbers-and-time) |
 | `standard/task` | `await`, `awaitAll`, `parallelMap` | [Tasks](concurrency.md) |
 | `standard/race` | `race`, `Concurrent` | [Tasks](concurrency.md#race) |
 
@@ -84,6 +88,110 @@ main = () => Process.print(`${toUpper("total")}: ${total("3, 4, five, 5")}\n`);
 
 ```text
 TOTAL: 12
+```
+
+## Mathematics
+
+These are in `standard/math`, which calls the [C library](native.md).
+
+| Functions | On |
+| --- | --- |
+| `pi`, `sqrt`, `cbrt`, `pow(x, y)`, `hypot(x, y)`, `exp`, `log`, `log2`, `log10` | `number` |
+| `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2(y, x)` | `number`, angles in radians |
+| `floor`, `ceil`, `round`, `trunc`, `abs`, `min`, `max`, `remainder(x, y)` | `number`. `remainder` takes the sign of `x`. |
+| `absInteger`, `minInteger`, `maxInteger` | `integer` |
+
+As in C, a question with no answer, such as `sqrt(-1.0)`, gives a number that is not equal to itself. The last digit of an answer can differ between systems.
+
+```typescript
+shell module main exports { main };
+
+import { Process } from shell module standard/system;
+import { toString } from pure module standard/number;
+import { pi, hypot, floor } from pure module standard/math;
+
+main: () => void uses Process
+main = () => {
+  Process.print(toString(hypot(3.0, 4.0)) + "\n");
+  Process.print(toString(floor(pi * 1000.0)) + "\n");
+};
+```
+
+```text
+5
+3141
+```
+
+## Hashing
+
+These are in `standard/crypto`. Each takes strings, and the digests are 64 characters of hexadecimal. They are pure.
+
+| Function | What it is for |
+| --- | --- |
+| `sha256(text)` | A fingerprint of some data |
+| `hmacSha256(key, message)` | A code only those with the key can make, to sign a cookie or a request |
+| `pbkdf2Sha256(password, salt, rounds)` | What to store for a password. Give each its own salt from `Random.hex`, and hundreds of thousands of rounds. |
+| `constantTimeEquals(left, right)` | Compare secrets without the time taken giving them away |
+
+There is no encryption or public keys yet.
+
+```typescript
+shell module main exports { main };
+
+import { Process } from shell module standard/system;
+import { sha256 } from pure module standard/crypto;
+
+main: () => void uses Process
+main = () => {
+  Process.print(sha256("abc") + "\n");
+};
+```
+
+```text
+ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+```
+
+## Random numbers and time
+
+These reach outside the program, so they are effects that show in `uses`, and a test can handle them.
+
+| Operation | What it does |
+| --- | --- |
+| `Random.between(low, high)` | A secure random `integer`, at least `low` and below `high` |
+| `Random.hex(count)` | `count` secure random bytes, as hexadecimal |
+| `Clock.now()` | Milliseconds since 1 January 1970, UTC |
+| `Clock.ticks()` | Microseconds on a clock that only goes forward, for timing |
+| `Clock.sleep(milliseconds)` | Waits. Not yet in WebAssembly. |
+
+A `sleep` in a [task](concurrency.md) is performed by whoever awaits it, so tasks do not wait at the same time.
+
+```typescript
+shell module main exports { main };
+
+import { Process } from shell module standard/system;
+import { Random } from shell module standard/random;
+import { toString } from pure module standard/number;
+
+roll: () => integer uses Random
+roll = () => Random.between(1, 7);
+
+main: () => void uses {Process, Random}
+main = () => { loaded(); };
+
+// a test chooses what comes up
+loaded: () => void uses Process
+loaded = () => {
+  try {
+    Process.print(toString(roll()) + "\n");
+  } handle {
+    on Random.between do (low, high) => resume(high - 1);
+    on Random.hex do (count) => resume("");
+  }
+};
+```
+
+```text
+6
 ```
 
 ## The standard/system module

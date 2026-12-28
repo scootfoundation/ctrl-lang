@@ -1,0 +1,11 @@
+shell module standard/time exports { Clock };
+
+// The runtime supplies these, and a test can handle them to set the time.
+external effect Clock {
+  // milliseconds since 1 January 1970, UTC
+  query now: () => integer;
+  // microseconds on a clock that only goes forward, for timing
+  query ticks: () => integer;
+  // wait this many milliseconds
+  mutation sleep: (integer) => void;
+}

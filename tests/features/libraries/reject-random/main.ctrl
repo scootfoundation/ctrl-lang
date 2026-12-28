@@ -1,0 +1,8 @@
+trusted shell module main exports { main };
+
+import { Random } from shell module standard/random;
+
+main: () => void
+main = () => {
+  Random.between(1, 7); // error: random numbers have to show in `uses`, even here
+};
