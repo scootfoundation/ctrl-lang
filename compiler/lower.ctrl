@@ -170,7 +170,7 @@ runtimeNames = [
   "ctrl_integer_to_string/1", "ctrl_number_to_string/1", "ctrl_truncate/1",
   "ctrl_list_length/1", "ctrl_list_get/2", "ctrl_list_update/4", "ctrl_list_push/3",
   "ctrl_list_concat/2", "ctrl_list_concat_owned/2", "ctrl_list_push_owned/3", "ctrl_list_update_owned/4",
-  "ctrl_map_insert_owned/5", "ctrl_string_append/2", "ctrl_list_tail/1", "ctrl_list_contains/3",
+  "ctrl_map_insert_owned/5", "ctrl_string_append/2", "ctrl_list_tail/1", "ctrl_list_tail_owned/1", "ctrl_list_contains/3",
   "ctrl_list_sum_integer/1", "ctrl_list_sum_number/1",
   "ctrl_map_get/3", "ctrl_map_insert/5", "ctrl_map_remove/3", "ctrl_map_keys/1",
   "ctrl_files_read/1", "ctrl_files_write/2", "ctrl_process_arguments/0",
@@ -2696,9 +2696,9 @@ integerOperator = (operator, left, right) => {
 matchCode: (Context, TExpr, List<TArm>, boolean, boolean) => string uses {Code, Out, Types, Abort}
 matchCode = (context, subject, arms, tail, isResult) => {
   depth = depthNow();
-  // An arm that takes the fields of a case is done with the subject, which then
-  // goes in a slot that the arm can empty.
-  early = takesFields(arms);
+  // An arm that takes the fields of a case, or the rest of a list, is done with
+  // the subject, which then goes in a slot that the arm can empty.
+  early = takesSubject(arms);
   operand = if (early) then expression(context, subject, false) else kept(context, subject);
   held = if (early) then subjectSlot(operand) else "";
   spot = matchSlot(tail);
@@ -2726,10 +2726,35 @@ subjectSlot = (operand) => {
   return slot;
 };
 
-takesFields: (List<TArm>) => boolean
-takesFields = (arms) => match arms {
+takesSubject: (List<TArm>) => boolean
+takesSubject = (arms) => match arms {
   [] then false
-  [TArm(_, shape, _), ...rest] then fieldCount(shape) > 0 || takesFields(rest)
+  [TArm(_, shape, _), ...rest] then fieldCount(shape) > 0 || isSome(restName(shape)) || takesSubject(rest)
+};
+
+isSome: (Option<string>) => boolean
+isSome = (found) => match found {
+  Some(_) then true
+  None then false
+};
+
+// the name `[first, ...name]` gives the rest of the list
+restName: (TPattern) => Option<string>
+restName = (shape) => match shape {
+  TPCons(_, _, others) then match others {
+    TPName(name, _) then Some(name)
+    _ then None
+  }
+  _ then None
+};
+
+// The pattern to match while the subject is still held: all of it but the name
+// of the rest, which takes the subject over and so comes last.
+withoutRest: (TPattern) => TPattern
+withoutRest = (shape) => match shape {
+  TPCons(item, head, others) then
+    if (isSome(restName(shape))) then TPCons(item, head, TPAny) else TPCons(item, head, others)
+  _ then shape
 };
 
 fieldCount: (TPattern) => integer
@@ -2746,8 +2771,8 @@ armsCode = (context, subject, held, spot, done, arms, tail, isResult, reached) =
     following = labels(["arm"]);
     resumeDead();
     depth = depthNow();
-    matched = matching(context, shape, subject, following[0], depth);
-    inside = letGo(matched, held, fieldCount(shape));
+    matched = matching(context, withoutRest(shape), subject, following[0], depth);
+    inside = takeRest(letGo(matched, held, fieldCount(shape)), held, restName(shape));
     result = armCode(inside, body, tail, isResult);
     stored = finishArm(result, spot, done, tail, depth);
     Code.enter(following[0]);
@@ -2768,6 +2793,19 @@ letGo = (context, held, fields) => {
   Code.emit(`store i64 ${spare}, ptr ${slot}`);
   Code.own(InSlot(slot));
   return { ...context, spares: [{ slot: slot, words: fields + 1 }, ...context.spares] };
+};
+
+// The rest of a list is the list with its head taken off, where it is if
+// nothing else holds it.
+takeRest: (Context, string, Option<string>) => Context uses Code
+takeRest = (context, held, rest) => match rest {
+  None then context
+  Some(name) then {
+    subject = value(`load i64, ptr ${held}`);
+    Code.emit(`store i64 0, ptr ${held}`);
+    others = runtime("ctrl_list_tail_owned", [subject]);
+    return named(context, name, holding(others));
+  }
 };
 
 armCode: (Context, TBody, boolean, boolean) => string uses {Code, Out, Types, Abort}

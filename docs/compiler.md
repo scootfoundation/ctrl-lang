@@ -30,7 +30,7 @@ The type variables are an effect, `Types`, with one handler around both checking
 
 `./ctrl` builds programs with clang's `-O2`. A program with less than 1 MB of IR also has the runtime joined to it before it is optimized (`-mlink-bitcode-file`), so that reference counting and list reads are inlined. Larger programs, such as the compiler, have so many of these calls that inlining them makes clang take several times as long, so there the runtime is compiled beside them.
 
-A list is a balanced tree whose leaves hold up to 32 items side by side.
+A list is a balanced tree whose leaves hold up to 32 items side by side. A leaf notes where its items start, so that taking the head off need not move them.
 
 Whether each type parameter stands for effects, and which unions can hold a `once` value, are worked out once for a module or program. Working them out again at each use took time that grew exponentially with types that refer to each other.
 
@@ -56,7 +56,7 @@ The runtime's `_owned` functions and `ctrl_string_append` change a part of a lis
 
 `{ ...record, field: value }` changes the record where it is when nothing else holds it (`ctrl_unshared`). An arm of a `match` that takes the fields of a case releases the subject once they are bound, not at the end of the match. If nothing else held it, the fields are then held by their names alone, and a case or record of the same size built in the arm takes its memory (`ctrl_reuse`).
 
-Not done: the rest of a list after `[first, ...rest]` is always a new list.
+For `[first, ...rest]` the arm takes the subject over once `first` is bound, and `rest` is the same list with its start moved on if nothing else held it (`ctrl_list_tail_owned`).
 
 ## Building from the seed
 
