@@ -30,7 +30,7 @@ The type variables are an effect, `Types`, with one handler around both checking
 
 `./ctrl` builds programs with clang's `-O2`. A program with less than 1 MB of IR also has the runtime joined to it before it is optimized (`-mlink-bitcode-file`), so that reference counting and list reads are inlined. Larger programs, such as the compiler, have so many of these calls that inlining them makes clang take several times as long, so there the runtime is compiled beside them.
 
-A list is a balanced tree whose leaves hold up to 32 items side by side. A leaf notes where its items start, so that taking the head off need not move them. `map`, `filter` and `fold` take a list a leaf at a time, with `leafAt`, which `standard/list` does not export, and `map` and `filter` append what they make from each leaf in one go. The tree is then searched once for each leaf and not once for each item.
+A list is one leaf, with all its items side by side, or a balanced tree whose leaves hold up to 32 of them. Appending, or adding a leaf to the end of one that nothing else holds, keeps a single leaf, so a list built that way is a flat array. The first change to one that something else holds (a write, taking the head off, adding to the front or joining) turns it into a tree without moving it, so that each later change copies one path and not the whole list. A list is also turned into a tree before a task on another thread can reach it, so that no two threads rearrange one. A list that has become a tree stays one. A leaf notes where its items start, so that taking the head off need not move them. `map`, `filter` and `fold` take a list a leaf at a time, with `leafAt`, which `standard/list` does not export, and `map` and `filter` append what they make from each leaf in one go. A tree is then searched once for each leaf and not once for each item.
 
 Whether each type parameter stands for effects, and which unions can hold a `once` value, are worked out once for a module or program. Working them out again at each use took time that grew exponentially with types that refer to each other.
 
@@ -116,4 +116,4 @@ Cost on one thread: the extra test in counting and the per-thread flag made the 
 - A paused block has 8 MB of stack, and going past it crashes the program.
 - A function value is only adapted at the top. A `List` of pure functions cannot be passed where a list of functions that use `Ask` is wanted.
 - A `final` operation performed after its `try` has ended, through a function value that escaped it, stops the program.
-- A list is a balanced tree, so reading by position takes logarithmic time.
+- Reading by position takes constant time in a list that is one leaf, and logarithmic time in one that has become a tree.

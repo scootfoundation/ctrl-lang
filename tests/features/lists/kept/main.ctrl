@@ -1,0 +1,96 @@
+shell module main exports { main };
+
+// A long list that is kept while changed copies of it are made. Every copy has
+// its own changes, and the kept list none of them, whichever way the runtime
+// holds it.
+
+import { length, set, map, filter, fold } from pure module standard/list;
+import { toString } from pure module standard/number;
+import { await } from pure module standard/task;
+import { Process } from shell module standard/system;
+
+range: (integer, integer, List<integer>) => List<integer>
+range = (start, end, done) => {
+  if (start >= end) { return done; }
+  return range(start + 1, end, [...done, start]);
+};
+
+words: (integer, integer, List<string>) => List<string>
+words = (start, end, done) => {
+  if (start >= end) { return done; }
+  return words(start + 1, end, [...done, "w" + toString(start)]);
+};
+
+// changes with each item and with the order of the items
+mix: (List<integer>) => integer
+mix = (list) => fold(list, 0, (sofar, n) => (sofar * 31 + n) % 1000003);
+
+report: (string, List<integer>) => string
+report = (name, list) => name + " " + toString(length(list)) + " " + toString(mix(list)) + "\n";
+
+rest: (List<integer>) => List<integer>
+rest = (list) => match list {
+  [] then []
+  [head, ...tail] then tail
+};
+
+// takes from the front and adds to the end
+turn: (List<integer>, integer) => List<integer>
+turn = (queue, times) => {
+  if (times == 0) { return queue; }
+  return match queue {
+    [] then queue
+    [head, ...tail] then turn([...tail, head + 1], times - 1)
+  };
+};
+
+// many writes, one after another, to what starts as a copy
+stamp: (List<integer>, integer) => List<integer>
+stamp = (list, at) => {
+  if (at >= length(list)) { return list; }
+  return stamp(set(list, at, 0 - at), at + 97);
+};
+
+total: (List<integer>) => integer
+total = (list) => fold(list, 0, (sofar, n) => sofar + n);
+
+numbers: () => string
+numbers = () => {
+  base = range(0, 5000, []);
+  changed = set(base, 4321, 7);
+  dropped = rest(base);
+  longer = [...base, 1];
+  fronted = [2, ...base];
+  doubled = [...base, ...base];
+  joined = [...range(0, 40, []), ...base];
+  stamped = stamp(base, 0);
+  turned = turn(base, 6000);
+  again = set([...turn(range(0, 100, []), 250), 5], 3, 9);
+  return report("changed", changed) + report("dropped", dropped) + report("longer", longer)
+    + report("fronted", fronted) + report("doubled", doubled) + report("joined", joined)
+    + report("stamped", stamped) + report("turned", turned) + report("again", again)
+    + report("kept", base);
+};
+
+texts: () => string
+texts = () => {
+  base = words(0, 300, []);
+  changed = set(base, 200, "other");
+  longer = [...changed, "last"];
+  joined = [...words(0, 50, []), ...base];
+  return changed[200] + " " + longer[300] + " " + joined[250] + " " + base[200] + " " + toString(length(base)) + "\n";
+};
+
+// tasks on other threads read one list and change their own copies of it
+tasks: () => string
+tasks = () => {
+  base = range(0, 3000, []);
+  first = spawn total(set(base, 10, 0));
+  second = spawn total(rest(base));
+  third = spawn total(set(base, 2999, 0));
+  return toString(await(first)) + " " + toString(await(second)) + " " + toString(await(third))
+    + " " + toString(total(base)) + "\n";
+};
+
+main: () => void uses Process
+main = () => Process.print(numbers() + texts() + tasks());
