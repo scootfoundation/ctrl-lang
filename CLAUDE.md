@@ -1,7 +1,7 @@
 # Working on Trellis
 
 - `docs/guide/` is the public site, published by `.github/workflows/pages.yml`. It describes the language as it works today. Any change to what the compiler accepts or does must update it in the same pull request, including `limits.md`.
-- `docs/guide/tour.md` is the guided tour, where the drawings and the showing off go. Its headings name the feature, and each stop says why the feature exists; the garden theme stays in the examples and drawings. The other pages are reference: plain, and complete.
+- `docs/guide/index.md` is the front page and guided tour, where the drawings and the showing off go. Be really terse there. Its headings name the feature, and each stop says why the feature exists; the garden theme stays in the examples and drawings. The other pages are reference: plain, and complete.
 - Lay out example code (the site's and `examples/`) from most to least important: module line and imports, core types and effects, the entry point, exported and critical functions, then utilities.
 - `python3 tools/check_docs.py` compiles and runs every example on the site. Run it with `tools/run_tests.py`, `tools/check_grammar.py` and `tools/check_tests.py`.
 - `<!-- vary: add(«3|1|8») -->` before an example makes that value a button on the site; the first choice is the one in the source.
