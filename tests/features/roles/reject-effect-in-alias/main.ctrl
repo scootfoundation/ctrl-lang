@@ -1,6 +1,6 @@
 shell module main exports { main };
 
-import { maker } from module tools;
+import { maker } from pure module tools;
 
 main: () => void
 main = () => {};

@@ -1,6 +1,6 @@
 pure module tools exports { twice };
 
-import { one } from module counts;   // error: a pure module cannot import a state module
+import { one } from state module counts;   // error: a pure module cannot import a state module
 
 twice: (integer) => integer
 twice = (n) => n * 2;

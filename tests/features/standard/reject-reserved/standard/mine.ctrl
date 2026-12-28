@@ -1,0 +1,4 @@
+pure module standard/mine exports { twice };
+
+twice: (integer) => integer
+twice = (n) => n * 2;

@@ -6,13 +6,13 @@ shell module roles exports { checkImports, checkExports, ExportedType };
 // uses effects only where it handles them itself, or passes on those of a
 // function it was given.
 
-import { Type, Effects, Argument, Field } from module shapes;
-import { Types, prune } from module types;
-import { Name, Import, TypeExpr, Use, FieldType, TypeBody } from module syntax;
-import { Abort, World, Scope, TypeInfo, CaseInfo, casesOf } from module world;
-import { hasDot, shortName } from module util;
-import { contains, map, fold } from module standard/list;
-import { emptyMap, get, set } from module standard/map;
+import { Type, Effects, Argument, Field } from pure module shapes;
+import { Types, prune } from shell module types;
+import { Name, Import, TypeExpr, Use, FieldType, TypeBody } from pure module syntax;
+import { Abort, World, Scope, TypeInfo, CaseInfo, casesOf } from shell module world;
+import { hasDot, shortName } from pure module util;
+import { contains, map, fold } from pure module standard/list;
+import { emptyMap, get, set } from pure module standard/map;
 
 // the type of an exported value, and the line it is declared on
 type ExportedType: { name: string, line: integer, found: Type };
@@ -43,7 +43,7 @@ roleOf = (roles, name) => match get(roles, name) {
 // an import says what kind of module it takes from
 checkWritten: (string, integer, string, string, string) => void uses Abort
 checkWritten = (path, line, origin, written, other) => {
-  if (written != "" && written != other) {
+  if (written != other) {
     Abort.abort(path, line, `${origin} is a ${other} module, not a ${written} one`);
   }
 };

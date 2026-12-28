@@ -1,9 +1,9 @@
 pure module view exports { view };
 
-import { State, Search, Blank, Waiting, Shown, Broken } from module search;
-import { Book } from module books;
-import { Html, Text, Element, Attr, OnClick, OnInput } from module standard/html;
-import { length, map } from module standard/list;
+import { State, Search, Blank, Waiting, Shown, Broken } from pure module search;
+import { Book } from pure module books;
+import { Html, Text, Element, Attr, OnClick, OnInput } from pure module standard/html;
+import { length, map } from pure module standard/list;
 
 view: (State) => Html
 view = (state) => Element("main", [], [

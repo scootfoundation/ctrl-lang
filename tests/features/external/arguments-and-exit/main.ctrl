@@ -1,7 +1,7 @@
 shell module main exports { main };
 
-import { Process } from module standard/system;
-import { join } from module standard/string;
+import { Process } from shell module standard/system;
+import { join } from pure module standard/string;
 
 main: () => void uses Process
 main = () => {

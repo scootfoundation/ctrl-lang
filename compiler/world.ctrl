@@ -7,17 +7,17 @@ shell module world exports {
 
 // Module-level names and written types.
 
-import { union, sortedNames, plural, number } from module util;
-import { Type, Effects, EffectArgs, Field, Argument } from module shapes;
+import { union, sortedNames, plural, number } from pure module util;
+import { Type, Effects, EffectArgs, Field, Argument } from pure module shapes;
 import {
   Types, integerType, numberType, booleanType, stringType, voidType, neverType, listOf, noEffects, onlyPassed, onlyHeld, passedWith, argsFor, argsOf, typeName, isNever, allEffects, substitute, keyNames, onceOf, isArrow, restOf, rangeType, refinedType
-} from module types;
+} from shell module types;
 import {
   Name, TypeExpr, Use, FieldType, Expr, Decl, TypeBody, CaseDecl, Operation, Import, Module, Node
-} from module syntax;
-import { length, contains, map, filter, fold, all } from module standard/list;
-import { startsWith } from module standard/string;
-import { emptyMap, get, keys, set } from module standard/map;
+} from pure module syntax;
+import { length, contains, map, filter, fold, all } from pure module standard/list;
+import { startsWith } from pure module standard/string;
+import { emptyMap, get, keys, set } from pure module standard/map;
 
 // a compile error: file, line, message
 effect Abort { final abort: (string, integer, string) => never; }

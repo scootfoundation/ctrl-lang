@@ -1,6 +1,6 @@
 shell module main exports { main };
 
-import { Files, Process } from module standard/system;
+import { Files, Process } from shell module standard/system;
 
 main: () => void uses {Files, Process}
 main = () => {

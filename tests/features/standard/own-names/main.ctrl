@@ -1,0 +1,12 @@
+// no function is taken before a module asks for it
+shell module main exports { main };
+
+import { Process } from shell module standard/system;
+
+length: (integer) => integer
+length = (n) => n + 1;
+
+map = "a map of my own";
+
+main: () => void uses Process
+main = () => Process.print(`${length(1)} ${map}\n`);

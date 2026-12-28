@@ -3,10 +3,10 @@ shell module main exports { main };
 // The book app of examples/books, driven by events of the test's own. The
 // reply to the first search arrives after the second, and has to be ignored.
 
-import { Process } from module standard/system;
-import { Page } from module standard/browser;
-import { run } from module app;
-import { slice, length } from module standard/string;
+import { Process } from shell module standard/system;
+import { Page } from shell module standard/browser;
+import { run } from shell module app;
+import { slice, length } from pure module standard/string;
 
 main: () => void uses Process
 main = () => {

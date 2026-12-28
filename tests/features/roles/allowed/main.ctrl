@@ -2,10 +2,10 @@
 // on the effects of functions they are given.
 shell module main exports { main };
 
-import { Process } from module standard/system;
-import { Event, Add, history } from module account;
-import { twice, checked } from module tools;
-import { toString } from module standard/number;
+import { Process } from shell module standard/system;
+import { Event, Add, history } from state module account;
+import { twice, checked } from pure module tools;
+import { toString } from pure module standard/number;
 
 main: () => void uses Process
 main = () => {

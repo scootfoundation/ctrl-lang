@@ -2,8 +2,8 @@ shell module main exports { main };
 
 // a pause clause that drops `resume` ends the paused code, releasing what it held
 
-import { Process } from module standard/system;
-import { toString } from module standard/number;
+import { Process } from shell module standard/system;
+import { toString } from pure module standard/number;
 
 effect Give { pause give: (string) => void; }
 

@@ -18,7 +18,7 @@ python3 tools/run_tests.py                      # every program under tests/feat
 | `linear` | That a `once` value is used at most once, on the typed tree. A generic function is walked again for type parameters filled with `once` values. |
 | `lower` | The typed tree to LLVM IR |
 
-`runtime/ctrl_runtime.c` has strings, lists, maps, files and stopping. `library/` has `map`, `filter`, `fold` and `all` in ctrl, and the external effects.
+`runtime/ctrl_runtime.c` has strings, lists, maps, files and stopping. `library/standard/` has the modules programs import as `standard/…`: the list and text functions written in ctrl, the external effects, and the names of the functions the compiler supplies (`intrinsicsOf` in `world.ctrl`).
 
 The type variables are an effect, `Types`, with one handler around both checking and code generation, so no pass is needed to write the solved types back into the tree. A number literal such as `1.5` is written into the IR as it is, and LLVM turns it into bits, because ctrl has no operation that gives the bits of a double. A compile error is printed on standard output, because ctrl has no operation for standard error; `./ctrl` moves it to standard error.
 

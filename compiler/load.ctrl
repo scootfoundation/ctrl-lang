@@ -3,15 +3,15 @@ shell module load exports { load };
 // Finding, parsing and ordering the modules of a program. Module `a/b` is the file `a/b.ctrl` under the source
 // folder. The built-in modules are in the compiler's library folder.
 
-import { Files } from module standard/system;
-import { Problem, Result, Ok, Err } from module errors;
-import { parse } from module parser;
-import { Name, Import, Module } from module syntax;
-import { Abort } from module world;
-import { Pair } from module check;
-import { length, contains } from module standard/list;
-import { byteAt, slice, join, startsWith } from module standard/string;
-import { emptyMap, get, set } from module standard/map;
+import { Files } from shell module standard/system;
+import { Problem, Result, Ok, Err } from pure module errors;
+import { parse } from pure module parser;
+import { Name, Import, Module } from pure module syntax;
+import { Abort } from shell module world;
+import { Pair } from shell module check;
+import { length, contains } from pure module standard/list;
+import { byteAt, slice, join, startsWith } from pure module standard/string;
+import { emptyMap, get, set } from pure module standard/map;
 
 type Found: { done: Map<string, boolean>, order: List<Pair> };
 

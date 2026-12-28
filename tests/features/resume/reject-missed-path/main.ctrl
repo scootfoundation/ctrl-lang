@@ -1,6 +1,6 @@
 shell module main exports { main };
 
-import { toString } from module standard/number;
+import { toString } from pure module standard/number;
 
 effect Ask { query ask: (integer) => integer; }
 

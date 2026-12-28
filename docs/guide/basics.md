@@ -7,7 +7,8 @@ A name is bound once. `mutable` makes a name that can be assigned again. Every v
 ```typescript
 shell module main exports { main };
 
-import { Process } from module system;
+import { Process } from shell module standard/system;
+import { toString } from pure module standard/number;
 
 main: () => void uses Process
 main = () => {
@@ -31,7 +32,7 @@ Text in backticks is a template. `${value}` puts a `string`, `integer`, `number`
 ```typescript
 shell module main exports { main };
 
-import { Process } from module system;
+import { Process } from shell module standard/system;
 
 main: () => void uses Process
 main = () => {
@@ -65,7 +66,9 @@ Every top-level function has a type line followed by its definition. A body is o
 ```typescript
 shell module main exports { main };
 
-import { Process } from module system;
+import { Process } from shell module standard/system;
+import { sum, map, filter } from pure module standard/list;
+import { toString } from pure module standard/number;
 
 double: (integer) => integer
 double = n => n * 2;
@@ -103,7 +106,9 @@ main = () => {
 ```typescript
 shell module main exports { main };
 
-import { Process } from module system;
+import { Process } from shell module standard/system;
+import { map } from pure module standard/list;
+import { join } from pure module standard/string;
 
 sign: (integer) => string
 sign = (n) => if (n < 0) then "minus" else if (n == 0) then "zero" else "plus";
@@ -123,7 +128,9 @@ minus zero plus
 ```typescript
 shell module main exports { main };
 
-import { Process } from module system;
+import { Process } from shell module standard/system;
+import { sum } from pure module standard/list;
+import { toString } from pure module standard/number;
 
 total: (...integer) => integer
 total = (...values) => sum(values);
@@ -146,7 +153,9 @@ A record names its fields. A union is one of several cases, and `match` must cov
 ```typescript
 shell module main exports { main };
 
-import { Process } from module system;
+import { Process } from shell module standard/system;
+import { toString } from pure module standard/number;
+import { emptyMap, get, set } from pure module standard/map;
 
 type Point: { x: integer, y: integer };
 
@@ -192,7 +201,9 @@ a line of width 9
 ```typescript
 shell module main exports { main };
 
-import { Process } from module system;
+import { Process } from shell module standard/system;
+import { length } from pure module standard/list;
+import { toString } from pure module standard/number;
 
 type Price: Integer<0, 20>;
 type Quantity: Integer<0, 5>;
@@ -250,7 +261,9 @@ main = () => {};
 ```typescript
 shell module main exports { main };
 
-import { Process } from module system;
+import { Process } from shell module standard/system;
+import { join } from pure module standard/string;
+import { decode } from pure module standard/json;
 
 type Title: string where notEmpty;
 type Book: { id: Integer<1, 99>, title: Title };
@@ -287,7 +300,8 @@ Emma
 ```typescript
 shell module main exports { main };
 
-import { Process } from module system;
+import { Process } from shell module standard/system;
+import { encode } from pure module standard/json;
 
 type Book: { id: integer, title: string };
 

@@ -3,7 +3,7 @@
 
 export function whyNot(files) {
   const source = Object.values(files).join('\n');
-  if (source.includes('from module browser')) {
+  if (source.includes('module standard/browser')) {
     return 'This program is a web page of its own, so it cannot run here.';
   }
   // pausing and working after resume need a second stack, which WebAssembly does not give

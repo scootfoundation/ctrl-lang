@@ -1,9 +1,9 @@
 // Patterns that fail part of the way through, and values thrown away.
 shell module main exports { main };
 
-import { Process } from module standard/system;
-import { join, length } from module standard/string;
-import { toString } from module standard/number;
+import { Process } from shell module standard/system;
+import { join, length } from pure module standard/string;
+import { toString } from pure module standard/number;
 
 type Two = Two(List<string>, List<string>);
 

@@ -2,8 +2,8 @@ pure module parser exports { parse };
 
 // A recursive descent parser for docs/grammar.md.
 
-import { Problem, Result } from module errors;
-import { Token, tokenize } from module lexer;
+import { Problem, Result } from pure module errors;
+import { Token, tokenize } from pure module lexer;
 import {
   Name, TypeExpr, Use, TypeName, TypeFunction, TypeRecord, FieldType,
   Expr, Node, IntLit, NumLit, StrLit, BoolLit, VarRef, ResumeRef, SpreadArg, IsExpr, DecodeExpr, Construct, Perform,
@@ -13,8 +13,8 @@ import {
   Pattern, PatternKind, PWild, PName, PCase, PNil, PCons,
   Decl, TypeDecl, EffectDecl, ValueDecl, TypeBody, Cases, Alias, Refined, CaseDecl, Operation,
   Import, Module
-} from module syntax;
-import { length, contains } from module standard/list;
+} from pure module syntax;
+import { length, contains } from pure module standard/list;
 
 // where the parser has got to
 effect Cursor {
@@ -204,8 +204,12 @@ imports = (done) => {
 };
 
 importedRole: () => string uses {Cursor, Fail}
-importedRole = () =>
-  if (contains(["pure", "state", "shell"], current().text)) then Cursor.advance().text else "";
+importedRole = () => {
+  if (!contains(["pure", "state", "shell"], current().text)) {
+    return failHere("an import names the kind of module: from pure, state or shell module");
+  }
+  return Cursor.advance().text;
+};
 
 declarations: (List<Decl>) => List<Decl> uses {Cursor, Fail}
 declarations = (done) => {

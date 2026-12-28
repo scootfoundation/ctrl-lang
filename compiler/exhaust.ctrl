@@ -1,8 +1,8 @@
 pure module exhaust exports { Shape, AnyShape, CaseShape, Sibling, useful, render };
 
-import { length, map, fold } from module standard/list;
-import { join } from module standard/string;
-import { emptyMap, get, keys, set } from module standard/map;
+import { length, map, fold } from pure module standard/list;
+import { join } from pure module standard/string;
+import { emptyMap, get, keys, set } from pure module standard/map;
 
 // Which values do a list of patterns miss? (Maranget's usefulness algorithm.)
 

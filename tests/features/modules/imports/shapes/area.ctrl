@@ -1,6 +1,6 @@
 pure module shapes/area exports { area };
 
-import { Shape, Circle, Square } from module shapes/shape;
+import { Shape, Circle, Square } from pure module shapes/shape;
 
 area: (Shape) => integer
 area = (shape) => match shape {

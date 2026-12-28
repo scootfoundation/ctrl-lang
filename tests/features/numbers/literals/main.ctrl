@@ -2,8 +2,8 @@ shell module main exports { main };
 
 // Decimal literals, and whole ones used as numbers, have the nearest value.
 
-import { Process } from module standard/system;
-import { toString } from module standard/number;
+import { Process } from shell module standard/system;
+import { toString } from pure module standard/number;
 
 tenth: number
 tenth = 0.1;

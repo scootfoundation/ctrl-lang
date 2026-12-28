@@ -20,7 +20,7 @@ A `try` must be the last thing in a function body, and it must have a clause for
 ```typescript
 shell module main exports { main };
 
-import { Process } from module system;
+import { Process } from shell module standard/system;
 
 effect Counter {
   query current: () => integer;
@@ -83,7 +83,7 @@ too big
 ```typescript
 shell module main exports { main };
 
-import { Process } from module system;
+import { Process } from shell module standard/system;
 
 effect Log { mutation log: (string) => void; }
 
@@ -135,7 +135,7 @@ done, two, one
 ```typescript
 shell module main exports { main };
 
-import { Process } from module system;
+import { Process } from shell module standard/system;
 
 effect Yield { pause yield: () => void; }
 
@@ -212,6 +212,8 @@ Calling `resume` uses up the paused code, so its type is `once`: a function that
 ```typescript
 shell module main exports { main };
 
+import { toString } from pure module standard/number;
+
 effect Ask { query ask: () => integer; }
 
 main: () => void
@@ -269,8 +271,9 @@ stateful = (initial, action) => {
 ```typescript
 shell module main exports { main };
 
-import { Process } from module system;
-import { State, stateful } from module state;
+import { Process } from shell module standard/system;
+import { State, stateful } from shell module state;
+import { toString } from pure module standard/number;
 
 count: (integer) => integer uses State<integer>
 count = (left) => {
@@ -304,7 +307,8 @@ An operation can take types of its own. Each place that performs it chooses them
 ```typescript
 shell module main exports { main };
 
-import { Process } from module system;
+import { Process } from shell module standard/system;
+import { toString } from pure module standard/number;
 
 effect Choose { query pick<T>: (T, T) => T; }
 

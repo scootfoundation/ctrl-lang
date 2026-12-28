@@ -5,9 +5,9 @@ pure module search exports {
 // All the decisions. Each function takes the state and what happened, and gives
 // the new state and what has to be asked of the outside.
 
-import { Book, matching } from module books;
-import { length, filter } from module standard/list;
-import { encode, decode } from module standard/json;
+import { Book, matching } from pure module books;
+import { length, filter } from pure module standard/list;
+import { encode, decode } from pure module standard/json;
 
 type Search = Blank | Waiting(string) | Shown(string, List<Book>) | Broken(string);
 type State: { search: Search, saved: List<Book> };

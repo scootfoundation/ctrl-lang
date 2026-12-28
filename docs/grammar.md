@@ -31,7 +31,7 @@ These are reserved too, but belong to parts of the language outside the subset. 
 Module       = Role "module" ModuleName "exports" NameList ";" { Import } { Declaration } ;
 Role         = "pure" | "state" | "shell" ;
 ModuleName   = lowerName { "/" lowerName } ;
-Import       = "import" NameList "from" "module" ModuleName ";" ;
+Import       = "import" NameList "from" Role "module" ModuleName ";" ;
 NameList     = "{" AnyName { "," AnyName } "}" ;
 AnyName      = lowerName | upperName ;
 

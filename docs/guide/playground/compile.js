@@ -6,8 +6,16 @@ import { wasmify, clangFlags, linkFlags } from './wasmify.js';
 
 const encode = text => new TextEncoder().encode(text);
 
+// `files` maps names to texts; a name may have folders in it
 function folder(wasi, files) {
-  return new Map(Object.entries(files).map(([name, text]) => [name, new wasi.File(encode(text))]));
+  const entries = new Map(), inside = {};
+  for (const [name, text] of Object.entries(files)) {
+    const slash = name.indexOf('/');
+    if (slash < 0) entries.set(name, new wasi.File(encode(text)));
+    else (inside[name.slice(0, slash)] ??= {})[name.slice(slash + 1)] = text;
+  }
+  for (const [name, held] of Object.entries(inside)) entries.set(name, new wasi.Directory(folder(wasi, held)));
+  return entries;
 }
 
 // standard output and errors, a chunk at a time

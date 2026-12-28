@@ -2,7 +2,7 @@ shell module main exports { main };
 
 // the task scheduler from the reference
 
-import { Process } from module standard/system;
+import { Process } from shell module standard/system;
 
 effect Yield { pause yield: () => void; }
 effect Log { mutation log: (string) => void; }

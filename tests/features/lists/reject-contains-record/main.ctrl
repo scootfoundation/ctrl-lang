@@ -1,6 +1,6 @@
 shell module main exports { main };
 
-import { contains } from module standard/list;
+import { contains } from pure module standard/list;
 
 main: () => void
 main = () => {

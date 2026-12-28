@@ -1,6 +1,8 @@
 # Modules
 
-A program is a folder. Each file holds one module, named like the file, and a program starts at `main` in `main.ctrl`. A module lists what it exports, and others import by name. Importing a type also brings in the cases it exports.
+A program is a folder. Each file holds one module, named like the file, and a program starts at `main` in `main.ctrl`. A module lists what it exports, and others import by name, saying which [role](#roles) the module has: `from pure module shapes`. Importing a type also brings in the cases it exports.
+
+No function is available without an import. The ones that come with ctrl are in the [standard modules](library.md), and names starting `standard/` are kept for them.
 
 ```typescript
 pure module shapes exports { Shape, Square, Circle, area };
@@ -17,8 +19,9 @@ area = (shape) => match shape {
 ```typescript
 shell module main exports { main };
 
-import { Process } from module system;
-import { Shape, Square, area } from module shapes;
+import { Process } from shell module standard/system;
+import { Shape, Square, area } from pure module shapes;
+import { toString } from pure module standard/number;
 
 main: () => void uses Process
 main = () => {
@@ -55,7 +58,7 @@ The compiler rejects a module that goes past its role:
 ```typescript
 pure module main exports { main };
 
-import { Process } from module system;   // error: a pure module cannot import system, a shell module
+import { Process } from shell module standard/system;   // error: a pure module cannot import standard/system, a shell module
 
 main: () => void
 main = () => {};

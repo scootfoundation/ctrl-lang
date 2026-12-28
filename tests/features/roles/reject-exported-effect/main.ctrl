@@ -1,6 +1,6 @@
 shell module main exports { main };
 
-import { Log } from module tools;
+import { Log } from pure module tools;
 
 main: () => void
 main = () => {};

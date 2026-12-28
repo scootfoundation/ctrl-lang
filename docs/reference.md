@@ -169,6 +169,8 @@ Put `...` before the last parameter’s type to accept any number of values. Ins
 ```typescript
 pure module totals exports { total, main };
 
+import { length } from pure module standard/list;
+
 main: () => number
 main = () => {
   scores = [3, 5, 8];
@@ -310,7 +312,7 @@ Another module imports the names it wants. A union’s cases are names too, and 
 ```typescript
 pure module floor exports { main };
 
-import { Shape, Square, area } from module geometry;
+import { Shape, Square, area } from pure module geometry;
 
 main: () => number
 main = () => area(Square(3));   // 9
@@ -341,7 +343,8 @@ This keeps decisions in code that can be tested without a world around it.
 - A name left out of `exports` is private.
 - Types, functions and effects are all exported the same way.
 - A module name can have a path, as in `native/memory`.
-- There is no standard library beyond the built-in types and their operations. Anything else you use is written in some module.
+- An import names the role of the module it takes from, as in `from pure module geometry`.
+- No function is available without an import. The ones that come with ctrl are in the modules `standard/list`, `standard/string`, `standard/number`, `standard/map`, `standard/json` and `standard/system`, and on the web `standard/html` and `standard/browser`. No other module can have a name that starts with `standard/`. Types such as `List`, `Map` and `Option`, and their cases, need no import.
 
 ## Types
 
@@ -392,11 +395,11 @@ mayEnter = (hasTicket, isBanned) => hasTicket && !isBanned;
 
 ### `string`
 
-Text in double quotes. Strings are compared with `==` and `!=` and joined with `+`. `length(s)`, `byteAt(s, i)`, `slice(s, from, to)`, `join(list, separator)` and `toString(value)` are built in.
+Text in double quotes. Strings are compared with `==` and `!=` and joined with `+`. `length(s)`, `byteAt(s, i)`, `slice(s, from, to)`, `join(list, separator)` come from `standard/string`, and `toString(value)` from `standard/number`.
 
 A template is text in backticks, which may run over lines. `${value}` puts a `string`, `integer`, `number` or `boolean` into it. In a template `\`` and `\$` are a backtick and a dollar sign, beside the escapes a string has.
 
-`split`, `find`, `replace`, `startsWith`, `endsWith`, `trim`, `toLower`, `toUpper` and `parseInteger` work on text without an import. `encode(value)` writes a value as JSON, for the types `decode` reads.
+`split`, `find`, `replace`, `startsWith`, `endsWith`, `trim`, `toLower`, `toUpper` and `parseInteger` work on text, and are in `standard/string` too. `encode(value)` and `decode`, from `standard/json`, write and read JSON.
 
 ```typescript
 pure module answers exports { isYes };
@@ -467,6 +470,8 @@ Values of one type, in order. It is built in. The values sit side by side in mem
 ```typescript
 pure module scores exports { main };
 
+import { sum, set } from pure module standard/list;
+
 main: () => number
 main = () => {
   scores = [3, 5, 8];
@@ -479,6 +484,8 @@ main = () => {
 
 ```typescript
 pure module lengths exports { total };
+
+import { length } from pure module standard/list;
 
 total: (List<List<number>>) => integer
 total = (lists) => match lists {
@@ -506,6 +513,8 @@ total = (lists) => match lists {
 ```typescript
 pure module pipeline exports { main };
 
+import { sum, map, filter } from pure module standard/list;
+
 main: () => number
 main = () =>
   [1, 2, 3, 4]
@@ -522,6 +531,8 @@ A `Map` looks values up by an `integer` or `string` key. `get` returns an `Optio
 
 ```typescript
 pure module ages exports { ageOf };
+
+import { get } from pure module standard/map;
 
 ageOf: (Map<string, integer>, string) => integer
 ageOf = (ages, name) => match get(ages, name) {
@@ -904,7 +915,7 @@ type Result<T> = Ok(T) | Err(string);
 ```typescript
 shell module errors exports { Fail, attempt };
 
-import { Result, Ok, Err } from module result;
+import { Result, Ok, Err } from pure module result;
 
 effect Fail { final fail: (string) => never; }
 
@@ -923,8 +934,9 @@ The program then treats bad readings in two ways: stop at the first one, or let 
 ```typescript
 shell module readings exports { main };
 
-import { Result, Ok, Err } from module result;
-import { Fail, attempt } from module errors;
+import { Result, Ok, Err } from pure module result;
+import { Fail, attempt } from shell module errors;
+import { sum, map } from pure module standard/list;
 
 // tolerant: ask what to use instead
 type Repair = Use(number) | GiveUp;
@@ -992,6 +1004,8 @@ The plain way is a function from the old state and an event to the new state. `f
 ```typescript
 state module account exports { Event, Deposit, Withdraw, step, history, main };
 
+import { fold } from pure module standard/list;
+
 type Event = Deposit(number) | Withdraw(number);
 
 main: () => number
@@ -1043,8 +1057,8 @@ stateful = (initial, action) => {
 ```typescript
 shell module ledger exports { main };
 
-import { Event, step, history } from module account;
-import { State, stateful } from module state;
+import { Event, step, history } from state module account;
+import { State, stateful } from shell module state;
 
 main: () => number
 main = () => stateful(0, balanceAfter);   // 70
@@ -1211,9 +1225,9 @@ import {
   Order, Draft, Charging, Unsure, Paid, Cancelled,
   Event, Submit, Cancel, Approved, Declined, TimedOut, Found, Missing,
   step
-} from module order;
+} from state module order;
 
-import { Money } from module pricing;
+import { Money } from pure module pricing;
 
 type OrderId: Integer<1, 1>;
 type Outcome = Accepted | Refused;
@@ -1337,8 +1351,9 @@ state module search exports {
   Request, Find, Add, Next, start, update, typedEvent
 };
 
-import { Result, Ok, Err } from module result;
-import { BookId, Query, Book } from module books;
+import { Result, Ok, Err } from pure module result;
+import { BookId, Query, Book } from pure module books;
+import { contains } from pure module standard/list;
 
 type Search = Blank | Waiting(Query) | Shown(Query, List<Book>) | Broken(string);
 type Saving = Idle | Sending(BookId);
@@ -1447,9 +1462,10 @@ record = (state, id, result) => match result {
 ```typescript
 shell module web exports { Api, perform };
 
-import { Event, Found, AddReplied, Request, Find, Add } from module search;
-import { BookId, Query, Book } from module books;
-import { Result, Ok, Err } from module result;
+import { Event, Found, AddReplied, Request, Find, Add } from state module search;
+import { BookId, Query, Book } from pure module books;
+import { Result, Ok, Err } from pure module result;
+import { decode } from pure module standard/json;
 
 effect Api {
   query find: (Query) => Result<string>;
@@ -1597,8 +1613,8 @@ A model is an ordinary handler that plays the part of the outside world. `Chance
 ```typescript
 model module shop exports { World, inShop, buy };
 
-import { Order, Draft, Charging, Unsure, Paid, Cancelled } from module order;
-import { Store, Payments, Stop, Accepted, Refused, checkout } from module checkout;
+import { Order, Draft, Charging, Unsure, Paid, Cancelled } from state module order;
+import { Store, Payments, Stop, Accepted, Refused, checkout } from shell module checkout;
 
 effect Chance { query either: () => boolean; }
 
@@ -1687,7 +1703,7 @@ settled = (end) => match end.order {
   Cancelled then end.charges == 0
 };
 
-// added to module shop, with: import { recover } from module checkout;
+// added to module shop, with: import { recover } from shell module checkout;
 tidyUp: () => void uses {Store, Payments}
 tidyUp = () => {
   try {
@@ -1705,9 +1721,9 @@ A model browser holds what the user last typed, what the server has saved and wh
 ```typescript
 model module browser exports { World, rightResults, savedIsTrue };
 
-import { State, Blank, Waiting, Shown, Broken, Request } from module search;
-import { BookId, Query } from module books;
-import { Result, Ok } from module result;
+import { State, Blank, Waiting, Shown, Broken, Request } from state module search;
+import { BookId, Query } from pure module books;
+import { Result, Ok } from pure module result;
 
 type World: { app: State, typed: Result<Query>, server: List<BookId>, waiting: List<Request> };
 
@@ -1757,6 +1773,8 @@ A value is released after its last use. Passing it to a function only lends it. 
 
 ```typescript
 pure module sharing exports { main };
+
+import { sum } from pure module standard/list;
 
 main: () => number
 main = () => {
@@ -1857,9 +1875,10 @@ type Html<E> = Text(string) | Column(List<Html<E>>) | TextBox((string) => E) | B
 ```typescript
 state module page exports { view };
 
-import { State, Search, Blank, Waiting, Shown, Broken, Event, PressedSave, typedEvent } from module search;
-import { Book } from module books;
-import { Html, Text, Column, TextBox, Button } from module html;
+import { State, Search, Blank, Waiting, Shown, Broken, Event, PressedSave, typedEvent } from state module search;
+import { Book } from pure module books;
+import { Html, Text, Column, TextBox, Button } from pure module standard/html;
+import { map } from pure module standard/list;
 
 view: (State) => Html<Event>
 view = (state) => Column([TextBox(typedEvent), results(state.search)]);
@@ -1883,8 +1902,8 @@ What JavaScript provides is declared as `external` effects, with no bodies.
 ```typescript
 shell module browser exports { App, Browser, Fetch };
 
-import { Html } from module html;
-import { Result } from module result;
+import { Html } from pure module standard/html;
+import { Result } from pure module result;
 
 type App<S, E, R, F>: {
   start: S,
@@ -1915,12 +1934,12 @@ Nothing checks the kind of an external operation. Declare as a `query` something
 ```typescript
 shell module main exports { main };
 
-import { BookId, Query } from module books;
-import { start, update } from module search;
-import { view } from module page;
-import { Api, perform } from module web;
-import { Browser, Fetch } from module browser;
-import { Result, Ok, Err } from module result;
+import { BookId, Query } from pure module books;
+import { start, update } from state module search;
+import { view } from state module page;
+import { Api, perform } from shell module web;
+import { Browser, Fetch } from shell module standard/browser;
+import { Result, Ok, Err } from pure module result;
 
 main: () => void uses {Browser, Fetch}
 main = () => {
@@ -1976,7 +1995,7 @@ With LLVM the target is WebAssembly, with JavaScript glue because WebAssembly ca
 | Module | `pure module geometry exports { Shape, area };` | one per file; lists everything it offers, including union cases |
 | Module roles | `pure module`, `state module`, `shell module` | says what a module may hold and import |
 | Effect | `effect Log { mutation log: (string) => void; }` | each operation is `query`, `mutation`, `pause` or `final` |
-| Import | `import { Shape, area } from module geometry;` | every name used is listed, including union cases |
+| Import | `import { Shape, area } from pure module geometry;` | every name used is listed, including union cases |
 | Signature | `sum: (List<number>) => number` | on the line above the definition |
 | Binding | `x = 1;` | cannot be assigned again |
 | Mutable binding | `mutable x = 1; x = 2;` | assigned only by the declaring function |
@@ -2016,6 +2035,8 @@ With LLVM the target is WebAssembly, with JavaScript glue because WebAssembly ca
 | function | `(A) => B uses E` | closures: not decided |
 | `Pointer<T>` | a raw address, in trusted code only | it is the box |
 | `Reference<h, T>` | a mutable cell owned by heap `h` | yes |
+
+The list functions are in `standard/list`.
 
 | List operation | Gives |
 | --- | --- |

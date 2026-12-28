@@ -2,7 +2,7 @@ shell module standard/browser exports { Page, Event, Clicked, Changed, Received,
 
 // A program that runs on a web page. Build it with `./ctrl --web`.
 
-import { Html, render } from module standard/html;
+import { Html, render } from pure module standard/html;
 
 // A click or typing carries the name given in the view. A reply carries the tag
 // given to `Page.fetch`, and `None` if the request failed.

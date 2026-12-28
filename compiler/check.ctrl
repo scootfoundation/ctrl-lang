@@ -2,32 +2,32 @@ shell module check exports { checkProgram, Pair, Program, Definition, FunctionDe
 
 // Type, effect and exhaustiveness checking.
 
-import { sortedNames, union, without, hasDot, shortName, plural, number } from module util;
-import { Type, Effects, EffectArgs, Field, Argument } from module shapes;
+import { sortedNames, union, without, hasDot, shortName, plural, number } from pure module util;
+import { Type, Effects, EffectArgs, Field, Argument } from pure module shapes;
 import {
   Types, integerType, numberType, booleanType, stringType, voidType, neverType, listOf, noEffects, onlyPassed, onlyHeld, onlyMeta, argsOf, argsFor, freshVar, anyVar, prune, typeName, isNever, isNamed, allEffects, absorb, unify, substitute, onceOf, restItem, isChecked, isRange, bounds, checkOf, widen, isOnce, isArrow, unonce, show, numericNames, addableNames, comparableNames, keyNames
-} from module types;
+} from shell module types;
 import {
   Name, Expr, Node, IntLit, NumLit, StrLit, BoolLit, VarRef, ResumeRef, SpreadArg, IsExpr, DecodeExpr, Construct, Perform,
   CallExpr, FieldExpr, IndexExpr, RecordExpr, ListExpr, LambdaExpr, MatchExpr, BinaryExpr, ChooseExpr,
   UnaryExpr, FieldValue, Item, Body, Block, Arm, Stmt, Else, Clause, Pattern, PatternKind, Module, TypeExpr
-} from module syntax;
+} from pure module syntax;
 import {
   Abort, World, Scope, ValueInfo, CaseInfo, OperationInfo, EffectInfo,
   emptyWorld, declare, scopeOf, valueInfo, casesOf, caseInfo, effectInfo, lineOfExpr, isLambda,
   kindsOf, resolveWritten, standardHome
-} from module world;
+} from shell module world;
 import {
   TExpr, TNode, TBody, TStmt, TBlock, TElse, TClause, TArm, TPattern, TFieldValue, TItem,
   Coercion, lineOf, typeOf, TExprBody, TIs, TDecode, TEncode, JsonType, JInteger, JNumber, JBoolean, JString, JRange, JWhere,
   JList, JRecord, JsonField
-} from module typed;
-import { Shape, Sibling, useful, render } from module exhaust;
-import { ExportedType, checkImports, checkExports } from module roles;
-import { checkOnce } from module linear;
-import { length, contains, map, filter, fold, all } from module standard/list;
-import { byteAt, slice, join, split, startsWith } from module standard/string;
-import { emptyMap, get, keys, set } from module standard/map;
+} from pure module typed;
+import { Shape, Sibling, useful, render } from pure module exhaust;
+import { ExportedType, checkImports, checkExports } from shell module roles;
+import { checkOnce } from shell module linear;
+import { length, contains, map, filter, fold, all } from pure module standard/list;
+import { byteAt, slice, join, split, startsWith } from pure module standard/string;
+import { emptyMap, get, keys, set } from pure module standard/map;
 
 type Definition = FunctionDefinition(List<string>, List<string>, TBody)
   | ConstantDefinition(TExpr);

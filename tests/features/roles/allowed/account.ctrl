@@ -1,6 +1,6 @@
 state module account exports { Event, Add, history };
 
-import { checked } from module tools;
+import { checked } from pure module tools;
 
 type Event = Add(integer);
 

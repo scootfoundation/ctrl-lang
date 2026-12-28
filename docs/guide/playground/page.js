@@ -11,7 +11,7 @@ const example = document.getElementById('example');
 const examples = {
   'Hello': `shell module main exports { main };
 
-import { Process } from module system;
+import { Process } from shell module standard/system;
 
 main: () => void uses Process
 main = () => {
@@ -20,7 +20,8 @@ main = () => {
 `,
   'Effects': `shell module main exports { main };
 
-import { Process } from module system;
+import { Process } from shell module standard/system;
+import { toString } from pure module standard/number;
 
 effect Counter {
   query current: () => integer;
@@ -55,7 +56,9 @@ main = () => {
 `,
   'Records and unions': `shell module main exports { main };
 
-import { Process } from module system;
+import { Process } from shell module standard/system;
+import { sum, map } from pure module standard/list;
+import { toString } from pure module standard/number;
 
 type Shape = Square(number) | Circle(number);
 

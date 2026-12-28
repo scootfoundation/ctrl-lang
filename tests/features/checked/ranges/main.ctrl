@@ -2,8 +2,8 @@ shell module main exports { main };
 
 // bounded integers: what arithmetic on them can give is worked out
 
-import { Process } from module standard/system;
-import { toString } from module standard/number;
+import { Process } from shell module standard/system;
+import { toString } from pure module standard/number;
 
 type Price: Integer<0, 20>;
 type Quantity: Integer<0, 5>;

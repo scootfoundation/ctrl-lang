@@ -44,7 +44,7 @@ Code asks for something by performing an operation. A handler further out decide
   <a href="modules.html"><b>{ }</b><strong>Modules</strong>Modules and their roles</a>
   <a href="web.html"><b>&lt;/&gt;</b><strong>Web pages</strong>Programs that run in a browser</a>
   <a href="books/"><b>⌕</b><strong>Book search</strong>A small web app written in ctrl</a>
-  <a href="library.html"><b>ƒ</b><strong>Built-ins</strong>Built-in functions and effects</a>
+  <a href="library.html"><b>ƒ</b><strong>Standard modules</strong>What comes with ctrl, and how to import it</a>
 </div>
 
 These pages describe **what works today**. Every example on them is compiled and run as a test. Press **Run** under an example to try it in your browser, or **Edit** to change it first. The first run downloads the compiler, about 25 MB. The [language reference](https://github.com/scootfoundation/ctrl-lang/blob/main/docs/reference.md) is the design for the whole language, and [much of it is not built yet](limits.html).
@@ -64,7 +64,7 @@ Save this as `hello/main.ctrl`:
 ```typescript
 shell module main exports { main };
 
-import { Process } from module system;
+import { Process } from shell module standard/system;
 
 main: () => void uses Process
 main = () => {

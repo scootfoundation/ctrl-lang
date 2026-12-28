@@ -1,11 +1,11 @@
 shell module main exports { main };
 
-import { Process } from module standard/system;
-import { Book, Shelf } from module books;
-import { length, sum, map } from module standard/list;
-import { join } from module standard/string;
-import { toString } from module standard/number;
-import { decode } from module standard/json;
+import { Process } from shell module standard/system;
+import { Book, Shelf } from pure module books;
+import { length, sum, map } from pure module standard/list;
+import { join } from pure module standard/string;
+import { toString } from pure module standard/number;
+import { decode } from pure module standard/json;
 
 main: () => void uses Process
 main = () => {
