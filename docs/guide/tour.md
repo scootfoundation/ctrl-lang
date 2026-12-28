@@ -38,6 +38,8 @@ More in [Basics](basics.html).
 
 A union is one of several cases, and `match` has to cover them all. Click the boxed `+ //` to comment out the last arm: the compiler will not let you forget a fruit.
 
+<figure class="drawing" data-drawing="match"></figure>
+
 <!-- vary: «|// »Quince then -->
 ```typescript
 shell module main exports { main };

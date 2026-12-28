@@ -229,6 +229,57 @@ function flow(figure, example) {
   return grow;
 }
 
+// ---- match: a rail for each arm, and the value grows along its own
+
+function match(figure, example) {
+  const canvas = canvasIn(figure, 'A rail for each arm of match, one for Apple, Pear and Quince. A stem grows from fruit along the rail of the case it is, and sets a pear. Without an arm there is no rail, and the stem is drawn in red.', 290, 620);
+  const CASES = [['Apple(3)', 'Apple', '3 apples for pressing'], ['Pear(4)', 'Pear', '4 pears for the table'], ['Quince', 'Quince', 'quince for jam']];
+  let chosen = 1;
+  const grow = growing(canvas, 1100, (c, wide, high, grown) => {
+    const missing = /\/\/\s*Quince then/.test(example.textContent);
+    const ROOT_X = 76, LEFT = wide * 0.3, right = wide - 16, rails = [58, 148, 238];
+    label(c, 'fruit', ROOT_X - 14, 148, { name: true, align: 'right' });
+    CASES.forEach(([, name], i) => {
+      const y = rails[i], absent = missing && name === 'Quince';
+      label(c, absent ? 'no arm for Quince' : `${name} then`, LEFT + 8, y - 40, { ink: absent ? RED : INK });
+      if (absent) return;
+      wire(c, LEFT, right, y);
+      post(c, LEFT, y - 16, y + 16, 3);
+    });
+    const at = missing ? 2 : chosen, y = rails[at];
+    const climb = [[ROOT_X, 148], [lerp(ROOT_X, LEFT, 0.35), lerp(148, y, 0.15)], [lerp(ROOT_X, LEFT, 0.7), lerp(148, y, 0.85)], [LEFT, y]];
+    if (missing) {
+      vine(climb, { width: 7, seed: 171 }).draw(c, grown, RED);
+      return;
+    }
+    vine(climb, { width: 8, taper: 0.1, seed: 171 }).draw(c, part(0, 0.4, grown));
+    vine(along(LEFT, right - 70, y, 4, 172 + at), { width: 6.5, seed: 175 }).draw(c, part(0.4, 0.8, grown));
+    pear(c, right - 70, y + 3, 36 * ease(part(0.8, 1, grown)));
+    if (grown > 0.9) label(c, CASES[at][2], right - 98, y + 38, { align: 'right' });
+  });
+
+  const said = element('p', { className: 'drawing-said' });
+  said.setAttribute('aria-live', 'polite');
+  const choices = CASES.map(([text, name], i) => {
+    const made = button(text, () => { chosen = i; update(); mark(example, [`${name}${name === 'Quince' ? '' : '(count)'} then`]); grow(); });
+    made.className = 'step';
+    return made;
+  });
+  function update() {
+    const missing = /\/\/\s*Quince then/.test(example.textContent);
+    choices.forEach((each, i) => each.setAttribute('aria-pressed', i === chosen));
+    said.textContent = missing ? 'Does not compile: match does not cover Quince.' : `match takes the ${CASES[chosen][1]} arm.`;
+    said.classList.toggle('failed', missing);
+  }
+  figure.append(element('div', { className: 'drawing-bar' }, 'fruit is', ...choices), said);
+  update();
+  return () => {
+    update();
+    mark(example, []);
+    grow();
+  };
+}
+
 // ---- checked integers: what a product can reach, against a ruler
 
 function checked(figure, example) {
@@ -370,7 +421,7 @@ function modules(figure) {
   update();
 }
 
-const DRAWINGS = { flow, run, checked, once, tasks, modules };
+const DRAWINGS = { flow, match, run, checked, once, tasks, modules };
 
 await fonts;
 for (const figure of document.querySelectorAll('figure.drawing')) {
