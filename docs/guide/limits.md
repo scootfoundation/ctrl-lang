@@ -24,7 +24,7 @@ The compiler accepts a [subset](https://github.com/scootfoundation/trellis-lang/
 ## Limits of the compiler
 
 - Only tried on x86-64 Linux.
-- A paused block has 8 MB of stack, and going past it crashes the program.
+- Recursion that is not a tail call uses stack: 512 MB for the program, 256 MB for a task on a thread of its own and 8 MB for a paused block. Going past it stops the program.
 - A `List` of pure functions cannot be passed where a list of functions that use an effect is wanted.
 - A reference cycle is never freed.
 - A task that only computes cannot be stopped. A dropped one keeps its thread until it ends.

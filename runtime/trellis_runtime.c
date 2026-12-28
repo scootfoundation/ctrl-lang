@@ -9,6 +9,9 @@
 // The rule in compiled code: every name and every result is an owner. Passing
 // a value on passes the reference; reading a name takes a new one. The
 // functions here only borrow their arguments, and give back owned results.
+#ifndef __wasm__
+#define _GNU_SOURCE     // for the stack pointer of a fault, in ucontext
+#endif
 #include <math.h>
 #include <stdint.h>
 #include <errno.h>
@@ -19,6 +22,7 @@
 #include <unistd.h>
 #ifndef __wasm__
 #include <pthread.h>
+#include <signal.h>
 #include <unistd.h>
 #include <sys/mman.h>
 #include <ucontext.h>
@@ -2246,6 +2250,37 @@ static void share(value v) {
 }
 
 #ifndef __wasm__
+// ---- running out of stack
+//
+// Going past the end of a stack, whether a thread's or a paused block's, faults
+// on the page that guards it. The handler needs a stack of its own, one for
+// each thread. A fault away from the stack pointer is some other mistake, and
+// is left to crash as it would have.
+static _Thread_local char signal_stack[1 << 16];
+
+static void faulted(int number, siginfo_t *info, void *context_) {
+#if defined(__x86_64__) || defined(__aarch64__)
+    ucontext_t *interrupted = context_;
+#ifdef __x86_64__
+    uintptr_t stack = (uintptr_t)interrupted->uc_mcontext.gregs[REG_RSP];
+#else
+    uintptr_t stack = (uintptr_t)interrupted->uc_mcontext.sp;
+#endif
+    uintptr_t at = (uintptr_t)info->si_addr;
+    if (at + sizeof signal_stack > stack && at < stack + sizeof signal_stack)
+        trellis_stop("recursion went too deep");
+#endif
+    signal(number, SIG_DFL);   // the instruction runs again and crashes
+}
+
+// For each thread that runs Trellis code.
+static void watch_stack(void) {
+    stack_t room = { .ss_sp = signal_stack, .ss_size = sizeof signal_stack };
+    sigaltstack(&room, NULL);
+    struct sigaction action = { .sa_sigaction = faulted, .sa_flags = SA_SIGINFO | SA_ONSTACK };
+    sigaction(SIGSEGV, &action, NULL);
+}
+
 #define MAX_THREADS 63
 #define THREAD_STACK ((size_t)1 << 28)
 
@@ -2281,6 +2316,7 @@ static void discard(task *t) {
 
 static void *work(void *unused) {
     (void)unused;
+    watch_stack();
     pthread_mutex_lock(&lock);
     lives[lives_count++] = &live;
     for (;;) {
@@ -2592,6 +2628,9 @@ static int64_t left;   // the objects the program's thread had not released
 
 static void *run(void *unused) {
     (void)unused;
+#ifndef __wasm__
+    watch_stack();
+#endif
     trellis_entry();
     if (trellis_unwinding) trellis_stop("a final operation had no handler left");
     left = live;
