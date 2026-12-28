@@ -43,12 +43,15 @@ def run(modules, output, native):
 
 
 def unmatched(page):
-    """`<!-- vary: ... -->` comments whose text is not in the block after them."""
+    """`<!-- vary: ... -->` and `<!-- note: ... -->` comments whose text is not in the block after them."""
     problems = []
     for found in re.finditer(r"^<!-- vary: ([^\n]*?)«([^\n]*)»([^\n]*?) -->\n(?=(?:<!--[^\n]*-->\n|\n)*```(?:typescript|trellis)\n((?s:.*?))^```$)", page.read_text(), re.M):
         before, choices, after, block = found.groups()
         if before + choices.split("|")[0] + after not in block:
             problems.append(f"{page.name}: nothing to vary for {before}{choices}{after}")
+    for found in re.finditer(r"^<!-- note: «(.*?)» [^\n]*-->\n(?=(?:<!--[^\n]*-->\n|\n)*```(?:typescript|trellis)\n((?s:.*?))^```$)", page.read_text(), re.M):
+        if found[1] not in found[2]:
+            problems.append(f"{page.name}: no line to note for {found[1]}")
     return problems
 
 

@@ -27,30 +27,47 @@ const comments = block => {
   return found;
 };
 
-// The source as coloured HTML, with a button for each value that can be changed.
+// The source as coloured HTML, with a button for each value that can be changed
+// and a note above each line that a `<!-- note: «text on the line» words -->`
+// comment picks out. A note is drawn by the style sheet, so it is not part of the
+// code that runs.
 function colour(block, source) {
-  const knobs = [];
+  const marks = [];
   for (const comment of comments(block)) {
+    const [, on, note] = comment.match(/^\s*note: «(.*?)» (.*?)\s*$/) ?? [];
+    if (note !== undefined) {
+      const found = source.indexOf(on);
+      if (found < 0) continue;
+      const at = source.lastIndexOf('\n', found) + 1;
+      const made = element('span', { className: 'note' });
+      made.dataset.note = note;
+      made.style.marginLeft = `${source.slice(at).match(/^ */)[0].length}ch`;
+      marks.push({ at, length: 0, html: made.outerHTML });
+      continue;
+    }
     const [, before, choices, after] = comment.match(/^\s*vary: (.*?)«(.*)»(.*?)\s*$/) ?? [];
     if (choices === undefined) continue;
     const values = choices.split('|');
     const at = source.indexOf(before + values[0] + after);
-    if (at >= 0) knobs.push({ at: at + before.length, values });
-  }
-  let html = '', done = 0;
-  for (const { at, values } of knobs.sort((a, b) => a.at - b.at)) {
+    if (at < 0) continue;
     const knob = element('button', { type: 'button', className: 'knob', textContent: values[0] });
     knob.dataset.values = JSON.stringify(values);
     // an empty choice has nothing to click, so the style sheet shows what it adds
     knob.dataset.add = '+ ' + values.find(value => value).trim();
     knob.setAttribute('aria-label', 'Change ' + (values[0] || knob.dataset.add));
-    html += highlight(source.slice(done, at)) + knob.outerHTML;
-    done = at + values[0].length;
+    marks.push({ at: at + before.length, length: values[0].length, html: knob.outerHTML });
+  }
+  let html = '', done = 0;
+  for (const mark of marks.sort((a, b) => a.at - b.at)) {
+    html += highlight(source.slice(done, mark.at)) + mark.html;
+    done = mark.at + mark.length;
   }
   return html + highlight(source.slice(done));
 }
 
 function addControls(modules) {
+  // a program of several files says which is which
+  if (modules.length > 1) for (const { block } of modules) block.classList.add('named');
   const last = modules[modules.length - 1].block;
   // the source on the page, with whatever has been changed by its buttons
   const shown = () => Object.fromEntries(modules.map(({ name, block }) => [name + '.trl', block.textContent]));

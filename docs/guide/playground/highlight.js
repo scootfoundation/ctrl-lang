@@ -11,6 +11,10 @@ const escape = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').rep
 
 const span = (kind, text) => `<span class="${kind}">${escape(text)}</span>`;
 
+// the name in a top-level type line, and in the definition under it
+const declares = (source, at, name) => (at === 0 || source[at - 1] === '\n')
+  && /^(?:<[^>\n]*>)?\s*[:=](?!=)/.test(source.slice(at + name.length));
+
 // inside an html block: tags, attributes, strings, values in braces and words
 const markup = /(<\/?[a-z][A-Za-z0-9]*|\/?>)|("[^"\n]*"?)|([a-z][A-Za-z0-9]*(?=[^<>]*>))|(\$?\{)|(`)/g;
 
@@ -51,7 +55,7 @@ export function highlight(source) {
     }
     const [text, comment, string, number, role, constant, capital, word] = found;
     const kind = comment ? 'c1' : string ? 's' : number ? 'mi' : role || keywords.has(word) ? 'k'
-      : constant ? 'mi' : capital || types.has(word) ? 'kt' : null;
+      : constant ? 'mi' : capital || (types.has(word) && source[found.index - 1] !== '/') ? 'kt' : declares(source, found.index, text) ? 'nf' : null;
     if (!kind) {
       html += escape(source.slice(done, found.index + text.length));
     } else {

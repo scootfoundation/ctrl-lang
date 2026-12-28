@@ -11,12 +11,18 @@ function element(tag, properties, ...children) {
   return made;
 }
 
-// the example after the figure, up to the next heading
+// the modules after the figure, up to the next heading, read as one example
 function exampleAfter(figure) {
+  const blocks = [];
   for (let node = figure.nextElementSibling; node && !node.matches('h2, h3'); node = node.nextElementSibling) {
-    if (node.matches('div.language-typescript')) return node;
+    if (node.matches('div.language-typescript')) blocks.push(node);
   }
-  return null;
+  if (!blocks.length) return null;
+  return {
+    blocks,
+    get textContent() { return blocks.map(block => block.textContent).join('\n'); },
+    addEventListener: (type, heard) => blocks.forEach(block => block.addEventListener(type, heard)),
+  };
 }
 
 function canvasIn(figure, description, high, wide) {
@@ -43,15 +49,26 @@ function growing(canvas, time, draw) {
 
 // marks the lines of an example that contain these texts
 function mark(example, texts) {
-  const pre = example?.querySelector('pre');
-  if (!pre) return;
-  pre.querySelectorAll('.line-mark').forEach(old => old.remove());
-  const lines = pre.textContent.split('\n');
-  for (const [at, text] of lines.entries()) {
-    if (!texts.some(wanted => text.includes(wanted))) continue;
-    const made = element('span', { className: 'line-mark' });
-    made.style.setProperty('--line', at);
-    pre.prepend(made);
+  for (const block of example?.blocks ?? []) {
+    const pre = block.querySelector('pre');
+    if (!pre) continue;
+    pre.querySelectorAll('.line-mark').forEach(old => old.remove());
+    const lines = pre.textContent.split('\n');
+    // the notes above a line push it down
+    const notes = [...pre.querySelectorAll('.note')].map(note => {
+      const range = document.createRange();
+      range.setStart(pre, 0);
+      range.setEndBefore(note);
+      const { marginTop, marginBottom } = getComputedStyle(note);
+      return { line: range.toString().split('\n').length - 1, high: note.offsetHeight + parseFloat(marginTop) + parseFloat(marginBottom) };
+    });
+    for (const [at, text] of lines.entries()) {
+      if (!texts.some(wanted => text.includes(wanted))) continue;
+      const made = element('span', { className: 'line-mark' });
+      made.style.setProperty('--line', at);
+      made.style.setProperty('--below', `${notes.reduce((sum, note) => sum + (note.line <= at ? note.high : 0), 0)}px`);
+      pre.prepend(made);
+    }
   }
 }
 
@@ -201,7 +218,7 @@ function flow(figure, example) {
   const canvas = canvasIn(figure, 'A stem for each number in the list. Those that do not pass filter stop at its post. map doubles the rest, which join and set one pear, their sum.', 330, 640);
   const grow = growing(canvas, 2000, (c, wide, high, grown) => {
     const text = example.textContent;
-    const values = text.match(/\[([\d, ]+)\] \|>/)[1].split(',').map(Number), over = Number(text.match(/n > (\d+)/)[1]);
+    const values = text.match(/\[([\d, ]+)\]/)[1].split(',').map(Number), over = Number(text.match(/n > (\d+)/)[1]);
     const LEFT = 62, filter = wide * 0.36, map = wide * 0.62, join = wide * 0.82, mid = 184;
     for (const [x, name] of [[filter, `filter n > ${over}`], [map, 'map(double)']]) {
       post(c, x, 40, high - 8);
