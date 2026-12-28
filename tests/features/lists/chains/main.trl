@@ -1,0 +1,65 @@
+shell module main exports { main };
+
+// A `map`, `filter`, `fold` or `sum` over what a `map` or `filter` gives can be
+// run as one pass when the functions are pure. It gives what the separate
+// passes would, and functions that have effects still run one list at a time.
+
+import { map, filter, fold, sum, length } from pure module standard/list;
+import { join } from pure module standard/string;
+import { toString } from pure module standard/number;
+import { Process } from shell module standard/system;
+
+type Item: { name: string, price: integer };
+
+items: List<Item>
+items = [{ name: "tea", price: 3 }, { name: "coffee", price: 5 }, { name: "cake", price: 8 }];
+
+price: (Item) => integer
+price = (item) => item.price;
+
+name: (Item) => string
+name = (item) => item.name;
+
+append: (string, string) => string
+append = (sofar, one) => sofar + "[" + one + "]";
+
+add: (integer, integer) => integer
+add = (a, b) => a + b;
+
+// a chain in a generic function, built for numbers and for objects
+both<A, B>: (List<A>, A => B, (B, B) => B, B) => B
+both = (list, f, join, start) => fold(map(list, f), start, join);
+
+said: (integer) => integer uses Process
+said = (n) => {
+  Process.print("map " + toString(n) + ", ");
+  return n;
+};
+
+kept: (integer) => boolean uses Process
+kept = (n) => {
+  Process.print("keep " + toString(n) + ", ");
+  return true;
+};
+
+main: () => void uses Process
+main = () => {
+  numbers = [1, 2, 3, 4, 5, 6];
+  by = 10;
+  total = numbers |> map((n) => n * by) |> filter((n) => n % 20 == 0) |> fold(1, add);
+  Process.print(toString(total) + " " + toString(numbers |> map((n) => n * n) |> sum) + "\n");
+  halves = numbers |> map((n) => 1.5) |> sum;
+  Process.print(toString(halves) + " " + toString(sum(map([], price))) + "\n");
+  Process.print(fold(map(items, name), "", append) + " " + toString(sum(map(items, price))) + "\n");
+  dear = fold(filter(items, (item) => item.price > 4), "", (sofar, item) => sofar + item.name + " ");
+  Process.print(dear + toString(length(items)) + "\n");
+  labels = items |> map(name) |> map((s) => s + "!") |> map((s) => s + "?");
+  Process.print(join(labels, " ") + "\n");
+  Process.print(both([1, 2, 3], (n) => n + 1, add, 0) + 0 |> toString);
+  Process.print(" " + both(items, name, append, ">") + "\n");
+  // effects keep their order: every item is mapped before any is tested
+  seen = fold(filter(map([7, 8], said), kept), 0, add);
+  Process.print(toString(seen) + "\n");
+  mixed = [1, 2] |> map(said) |> map((n) => n * 100) |> sum;
+  Process.print(toString(mixed) + "\n");
+};

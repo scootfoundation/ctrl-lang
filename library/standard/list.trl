@@ -71,3 +71,22 @@ allFrom = (list, test, index) => {
   if (!test(list[index])) { return false; }
   return allFrom(list, test, index + 1);
 };
+
+// The compiler puts these in place of one list function whose list is what
+// another gives, when the functions passed to them are pure, so that the list
+// in between is never made.
+
+mapped<A, B, C>: (A => B, (C, B) => C) => ((C, A) => C)
+mapped = (f, step) => (sofar, value) => step(sofar, f(value));
+
+filtered<A, C>: (A => boolean, (C, A) => C) => ((C, A) => C)
+filtered = (keep, step) => (sofar, value) => if (keep(value)) then step(sofar, value) else sofar;
+
+composed<A, B, C>: (A => B, B => C) => (A => C)
+composed = (f, g) => (value) => g(f(value));
+
+addInteger: (integer, integer) => integer
+addInteger = (sofar, value) => sofar + value;
+
+addNumber: (number, number) => number
+addNumber = (sofar, value) => sofar + value;

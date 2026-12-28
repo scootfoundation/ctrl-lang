@@ -1,5 +1,8 @@
 shell module inline exports { inline };
 
+// First, a `map`, `filter`, `fold` or `sum` over what a `map` or `filter` gives
+// is made one pass (`fused`).
+//
 // A call to a small function that calls nothing else is replaced by the
 // function's body, with its parameters bound to the arguments. This saves the
 // call, and lets what the body makes be seen where it is used: a record that is
@@ -8,6 +11,8 @@ shell module inline exports { inline };
 
 import { Program, Definition, FunctionDefinition, ConstantDefinition } from shell module check;
 import { World, ValueInfo } from shell module world;
+import { Type, TFun } from pure module shapes;
+import { Types, prune, allEffects, typeName, noEffects } from shell module types;
 import {
   TExpr, TNode, TInt, TNum, TStr, TBool, TLocal, TFunctionRef, TConstantRef, TResume, TResumeValue,
   TIs, TDecode, TEncode, TBuiltin, TDirect, TClosureCall, TPerform, TField, TIndex, TRecordValue,
@@ -28,7 +33,7 @@ type Callee: { params: List<string>, body: TExpr };
 // numbers the copies, so that no two bind the same name
 effect Copies { mutation next: () => integer; }
 
-inline: (Program) => Program
+inline: (Program) => Program uses Types
 inline = (program) => {
   found = fold(keys(program.definitions), emptyMap(), (table, id) => candidate(program, table, id));
   mutable count = 0;
@@ -130,7 +135,7 @@ fieldExpr = (field) => match field {
   TFieldValue(_, value) then value
 };
 
-rewritten: (Map<string, Callee>, Map<string, Definition>, string) => Map<string, Definition> uses Copies
+rewritten: (Map<string, Callee>, Map<string, Definition>, string) => Map<string, Definition> uses {Copies, Types}
 rewritten = (found, table, id) => match get(table, id) {
   Some(definition) then match definition {
     FunctionDefinition(params, passed, body) then
@@ -140,19 +145,19 @@ rewritten = (found, table, id) => match get(table, id) {
   None then table
 };
 
-inBody: (Map<string, Callee>, TBody) => TBody uses Copies
+inBody: (Map<string, Callee>, TBody) => TBody uses {Copies, Types}
 inBody = (found, body) => match body {
   TExprBody(result) then TExprBody(inExpr(found, result))
   TBlockBody(code) then TBlockBody(inBlock(found, code))
 };
 
-inBlock: (Map<string, Callee>, TBlock) => TBlock uses Copies
+inBlock: (Map<string, Callee>, TBlock) => TBlock uses {Copies, Types}
 inBlock = (found, code) => match code {
   TBlock(line, statements, returns) then
     TBlock(line, map(statements, (one) => inStatement(found, one)), returns)
 };
 
-inStatement: (Map<string, Callee>, TStmt) => TStmt uses Copies
+inStatement: (Map<string, Callee>, TStmt) => TStmt uses {Copies, Types}
 inStatement = (found, statement) => match statement {
   TLet(line, name, value, isMutable, assigns) then
     TLet(line, name, inExpr(found, value), isMutable, assigns)
@@ -164,52 +169,52 @@ inStatement = (found, statement) => match statement {
     TTry(line, inBlock(found, tried), map(clauses, (one) => inClause(found, one)), handled)
 };
 
-inElse: (Map<string, Callee>, TElse) => TElse uses Copies
+inElse: (Map<string, Callee>, TElse) => TElse uses {Copies, Types}
 inElse = (found, otherwise) => match otherwise {
   TNoElse then TNoElse
   TElseIf(statement) then TElseIf(inStatement(found, statement))
   TElseBlock(code) then TElseBlock(inBlock(found, code))
 };
 
-inClause: (Map<string, Callee>, TClause) => TClause uses Copies
+inClause: (Map<string, Callee>, TClause) => TClause uses {Copies, Types}
 inClause = (found, clause) => match clause {
   TClause(line, owner, index, kind, resumes, params, body, kinds, given) then
     TClause(line, owner, index, kind, resumes, params, inBody(found, body), kinds, given)
 };
 
-inArm: (Map<string, Callee>, TArm) => TArm uses Copies
+inArm: (Map<string, Callee>, TArm) => TArm uses {Copies, Types}
 inArm = (found, arm) => match arm {
   TArm(line, pattern, body) then TArm(line, pattern, inBody(found, body))
 };
 
-inOption: (Map<string, Callee>, Option<TExpr>) => Option<TExpr> uses Copies
+inOption: (Map<string, Callee>, Option<TExpr>) => Option<TExpr> uses {Copies, Types}
 inOption = (found, value) => match value {
   Some(one) then Some(inExpr(found, one))
   None then None
 };
 
-inAll: (Map<string, Callee>, List<TExpr>) => List<TExpr> uses Copies
+inAll: (Map<string, Callee>, List<TExpr>) => List<TExpr> uses {Copies, Types}
 inAll = (found, items) => map(items, (one) => inExpr(found, one));
 
-inExpr: (Map<string, Callee>, TExpr) => TExpr uses Copies
+inExpr: (Map<string, Callee>, TExpr) => TExpr uses {Copies, Types}
 inExpr = (found, expr) => match expr {
   TExpr(line, kind, coercion, node) then TExpr(line, kind, coercion, inNode(found, node))
 };
 
-inNode: (Map<string, Callee>, TNode) => TNode uses Copies
+inNode: (Map<string, Callee>, TNode) => TNode uses {Copies, Types}
 inNode = (found, node) => match node {
   TDirect(id, typeArgs, args, passed, effects) then {
     given = inAll(found, args);
     return match get(found, id) {
       Some(callee) then copied(callee, given)
-      None then TDirect(id, typeArgs, given, passed, effects)
+      None then fused(TDirect(id, typeArgs, given, passed, effects))
     };
   }
   TResume(value) then TResume(inOption(found, value))
   TIs(subject, target, check) then TIs(inExpr(found, subject), target, check)
   TDecode(subject, wanted) then TDecode(inExpr(found, subject), wanted)
   TEncode(subject, wanted) then TEncode(inExpr(found, subject), wanted)
-  TBuiltin(name, args, about) then TBuiltin(name, inAll(found, args), about)
+  TBuiltin(name, args, about) then fused(TBuiltin(name, inAll(found, args), about))
   TClosureCall(callee, args, passed, effects) then
     TClosureCall(inExpr(found, callee), inAll(found, args), passed, effects)
   TPerform(owner, index, isFinal, args, typeArgs) then
@@ -234,14 +239,140 @@ inNode = (found, node) => match node {
   _ then node
 };
 
-inField: (Map<string, Callee>, TFieldValue) => TFieldValue uses Copies
+inField: (Map<string, Callee>, TFieldValue) => TFieldValue uses {Copies, Types}
 inField = (found, field) => match field {
   TFieldValue(name, value) then TFieldValue(name, inExpr(found, value))
 };
 
-inItem: (Map<string, Callee>, TItem) => TItem uses Copies
+inItem: (Map<string, Callee>, TItem) => TItem uses {Copies, Types}
 inItem = (found, item) => match item {
   TItem(spread, value) then TItem(spread, inExpr(found, value))
+};
+
+// ---- one pass for a chain of list functions
+//
+// The functions passed have to be pure, and writing them down has to do
+// nothing, since they are now written down in another order and called in
+// turns. What is folded into has to call nothing, for the same reason.
+
+fused: (TNode) => TNode uses Types
+fused = (node) => match node {
+  TDirect(id, typeArgs, args, passed, effects) then
+    if (length(passed) > 0) then node
+    else if (id == "standard/list.fold") then
+      match callTo("standard/list.map", args[0]) {
+        Some(inner) then
+          if (isFixed(inner.args[1]) && isFixed(args[2]) && isSmallLeaf(args[1])) then
+            fused(TDirect(id, [inner.typeArgs[0], typeArgs[1]],
+              [inner.args[0], args[1],
+                step("standard/list.mapped", [inner.typeArgs[0], inner.typeArgs[1], typeArgs[1]],
+                  [inner.args[1], args[2]], typeArgs[1], inner.typeArgs[0])],
+              passed, effects))
+          else node
+        None then match callTo("standard/list.filter", args[0]) {
+          Some(inner) then
+            if (isFixed(inner.args[1]) && isFixed(args[2]) && isSmallLeaf(args[1])) then
+              fused(TDirect(id, typeArgs,
+                [inner.args[0], args[1],
+                  step("standard/list.filtered", [typeArgs[0], typeArgs[1]],
+                    [inner.args[1], args[2]], typeArgs[1], typeArgs[0])],
+                passed, effects))
+            else node
+          None then node
+        }
+      }
+    else if (id == "standard/list.map") then
+      match callTo("standard/list.map", args[0]) {
+        Some(inner) then
+          if (isFixed(inner.args[1]) && isFixed(args[1])) then
+            fused(TDirect(id, [inner.typeArgs[0], typeArgs[1]],
+              [inner.args[0], composition(inner.typeArgs[0], inner.typeArgs[1], typeArgs[1],
+                inner.args[1], args[1])],
+              passed, effects))
+          else node
+        None then node
+      }
+    else node
+  TBuiltin(name, args, about) then
+    if (name != "sum") then node
+    else match callTo("standard/list.map", args[0]) {
+      Some(inner) then
+        if (isFixed(inner.args[1])) then summed(inner, args[0]) else node
+      None then node
+    }
+  _ then node
+};
+
+type Inner: { typeArgs: List<Type>, args: List<TExpr> };
+
+// the call, if an expression is one of a list function with pure arguments
+callTo: (string, TExpr) => Option<Inner>
+callTo = (wanted, expr) => match expr {
+  TExpr(_, _, coercion, node) then match coercion {
+    Some(_) then None
+    None then match node {
+      TDirect(id, typeArgs, args, passed, _) then
+        if (id == wanted && length(passed) == 0) then Some({ typeArgs: typeArgs, args: args })
+        else None
+      _ then None
+    }
+  }
+};
+
+// a pure function that can be had without doing anything
+isFixed: (TExpr) => boolean uses Types
+isFixed = (expr) => match expr {
+  TExpr(_, found, coercion, node) then match coercion {
+    Some(_) then false
+    None then isPure(found) && isWritten(node)
+  }
+};
+
+// a function written down, or one made from such by this pass
+isWritten: (TNode) => boolean
+isWritten = (node) => match node {
+  TLambda(_, _, _) then true
+  TFunctionRef(_, _) then true
+  TDirect(id, _, _, _, _) then
+    id == "standard/list.mapped" || id == "standard/list.filtered" || id == "standard/list.composed"
+  _ then false
+};
+
+isPure: (Type) => boolean uses Types
+isPure = (found) => match prune(found) {
+  TFun(_, _, effects) then length(allEffects(effects)) == 0
+  _ then false
+};
+
+// the function that adds `value`, passed through `f`, and then does `next`
+step: (string, List<Type>, List<TExpr>, Type, Type) => TExpr
+step = (helper, typeArgs, args, sofar, value) => match args[0] {
+  TExpr(line, _, _, _) then TExpr(line, TFun([sofar, value], sofar, noEffects), None,
+    TDirect(helper, typeArgs, args, [], noEffects))
+};
+
+composition: (Type, Type, Type, TExpr, TExpr) => TExpr
+composition = (given, between, gives, f, g) => match f {
+  TExpr(line, _, _, _) then TExpr(line, TFun([given], gives, noEffects), None,
+    TDirect("standard/list.composed", [given, between, gives], [f, g], [], noEffects))
+};
+
+// `sum` of a `map`, as a `fold` from zero
+summed: (Inner, TExpr) => TNode uses Types
+summed = (inner, list) => {
+  of = inner.typeArgs[1];
+  whole = typeName(of) == "integer";
+  return match list {
+    TExpr(line, _, _, _) then {
+      zero = TExpr(line, of, None, if (whole) then TInt("0") else TNum("0.0"));
+      add = TExpr(line, TFun([of, of], of, noEffects), None, TFunctionRef(
+        if (whole) then "standard/list.addInteger" else "standard/list.addNumber", []));
+      next = step("standard/list.mapped", [inner.typeArgs[0], of, of], [inner.args[1], add],
+        of, inner.typeArgs[0]);
+      return TDirect("standard/list.fold", [inner.typeArgs[0], of],
+        [inner.args[0], zero, next], [], noEffects);
+    }
+  };
 };
 
 // ---- copying a body
@@ -250,7 +381,7 @@ inItem = (found, item) => match item {
 // that is itself a copy gives up its bindings to this one, so that all of them
 // stand in one list.
 
-copied: (Callee, List<TExpr>) => TNode uses Copies
+copied: (Callee, List<TExpr>) => TNode uses {Copies, Types}
 copied = (callee, args) => {
   copy = `#${toString(Copies.next())}.`;
   bindings = bound(callee.params, args, copy, 0, []);
