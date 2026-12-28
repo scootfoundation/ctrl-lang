@@ -1,0 +1,24 @@
+shell module main exports { main };
+
+// running out of a paused block's stack stops the program, which keeps what it had printed
+
+import { Process } from shell module standard/system;
+import { toString } from pure module standard/number;
+
+effect Give { pause give: (integer) => integer; }
+
+main: () => void uses Process
+main = () => {
+  Process.print("before\n");
+  try {
+    Process.print(toString(Give.give(depth(10000000))));
+  } handle {
+    on Give.give do (n) => Process.print(toString(n));
+  }
+};
+
+depth: (integer) => integer
+depth = (n) => {
+  if (n == 0) { return 0; }
+  return (if (toString(n) == "") then 0 else 1) + depth(n - 1);
+};

@@ -1,0 +1,14 @@
+shell module main exports { main };
+
+// a tag or attribute name that is not a name cannot add to the page
+
+import { Process } from shell module standard/system;
+import { Html, Text, Element, Attr, render } from pure module standard/html;
+
+main: () => void uses Process
+main = () => {
+  Process.print(render(Element("my-box", [Attr("data-a.b:c_1", "kept"), Attr("x onclick=alert(1) y", ""),
+    Attr("", "empty"), Attr("1st", "digit")], [
+    Element("p><script", [], [Text("<inner>")])
+  ])) + "\n");
+};

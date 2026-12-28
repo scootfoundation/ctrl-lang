@@ -2780,6 +2780,11 @@ recordCode = (context, spread, values, layout, found) => match spread {
 // holds it, and a copy of it otherwise. A base that is a name is read after the
 // values, where that cannot be told apart, so that values which mention it do
 // not leave it shared.
+//
+// A value such as `base.field + more`, put back in that field, is added to the
+// string where the field holds it once the record is the new one's own. Reading
+// the field first would leave two holders, and each such step would copy the
+// whole string.
 updateRecord: (Context, TExpr, List<TFieldValue>, List<string>, Type) => string uses {Code, Out, Types, Abort}
 updateRecord = (context, written, values, layout, found) => {
   depth = depthNow();
@@ -2787,16 +2792,91 @@ updateRecord = (context, written, values, layout, found) => {
   early = tableOperand(context, written, !nameLast);
   // held until the values are done, which may not finish
   ownIf(!nameLast, early);
-  given = givenValues(context, values, emptyMap());
+  source = if (nameLast) then localName(written) else None;
+  changes = changedValues(context, source, values, layout, { given: emptyMap(), appends: [] });
   base = tableOperand(context, written, nameLast) + early;
   Code.forget(depth);
-  replaced = map(layout, (field) => match get(given, field) {
+  replaced = map(layout, (field) => match get(changes.given, field) {
     Some(_) then true
     None then false
   });
   own = runtime("trellis_unshared", [base, number(maskOf(replaced, 1, 0))]);
-  storeGiven(own, given, layout, 0);
+  storeGiven(own, changes.given, layout, 0);
+  appendAll(own, changes.appends, 0);
   return own;
+};
+
+// what goes onto the string in one field
+type Append: { at: integer, parts: List<string> };
+type Changes: { given: Map<string, string>, appends: List<Append> };
+
+changedValues: (Context, Option<string>, List<TFieldValue>, List<string>, Changes) => Changes uses {Code, Out, Types, Abort}
+changedValues = (context, source, values, layout, done) => match values {
+  [] then done
+  [TFieldValue(name, written), ...rest] then {
+    next = changedValue(context, source, name, written, layout, done);
+    return changedValues(context, source, rest, layout, next);
+  }
+};
+
+changedValue: (Context, Option<string>, string, TExpr, List<string>, Changes) => Changes uses {Code, Out, Types, Abort}
+changedValue = (context, source, name, written, layout, done) => {
+  match source {
+    Some(base) then match appended(written, base, name, layout) {
+      Some(parts) then {
+        operands = keptAll(context, parts);
+        one = { at: placeOf(layout, name, 0), parts: operands };
+        return { ...done, appends: [...done.appends, one] };
+      }
+      None then {}
+    }
+    None then {}
+  };
+  operand = kept(context, written);
+  return { ...done, given: set(done.given, name, operand) };
+};
+
+// the strings added to `base.name`, if `written` is that followed by `+`s
+appended: (TExpr, string, string, List<string>) => Option<List<TExpr>> uses Types
+appended = (written, base, name, layout) => match written {
+  TExpr(_, _, _, node) then match node {
+    TBinary(operator, left, right, operand) then
+      if (operator != "+" || typeName(operand) != "string") then None
+      else if (isField(left, base, name, layout)) then Some([right])
+      else match appended(left, base, name, layout) {
+        Some(parts) then Some([...parts, right])
+        None then None
+      }
+    _ then None
+  }
+};
+
+isField: (TExpr, string, string, List<string>) => boolean
+isField = (written, base, name, layout) => match written {
+  TExpr(_, _, _, node) then match node {
+    TField(record, offset) then match localName(record) {
+      Some(found) then found == base && layout[offset] == name
+      None then false
+    }
+    _ then false
+  }
+};
+
+placeOf: (List<string>, string, integer) => integer
+placeOf = (layout, name, at) => if (layout[at] == name) then at else placeOf(layout, name, at + 1);
+
+appendAll: (string, List<Append>, integer) => void uses Code
+appendAll = (record, appends, at) => {
+  if (at >= length(appends)) { return; }
+  one = appends[at];
+  // the append takes over what the field held, and gives what it holds now
+  result = fold(one.parts, load(record, one.at), (sofar, part) => {
+    longer = runtime("trellis_string_append", [sofar, part]);
+    drop(part);
+    return longer;
+  });
+  store(record, one.at, result);
+  appendAll(record, appends, at + 1);
 };
 
 // whether this is a name that no call can assign to

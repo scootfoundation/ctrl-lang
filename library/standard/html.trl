@@ -8,11 +8,15 @@ import { byteAt, slice, join } from pure module standard/string;
 type Attribute = Attr(string, string) | OnClick(string) | OnInput(string);
 type Html = Text(string) | Element(string, List<Attribute>, List<Html>);
 
-// the page as HTML text; words and values are escaped, names are not
+// The page as HTML text. Words and values are escaped. A name cannot be, so an
+// attribute whose name is not one is left out, and an element whose tag is not
+// one gives only its children.
 render: (Html) => string
 render = (page) => match page {
   Text(words) then escape(words)
-  Element(tag, attributes, children) then element(tag, attributes, children)
+  Element(tag, attributes, children) then
+    if (isName(tag)) then element(tag, attributes, children)
+    else join(map(children, render), "")
 };
 
 element: (string, List<Attribute>, List<Html>) => string
@@ -24,10 +28,26 @@ element = (tag, attributes, children) => {
 
 written: (Attribute) => string
 written = (attribute) => match attribute {
-  Attr(name, value) then " " + name + "=\"" + escape(value) + "\""
+  Attr(name, value) then
+    if (isName(name)) then " " + name + "=\"" + escape(value) + "\"" else ""
   OnClick(message) then " data-click=\"" + escape(message) + "\""
   OnInput(message) then " data-input=\"" + escape(message) + "\""
 };
+
+// a letter, then letters, digits and `-`, `_`, `:` or `.`
+isName: (string) => boolean
+isName = (name) => length(name) > 0 && isLetter(byteAt(name, 0)) && restOfName(name, 1);
+
+restOfName: (string, integer) => boolean
+restOfName = (name, at) => {
+  if (at >= length(name)) { return true; }
+  byte = byteAt(name, at);
+  inName = isLetter(byte) || (byte >= 48 && byte <= 57) || contains([45, 46, 58, 95], byte);
+  return inName && restOfName(name, at + 1);
+};
+
+isLetter: (integer) => boolean
+isLetter = (byte) => (byte >= 65 && byte <= 90) || (byte >= 97 && byte <= 122);
 
 escape: (string) => string
 escape = (text) => join(escaped(text, 0, 0, []), "");

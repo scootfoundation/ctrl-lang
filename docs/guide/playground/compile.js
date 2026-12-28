@@ -2,7 +2,8 @@
 // (a WebAssembly module), the runtime object, the library sources, `runClang`
 // and the WASI shim.
 
-import { wasmify, clangFlags, irFlags, linkFlags } from './wasmify.js';
+// from the same build of the site as this file: see worker.js
+const { wasmify, clangFlags, irFlags, linkFlags } = await import('./wasmify.js' + new URL(import.meta.url).search);
 
 const encode = text => new TextEncoder().encode(text);
 

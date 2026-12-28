@@ -58,7 +58,7 @@ A map is a balanced tree ordered by key, so that `keys` gives them in order. One
 
 The runtime's `_owned` functions and `trellis_string_append` change a part of a list, map or string where it is when its count is one, and copy it otherwise. Which of the two happens cannot be told from inside Trellis. A list built by appending, or a map updated in a loop, is then changed in place. A mutable that a handler shares gives its reference up for `name = set(name, ...)` and `name = [...name, x]`, where nothing else in the expression could read it.
 
-`{ ...record, field: value }` changes the record where it is when nothing else holds it (`trellis_unshared`). An arm of a `match` that takes the fields of a case releases the subject once they are bound, not at the end of the match. If nothing else held it, the fields are then held by their names alone, and a case or record of the same size built in the arm takes its memory (`trellis_reuse`).
+`{ ...record, field: value }` changes the record where it is when nothing else holds it (`trellis_unshared`). Where the value is `record.field + more`, `more` is added to the string after that, when the field is its only holder, so that building a string in a record does not copy it at every step. An arm of a `match` that takes the fields of a case releases the subject once they are bound, not at the end of the match. If nothing else held it, the fields are then held by their names alone, and a case or record of the same size built in the arm takes its memory (`trellis_reuse`).
 
 For `[first, ...rest]` the arm takes the subject over once `first` is bound, and `rest` is the same list with its start moved on if nothing else held it (`trellis_list_tail_owned`).
 
@@ -119,7 +119,7 @@ Cost on one thread: the extra test in counting and the per-thread flag made the 
 ## Limits
 
 - A `query` or `mutation` clause must call `resume` or keep it on every path, but what is kept may still be dropped without being called, which unwinds the paused code.
-- A paused block has 8 MB of stack, and going past it crashes the program.
+- A paused block has 8 MB of stack, and going past it stops the program.
 - A function value is only adapted at the top. A `List` of pure functions cannot be passed where a list of functions that use `Ask` is wanted.
 - A `final` operation performed after its `try` has ended, through a function value that escaped it, stops the program.
 - Reading by position takes constant time in a list that is one leaf, and logarithmic time in one that has become a tree.

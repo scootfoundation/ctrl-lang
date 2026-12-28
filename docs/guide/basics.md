@@ -200,8 +200,6 @@ a line of width 9
 
 Here the largest total is the largest price times the largest quantity. Raise a bound until it passes 100, the top of `Money`, and `total` no longer compiles.
 
-<figure class="drawing" data-drawing="checked"></figure>
-
 <!-- vary: type Price: Integer<0, «20|30|10»>; -->
 <!-- vary: type Quantity: Integer<0, «5|3»>; -->
 ```typescript

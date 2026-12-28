@@ -651,6 +651,12 @@ importName = (world, scope, origin, source, imported) => match imported {
     if (!found) {
       Abort.abort(scope.path, line, `module ${source} does not export ${name}`);
     }
+    // the same thing may be imported twice, but two things cannot share a name
+    if (differs(scope.visible.values, origin.values, name) || differs(scope.visible.types, origin.types, name)
+      || differs(scope.visible.effects, origin.effects, name)) {
+      Abort.abort(scope.path, line, `${name} is already imported`);
+    }
+    checkCases(scope, brought, line);
     visible = { values: values, types: types, cases: brought, effects: effects };
     return { ...scope, visible: visible };
   }
@@ -666,6 +672,32 @@ presentCase: (Map<string, CaseRef>, string) => boolean
 presentCase = (table, name) => match get(table, name) {
   Some(_) then true
   None    then false
+};
+
+// whether a name stands for one thing here and for another in the module it is imported from
+differs: (Map<string, string>, Map<string, string>, string) => boolean
+differs = (into, origin, name) => match get(into, name) {
+  Some(here) then match get(origin, name) {
+    Some(there) then here != there
+    None        then false
+  }
+  None then false
+};
+
+// that an import, with the cases its unions bring, moves no case to another union
+checkCases: (Scope, Map<string, CaseRef>, integer) => void uses Abort
+checkCases = (scope, brought, line) => {
+  moved = filter(keys(scope.visible.cases), (name) => movedCase(scope.visible.cases, brought, name));
+  if (length(moved) > 0) { Abort.abort(scope.path, line, `${moved[0]} is already imported`); }
+};
+
+movedCase: (Map<string, CaseRef>, Map<string, CaseRef>, string) => boolean
+movedCase = (before, after, name) => match get(before, name) {
+  Some(here) then match get(after, name) {
+    Some(there) then here.union != there.union
+    None        then false
+  }
+  None then false
 };
 
 copyName: (Map<string, string>, Map<string, string>, string) => Map<string, string>
