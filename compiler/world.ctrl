@@ -45,7 +45,8 @@ type Scope: {
 };
 type World: {
   scopes: Map<string, Scope>, types: Map<string, TypeInfo>, cases: Map<string, List<CaseInfo>>,
-  effects: Map<string, EffectInfo>, values: Map<string, ValueInfo>, order: List<string>
+  effects: Map<string, EffectInfo>, values: Map<string, ValueInfo>, order: List<string>,
+  kinds: Map<string, List<boolean>>
 };
 
 // what a type parameter stands for
@@ -69,7 +70,7 @@ decodedCases = [
 emptyWorld: World
 emptyWorld = {
   scopes: emptyMap(), types: emptyMap(), cases: set(set(emptyMap(), "Option", optionCases), "Decoded", decodedCases),
-  effects: emptyMap(), values: emptyMap(), order: []
+  effects: emptyMap(), values: emptyMap(), order: [], kinds: emptyMap()
 };
 
 // ---- looking things up
@@ -167,47 +168,66 @@ paramsOf = (world, id) => {
   return typeInfo(world, id).params;
 };
 
-kindsOf: (World, string, List<string>) => List<boolean> uses Abort
-kindsOf = (world, id, visiting) => {
-  params = paramsOf(world, id);
-  if (isBuiltinUnion(id) || contains(visiting, id)) { return map(params, (p) => false); }
-  info = typeInfo(world, id);
-  scope = scopeOf(world, info.home);
-  seen = namesInBody(world, scope, info.body, [...visiting, id]);
-  return map(params, (p) => contains(seen, p));
+// whether each parameter of a type stands for effects; worked out once, by
+// `withKinds`, when the module that declares the type is declared
+kindsOf: (World, string) => List<boolean> uses Abort
+kindsOf = (world, id) => match get(world.kinds, id) {
+  Some(found) then found
+  None        then map(paramsOf(world, id), (p) => false)
 };
 
-namesInBody: (World, Scope, TypeBody, List<string>) => List<string> uses Abort
-namesInBody = (world, scope, body, visiting) => match body {
-  Alias(written) then effectNames(world, scope, written, visiting)
-  Refined(written, _) then effectNames(world, scope, written, visiting)
+// A parameter stands for effects if the body of its type uses it as one, or
+// gives it to another type that does. Types may refer to each other, so this
+// goes round until nothing changes.
+withKinds: (World, List<string>) => World uses Abort
+withKinds = (world, ids) => {
+  next = fold(ids, world, (sofar, id) => noteKinds(sofar, id));
+  if (all(ids, (id) => effectCount(kindsOf(next, id)) == effectCount(kindsOf(world, id)))) { return next; }
+  return withKinds(next, ids);
+};
+
+noteKinds: (World, string) => World uses Abort
+noteKinds = (world, id) => {
+  info = typeInfo(world, id);
+  if (length(info.params) == 0) { return world; }
+  seen = namesInBody(world, scopeOf(world, info.home), info.body);
+  return { ...world, kinds: set(world.kinds, id, map(info.params, (p) => contains(seen, p))) };
+};
+
+effectCount: (List<boolean>) => integer
+effectCount = (kinds) => length(filter(kinds, (kind) => kind));
+
+namesInBody: (World, Scope, TypeBody) => List<string> uses Abort
+namesInBody = (world, scope, body) => match body {
+  Alias(written) then effectNames(world, scope, written)
+  Refined(written, _) then effectNames(world, scope, written)
   Cases(cases) then fold(cases, [], (found, one) => match one {
     CaseDecl(_, _, fields) then fold(fields, found, (more, written) =>
-      [...more, ...effectNames(world, scope, written, visiting)])
+      [...more, ...effectNames(world, scope, written)])
   })
 };
 
 // the names used in this written type where an effect is expected
-effectNames: (World, Scope, TypeExpr, List<string>) => List<string> uses Abort
-effectNames = (world, scope, written, visiting) => match written {
+effectNames: (World, Scope, TypeExpr) => List<string> uses Abort
+effectNames = (world, scope, written) => match written {
   TypeRecord(_, fields) then fold(fields, [], (found, one) => match one {
-    FieldType(_, inner) then [...found, ...effectNames(world, scope, inner, visiting)]
+    FieldType(_, inner) then [...found, ...effectNames(world, scope, inner)]
   })
   TypeFunction(_, params, result, used) then fold([...params, result, ...usedArgs(used, 0)], map(used, useName), (found, inner) =>
-    [...found, ...effectNames(world, scope, inner, visiting)])
-  TypeName(_, name, args) then effectArguments(world, scope, kindsOfName(world, scope, name, visiting), args, 0, visiting)
+    [...found, ...effectNames(world, scope, inner)])
+  TypeName(_, name, args) then effectArguments(world, scope, kindsOfName(world, scope, name), args, 0)
 };
 
-kindsOfName: (World, Scope, string, List<string>) => List<boolean> uses Abort
-kindsOfName = (world, scope, name, visiting) => match get(scope.visible.types, name) {
-  Some(id) then kindsOf(world, id, visiting)
+kindsOfName: (World, Scope, string) => List<boolean> uses Abort
+kindsOfName = (world, scope, name) => match get(scope.visible.types, name) {
+  Some(id) then kindsOf(world, id)
   None     then []
 };
 
-effectArguments: (World, Scope, List<boolean>, List<TypeExpr>, integer, List<string>) => List<string> uses Abort
-effectArguments = (world, scope, kinds, args, at, visiting) => {
+effectArguments: (World, Scope, List<boolean>, List<TypeExpr>, integer) => List<string> uses Abort
+effectArguments = (world, scope, kinds, args, at) => {
   if (at >= length(args)) { return []; }
-  rest = effectArguments(world, scope, kinds, args, at + 1, visiting);
+  rest = effectArguments(world, scope, kinds, args, at + 1);
   arg = args[at];
   if (at < length(kinds) && kinds[at]) {
     match arg {
@@ -216,7 +236,7 @@ effectArguments = (world, scope, kinds, args, at, visiting) => {
       TypeRecord(_, _)         then {}
     };
   }
-  return [...effectNames(world, scope, arg, visiting), ...rest];
+  return [...effectNames(world, scope, arg), ...rest];
 };
 
 useName: (Use) => string
@@ -389,7 +409,7 @@ resolveName = (world, scope, line, name, args, params, busy) => {
   if (length(args) != count) {
     Abort.abort(scope.path, line, name + " takes " + number(count) + " type" + plural(count));
   }
-  kinds = kindsOf(world, id, []);
+  kinds = kindsOf(world, id);
   resolved = resolveArguments(world, scope, args, kinds, params, busy, 0);
   if (isBuiltinUnion(id)) { return TCon(id, resolved); }
   info = typeInfo(world, id);
@@ -555,7 +575,8 @@ declare = (world, tree, path) => match tree {
     typed = fold(declarations, { world: world, scope: scope }, (sofar, decl) => declareType(sofar, decl));
     effected = fold(declarations, typed, (sofar, decl) => declareEffect(sofar, decl));
     stored = store(effected.world, effected.scope);
-    cased = fold(effected.scope.ownTypes, stored, (sofar, id) => completeType(sofar, id));
+    kinded = withKinds(stored, effected.scope.ownTypes);
+    cased = fold(effected.scope.ownTypes, kinded, (sofar, id) => completeType(sofar, id));
     operated = fold(declarations, cased, (sofar, decl) => completeEffect(sofar, effected.scope, decl));
     valued = fold(declarations, { world: operated, scope: scopeOf(operated, name) },
       (sofar, decl) => declareValue(sofar, decl));
@@ -731,7 +752,7 @@ completeType: (World, string) => World uses {Types, Abort}
 completeType = (world, id) => {
   info = typeInfo(world, id);
   scope = scopeOf(world, info.home);
-  kinds = kindsOf(world, id, []);
+  kinds = kindsOf(world, id);
   return match info.body {
     Alias(_) then {
       aliasOf(world, info, kinds, []);
@@ -863,7 +884,7 @@ withoutTypeLine = (world, scope, info) => {
 
 withTypeLine: (World, Scope, ValueInfo, List<string>, TypeExpr) => Building uses {Types, Abort}
 withTypeLine = (world, scope, info, params, written) => {
-  seen = effectNames(world, scope, written, []);
+  seen = effectNames(world, scope, written);
   kinds = map(params, (p) => contains(seen, p));
   resolved = resolve(world, scope, written, parameters(params, kinds), []);
   typeParams = filter(params, (p) => !contains(seen, p));

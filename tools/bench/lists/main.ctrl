@@ -1,0 +1,23 @@
+shell module main exports { main };
+
+// Building lists by appending, reading them by position and folding over them.
+
+import { Process } from module system;
+
+range: (integer, integer, List<integer>) => List<integer>
+range = (start, end, done) => {
+  if (start >= end) { return done; }
+  return range(start + 1, end, [...done, start]);
+};
+
+rounds: (integer, integer) => integer
+rounds = (left, total) => {
+  if (left == 0) { return total; }
+  numbers = range(0, 100000, []);
+  doubled = map(numbers, (n) => n * 2);
+  even = filter(doubled, (n) => n % 4 == 0);
+  return rounds(left - 1, total + fold(even, 0, (a, b) => a + b));
+};
+
+main: () => void uses Process
+main = () => Process.print(toString(rounds(20, 0)) + "\n");

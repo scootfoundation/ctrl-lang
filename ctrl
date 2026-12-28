@@ -19,17 +19,33 @@ here=$(cd "$(dirname "$0")" && pwd)
 build=$here/build
 compiler=$build/ctrlc
 
+# The runtime is joined to a program before clang optimizes it, so that the
+# calls which count references and read lists can be inlined. A large program
+# has so many of them that this takes clang several times as long to build, for
+# little gain, so there the runtime is compiled beside it.
 link() {
-    clang -O1 -Wno-override-module "$1" "$here/runtime/ctrl_runtime.c" -o "$2" -lm -lpthread
+    join=
+    if [ "$(wc -c < "$1")" -lt 1000000 ]; then
+        join="-Xclang -mlink-bitcode-file -Xclang"
+    fi
+    # $join is split into the arguments before the runtime's path
+    clang -O2 -Wno-override-module $join "$3" "$1" -o "$2" -lm -lpthread
 }
 
-if [ ! -x "$compiler" ] || [ -n "$(find "$here/compiler" "$here/library" "$here/runtime" "$here/seed" -newer "$compiler")" ]; then
+runtime_bitcode() {
+    clang -O2 -c -emit-llvm "$here/runtime/ctrl_runtime.c" -o "$1"
+}
+
+runtime=$build/runtime.bc
+if [ ! -x "$compiler" ] || [ ! -f "$runtime" ] || [ -n "$(find "$here/compiler" "$here/library" "$here/runtime" "$here/seed" -newer "$compiler")" ]; then
     mkdir -p "$build"
     work=$(mktemp -d "$build/work.XXXXXX")
     trap 'rm -rf "$work"' EXIT
-    link "$here/seed/ctrlc.ll" "$work/seed"
+    runtime_bitcode "$work/runtime.bc"
+    link "$here/seed/ctrlc.ll" "$work/seed" "$work/runtime.bc"
     "$work/seed" build "$here/library" "$here/compiler" "$work/ctrlc.ll" >&2
-    link "$work/ctrlc.ll" "$work/ctrlc"
+    link "$work/ctrlc.ll" "$work/ctrlc" "$work/runtime.bc"
+    mv "$work/runtime.bc" "$runtime"
     mv "$work/ctrlc" "$compiler"
 fi
 
@@ -44,5 +60,5 @@ fi
 
 if [ "$1" != "--build" ]; then
     "$compiler" build "$here/library" "$1" "$2.ll" >&2
-    link "$2.ll" "$2"
+    link "$2.ll" "$2" "$runtime"
 fi

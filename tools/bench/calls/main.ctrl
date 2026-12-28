@@ -1,0 +1,20 @@
+shell module main exports { main };
+
+// Arithmetic and calls: nothing is allocated.
+
+import { Process } from module system;
+
+fib: (integer) => integer
+fib = (n) => {
+  if (n < 2) { return n; }
+  return fib(n - 1) + fib(n - 2);
+};
+
+sumTo: (integer, integer) => integer
+sumTo = (n, total) => {
+  if (n == 0) { return total; }
+  return sumTo(n - 1, total + n % 7);
+};
+
+main: () => void uses Process
+main = () => Process.print(toString(fib(34) + sumTo(200000000, 0)) + "\n");

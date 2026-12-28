@@ -1,0 +1,28 @@
+shell module main exports { main };
+
+// Many small objects made, walked and freed.
+
+import { Process } from module system;
+
+type Tree = Leaf | Node(Tree, integer, Tree);
+
+make: (integer) => Tree
+make = (depth) => {
+  if (depth == 0) { return Leaf; }
+  return Node(make(depth - 1), depth, make(depth - 1));
+};
+
+total: (Tree) => integer
+total = (tree) => match tree {
+  Leaf then 0
+  Node(left, n, right) then total(left) + n + total(right)
+};
+
+rounds: (integer, integer) => integer
+rounds = (left, sum) => {
+  if (left == 0) { return sum; }
+  return rounds(left - 1, sum + total(make(18)));
+};
+
+main: () => void uses Process
+main = () => Process.print(toString(rounds(40, 0)) + "\n");

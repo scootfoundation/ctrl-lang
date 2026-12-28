@@ -1,0 +1,34 @@
+shell module main exports { main };
+
+// State kept by a handler, performed from a loop.
+
+import { Process } from module system;
+
+effect Counter {
+  query read: () => integer;
+  mutation add: (integer) => void;
+}
+
+loop: (integer) => integer uses Counter
+loop = (left) => {
+  if (left == 0) { return Counter.read(); }
+  Counter.add(left % 3);
+  return loop(left - 1);
+};
+
+counted: (() => integer uses Counter) => integer
+counted = (action) => {
+  mutable total = 0;
+  try {
+    return action();
+  } handle {
+    on Counter.read do () => resume(total);
+    on Counter.add do (n) => {
+      total = total + n;
+      return resume();
+    };
+  }
+};
+
+main: () => void uses Process
+main = () => Process.print(toString(counted(() => loop(100000000))) + "\n");

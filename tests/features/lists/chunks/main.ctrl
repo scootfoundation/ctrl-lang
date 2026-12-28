@@ -1,0 +1,88 @@
+shell module main exports { main };
+
+// A list keeps its items in short runs. This crosses their edges in every way:
+// joining, taking the head off, updating and searching, with items that are
+// reference counted.
+
+import { Process } from module system;
+
+words: (integer, integer) => List<string>
+words = (start, end) => {
+  if (start >= end) { return []; }
+  return ["w" + toString(start), ...words(start + 1, end)];
+};
+
+built: (List<string>, integer, integer) => List<string>
+built = (done, start, end) => {
+  if (start >= end) { return done; }
+  return built([...done, "w" + toString(start)], start + 1, end);
+};
+
+// joins the pieces of many sizes, each onto the last
+pieces: (List<string>, integer, integer) => List<string>
+pieces = (done, size, total) => {
+  if (length(done) >= total) { return done; }
+  return pieces([...done, ...built([], length(done), length(done) + size)], (size * 7 + 1) % 90, total);
+};
+
+// the same, joining each in front
+front: (List<string>, integer, integer) => List<string>
+front = (done, size, end) => {
+  if (end <= 0) { return done; }
+  start = larger(end - size, 0);
+  return front([...built([], start, end), ...done], (size * 5 + 3) % 70, start);
+};
+
+larger: (integer, integer) => integer
+larger = (a, b) => {
+  if (a > b) { return a; }
+  return b;
+};
+
+same: (List<string>, List<string>, integer) => boolean
+same = (first, second, at) => {
+  if (at >= length(first)) { return length(first) == length(second); }
+  if (first[at] != second[at]) { return false; }
+  return same(first, second, at + 1);
+};
+
+heads: (List<string>, integer) => integer
+heads = (list, count) => match list {
+  [] then count
+  [first, ...rest] then heads(rest, count + length(first))
+};
+
+changed: (List<string>, integer) => List<string>
+changed = (list, at) => {
+  if (at >= length(list)) { return list; }
+  return changed(set(list, at, list[at] + "!"), at + 37);
+};
+
+report: (string, boolean) => void uses Process
+report = (name, passed) => {
+  if (passed) { Process.print(name + " yes\n"); return; }
+  Process.print(name + " no\n");
+};
+
+main: () => void uses Process
+main = () => {
+  all3 = words(0, 3000);
+  appended = built([], 0, 3000);
+  joined = pieces([], 1, 3000);
+  fronted = front([], 1, 3000);
+  report("appended", same(all3, appended, 0));
+  report("joined", same(all3, slice3000(joined, []), 0));
+  report("fronted", same(all3, fronted, 0));
+  Process.print(toString(heads(appended, 0)) + " " + toString(heads(fronted, 0)) + "\n");
+  edited = changed(fronted, 0);
+  Process.print(edited[0] + " " + edited[37] + " " + edited[38] + " " + edited[2997] + "\n");
+  report("kept", same(all3, fronted, 0));
+  report("contains", contains(edited, "w37!") && contains(fronted, "w2999") && !contains(fronted, "w3000"));
+  Process.print(toString(length(join(appended, ""))) + "\n");
+};
+
+slice3000: (List<string>, List<string>) => List<string>
+slice3000 = (list, done) => {
+  if (length(done) == 3000) { return done; }
+  return slice3000(list, [...done, list[length(done)]]);
+};
