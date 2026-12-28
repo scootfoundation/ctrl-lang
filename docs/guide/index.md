@@ -327,7 +327,15 @@ nobody to pay
 ```
 
 ## 6. Module roles {#module-roles}
-The first line of a module gives its role. A `shell` module can import anything, a `state` module only `state` and `pure` ones, and a `pure` module only `pure` ones. [Modules](modules.html)
+A program is split into modules, and the first line of each gives it a role. The role limits what the module can do, so you know that before reading any further.
+
+| Role | What goes in it | Can import |
+| --- | --- | --- |
+| `shell` | Printing, files, the network, the screen | Any module |
+| `state` | A program's states and the steps between them | `state` and `pure` |
+| `pure` | Types and functions | `pure` |
+
+Only a `shell` module can export an effect. A `state` or `pure` module can use one only if it handles it itself, or was given it by the caller. [Modules](modules.html)
 
 <figure class="drawing" data-drawing="modules"></figure>
 

@@ -2,8 +2,8 @@
 // becomes one. If an example comes after it in the same section, the drawing is of
 // that example, and follows the values that are changed in it.
 
-import { INK, RED, animate, bell, blossom, cut, ease, fonts, frame, label, lerp, line, part, pear, plate, post, rain, random,
-  shoot, soil, tie, vine, wire } from './engraving.js';
+import { INK, RED, animate, bell, blossom, curve, cut, ease, fonts, frame, label, lerp, line, part, pear, plate, post, rain, random,
+  shoot, soil, stroke, tie, vine, wire } from './engraving.js';
 
 function element(tag, properties, ...children) {
   const made = Object.assign(document.createElement(tag), properties);
@@ -376,12 +376,24 @@ function tasks(figure, example) {
   return grow;
 }
 
+// a root, thick where it leaves its plant and fine at its tip, with rootlets
+function root(c, way, grown, ink) {
+  if (grown <= 0) return;
+  const next = random(31), points = curve(way), shown = points.slice(0, Math.max(2, Math.ceil(points.length * grown)));
+  stroke(c, shown, t => 6.5 * (1 - t * grown * 0.85) + 0.6, ink);
+  for (let at = 8; at < shown.length - 4; at += 7) {
+    const [x, y] = shown[at], side = at % 14 < 7 ? 1 : -1, angle = shown[at].angle + side * (0.6 + next() * 0.6), long = 9 + next() * 14;
+    const end = [x + Math.cos(angle) * long, y + Math.abs(Math.sin(angle)) * long * 0.8];
+    stroke(c, curve([[x, y], [(x + end[0]) / 2 + next() * 4 - 2, (y + end[1]) / 2 + 2], end]), t => 1.7 - t * 1.4, ink);
+  }
+}
+
 // ---- modules: a role is how much shelter a module has
 
 function modules(figure) {
   const ROLES = ['pure', 'state', 'shell'];
-  let user = 0, used = 2;   // main has the first role, and imports a module of the second
-  const canvas = canvasIn(figure, 'A seedling under a glass bell for pure, plants at three stages in a glazed frame for state, and a pear tree out in the rain for shell. A runner joins a module to the one it imports.', 350, 700);
+  let user = 2, used = 0;   // main has the first role, and imports a module of the second
+  const canvas = canvasIn(figure, 'A seedling under a glass bell for pure, plants at three stages in a glazed frame for state, and a pear tree out in the rain for shell. A root reaches from a module into the one it imports.', 350, 700);
   const grow = growing(canvas, 900, (c, wide, high, grown) => {
     const y = 246, places = [0.83, 0.52, 0.19].map(share => share * wide), [pure, state, shell] = places;
     const plant = (x, tall, seed, options) => vine([[x, y], [x + 4, y - tall * 0.35], [x - 3, y - tall * 0.7], [x + 2, y - tall]],
@@ -403,11 +415,11 @@ function modules(figure) {
     tie(c, shell - 7, y - 120, 0.8);
     ROLES.forEach((role, i) => label(c, role, places[i], y + 90, { name: true, align: 'center' }));
     if (user === used) return;
-    const from = places[used], way = Math.sign(places[user] - from), allowed = used < user;
-    const to = places[user] - (allowed ? 0 : way * 74);   // it cannot get under the glass
-    const middle = [[from, y + 6], [from + way * 22, y + 38], [lerp(from, to, 0.35), y + 52], [lerp(from, to, 0.7), y + 48]];
-    vine([...middle, ...(allowed ? [[to - way * 22, y + 38], [to, y + 6]] : [[to, y + 34]])], { width: 4, taper: 0.35, size: 14, gap: 26 })
-      .draw(c, grown, allowed ? INK : RED);
+    // the importer's roots reach for what it imports, and stop short if they may not
+    const from = places[user], way = Math.sign(places[used] - from), allowed = used <= user;
+    const to = places[used] - (allowed ? 0 : way * 90);
+    root(c, [[from, y + 3], [from + way * 14, y + 34], [lerp(from, to, 0.35), y + 54], [lerp(from, to, 0.7), y + 46],
+      ...(allowed ? [[to - way * 16, y + 30], [to, y + 6]] : [[to, y + 40]])], grown, allowed ? INK : RED);
   });
 
   const said = element('p', { className: 'drawing-said' });
