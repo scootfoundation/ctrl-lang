@@ -54,7 +54,7 @@ view = (count) => Element("div", [], [
 
 `import { Html, Text, Element, Attr, OnClick, OnInput, render } from pure module standard/html;`
 
-A page is plain data: `Text(words)`, or `Element(tag, attributes, children)`. An attribute is `Attr(name, value)`, `OnClick(name)` or `OnInput(name)`. Words and values are escaped. Tag and attribute names are not, so do not build them from what someone typed. `render` gives the HTML text.
+A page is plain data: `Text(words)`, or `Element(tag, attributes, children)`. An attribute is `Attr(name, value)`, `OnClick(name)` or `OnInput(name)`. Words and values are escaped. A tag or attribute name is a letter followed by letters, digits, `-`, `_`, `:` or `.`; `render` leaves out an attribute with any other name, and gives only the children of an element with any other tag. A name such as `onclick` passes, so do not build names from what someone typed. `render` gives the HTML text.
 
 ## The standard/browser module
 
