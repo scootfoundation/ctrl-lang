@@ -35,4 +35,4 @@ The plan and reference do not say these, so the tests settle them. Each can stil
 
 ## Checking the tests themselves
 
-`python3 tools/check_tests.py` parses every program with the grammar and checks that each feature has at least one of each kind. It does not type check or run anything.
+`python3 tools/run_tests.py` compiles and runs them. `python3 tools/check_tests.py` parses every program with the grammar and checks that each feature has at least one of each kind.

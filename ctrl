@@ -1,0 +1,10 @@
+#!/bin/sh
+# Build a ctrl program: ./ctrl <source folder> <program>
+set -e
+if [ $# -ne 2 ]; then
+    echo "usage: $0 <source folder> <program>" >&2
+    exit 2
+fi
+here=$(cd "$(dirname "$0")" && pwd)
+python3 "$here/bootstrap/ctrlc.py" "$1" -o "$2.ll"
+clang -O1 -Wno-override-module "$2.ll" "$here/runtime/ctrl_runtime.c" -o "$2" -lm -lpthread
