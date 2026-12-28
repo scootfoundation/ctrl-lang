@@ -1,0 +1,13 @@
+state module account exports { Event, Add, history };
+
+import { checked } from module tools;
+
+type Event = Add(integer);
+
+history: (List<Event>) => integer
+history = (events) => match events {
+  []              then 0
+  [first, ...rest] then match first {
+    Add(amount) then checked(amount) + history(rest)
+  }
+};

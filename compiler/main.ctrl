@@ -8,7 +8,9 @@ import { load } from module load;
 import { lower } from module lower;
 import { checkProgram } from module check;
 import { Abort } from module world;
-import { withTypes } from module types;
+import {
+  withTypes
+} from module types;
 
 main: () => void uses {Files, Process}
 main = () => match Process.arguments() {

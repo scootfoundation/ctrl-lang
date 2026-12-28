@@ -2,7 +2,9 @@ pure module lexer exports { Token, tokenize, isDigit };
 
 // Source text to tokens. The rules are under "Tokens" in docs/grammar.md.
 
-import { Fail } from module errors;
+import { Problem, Result } from module errors;
+
+effect Fail { final fail: (integer, string) => never; }
 
 // kind is "number", "integer", "string", "lower", "upper", "word", "symbol",
 // "index" or "end"
@@ -10,8 +12,14 @@ type Token: { kind: string, text: string, line: integer };
 
 type Scan: { at: integer, line: integer, touching: boolean, tokens: List<Token> };
 
-tokenize: (string) => List<Token> uses Fail
-tokenize = (source) => scan(source, { at: 0, line: 1, touching: false, tokens: [] });
+tokenize: (string) => Result<List<Token>>
+tokenize = (source) => {
+  try {
+    return Ok(scan(source, { at: 0, line: 1, touching: false, tokens: [] }));
+  } handle {
+    on Fail.fail do (line, message) => Err(Problem(line, message));
+  }
+};
 
 scan: (string, Scan) => List<Token> uses Fail
 scan = (source, state) => {

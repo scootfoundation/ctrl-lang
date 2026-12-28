@@ -1,0 +1,6 @@
+shell module main exports { main };
+
+import { announce } from module tools;
+
+main: () => void
+main = () => {};

@@ -1,0 +1,6 @@
+pure module tools exports { twice };
+
+import { Process } from module system;   // error: a pure module cannot import a shell module
+
+twice: (integer) => integer
+twice = (n) => n * 2;

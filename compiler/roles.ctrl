@@ -1,0 +1,245 @@
+shell module roles exports { checkImports, checkExports, ExportedType };
+
+// What the role on a module's first line allows. A pure module imports only
+// pure modules, and a state module imports pure and state ones. Neither may
+// export an effect, or anything whose type names one: a pure or state module
+// uses effects only where it handles them itself, or passes on those of a
+// function it was given.
+
+import { Type, Effects, Argument, Field } from module shapes;
+import { Types, prune } from module types;
+import { Name, Import, TypeExpr, FieldType, TypeBody } from module syntax;
+import { Abort, World, Scope, TypeInfo, CaseInfo, casesOf } from module world;
+import { shortName } from module util;
+
+// the type of an exported value, and the line it is declared on
+type ExportedType: { name: string, line: integer, found: Type };
+
+// `roles` has the role of every module checked so far, which includes all that
+// this one imports
+checkImports: (string, string, List<Import>, Map<string, string>) => void uses Abort
+checkImports = (path, role, imports, roles) => match imports {
+  [] then {}
+  [first, ...rest] then {
+    match first {
+      Import(line, _, origin) then { checkImport(path, role, line, origin, roleOf(roles, origin)); }
+    };
+    checkImports(path, role, rest, roles);
+  }
+};
+
+roleOf: (Map<string, string>, string) => string
+roleOf = (roles, name) => match get(roles, name) {
+  Some(role) then role
+  None       then "shell"
+};
+
+checkImport: (string, string, integer, string, string) => void uses Abort
+checkImport = (path, role, line, origin, other) => {
+  isAllowed = role == "shell" || other == "pure" || (role == "state" && other == "state");
+  if (!isAllowed) {
+    Abort.abort(path, line, "a " + role + " module cannot import " + origin + ", a " + other + " module");
+  }
+};
+
+checkExports: (World, Scope, string, List<Name>, List<ExportedType>) => void uses {Types, Abort}
+checkExports = (world, scope, role, offered, values) => {
+  if (role != "shell") {
+    checkNames(world, scope, role, offered);
+    checkValues(world, scope, role, values);
+  }
+};
+
+checkNames: (World, Scope, string, List<Name>) => void uses {Types, Abort}
+checkNames = (world, scope, role, offered) => match offered {
+  [] then {}
+  [first, ...rest] then {
+    match first {
+      Name(line, name) then { checkName(world, scope, role, line, name); }
+    };
+    checkNames(world, scope, role, rest);
+  }
+};
+
+checkName: (World, Scope, string, integer, string) => void uses {Types, Abort}
+checkName = (world, scope, role, line, name) => {
+  match get(scope.own.effects, name) {
+    Some(_) then {
+      Abort.abort(scope.path, line, name + " is an effect, so only a shell module can export it");
+    }
+    None then {}
+  };
+  match get(scope.own.types, name) {
+    Some(id) then {
+      checkUnion(world, scope, role, name, id);
+      checkAlias(world, scope, role, name, id);
+    }
+    None then {}
+  };
+};
+
+checkUnion: (World, Scope, string, string, string) => void uses {Types, Abort}
+checkUnion = (world, scope, role, name, id) => {
+  fields = fieldsOf(casesOf(world, id));
+  match firstIn(world, fields, set(emptyMap(), id, true)) {
+    Some(effectName) then { refuse(scope, role, unionLine(world, id), name, effectName); }
+    None then {}
+  };
+};
+
+// an alias is read as it is written: a `uses` that names more than the alias's
+// own parameters names an effect
+checkAlias: (World, Scope, string, string, string) => void uses Abort
+checkAlias = (world, scope, role, name, id) => match get(world.types, id) {
+  Some(info) then { checkBody(scope, role, name, info); }
+  None then {}
+};
+
+checkBody: (Scope, string, string, TypeInfo) => void uses Abort
+checkBody = (scope, role, name, info) => match info.body {
+  Alias(written) then {
+    match writtenEffect(written, info.params) {
+      Some(effectName) then { refuse(scope, role, info.line, name, effectName); }
+      None then {}
+    };
+  }
+  Cases(_) then {}
+};
+
+writtenEffect: (TypeExpr, List<string>) => Option<string>
+writtenEffect = (written, params) => match written {
+  TypeName(_, _, args) then writtenIn(args, params)
+  TypeRecord(_, fields) then writtenIn(map(fields, writtenField), params)
+  TypeFunction(_, takes, result, used) then
+    namedUse(used, params, [...takes, result])
+};
+
+writtenField: (FieldType) => TypeExpr
+writtenField = (field) => match field {
+  FieldType(_, written) then written
+};
+
+writtenIn: (List<TypeExpr>, List<string>) => Option<string>
+writtenIn = (types, params) => match types {
+  [] then None
+  [first, ...rest] then match writtenEffect(first, params) {
+    Some(effectName) then Some(effectName)
+    None then writtenIn(rest, params)
+  }
+};
+
+namedUse: (List<Name>, List<string>, List<TypeExpr>) => Option<string>
+namedUse = (used, params, inside) => match used {
+  [] then writtenIn(inside, params)
+  [first, ...rest] then match first {
+    Name(_, name) then otherName(contains(params, name), name, rest, params, inside)
+  }
+};
+
+otherName: (boolean, string, List<Name>, List<string>, List<TypeExpr>) => Option<string>
+otherName = (isParameter, name, rest, params, inside) => {
+  if (isParameter) { return namedUse(rest, params, inside); }
+  return Some(name);
+};
+
+unionLine: (World, string) => integer
+unionLine = (world, id) => match get(world.types, id) {
+  Some(info) then info.line
+  None then 1
+};
+
+checkValues: (World, Scope, string, List<ExportedType>) => void uses {Types, Abort}
+checkValues = (world, scope, role, values) => match values {
+  [] then {}
+  [first, ...rest] then {
+    match mentioned(world, first.found, emptyMap()) {
+      Some(effectName) then { refuse(scope, role, first.line, first.name, effectName); }
+      None then {}
+    };
+    checkValues(world, scope, role, rest);
+  }
+};
+
+refuse: (Scope, string, integer, string, string) => void uses Abort
+refuse = (scope, role, line, name, effectName) => {
+  Abort.abort(scope.path, line, name + " lets out the effect " + shortName(effectName)
+    + ", so it belongs in a shell module, not a " + role + " one");
+};
+
+fieldsOf: (List<CaseInfo>) => List<Type>
+fieldsOf = (cases) => fold(cases, [], (found, one) => [...found, ...one.fields]);
+
+// an effect named somewhere in a type; `seen` has the unions already looked into
+mentioned: (World, Type, Map<string, boolean>) => Option<string> uses Types
+mentioned = (world, found, seen) => match prune(found) {
+  TFun(params, result, effects) then match named(effects) {
+    Some(effectName) then Some(effectName)
+    None then firstIn(world, [...params, result], seen)
+  }
+  TCon(name, args) then inConstructor(world, name, args, seen)
+  TRecord(fields) then firstIn(world, map(fields, fieldType), seen)
+  TVar(_)   then None
+  TRigid(_) then None
+};
+
+fieldType: (Field) => Type
+fieldType = (field) => match field {
+  Field(_, found) then found
+};
+
+inConstructor: (World, string, List<Argument>, Map<string, boolean>) => Option<string> uses Types
+inConstructor = (world, name, args, seen) => match inArguments(world, args, seen) {
+  Some(effectName) then Some(effectName)
+  None then match get(seen, name) {
+    Some(_) then None
+    None then firstIn(world, fieldsOf(casesOf(world, name)), set(seen, name, true))
+  }
+};
+
+inArguments: (World, List<Argument>, Map<string, boolean>) => Option<string> uses Types
+inArguments = (world, args, seen) => match args {
+  [] then None
+  [first, ...rest] then match inArgument(world, first, seen) {
+    Some(effectName) then Some(effectName)
+    None then inArguments(world, rest, seen)
+  }
+};
+
+inArgument: (World, Argument, Map<string, boolean>) => Option<string> uses Types
+inArgument = (world, argument, seen) => match argument {
+  ArgumentType(found) then mentioned(world, found, seen)
+  ArgumentEffects(effects) then named(effects)
+};
+
+firstIn: (World, List<Type>, Map<string, boolean>) => Option<string> uses Types
+firstIn = (world, types, seen) => match types {
+  [] then None
+  [first, ...rest] then match mentioned(world, first, seen) {
+    Some(effectName) then Some(effectName)
+    None then firstIn(world, rest, seen)
+  }
+};
+
+// effects written by name have the name of their module in front
+named: (Effects) => Option<string>
+named = (effects) => match effects {
+  Effects(passed, held, _) then firstDotted([...passed, ...held])
+};
+
+firstDotted: (List<string>) => Option<string>
+firstDotted = (names) => match names {
+  [] then None
+  [first, ...rest] then pick(hasDot(first, 0), first, rest)
+};
+
+pick: (boolean, string, List<string>) => Option<string>
+pick = (found, first, rest) => {
+  if (found) { return Some(first); }
+  return firstDotted(rest);
+};
+
+hasDot: (string, integer) => boolean
+hasDot = (name, at) => {
+  if (at >= length(name)) { return false; }
+  return byteAt(name, at) == 46 || hasDot(name, at + 1);
+};

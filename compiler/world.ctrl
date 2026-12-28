@@ -7,10 +7,9 @@ shell module world exports {
 // Module-level names and written types.
 
 import { union, sortedNames, plural, number } from module util;
+import { Type, Effects, Field, Argument } from module shapes;
 import {
-  Type, Effects, Field, Types, Argument,
-  integerType, numberType, booleanType, stringType, voidType, neverType, listOf,
-  noEffects, onlyPassed, onlyHeld, typeName, isNever, allEffects, substitute, keyNames
+  Types, integerType, numberType, booleanType, stringType, voidType, neverType, listOf, noEffects, onlyPassed, onlyHeld, typeName, isNever, allEffects, substitute, keyNames
 } from module types;
 import {
   Name, TypeExpr, FieldType, Expr, Decl, TypeBody, CaseDecl, Operation, Import, Module, Node

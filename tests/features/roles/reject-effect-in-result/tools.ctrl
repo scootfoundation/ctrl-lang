@@ -1,0 +1,8 @@
+pure module tools exports { Task, maker };
+
+effect Log { mutation log: (string) => void; }
+
+type Task = Task(() => void uses Log);   // error: an exported union holds an effectful function
+
+maker: () => integer
+maker = () => 1;
