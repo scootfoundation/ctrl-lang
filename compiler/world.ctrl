@@ -540,7 +540,9 @@ effectMeanings = (names, args, at, done) => {
 declare: (World, Module, string) => World uses {Types, Abort}
 declare = (world, tree, path) => match tree {
   Module(line, _, name, exported, imports, declarations) then {
-    start = { home: name, path: path, line: line, visible: preludeNames(world, name), own: noNames,
+    before = preludeNames(world, name);
+    supplied = fold(intrinsicsOf(name), before.values, intrinsic);
+    start = { home: name, path: path, line: line, visible: { ...before, values: supplied }, own: noNames,
       exported: noNames, ownValues: [], ownTypes: [], ownEffects: [] };
     scope = fold(imports, start, (sofar, one) => importInto(world, sofar, one));
     typed = fold(declarations, { world: world, scope: scope }, (sofar, decl) => declareType(sofar, decl));
@@ -575,6 +577,20 @@ preludeNames = (world, name) => {
     None          then base
   };
 };
+
+// the functions of the standard modules that the compiler itself supplies
+intrinsicsOf: (string) => List<string>
+intrinsicsOf = (name) => {
+  if (name == "standard/list") { return ["length", "sum", "contains", "set"]; }
+  if (name == "standard/string") { return ["length", "byteAt", "slice", "join"]; }
+  if (name == "standard/number") { return ["toString", "toNumber", "truncate"]; }
+  if (name == "standard/map") { return ["emptyMap", "get", "set", "remove", "keys"]; }
+  if (name == "standard/json") { return ["encode", "decode"]; }
+  return [];
+};
+
+intrinsic: (Map<string, string>, string) => Map<string, string>
+intrinsic = (values, name) => set(values, name, `intrinsic.${name}`);
 
 nameText: (Name) => string
 nameText = (name) => match name {
@@ -708,7 +724,7 @@ addEffect: (Building, integer, string, List<string>, boolean) => Building uses A
 addEffect = (building, line, name, params, outside) => {
   scope = building.scope;
   id = `${scope.home}.${name}`;
-  if (outside && scope.home != "system" && scope.home != "browser") {
+  if (outside && !contains(["system", "browser", "standard/system", "standard/browser"], scope.home)) {
     Abort.abort(scope.path, line, `the runtime does not supply ${name}`);
   }
   taken(building, present(scope.own.effects, name), present(scope.visible.effects, name), line, name);
@@ -873,8 +889,9 @@ exportNames: (Scope, List<Name>) => Scope uses Abort
 exportNames = (scope, exported) => {
   map(exported, (one) => exportCheck(scope, one));
   names = map(exported, nameText);
+  supplied = fold(intrinsicsOf(scope.home), scope.own.values, intrinsic);
   return { ...scope, exported: {
-    values: restrict(scope.own.values, names),
+    values: restrict(supplied, names),
     types: restrict(scope.own.types, names),
     cases: restrictCases(scope.own.cases, names),
     effects: restrict(scope.own.effects, names)
@@ -885,7 +902,8 @@ exportCheck: (Scope, Name) => boolean uses Abort
 exportCheck = (scope, one) => match one {
   Name(_, name) then {
     if (!(present(scope.own.values, name) || present(scope.own.types, name)
-        || presentCase(scope.own.cases, name) || present(scope.own.effects, name))) {
+        || presentCase(scope.own.cases, name) || present(scope.own.effects, name)
+        || contains(intrinsicsOf(scope.home), name))) {
       Abort.abort(scope.path, scope.line, `${name} is not defined`);
     }
     return true;

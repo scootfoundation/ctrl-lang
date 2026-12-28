@@ -1711,6 +1711,9 @@ isBuiltin = (name) => contains([
   "set", "remove", "keys", "sum", "contains", "encode"
 ], name);
 
+isIntrinsic: (string) => boolean
+isIntrinsic = (id) => startsWith(id, "intrinsic.");
+
 variableRef: (Context, integer, string) => Checked uses {Types, Abort, Store}
 variableRef = (context, line, name) => match find(context, name) {
   Some(local) then made(line, local.found, TLocal(name))
@@ -1719,7 +1722,10 @@ variableRef = (context, line, name) => match find(context, name) {
 
 globalRef: (Context, integer, string) => Checked uses {Types, Abort, Store}
 globalRef = (context, line, name) => match get(scopeOf(context.world, context.home).visible.values, name) {
-  Some(id) then knownRef(context, line, valueInfo(context.world, id))
+  Some(id) then {
+    if (isIntrinsic(id)) { return Abort.abort(context.path, line, `${name} can only be called`); }
+    return knownRef(context, line, valueInfo(context.world, id));
+  }
   None then {
     if (isBuiltin(name)) { return Abort.abort(context.path, line, `${name} can only be called`); }
     return Abort.abort(context.path, line, `${name} is not defined`);
@@ -1790,7 +1796,7 @@ namedCall = (context, line, function, name, args, expected) => {
   if (!isLocal(context, name)) {
     known = get(scopeOf(context.world, context.home).visible.values, name);
     match known {
-      Some(_) then {}
+      Some(id) then { if (isIntrinsic(id)) { return builtin(context, line, name, args, expected); } }
       None then { if (isBuiltin(name)) { return builtin(context, line, name, args, expected); } }
     };
   }

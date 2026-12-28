@@ -758,8 +758,8 @@ caseValue = (tag, flags) => {
 
 externalName: (string, string) => string
 externalName = (effectName, operation) => {
-  if (effectName == "system.Files") { return `ctrl_files_${operation}`; }
-  if (effectName == "browser.Page") { return `ctrl_page_${operation}`; }
+  if (effectName == "system.Files" || effectName == "standard/system.Files") { return `ctrl_files_${operation}`; }
+  if (effectName == "browser.Page" || effectName == "standard/browser.Page") { return `ctrl_page_${operation}`; }
   return `ctrl_process_${operation}`;
 };
 

@@ -18,7 +18,10 @@ load: (string, string) => List<Pair> uses {Files, Abort}
 load = (library, root) => {
   folders = { library: library, root: root };
   start = { done: emptyMap(), order: [] };
-  first = visit(folders, "prelude", fileIn(library, "prelude"), 1, [], start);
+  first = match Files.read(fileIn(library, "prelude")) {
+    Some(_) then visit(folders, "prelude", fileIn(library, "prelude"), 1, [], start)
+    None then start
+  };
   second = visit(folders, "main", fileIn(root, "main"), 1, [], first);
   return second.order;
 };
@@ -107,7 +110,7 @@ continues = (text, at, end) => {
 
 base: (Folders, string) => string
 base = (folders, name) =>
-  if (contains(["prelude", "system", "html", "browser"], name)) then folders.library
+  if (contains(["prelude", "system", "html", "browser"], name) || startsWith(name, "standard/")) then folders.library
   else folders.root;
 
 enter: (Folders, string, string, Result<Module>, List<string>, Found) => Found uses {Files, Abort}
