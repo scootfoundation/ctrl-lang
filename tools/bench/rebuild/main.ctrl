@@ -1,0 +1,29 @@
+shell module main exports { main };
+
+// Rebuilding a tree that nothing else holds.
+
+import { Process } from shell module standard/system;
+import { toString } from pure module standard/number;
+type Tree = Leaf | Node(Tree, integer, Tree);
+make: (integer) => Tree
+make = (depth) => {
+  if (depth == 0) { return Leaf; }
+  return Node(make(depth - 1), depth, make(depth - 1));
+};
+bump: (Tree) => Tree
+bump = (tree) => match tree {
+  Leaf then Leaf
+  Node(l, n, r) then Node(bump(l), n + 1, bump(r))
+};
+total: (Tree) => integer
+total = (tree) => match tree {
+  Leaf then 0
+  Node(l, n, r) then total(l) + n + total(r)
+};
+run: (integer, Tree) => Tree
+run = (left, tree) => {
+  if (left == 0) { return tree; }
+  return run(left - 1, bump(tree));
+};
+main: () => void uses Process
+main = () => Process.print(toString(total(run(600, make(16)))) + "\n");

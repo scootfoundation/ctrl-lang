@@ -1,7 +1,8 @@
 shell module main exports { main };
 // Pausing a block and resuming it, with work left after each resume.
 
-import { Process } from module system;
+import { Process } from shell module standard/system;
+import { toString } from pure module standard/number;
 effect Gen { pause emit: (integer) => void; }
 produce: (integer) => void uses Gen
 produce = (n) => {

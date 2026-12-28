@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runClang } from '@yowasp/clang';
-import { wasmify, clangFlags, linkFlags } from '../../docs/guide/playground/wasmify.js';
+import { wasmify, clangFlags, irFlags, linkFlags } from '../../docs/guide/playground/wasmify.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, '../..');
@@ -17,8 +17,9 @@ const files = {
   'app.ll': wasmify(read(path.join(out, 'app.ll'))),
   'runtime.c': read(path.join(root, 'runtime/ctrl_runtime.c')),
 };
-const built = await runClang(
-  ['clang', ...clangFlags, ...linkFlags, '-DCTRL_PAGE', 'app.ll', 'runtime.c', '-o', 'app.wasm'], files);
+const runtime = await runClang(['clang', ...clangFlags, '-DCTRL_PAGE', '-c', 'runtime.c', '-o', 'runtime.o'], files);
+const built = await runClang(['clang', ...clangFlags, ...irFlags, ...linkFlags, 'app.ll', 'runtime.o', '-o', 'app.wasm'],
+  { ...files, 'runtime.o': runtime['runtime.o'] });
 fs.writeFileSync(path.join(out, 'app.wasm'), built['app.wasm']);
 fs.rmSync(path.join(out, 'app.ll'));
 

@@ -37,14 +37,6 @@ main = () => {
 
 Every module has a role, which limits what it can import and export.
 
-<div class="roles">
-  <div class="role shell"><strong>shell</strong><span>talks to the outside world</span></div>
-  <div class="may">↓ may import ↓</div>
-  <div class="role state"><strong>state</strong><span>states and the steps between them</span></div>
-  <div class="may">↓ may import ↓</div>
-  <div class="role pure"><strong>pure</strong><span>functions and types</span></div>
-</div>
-
 | Role | What it is for | May import |
 | --- | --- | --- |
 | `pure` | Functions and types | `pure` modules |

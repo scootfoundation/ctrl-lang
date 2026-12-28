@@ -2,7 +2,7 @@
 // (a WebAssembly module), the runtime object, the library sources, `runClang`
 // and the WASI shim.
 
-import { wasmify, clangFlags, linkFlags } from './wasmify.js';
+import { wasmify, clangFlags, irFlags, linkFlags } from './wasmify.js';
 
 const encode = text => new TextEncoder().encode(text);
 
@@ -46,7 +46,7 @@ export async function compile(tools, files) {
   if (status !== 0 || !written) return { errors: said.replaceAll('/source/', '') };
   const ir = wasmify(new TextDecoder().decode(written.data));
   const built = await tools.runClang(
-    ['clang', ...clangFlags, ...linkFlags, 'program.ll', 'runtime.o', '-o', 'program.wasm'],
+    ['clang', ...clangFlags, ...irFlags, ...linkFlags, 'program.ll', 'runtime.o', '-o', 'program.wasm'],
     { 'program.ll': ir, 'runtime.o': tools.runtime });
   return { program: built['program.wasm'] };
 }

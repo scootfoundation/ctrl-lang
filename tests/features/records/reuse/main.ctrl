@@ -1,0 +1,85 @@
+shell module main exports { main };
+
+// A record or case that nothing else holds is changed, or its memory used
+// again. One that something else still holds keeps what it had.
+
+import { Process } from shell module standard/system;
+import { map } from pure module standard/list;
+import { join } from pure module standard/string;
+import { toString } from pure module standard/number;
+
+type State: { name: string, at: integer, seen: List<string> };
+
+type Tree = Leaf | Node(Tree, string, Tree);
+
+type Pair = Pair(Tree, Tree) | Single(string);
+
+say: (string) => void uses Process
+say = (text) => Process.print(text + "\n");
+
+show: (State) => string
+show = (s) => s.name + " " + toString(s.at) + " " + join(s.seen, "");
+
+step: (State) => State
+step = (s) => { return { ...s, at: s.at + 1, seen: [...s.seen, toString(s.at)] }; };
+
+named: (State, string) => State
+named = (s, name) => { return { ...s, name: name + s.name }; };
+
+render: (Tree) => string
+render = (tree) => match tree {
+  Leaf then "."
+  Node(left, word, right) then "(" + render(left) + word + render(right) + ")"
+};
+
+build: (integer) => Tree
+build = (depth) => {
+  if (depth == 0) { return Leaf; }
+  return Node(build(depth - 1), "w" + toString(depth), build(depth - 1));
+};
+
+mark: (Tree) => Tree
+mark = (tree) => match tree {
+  Leaf then Leaf
+  Node(left, word, right) then Node(mark(left), word + "!", mark(right))
+};
+
+// takes a node apart and makes two of the same size, one from the other's parts
+mirror: (Tree) => Tree
+mirror = (tree) => match tree {
+  Leaf then Leaf
+  Node(Node(a, x, b), word, right) then Node(mirror(right), word, Node(mirror(b), x, mirror(a)))
+  Node(left, word, right) then Node(mirror(right), word, mirror(left))
+};
+
+// the subject is still named in the arm
+twice: (Tree) => Pair
+twice = (tree) => match tree {
+  Leaf then Single("leaf")
+  Node(left, word, _) then Pair(Node(left, word, Leaf), tree)
+};
+
+both: (Pair) => string
+both = (pair) => match pair {
+  Pair(first, second) then render(first) + " " + render(second)
+  Single(text) then text
+};
+
+main: () => void uses Process
+main = () => {
+  start = { name: "s" + "", at: 0, seen: [] };
+  first = step(start);
+  again = step(start);
+  renamed = named(first, "my ");
+  say(`${show(start)} | ${show(first)} | ${show(again)} | ${show(renamed)}`);
+  states = [start, first];
+  moved = map(states, step);
+  say(join(map(states, show), "; ") + " -> " + join(map(moved, show), "; "));
+  say(show(step(step({ name: "fresh", at: 5, seen: [] }))));
+  tree = build(2);
+  say(render(mark(tree)) + " " + render(tree));
+  say(render(mark(mark(build(2)))));
+  say(render(mirror(tree)) + " " + render(mirror(build(3))));
+  say(render(tree));
+  say(both(twice(build(2))) + " " + both(twice(tree)) + " " + render(tree));
+};

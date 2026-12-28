@@ -6,11 +6,8 @@ which makes a program. A ```text block after it is what the program prints,
 and a `// error: message` comment says it must not compile. A program for a web
 page is only compiled.
 
-A `<figure class="trace ...">` draws what the example before it does, so the
-code in it has to come from that example.
 """
 
-import html
 import pathlib
 import re
 import subprocess
@@ -41,21 +38,9 @@ def run(modules, output):
         return None if ran.returncode == 0 and ran.stdout == output else f"printed {ran.stdout!r} {ran.stderr}"
 
 
-def check_figures(page):
-    text = page.read_text()
-    problems = []
-    for figure in re.finditer(r'<figure class="trace[^"]*">(.*?)</figure>', text, re.S):
-        source = [body for kind, body in FENCE.findall(text[:figure.start()]) if kind == "typescript"][-1]
-        for code in re.findall(r"<code>(.*?)</code>", figure[1]):
-            if html.unescape(code) not in source:
-                problems.append(f"{page.name}: a figure shows {code!r}, which is not in the example before it")
-    return problems
-
-
 def main():
     count, problems = 0, []
     for page in sorted((ROOT / "docs/guide").glob("*.md")):
-        problems += check_figures(page)
         blocks = FENCE.findall(page.read_text())
         modules = {}
         for at, (kind, body) in enumerate(blocks):

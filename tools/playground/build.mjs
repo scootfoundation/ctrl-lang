@@ -9,7 +9,7 @@ import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runClang } from '@yowasp/clang';
-import { wasmify, clangFlags, linkFlags } from '../../docs/guide/playground/wasmify.js';
+import { wasmify, clangFlags, irFlags, linkFlags } from '../../docs/guide/playground/wasmify.js';
 import { compile, runProgram } from '../../docs/guide/playground/compile.js';
 import { whyNot } from '../../docs/guide/playground/runnable.js';
 
@@ -25,7 +25,7 @@ const sources = {
 };
 const built = await runClang(['clang', ...clangFlags, '-c', 'runtime.c', '-o', 'runtime.o'], sources);
 const runtime = built['runtime.o'];
-const linked = await runClang(['clang', ...clangFlags, ...linkFlags, 'ctrlc.ll', 'runtime.o', '-o', 'ctrlc.wasm'],
+const linked = await runClang(['clang', ...clangFlags, ...irFlags, ...linkFlags, 'ctrlc.ll', 'runtime.o', '-o', 'ctrlc.wasm'],
   { ...sources, 'runtime.o': runtime });
 fs.writeFileSync(path.join(out, 'runtime.o'), runtime);
 fs.writeFileSync(path.join(out, 'ctrlc.wasm'), linked['ctrlc.wasm']);

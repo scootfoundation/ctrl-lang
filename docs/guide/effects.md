@@ -67,15 +67,6 @@ main = () => {
 too big
 ```
 
-<figure class="trace answers">
-<div class="row head"><span><b>work</b> runs straight down</span><span></span><span>each line that asks is answered beside it</span><span>count</span></div>
-<div class="row"><div><code>Counter.add(3);</code></div><div class="wire"><i>add 3</i><i>resume</i></div><div class="by"><code>count = count + n;</code><code>return resume();</code></div><div class="state">0 → 3</div></div>
-<div class="row"><div><code>Counter.add(4);</code></div><div class="wire"><i>add 4</i><i>resume</i></div><div class="by"><code>count = count + n;</code><code>return resume();</code></div><div class="state">3 → 7</div></div>
-<div class="row"><div><code>Counter.current()</code></div><div class="wire"><i>current</i><i>7</i></div><div class="by"><code>resume(count)</code></div><div class="state">7</div></div>
-<div class="row leaves"><div><code>Fail.fail("too big")</code></div><div class="wire"><i>fail</i></div><div class="by"><small>Goes past counted to the handler in main:</small><code>Process.print(reason + "\n");</code></div><div class="state"></div></div>
-<div class="row never"><div><code>return "ok";</code></div><div></div><div class="by"><small>Never runs. A final operation does not come back.</small></div><div></div></div>
-</figure>
-
 ## Work after resume
 
 `resume` returns what the rest of the `try` block gives, so a clause can carry on after it.
@@ -110,23 +101,6 @@ main = () => {
 ```text
 done, two, one
 ```
-
-<figure class="trace nested">
-<div class="box">
-<div class="line"><code>Log.log("one");</code><span>the first clause starts</span></div>
-<div class="line"><code>rest = resume();</code><span>runs everything in the box below</span></div>
-<div class="box">
-<div class="line"><code>Log.log("two");</code><span>a second clause starts</span></div>
-<div class="line"><code>rest = resume();</code><span>runs the box below</span></div>
-<div class="box">
-<div class="line"><code>return "done";</code><b>"done"</b></div>
-</div>
-<div class="line"><code>return rest + ", " + text;</code><b>"done, two"</b></div>
-</div>
-<div class="line"><code>return rest + ", " + text;</code><b>"done, two, one"</b></div>
-</div>
-<figcaption>Each <code>resume()</code> wraps the rest of the block inside its clause. Results come out from the inside, which is why the words appear in reverse.</figcaption>
-</figure>
 
 ## Keeping resume
 
@@ -181,27 +155,6 @@ b starts
 a ends
 b ends
 ```
-
-<figure class="trace scheduler">
-<p><b>You are the scheduler.</b> Both tasks have started and paused. What is left of each one is now a value in the queue. Choose which to resume.</p>
-<div class="lanes">
-<div class="lane" data-task="a">
-<strong>worker("a")</strong>
-<div class="ran"><code>Process.print(name + " starts\n");</code></div>
-<div class="held"><code>Yield.yield();</code></div>
-<div class="rest"><code>Process.print(name + " ends\n");</code></div>
-</div>
-<div class="lane" data-task="b">
-<strong>worker("b")</strong>
-<div class="ran"><code>Process.print(name + " starts\n");</code></div>
-<div class="held"><code>Yield.yield();</code></div>
-<div class="rest"><code>Process.print(name + " ends\n");</code></div>
-</div>
-</div>
-<pre class="said" aria-live="polite">a starts
-b starts</pre>
-<figcaption><code>run</code> always takes the front of the queue, so the program above resumes a, then b. Each can be resumed only once.</figcaption>
-</figure>
 
 A `pause` clause that drops `resume` without calling it ends the paused code, and what that code held is released.
 

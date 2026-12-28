@@ -54,7 +54,9 @@ A name that holds an object keeps its reference in a stack slot. Every read is f
 
 The runtime's `_owned` functions and `ctrl_string_append` change a part of a list, map or string where it is when its count is one, and copy it otherwise. Which of the two happens cannot be told from inside ctrl. A list built by appending, or a map updated in a loop, is then changed in place. A mutable that a handler shares gives its reference up for `name = set(name, ...)` and `name = [...name, x]`, where nothing else in the expression could read it.
 
-Not done: a record or union is always copied by `{ ...record, field: value }`, and the rest of a list after `[first, ...rest]` is always a new list.
+`{ ...record, field: value }` changes the record where it is when nothing else holds it (`ctrl_unshared`). An arm of a `match` that takes the fields of a case releases the subject once they are bound, not at the end of the match. If nothing else held it, the fields are then held by their names alone, and a case or record of the same size built in the arm takes its memory (`ctrl_reuse`).
+
+Not done: the rest of a list after `[first, ...rest]` is always a new list.
 
 ## Building from the seed
 
