@@ -61,7 +61,7 @@ for (const page of fs.readdirSync(path.join(root, 'docs/guide')).filter(name => 
     const program = files;
     files = {};
     // pausing needs a second stack, which WebAssembly does not give
-    if (Object.values(program).some(text => /\bpause\b|\/\/ error:|rest = resume\(\)/.test(text))) continue;
+    if (Object.values(program).some(text => /\bpause\b|\/\/ error:|rest = resume\(\)|from module browser/.test(text))) continue;
     count++;
     const expected = blocks[at + 1]?.[1] === 'text' ? blocks[at + 1][2] : '';
     const result = await compile(tools, program);

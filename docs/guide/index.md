@@ -8,6 +8,7 @@ These pages describe **what works today**. Every example on them is compiled and
 - [Basics](basics.html): values, functions, control flow and types
 - [Effects](effects.html): effects and handlers
 - [Modules](modules.html): modules and their roles
+- [Web pages](web.html): programs that run in a browser
 - [Built-in functions and effects](library.html)
 - [What is missing](limits.html)
 

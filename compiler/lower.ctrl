@@ -168,6 +168,7 @@ runtimeNames = [
   "ctrl_list_sum_integer/1", "ctrl_list_sum_number/1",
   "ctrl_map_get/3", "ctrl_map_insert/5", "ctrl_map_remove/3", "ctrl_map_keys/1",
   "ctrl_files_read/1", "ctrl_files_write/2", "ctrl_process_arguments/0",
+  "ctrl_page_put/1", "ctrl_page_wait/0", "ctrl_page_fetch/2", "ctrl_page_keep/2", "ctrl_page_kept/1",
   "ctrl_process_print/1", "ctrl_process_exit/1", "ctrl_fiber_new/0", "ctrl_fiber_id/1",
   "ctrl_fiber_load/2", "ctrl_fiber_switch/3", "ctrl_fiber_result/1", "ctrl_fiber_operation/1",
   "ctrl_fiber_take/2", "ctrl_fiber_suspensions/1", "ctrl_fiber_arg/2", "ctrl_fiber_suspend/2"
@@ -679,6 +680,7 @@ caseValue = (tag, flags) => {
 externalName: (string, string) => string
 externalName = (effectName, operation) => {
   if (effectName == "system.Files") { return "ctrl_files_" + operation; }
+  if (effectName == "browser.Page") { return "ctrl_page_" + operation; }
   return "ctrl_process_" + operation;
 };
 

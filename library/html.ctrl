@@ -1,0 +1,47 @@
+pure module html exports { Html, Text, Element, Attribute, Attr, OnClick, OnInput, render };
+
+// A page as plain data. A view builds it, and the `browser` module shows it.
+
+type Attribute = Attr(string, string) | OnClick(string) | OnInput(string);
+type Html = Text(string) | Element(string, List<Attribute>, List<Html>);
+
+// the page as HTML text; words and values are escaped, names are not
+render: (Html) => string
+render = (page) => match page {
+  Text(words) then escape(words)
+  Element(tag, attributes, children) then element(tag, attributes, children)
+};
+
+element: (string, List<Attribute>, List<Html>) => string
+element = (tag, attributes, children) => {
+  opening = "<" + tag + join(map(attributes, written), "") + ">";
+  if (contains(["br", "hr", "img", "input"], tag)) { return opening; }
+  return opening + join(map(children, render), "") + "</" + tag + ">";
+};
+
+written: (Attribute) => string
+written = (attribute) => match attribute {
+  Attr(name, value) then " " + name + "=\"" + escape(value) + "\""
+  OnClick(message) then " data-click=\"" + escape(message) + "\""
+  OnInput(message) then " data-input=\"" + escape(message) + "\""
+};
+
+escape: (string) => string
+escape = (text) => join(escaped(text, 0, 0, []), "");
+
+escaped: (string, integer, integer, List<string>) => List<string>
+escaped = (text, start, at, done) => {
+  if (at >= length(text)) { return [...done, slice(text, start, at)]; }
+  entity = entityFor(byteAt(text, at));
+  if (entity == "") { return escaped(text, start, at + 1, done); }
+  return escaped(text, at + 1, at + 1, [...done, slice(text, start, at), entity]);
+};
+
+entityFor: (integer) => string
+entityFor = (byte) => {
+  if (byte == 38) { return "&amp;"; }
+  if (byte == 60) { return "&lt;"; }
+  if (byte == 62) { return "&gt;"; }
+  if (byte == 34) { return "&quot;"; }
+  return "";
+};
