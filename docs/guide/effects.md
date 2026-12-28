@@ -17,6 +17,9 @@ A `try` must be the last thing in a function body, and it must have a clause for
 
 `resume(value)` gives the operation its answer. A clause can change a `mutable` around the `try`, which is how state is kept.
 
+<!-- vary: Counter.add(«3|1|8»); -->
+<!-- vary: Counter.add(«4|1|6»); -->
+<!-- vary: Counter.current() > «5|9|2») -->
 ```typescript
 shell module main exports { main };
 
@@ -162,6 +165,7 @@ A `pause` clause that drops `resume` without calling it ends the paused code, an
 
 Calling `resume` uses up the paused code, so its type is `once`: a function that may be called at most one time. The compiler rejects a second use.
 
+<!-- vary: «resume(2);|// resume(2);»   // error: -->
 ```typescript
 shell module main exports { main };
 
