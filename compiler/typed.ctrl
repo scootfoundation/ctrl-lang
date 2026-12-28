@@ -2,8 +2,8 @@ pure module typed exports {
   Coercion, TExpr, TNode, TInt, TNum, TStr, TBool, TLocal, TFunctionRef, TConstantRef,
   TResume, TResumeValue, TIs, TDecode, JsonType, JInteger, JNumber, JBoolean, JString, JRange, JWhere,
   JList, JRecord, JsonField, TBuiltin, TDirect, TClosureCall, TPerform, TField, TIndex, TRecordValue, TListValue,
-  TLambda, TMatch, TBinary, TNot, TNegate, TLiteral, TConstructValue, TNullary, TConstruct,
-  TFieldValue, TItem, TStmt, TLet, TReturn, TIf, TExprStmt, TTry, TBlock, TElse, TNoElse, TElseIf,
+  TLambda, TMatch, TBinary, TNot, TChoose, TNegate, TLiteral, TConstructValue, TNullary, TConstruct,
+  TFieldValue, TItem, TStmt, TLet, TReturn, TIf, TExprStmt, TWhile, TFor, TTry, TBlock, TElse, TNoElse, TElseIf,
   TElseBlock, TClause, TArm, TPattern, TPAny, TPName, TPNil, TPCons, TPCase, TBody, TExprBody,
   TBlockBody, lineOf, typeOf
 };
@@ -43,6 +43,7 @@ type TNode = TInt(string)
   | TMatch(TExpr, List<TArm>)
   | TBinary(string, TExpr, TExpr, Type)
   | TNot(TExpr)
+  | TChoose(TExpr, TExpr, TExpr)
   | TNegate(TExpr)
   | TLiteral(TExpr)
   | TConstructValue(integer, integer)
@@ -66,6 +67,8 @@ type TStmt = TLet(integer, string, TExpr, boolean, boolean)
   | TReturn(integer, Option<TExpr>)
   | TIf(integer, TExpr, TBlock, TElse)
   | TExprStmt(integer, TExpr)
+  | TWhile(integer, TExpr, TBlock)
+  | TFor(integer, string, Type, TExpr, TBlock)
   | TTry(integer, TBlock, List<TClause>, List<string>);
 // line, statements, whether every path returns
 type TBlock = TBlock(integer, List<TStmt>, boolean);

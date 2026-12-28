@@ -2,7 +2,7 @@
 // those of docs/grammar.md.
 
 const keywords = new Set(('module exports import from type external effect query mutation pause once where is ' +
-  'final uses try handle resume mutable on do if else match then return using trusted').split(' '));
+  'final uses try handle resume mutable on do if else match then for while return using trusted').split(' '));
 const types = new Set('number integer boolean string void never'.split(' '));
 
 const tokens = /(\/\/.*)|("(?:\\.|[^"\\\n])*"?)|\b(\d+(?:\.\d+)?)\b|\b(?:(pure|state|shell)(?=\s+module\b)|(true|false)\b|([A-Z][A-Za-z0-9]*)|([a-z][A-Za-z0-9]*))/g;

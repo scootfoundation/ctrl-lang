@@ -60,6 +60,14 @@ Declaration | effect Log { mutation log: (string) => void; }
 Declaration ! effect Log { mutation log: (string) => void }
 Declaration ! f: (number) => number; f = (n) => n;
 
+# Loops and choices
+Statement | for (x in items) { sum = sum + x; }
+Statement | while (n > 0) { n = n - 1; }
+Statement ! for (x of items) {}
+Statement ! while n > 0 {}
+Expression | if (a) then 1 else 2
+Expression ! if (a) then 1
+
 # Patterns
 Expression | match p { Pair(Some(a), _) then a Pair(_, [None, ..._]) then b }
 Expression | match p { _ then 0 }

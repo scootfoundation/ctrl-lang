@@ -261,19 +261,39 @@ An arm can be a block when there are several steps to run.
 
 ### Repetition
 
-There are no loops. A function calls itself, and carries what it has so far in an argument. A call whose result is returned as it is, a tail call, is guaranteed not to grow the stack. A call inside `try` or a `using` block is not one.
+A function repeats by calling itself, carrying what it has so far in an argument, or with a loop. A call whose result is returned as it is, a tail call, is guaranteed not to grow the stack. A call inside `try` or a `using` block is not one.
+
+`for (name in list)` runs a block once for each item of a list, and `while (condition)` runs one for as long as a condition holds. A loop is a statement, and builds its result in `mutable` names declared outside it. `return` inside a loop returns from the function. There is no `break` and no `continue`. A loop cannot use up a `once` value from outside it, and a query or mutation clause cannot call `resume` inside one.
 
 ```typescript
 pure module counting exports { main };
 
 main: () => number
-main = () => countDown(4, 0);   // 10
+main = () => countDown(4, 0) + total([1, 2, 3]);   // 16
 
 countDown: (number, number) => number
-countDown = (n, total) => {
-  if (n == 0) { return total; }
-  return countDown(n - 1, total + n);
+countDown = (n, sum) => {
+  if (n == 0) { return sum; }
+  return countDown(n - 1, sum + n);
 };
+
+total: (List<number>) => number
+total = (numbers) => {
+  mutable sum = 0;
+  for (n in numbers) { sum = sum + n; }
+  return sum;
+};
+```
+
+### Choosing a value
+
+`if (condition) then a else b` is an expression that gives `a` or `b`, which have the same type. It needs both sides.
+
+```typescript
+pure module signs exports { sign };
+
+sign: (integer) => string
+sign = (n) => if (n < 0) then "minus" else if (n == 0) then "zero" else "plus";
 ```
 
 ## Modules
@@ -2076,7 +2096,7 @@ The first compiler covers a subset: no `pause`, no work after `resume`, no memor
 - How releasing a very deep structure avoids deep recursion.
 - Whether a named shape can refer to itself.
 - Renaming imports.
-- Literal patterns, and catch-all arms.
+- Literal patterns.
 - Input and output beyond files, arguments and printing.
 - Requiring that a type parameter supports an operation, such as comparison.
 - Lending a once value, so a function such as filter can look at it and keep it.
@@ -2089,7 +2109,6 @@ The first compiler covers a subset: no `pause`, no work after `resume`, no memor
 - `return` inside a `match` arm returns from the function.
 - `{` after `=>` opens a block, unless `name:` or `...` follows.
 - Modules cannot import each other.
-- No loops.
 - The operator list.
 - The `never` type.
 - One `handle` block covering several effects on one `try`.

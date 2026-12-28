@@ -7,9 +7,9 @@ import { Token, tokenize } from module lexer;
 import {
   Name, TypeExpr, Use, TypeName, TypeFunction, TypeRecord, FieldType,
   Expr, Node, IntLit, NumLit, StrLit, BoolLit, VarRef, ResumeRef, SpreadArg, IsExpr, DecodeExpr, Construct, Perform,
-  CallExpr, FieldExpr, IndexExpr, RecordExpr, ListExpr, LambdaExpr, MatchExpr, BinaryExpr,
+  CallExpr, FieldExpr, IndexExpr, RecordExpr, ListExpr, LambdaExpr, MatchExpr, BinaryExpr, ChooseExpr,
   UnaryExpr, FieldValue, Item, Body, ExprBody, BlockBody, Block, Arm,
-  Stmt, LetStmt, ReturnStmt, IfStmt, ExprStmt, TryStmt, Else, NoElse, ElseIf, ElseBlock, Clause,
+  Stmt, LetStmt, ReturnStmt, IfStmt, ExprStmt, WhileStmt, ForStmt, TryStmt, Else, NoElse, ElseIf, ElseBlock, Clause,
   Pattern, PatternKind, PWild, PName, PCase, PNil, PCons,
   Decl, TypeDecl, EffectDecl, ValueDecl, TypeBody, Cases, Alias, Refined, CaseDecl, Operation,
   Import, Module
@@ -496,6 +496,8 @@ statement = () => {
     return ReturnStmt(line, Some(value));
   }
   if (next("if")) { return ifStatement(); }
+  if (next("while")) { return whileStatement(); }
+  if (next("for")) { return forStatement(); }
   isMutable = take("mutable");
   if (isMutable || current().kind == "lower" && matches(Cursor.peek(1), "=")) {
     title = lower();
@@ -517,6 +519,28 @@ ifStatement = () => {
   expect(")");
   yes = block();
   return IfStmt(line, condition, yes, elsePart());
+};
+
+whileStatement: () => Stmt uses {Cursor, Fail}
+whileStatement = () => {
+  line = expect("while").line;
+  expect("(");
+  condition = expression();
+  expect(")");
+  return WhileStmt(line, condition, block());
+};
+
+// `for (name in list) { }`; `in` is a word only here
+forStatement: () => Stmt uses {Cursor, Fail}
+forStatement = () => {
+  line = expect("for").line;
+  expect("(");
+  title = lower();
+  if (current().text != "in") { return failHere("a loop is written for (name in list)"); }
+  Cursor.advance();
+  items = expression();
+  expect(")");
+  return ForStmt(line, title, items, block());
 };
 
 elsePart: () => Else uses {Cursor, Fail}
@@ -561,6 +585,7 @@ expression: () => Expr uses {Cursor, Fail}
 expression = () => {
   if (opensLambda()) { return lambda(); }
   if (next("match")) { return matchExpression(); }
+  if (next("if")) { return choiceExpression(); }
   return pipe();
 };
 
@@ -590,6 +615,19 @@ parameterName: () => string uses {Cursor, Fail}
 parameterName = () => {
   if (take("...")) { return "..." + lower(); }
   return lower();
+};
+
+// `if (condition) then a else b`
+choiceExpression: () => Expr uses {Cursor, Fail}
+choiceExpression = () => {
+  line = expect("if").line;
+  expect("(");
+  condition = expression();
+  expect(")");
+  expect("then");
+  yes = expression();
+  expect("else");
+  return Expr(line, ChooseExpr(condition, yes, expression()));
 };
 
 matchExpression: () => Expr uses {Cursor, Fail}

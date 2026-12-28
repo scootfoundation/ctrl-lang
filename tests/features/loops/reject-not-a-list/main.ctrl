@@ -1,0 +1,6 @@
+shell module main exports { main };
+
+main: () => void
+main = () => {
+  for (n in 3) {}   // error: for goes through a list
+};

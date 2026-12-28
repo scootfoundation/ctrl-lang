@@ -29,8 +29,8 @@ import {
   Coercion, TExpr, TNode, TInt, TNum, TStr, TBool, TLocal, TFunctionRef, TConstantRef,
   TResume, TResumeValue, TIs, TDecode, JsonType, JInteger, JNumber, JBoolean, JString, JRange, JWhere,
   JList, JRecord, JsonField, TBuiltin, TDirect, TClosureCall, TPerform, TField, TIndex, TRecordValue, TListValue,
-  TLambda, TMatch, TBinary, TNot, TNegate, TLiteral, TConstructValue, TNullary, TConstruct,
-  TFieldValue, TItem, TStmt, TLet, TReturn, TIf, TExprStmt, TTry, TBlock, TElse, TNoElse, TElseIf,
+  TLambda, TMatch, TBinary, TNot, TChoose, TNegate, TLiteral, TConstructValue, TNullary, TConstruct,
+  TFieldValue, TItem, TStmt, TLet, TReturn, TIf, TExprStmt, TWhile, TFor, TTry, TBlock, TElse, TNoElse, TElseIf,
   TElseBlock, TClause, TArm, TPattern, TPAny, TPName, TPNil, TPCons, TPCase, TBody, TExprBody,
   TBlockBody, typeOf
 } from module typed;
@@ -904,6 +904,7 @@ freeNode = (node, found) => match node {
   TMatch(subject, arms) then freeArms(arms, freeExpr(subject, found))
   TBinary(_, left, right, _) then freeExpr(right, freeExpr(left, found))
   TNot(operand)      then freeExpr(operand, found)
+  TChoose(condition, yes, no) then freeExpr(no, freeExpr(yes, freeExpr(condition, found)))
   TNegate(operand)   then freeExpr(operand, found)
   TLiteral(operand)  then freeExpr(operand, found)
   TConstruct(_, args) then freeList(args, found)
@@ -958,6 +959,8 @@ freeStatement = (one, found) => match one {
   TReturn(_, written) then freeOption(written, found)
   TIf(_, condition, yes, otherwise) then freeElse(otherwise, freeBlock(yes, freeExpr(condition, found)))
   TExprStmt(_, written) then freeExpr(written, found)
+  TWhile(_, condition, body) then freeBlock(body, freeExpr(condition, found))
+  TFor(_, _, _, items, body) then freeBlock(body, freeExpr(items, found))
   TTry(_, tried, clauses, _) then freeClauses(clauses, freeBlock(tried, noted(found, "try")))
 };
 
@@ -1242,6 +1245,8 @@ statementCode = (context, node, tail) => match node {
   TReturn(_, written) then returnCode(context, written)
   TIf(_, condition, yes, otherwise) then ifStatement(context, condition, yes, otherwise, tail)
   TExprStmt(_, written) then expressionStatement(context, written, tail)
+  TWhile(_, condition, body) then whileStatement(context, condition, body)
+  TFor(_, name, item, items, body) then forStatement(context, name, item, items, body)
   TTry(_, tried, clauses, handled) then tryStatement(context, tried, clauses, handled)
 };
 
@@ -1280,6 +1285,7 @@ isResume = (expr) => match expr {
     TMatch(_, _)      then false
     TBinary(_, _, _, _) then false
     TNot(_)           then false
+    TChoose(_, _, _)   then false
     TNegate(_)        then false
     TLiteral(_)       then false
     TConstructValue(_, _) then false
@@ -1314,6 +1320,7 @@ isMatch = (expr) => match expr {
     TLambda(_, _, _)  then false
     TBinary(_, _, _, _) then false
     TNot(_)           then false
+    TChoose(_, _, _)   then false
     TNegate(_)        then false
     TLiteral(_)       then false
     TConstructValue(_, _) then false
@@ -1416,6 +1423,77 @@ elseCode = (context, otherwise, tail) => match otherwise {
   TNoElse then {}
   TElseIf(nested) then { statementCode(context, nested, tail); }
   TElseBlock(code) then { blockCode(context, code, tail); }
+};
+
+chooseCode: (Context, TExpr, TExpr, TExpr, boolean) => string uses {Code, Out, Types, Abort}
+chooseCode = (context, condition, yes, no, tail) => {
+  tested = expression(context, condition, false);
+  isTrue = truth(tested);
+  spot = matchSlot(tail);
+  made = labels(["then", "else", "chosen"]);
+  branch(isTrue, made[0], made[1]);
+  Code.enter(made[0]);
+  first = sideCode(context, yes, spot, made[2], tail);
+  Code.enter(made[1]);
+  second = sideCode(context, no, spot, made[2], tail);
+  if (!first && !second) {
+    if (!tail) { stopWith("unreachable"); }
+    return "0";
+  }
+  Code.enter(made[2]);
+  return value("load i64, ptr " + spot);
+};
+
+sideCode: (Context, TExpr, string, string, boolean) => boolean uses {Code, Out, Types, Abort}
+sideCode = (context, written, spot, done, tail) => {
+  depth = depthNow();
+  result = expression(context, written, tail);
+  return finishArm(result, spot, done, tail, depth);
+};
+
+whileStatement: (Context, TExpr, TBlock) => Context uses {Code, Out, Types, Abort}
+whileStatement = (context, condition, body) => {
+  made = labels(["loop", "body", "looped"]);
+  jump(made[0]);
+  Code.enter(made[0]);
+  tested = expression(context, condition, false);
+  isTrue = truth(tested);
+  branch(isTrue, made[1], made[2]);
+  Code.enter(made[1]);
+  blockCode(context, body, false);
+  jump(made[0]);
+  Code.enter(made[2]);
+  return context;
+};
+
+forStatement: (Context, string, Type, TExpr, TBlock) => Context uses {Code, Out, Types, Abort}
+forStatement = (context, name, item, items, body) => {
+  depth = depthNow();
+  list = kept(context, items);
+  count = runtime("ctrl_list_length", [list]);
+  spot = resultSlot();
+  Code.emit("store i64 0, ptr " + spot);
+  made = labels(["loop", "body", "looped"]);
+  jump(made[0]);
+  Code.enter(made[0]);
+  at = value("load i64, ptr " + spot);
+  more = value("icmp slt i64 " + at + ", " + count);
+  branch(more, made[1], made[2]);
+  Code.enter(made[1]);
+  inner = depthNow();
+  part = runtime("ctrl_list_get", [list, at]);
+  isHeld = boxed(context.rigid, item);
+  ownIf(isHeld, part);
+  blockCode(named(context, name, Binding(Value, part, isHeld)), body, false);
+  endScope(inner);
+  if (Code.open()) {
+    next = value("add i64 " + at + ", 1");
+    Code.emit("store i64 " + next + ", ptr " + spot);
+    jump(made[0]);
+  }
+  Code.enter(made[2]);
+  dropAndForget(depth);
+  return context;
 };
 
 clauseFor: (List<TClause>, string, integer) => List<TClause>
@@ -1914,6 +1992,7 @@ nodeCode = (context, line, found, node, tail) => match node {
   TMatch(subject, arms) then matchCode(context, subject, arms, tail, boxed(context.rigid, found))
   TBinary(operator, left, right, operand) then binary(context, operator, left, right, operand)
   TNot(operand) then notCode(context, operand)
+  TChoose(condition, yes, no) then chooseCode(context, condition, yes, no, tail)
   TNegate(operand) then negate(context, operand, found)
   TLiteral(operand) then expression(context, operand, false)
   TConstructValue(tag, _) then caseValue(tag, boxedAll(context.rigid, paramsOf(Some(found))))

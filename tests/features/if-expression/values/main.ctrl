@@ -1,0 +1,36 @@
+shell module main exports { main };
+
+import { Process } from module system;
+
+sign: (integer) => string
+sign = (n) => if (n < 0) then "minus" else if (n == 0) then "zero" else "plus";
+
+pick: (boolean, List<string>, List<string>) => List<string>
+pick = (first, left, right) => {
+  chosen = if (first) then left else [...right, "!"];
+  return chosen;
+};
+
+widen: (integer) => number
+widen = (n) => if (n > 0) then toNumber(n) else 0.5;
+
+effect Log { mutation log: (string) => void; }
+
+tell: (boolean) => void uses Log
+tell = (loud) => Log.log(if (loud) then "LOUD" else "quiet");
+
+main: () => void uses Process
+main = () => {
+  Process.print(join(map([-2, 0, 2], sign), " ") + "\n");
+  Process.print(join(pick(true, ["a"], ["b"]), "") + join(pick(false, ["a"], ["b"]), "") + "\n");
+  Process.print(toString(widen(2)) + " " + toString(widen(0)) + "\n");
+  try {
+    tell(true);
+    tell(false);
+  } handle {
+    on Log.log do (text) => {
+      Process.print(if (text == "quiet") then "(quiet)\n" else text + "\n");
+      return resume();
+    };
+  }
+};

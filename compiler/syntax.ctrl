@@ -1,9 +1,9 @@
 pure module syntax exports {
   Name, TypeExpr, Use, TypeName, TypeFunction, TypeRecord, FieldType,
   Expr, Node, IntLit, NumLit, StrLit, BoolLit, VarRef, ResumeRef, SpreadArg, IsExpr, DecodeExpr, Construct, Perform,
-  CallExpr, FieldExpr, IndexExpr, RecordExpr, ListExpr, LambdaExpr, MatchExpr, BinaryExpr,
+  CallExpr, FieldExpr, IndexExpr, RecordExpr, ListExpr, LambdaExpr, MatchExpr, BinaryExpr, ChooseExpr,
   UnaryExpr, FieldValue, Item, Body, ExprBody, BlockBody, Block, Arm,
-  Stmt, LetStmt, ReturnStmt, IfStmt, ExprStmt, TryStmt, Else, NoElse, ElseIf, ElseBlock, Clause,
+  Stmt, LetStmt, ReturnStmt, IfStmt, ExprStmt, WhileStmt, ForStmt, TryStmt, Else, NoElse, ElseIf, ElseBlock, Clause,
   Pattern, PatternKind, PWild, PName, PCase, PNil, PCons,
   Decl, TypeDecl, EffectDecl, ValueDecl, TypeBody, Cases, Alias, Refined, CaseDecl, Operation,
   Import, Module
@@ -40,6 +40,7 @@ type Node = IntLit(string)
   | LambdaExpr(List<string>, Body)
   | MatchExpr(Expr, List<Arm>)
   | BinaryExpr(string, Expr, Expr)
+  | ChooseExpr(Expr, Expr, Expr)
   | UnaryExpr(string, Expr);
 type FieldValue = FieldValue(integer, string, Expr);
 type Item = Item(boolean, Expr);
@@ -51,6 +52,8 @@ type Stmt = LetStmt(integer, string, Expr, boolean)
   | ReturnStmt(integer, Option<Expr>)
   | IfStmt(integer, Expr, Block, Else)
   | ExprStmt(integer, Expr)
+  | WhileStmt(integer, Expr, Block)
+  | ForStmt(integer, string, Expr, Block)
   | TryStmt(integer, Block, List<Clause>, integer);
 type Else = NoElse | ElseIf(Stmt) | ElseBlock(Block);
 // the last Expr is a lambda
