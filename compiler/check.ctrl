@@ -5,10 +5,10 @@ shell module check exports { checkProgram, Pair, Program, Definition, FunctionDe
 import { sortedNames, union, without, shortName, plural, number } from module util;
 import { Type, Effects, Field, Argument } from module shapes;
 import {
-  Types, integerType, numberType, booleanType, stringType, voidType, neverType, listOf, noEffects, onlyPassed, onlyHeld, onlyMeta, freshVar, anyVar, prune, typeName, isNever, isNamed, allEffects, absorb, unify, substitute, onceOf, isOnce, isArrow, unonce, show, numericNames, addableNames, comparableNames, keyNames
+  Types, integerType, numberType, booleanType, stringType, voidType, neverType, listOf, noEffects, onlyPassed, onlyHeld, onlyMeta, freshVar, anyVar, prune, typeName, isNever, isNamed, allEffects, absorb, unify, substitute, onceOf, restItem, isOnce, isArrow, unonce, show, numericNames, addableNames, comparableNames, keyNames
 } from module types;
 import {
-  Name, Expr, Node, IntLit, NumLit, StrLit, BoolLit, VarRef, ResumeRef, Construct, Perform,
+  Name, Expr, Node, IntLit, NumLit, StrLit, BoolLit, VarRef, ResumeRef, SpreadArg, Construct, Perform,
   CallExpr, FieldExpr, IndexExpr, RecordExpr, ListExpr, LambdaExpr, MatchExpr, BinaryExpr,
   UnaryExpr, FieldValue, Item, Body, Block, Arm, Stmt, Else, Clause, Pattern, PatternKind, Module
 } from module syntax;
@@ -309,9 +309,10 @@ defineBody = (context, info, value, params, result, effects) => match value {
         Abort.abort(context.path, line, "the type line has " + number(length(params)) + " parameters");
       }
       inside = { ...context, frames: [Fixed(allEffects(effects))], result: result };
-      bound = bindAll(inside, line, names, params, 0);
+      written = restBound(context, line, names, params, 0);
+      bound = bindAll(inside, line, written.names, written.params, 0);
       body = functionBody(bound, code, result);
-      return FunctionDefinition(names, passedOf(effects), body);
+      return FunctionDefinition(written.names, passedOf(effects), body);
     }
     IntLit(_) then Abort.abort(context.path, line, "not a function")
     NumLit(_) then Abort.abort(context.path, line, "not a function")
@@ -319,6 +320,7 @@ defineBody = (context, info, value, params, result, effects) => match value {
     BoolLit(_) then Abort.abort(context.path, line, "not a function")
     VarRef(_) then Abort.abort(context.path, line, "not a function")
     ResumeRef then Abort.abort(context.path, line, "not a function")
+    SpreadArg(_) then Abort.abort(context.path, line, "not a function")
     Construct(_, _) then Abort.abort(context.path, line, "not a function")
     Perform(_, _, _) then Abort.abort(context.path, line, "not a function")
     CallExpr(_, _) then Abort.abort(context.path, line, "not a function")
@@ -578,6 +580,7 @@ statementValue = (context, value) => match value {
     BoolLit(_) then expression(context, value, None)
     VarRef(_) then expression(context, value, None)
     ResumeRef then expression(context, value, None)
+    SpreadArg(_) then expression(context, value, None)
     Construct(_, _) then expression(context, value, None)
     Perform(_, _, _) then expression(context, value, None)
     CallExpr(_, _) then expression(context, value, None)
@@ -725,6 +728,7 @@ checkClause = (context, info, result, used) => match info.value {
     BoolLit(_) then Abort.abort(context.path, line, "not a clause")
     VarRef(_) then Abort.abort(context.path, line, "not a clause")
     ResumeRef then Abort.abort(context.path, line, "not a clause")
+    SpreadArg(_) then Abort.abort(context.path, line, "not a clause")
     Construct(_, _) then Abort.abort(context.path, line, "not a clause")
     Perform(_, _, _) then Abort.abort(context.path, line, "not a clause")
     CallExpr(_, _) then Abort.abort(context.path, line, "not a clause")
@@ -1381,6 +1385,7 @@ dispatch = (context, line, node, expected) => match node {
   BoolLit(value) then adapted(context, made(line, booleanType, TBool(value)), expected)
   VarRef(name) then adapted(context, variableRef(context, line, name), expected)
   ResumeRef then storedResume(context, line)
+  SpreadArg(_) then Abort.abort(context.path, line, "... here is only for a variadic function")
   Construct(name, args) then adapted(context, construction(context, line, name, args, expected), expected)
   Perform(effectName, opName, args) then adapted(context, performance(context, line, effectName, opName, args), expected)
   CallExpr(function, args) then adapted(context, call(context, line, function, args, expected), expected)
@@ -1506,6 +1511,7 @@ call: (Context, integer, Expr, List<Expr>, Option<Type>) => Checked uses {Types,
 call = (context, line, function, args, expected) => match function {
   Expr(_, node) then match node {
     ResumeRef then resumeCall(context, line, args)
+    SpreadArg(_) then valueCall(context, line, function, "this", args)
     VarRef(name) then namedCall(context, line, function, name, args, expected)
     IntLit(_) then valueCall(context, line, function, "this", args)
     NumLit(_) then valueCall(context, line, function, "this", args)
@@ -1557,9 +1563,91 @@ notCallable = (context, line, name, unknown) => {
 
 applyCall: (Context, integer, Checked, string, List<Expr>, List<Type>, Type, Effects) => Checked uses {Types, Abort, Store}
 applyCall = (context, line, target, name, args, params, result, effects) => {
-  trees = arguments(context, line, describe(name), args, params);
+  given = gathered(context, line, describe(name), args, params);
+  trees = arguments(context, line, describe(name), given.args, given.params);
   require(context, line, allEffects(effects));
   return made(line, result, callNode(target.tree, trees, passedOf(effects), effects));
+};
+
+// the arguments past a variadic function's fixed ones are made into a list
+type Packed: { args: List<Expr>, params: List<Type> };
+
+gathered: (Context, integer, string, List<Expr>, List<Type>) => Packed uses {Types, Abort}
+gathered = (context, line, name, args, params) => {
+  if (length(params) == 0) { return { args: args, params: params }; }
+  fixed = length(params) - 1;
+  return match restItem(params[fixed]) {
+    None then { args: args, params: params }
+    Some(item) then packed(context, line, name, args, params, fixed, item)
+  };
+};
+
+packed: (Context, integer, string, List<Expr>, List<Type>, integer, Type) => Packed uses Abort
+packed = (context, line, name, args, params, fixed, item) => {
+  if (length(args) < fixed) {
+    Abort.abort(context.path, line, name + " takes at least " + number(fixed) + " argument" + plural(fixed));
+  }
+  list = Expr(line, ListExpr(restItems(args, fixed, [])));
+  return { args: [...leading(args, fixed, []), list],
+    params: [...leading(params, fixed, []), listOf(item)] };
+};
+
+leading<T>: (List<T>, integer, List<T>) => List<T>
+leading = (items, count, done) => {
+  if (length(done) >= count) { return done; }
+  return leading(items, count, [...done, items[length(done)]]);
+};
+
+restItems: (List<Expr>, integer, List<Item>) => List<Item>
+restItems = (args, at, done) => {
+  if (at >= length(args)) { return done; }
+  return restItems(args, at + 1, [...done, restArgument(args[at])]);
+};
+
+restArgument: (Expr) => Item
+restArgument = (arg) => match arg {
+  Expr(_, node) then match node {
+    SpreadArg(list) then Item(true, list)
+    IntLit(_) then Item(false, arg)
+    NumLit(_) then Item(false, arg)
+    StrLit(_) then Item(false, arg)
+    BoolLit(_) then Item(false, arg)
+    VarRef(_) then Item(false, arg)
+    ResumeRef then Item(false, arg)
+    Construct(_, _) then Item(false, arg)
+    Perform(_, _, _) then Item(false, arg)
+    CallExpr(_, _) then Item(false, arg)
+    FieldExpr(_, _) then Item(false, arg)
+    IndexExpr(_, _) then Item(false, arg)
+    RecordExpr(_, _) then Item(false, arg)
+    ListExpr(_) then Item(false, arg)
+    MatchExpr(_, _) then Item(false, arg)
+    LambdaExpr(_, _) then Item(false, arg)
+    BinaryExpr(_, _, _) then Item(false, arg)
+    UnaryExpr(_, _) then Item(false, arg)
+  }
+};
+
+// the parameters of a definition: `...` marks the variadic one, which holds a
+// list inside the function
+type Bound: { names: List<string>, params: List<Type> };
+
+restBound: (Context, integer, List<string>, List<Type>, integer) => Bound uses {Types, Abort}
+restBound = (context, line, names, params, at) => {
+  if (at >= length(names)) { return { names: [], params: [] }; }
+  rest = restBound(context, line, names, params, at + 1);
+  dotted = length(names[at]) > 3 && slice(names[at], 0, 3) == "...";
+  return match restItem(params[at]) {
+    None then {
+      if (dotted) { Abort.abort(context.path, line, "... goes with a type written with ..."); }
+      return { names: [names[at], ...rest.names], params: [params[at], ...rest.params] };
+    }
+    Some(item) then {
+      if (!dotted) { Abort.abort(context.path, line, "write ..." + names[at] + " to collect the values"); }
+      return { names: [slice(names[at], 3, length(names[at])), ...rest.names],
+        params: [listOf(item), ...rest.params] };
+    }
+  };
 };
 
 describe: (string) => string
@@ -2209,13 +2297,14 @@ lambda = (context, line, names, code, expected) => {
   result = lambdaResult(wanted);
   frame = Store.openFrame();
   inside = { ...context, frames: [...context.frames, Open(frame)], depth: context.depth + 1 };
-  bound = bindAll(inside, line, names, params, 0);
+  written = restBound(context, line, names, params, 0);
+  bound = bindAll(inside, line, written.names, written.params, 0);
   body = functionBody(bound, code, result);
   performed = Store.performed(frame);
   found = lambdaType(context, line, wanted, params, result, keys(performed));
   passed = passedInType(found);
   captured(context, performed, keys(performed), passed);
-  return made(line, found, TLambda(names, body, passed));
+  return made(line, found, TLambda(written.names, body, passed));
 };
 
 checkArity: (Context, integer, List<string>, Option<FunctionShape>) => void uses Abort
@@ -2373,6 +2462,7 @@ unary = (context, line, operator, operand) => {
       BoolLit(_) then negation(context, line, operand)
       VarRef(_) then negation(context, line, operand)
       ResumeRef then negation(context, line, operand)
+      SpreadArg(_) then negation(context, line, operand)
       Construct(_, _) then negation(context, line, operand)
       Perform(_, _, _) then negation(context, line, operand)
       CallExpr(_, _) then negation(context, line, operand)

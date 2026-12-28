@@ -1,0 +1,30 @@
+shell module main exports { main };
+
+// any number of arguments, spreading, and a lambda written without brackets
+
+import { Process } from module system;
+
+main: () => void uses Process
+main = () => {
+  scores = [3, 5, 8];
+  Process.print(toString(total(1, 2) + total() + total(...scores)) + "\n");
+  Process.print(toString(total(1, ...scores, 4)) + "\n");
+  Process.print(labelled("n") + labelled("n", "a", "b") + "\n");
+  kept = total;
+  Process.print(toString(kept(2, 2)) + "\n");
+  Process.print(toString(count(1, 2, 3) + count("a")) + "\n");
+  doubled = map(scores, x => x * 2);
+  Process.print(toString(total(...doubled)) + "\n");
+  Process.print(toString(total(...map(scores, x => {
+    return x + 1;
+  }))) + "\n");
+};
+
+total: (...integer) => integer
+total = (...values) => sum(values);
+
+labelled: (string, ...string) => string
+labelled = (label, ...rest) => label + ":" + join(rest, ",") + ";";
+
+count<T>: (...T) => integer
+count = (...items) => length(items);

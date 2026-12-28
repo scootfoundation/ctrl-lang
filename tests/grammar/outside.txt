@@ -1,8 +1,6 @@
 # Examples in docs/reference.md that use something outside the subset.
 # Each line is the token where parsing must stop, then the example's first line.
 
-# Variadic parameters
-... pure module totals exports { total, main };
 
 
 # where, is, decode

@@ -49,7 +49,7 @@ shell module main exports { main };
 import { Process } from module system;
 
 double: (integer) => integer
-double = (n) => n * 2;
+double = n => n * 2;
 
 sumTo: (integer, integer) => integer
 sumTo = (n, total) => {
@@ -75,7 +75,30 @@ main = () => {
 14
 ```
 
-`x |> f(a)` means `f(x, a)`.
+`x |> f(a)` means `f(x, a)`. A function of one argument can be written `x => x * 2`.
+
+## Any number of arguments
+
+`...` before the last parameter's type accepts any number of values, which arrive as a list. `...` also spreads a list into such a function.
+
+```typescript
+shell module main exports { main };
+
+import { Process } from module system;
+
+total: (...integer) => integer
+total = (...values) => sum(values);
+
+main: () => void uses Process
+main = () => {
+  scores = [3, 5, 8];
+  Process.print(toString(total(1, 2) + total() + total(...scores)) + "\n");
+};
+```
+
+```text
+19
+```
 
 ## Records and unions
 

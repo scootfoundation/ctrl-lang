@@ -53,7 +53,8 @@ Constant     = lowerName "=" Expression ";" ;
 ```ebnf
 Type         = [ "once" ] ( FunctionType | PlainType ) ;
 FunctionType = Parameters "=>" PlainType [ "uses" EffectSet ] ;
-Parameters   = "(" [ Type { "," Type } ] ")" | NamedType ;
+Parameters   = "(" [ ParamType { "," ParamType } ] ")" | NamedType ;
+ParamType    = [ "..." ] Type ;
 PlainType    = NamedType | RecordType | "(" [ "once" ] FunctionType ")" ;
 NamedType    = "number" | "integer" | "boolean" | "string" | "void" | "never"
              | upperName [ "<" Type { "," Type } ">" ] ;
@@ -84,7 +85,9 @@ A `Try` can only be the last thing in a function's body. Its result, from the bl
 
 ```ebnf
 Expression   = Lambda | Match | Pipe ;
-Lambda       = "(" [ lowerName { "," lowerName } ] ")" "=>" ( FunctionBody | Expression ) ;
+Lambda       = LambdaParams "=>" ( FunctionBody | Expression ) ;
+LambdaParams = lowerName | "(" [ ParamName { "," ParamName } ] ")" ;
+ParamName    = [ "..." ] lowerName ;
 Match        = "match" Pipe "{" Arm { Arm } "}" ;
 Arm          = ArmPattern "then" ( Block | Expression ) ;
 
@@ -102,7 +105,8 @@ Postfix      = Primary { "." lowerName | Arguments | indexOpen Expression "]" } 
 Primary      = integerLiteral | numberLiteral | stringLiteral | "true" | "false"
              | lowerName | "resume" | Perform | Record | List | "(" Expression ")" ;
 Perform      = upperName "." lowerName Arguments ;
-Arguments    = "(" [ Expression { "," Expression } ] ")" ;
+Arguments    = "(" [ Argument { "," Argument } ] ")" ;
+Argument     = [ "..." ] Expression ;
 
 Record       = "{" [ "..." Expression "," ] Field { "," Field } "}" ;
 Field        = lowerName ":" Expression ;
@@ -152,7 +156,7 @@ A parser reading left to right needs more than the next token in three places:
 
 ## Outside the subset
 
-These fail to parse: `using`, `where`, `is`, `decode<T>(...)`, `trusted`, `onRelease`, `Integer<a, b>`, variadic `...`, string templates, `check`, `model module`, type parameters on effects and operations, and definitions with no body.
+These fail to parse: `using`, `where`, `is`, `decode<T>(...)`, `trusted`, `onRelease`, `Integer<a, b>`, string templates, `check`, `model module`, type parameters on effects and operations, and definitions with no body.
 
 These parse, and the checker has to reject them: `Reply`, `Ack`, `Decoded`, `Pointer` and `Reference`; a `query` or `mutation` clause with a path that neither calls nor stores `resume`; and an imported or exported name that does not exist.
 
