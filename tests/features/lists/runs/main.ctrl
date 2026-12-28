@@ -1,0 +1,44 @@
+shell module main exports { main };
+
+// `map`, `filter` and `fold` read a list a run at a time. Lists put together in
+// different ways keep their items in runs of different lengths, and each of
+// them still sees every item once, in order.
+
+import { length, map, filter, fold } from pure module standard/list;
+import { toString } from pure module standard/number;
+import { Process } from shell module standard/system;
+
+range: (integer, integer, List<integer>) => List<integer>
+range = (start, end, done) => {
+  if (start >= end) { return done; }
+  return range(start + 1, end, [...done, start]);
+};
+
+// runs of many lengths, joined end to end
+uneven: (integer, List<integer>) => List<integer>
+uneven = (size, done) => {
+  if (size > 45) { return done; }
+  return uneven(size + 1, [...done, ...range(0, size, [])]);
+};
+
+// changes with each item and with the order of the items
+mix: (List<integer>) => integer
+mix = (list) => fold(list, 0, (sofar, n) => (sofar * 31 + n) % 1000003);
+
+report: (List<integer>) => string
+report = (list) => toString(length(list)) + " " + toString(mix(list)) + " "
+  + toString(mix(map(list, (n) => n * 3))) + " "
+  + toString(mix(filter(list, (n) => n % 7 == 0))) + " "
+  + toString(length(filter(list, (n) => n > 40))) + "\n";
+
+main: () => void uses Process
+main = () => {
+  list = uneven(0, []);
+  Process.print(report(list));
+  Process.print(report([...list, ...list]));
+  Process.print(report([]));
+  Process.print(report([5]));
+  Process.print(report(range(0, 33, [])));
+  seen = map(range(0, 40, []), (n) => { Process.print(toString(n) + " "); return n; });
+  Process.print("\n" + report(seen));
+};
