@@ -7,7 +7,7 @@ shell module types exports {
   substitute, show, numericNames, addableNames, comparableNames, keyNames, withTypes
 };
 
-// Types, effect sets and unification, as in bootstrap/typesys.py.
+// Types, effect sets and unification.
 
 import { union, without, shortName, sortedNames, within, both } from module util;
 

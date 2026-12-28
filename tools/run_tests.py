@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Compile and run the programs under tests/features/. See tests/README.md.
 
-Usage: python3 tools/run_tests.py [--ctrl] [name ...]    a name is part of feature/test
+Usage: python3 tools/run_tests.py [name ...]    a name is part of feature/test
 
-With --ctrl the programs are compiled by the compiler written in ctrl.
+With no names it also checks that the compiler rebuilds itself identically.
 """
 import os
 import re
@@ -16,7 +16,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 FEATURES = ROOT / "tests/features"
-COMPILER = ROOT / "bootstrap/ctrlc.py"
+COMPILER = ROOT / "build/ctrlc"
+LIBRARY = ROOT / "library"
 RUNTIME = ROOT / "runtime/ctrl_runtime.c"
 CLANG = ["clang", "-O1", "-Wno-override-module"]
 
@@ -30,14 +31,15 @@ def marked_lines(test):
     }
 
 
-def run_test(test, runtime, scratch, compiler):
+def run_test(test, runtime, scratch):
     """None if the test passes, or what went wrong."""
     name = f"{test.parent.name}-{test.name}"
     llvm = scratch / f"{name}.ll"
-    command = [compiler, "build", ROOT / "library", test, llvm] if compiler else [sys.executable, COMPILER, test, "-o", llvm]
-    compiled = subprocess.run(command, capture_output=True, text=True, timeout=60)
-    # the ctrl compiler has no way to write to stderr, so its errors are on stdout
-    errors = compiled.stdout if compiler else compiled.stderr
+    compiled = subprocess.run(
+        [COMPILER, "build", LIBRARY, test, llvm], capture_output=True, text=True, timeout=60
+    )
+    # ctrl has no way to write to standard error, so compile errors are on standard output
+    errors = compiled.stdout
     expected = test / "expected.txt"
     if not expected.exists():
         found = re.match(r"(.*?):(\d+): ", errors)
@@ -72,8 +74,18 @@ def run_test(test, runtime, scratch, compiler):
     return None
 
 
+def rebuilds_itself(runtime, scratch):
+    """Does the compiler, compiled by itself, give the same IR again?"""
+    first, second, again = scratch / "first.ll", scratch / "second.ll", scratch / "ctrlc"
+    subprocess.run([COMPILER, "build", LIBRARY, ROOT / "compiler", first], check=True)
+    subprocess.run([*CLANG, first, runtime, "-o", again, "-lm", "-lpthread"], check=True)
+    subprocess.run([again, "build", LIBRARY, ROOT / "compiler", second], check=True)
+    return first.read_bytes() == second.read_bytes()
+
+
 def main():
-    wanted = [argument for argument in sys.argv[1:] if argument != "--ctrl"]
+    wanted = sys.argv[1:]
+    subprocess.run([ROOT / "ctrl", "--build"], check=True)
     tests = [
         test
         for test in sorted(FEATURES.glob("*/*"))
@@ -83,17 +95,16 @@ def main():
         scratch = Path(folder)
         runtime = scratch / "runtime.o"
         subprocess.run([*CLANG, "-c", RUNTIME, "-o", runtime], check=True)
-        compiler = None
-        if "--ctrl" in sys.argv:
-            compiler = scratch / "ctrlc"
-            subprocess.run([ROOT / "ctrl", ROOT / "compiler", compiler], check=True)
         with ThreadPoolExecutor(os.cpu_count()) as pool:
-            results = list(pool.map(lambda test: run_test(test, runtime, scratch, compiler), tests))
+            results = list(pool.map(lambda test: run_test(test, runtime, scratch), tests))
+        fixed = bool(wanted) or rebuilds_itself(runtime, scratch)
     failures = [(test, result) for test, result in zip(tests, results) if result]
     for test, result in failures:
         print(f"{test.parent.name}/{test.name}: {result}")
     print(f"{len(tests) - len(failures)} of {len(tests)} tests passed")
-    return 1 if failures or not tests else 0
+    if not fixed:
+        print("the compiler does not rebuild itself identically")
+    return 1 if failures or not tests or not fixed else 0
 
 
 if __name__ == "__main__":

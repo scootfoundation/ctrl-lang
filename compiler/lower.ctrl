@@ -1,7 +1,6 @@
 shell module lower exports { lower };
 
-// LLVM IR, as text, from a checked program, as in bootstrap/lower.py. The two
-// must give the same text for the same program.
+// LLVM IR, as text, from a checked program.
 //
 // Every value is an i64. Functions use `tailcc`, so a call in tail position is a
 // guaranteed tail call. A function value points to a block holding its code and

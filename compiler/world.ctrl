@@ -4,7 +4,7 @@ shell module world exports {
   kindsOf
 };
 
-// Module-level names, as in bootstrap/declarations.py.
+// Module-level names and written types.
 
 import { union, sortedNames, plural, number } from module util;
 import {

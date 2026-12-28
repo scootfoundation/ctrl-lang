@@ -1,7 +1,6 @@
 shell module load exports { load };
 
-// Finding, parsing and ordering the modules of a program, as in
-// bootstrap/modules.py. Module `a/b` is the file `a/b.ctrl` under the source
+// Finding, parsing and ordering the modules of a program. Module `a/b` is the file `a/b.ctrl` under the source
 // folder. The built-in modules are in the compiler's library folder.
 
 import { Files } from module system;
