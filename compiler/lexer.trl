@@ -4,18 +4,21 @@ pure module lexer exports Token, tokenize, isDigit;
 
 import Problem, Result from pure module errors;
 import length, contains from pure module standard/list;
-import byteAt, slice from pure module standard/string;
+import byteAt, slice, split, join from pure module standard/string;
 
 effect Fail { final fail: (integer, string) => never; }
 
 // kind is "number", "integer", "string", "lower", "upper", "word", "symbol",
-// "index" or "end"
+// "index" or "end", and in an html block "tag", "attribute" or "text"
 type Token: { kind: string, text: string, line: integer };
 
-// `holes` has one entry for each template `${` being read, the innermost first:
-// the number of `{` open inside it
+// A value inside a template or an html block: the number of `{` open inside it,
+// and what to go back to when it closes, "template", "content" or "tag".
+type Hole: { open: integer, back: string };
+
+// `holes` has one entry for each value being read, the innermost first
 type Scan: {
-  at: integer, line: integer, touching: boolean, holes: List<integer>, tokens: List<Token>
+  at: integer, line: integer, touching: boolean, holes: List<Hole>, tokens: List<Token>
 };
 
 tokenize: (string) => Result<List<Token>>
@@ -66,9 +69,11 @@ scanTemplate = (source, state) => {
   after = added(state, "string", text, end);
   moved = { ...after, line: after.line + newlines(source, state.at, end) };
   if (byteAt(source, end) == 96) { return push(source, moved, "word", "`", end + 1); }
-  opened = { ...moved, holes: [0, ...moved.holes] };
-  return push(source, opened, "word", "${", end + 2);
+  return push(source, within(moved, "template"), "word", "${", end + 2);
 };
+
+within: (Scan, string) => Scan
+within = (state, back) => { ...state, holes: [{ open: 0, back: back }, ...state.holes] };
 
 endOfText: (string, integer, integer) => integer uses Fail
 endOfText = (source, at, line) => {
@@ -159,7 +164,11 @@ scanSymbol = (source, state) => {
     return push(source, state, "symbol", two, state.at + 2);
   }
   one = slice(source, state.at, state.at + 1);
-  if (one == "`") { return scanTemplate(source, added(state, "word", one, state.at + 1)); }
+  if (one == "`") {
+    opened = added(state, "word", one, state.at + 1);
+    if (state.touching && followsHtml(state.tokens)) { return scanContent(source, opened); }
+    return scanTemplate(source, opened);
+  }
   if (one == "{" || one == "}") { return scanBrace(source, state, one); }
   singles = ["(", ")", "[", "]", "<", ">", ",", ";", ":", ".", "=", "|", "+", "-",
     "*", "/", "%", "!", "_"];
@@ -176,13 +185,133 @@ scanBrace = (source, state, one) => match state.holes {
   [] then push(source, state, "symbol", one, state.at + 1)
   [open, ...outer] then {
     if (one == "{") {
-      return push(source, { ...state, holes: [open + 1, ...outer] }, "symbol", one, state.at + 1);
+      deeper = { ...open, open: open.open + 1 };
+      return push(source, { ...state, holes: [deeper, ...outer] }, "symbol", one, state.at + 1);
     }
-    if (open > 0) {
-      return push(source, { ...state, holes: [open - 1, ...outer] }, "symbol", one, state.at + 1);
+    if (open.open > 0) {
+      shallower = { ...open, open: open.open - 1 };
+      return push(source, { ...state, holes: [shallower, ...outer] }, "symbol", one, state.at + 1);
     }
-    return scanTemplate(source, added({ ...state, holes: outer }, "symbol", one, state.at + 1));
+    closed = added({ ...state, holes: outer }, "symbol", one, state.at + 1);
+    if (open.back == "content") { return scanContent(source, closed); }
+    if (open.back == "tag") { return scanTag(source, closed); }
+    return scanTemplate(source, closed);
   }
+};
+
+// ---- html blocks
+//
+// html`<p class="note">Hello ${name}</p>` has markup in place of text. Between
+// tags, words are kept as they are read; inside one, names, `=` and values.
+
+followsHtml: (List<Token>) => boolean
+followsHtml = (tokens) => {
+  if (length(tokens) == 0) { return false; }
+  previous = tokens[length(tokens) - 1];
+  return previous.kind == "lower" && previous.text == "html";
+};
+
+// between tags, from state.at up to the next tag, value or the closing backtick
+scanContent: (string, Scan) => List<Token> uses Fail
+scanContent = (source, state) => {
+  end = endOfWords(source, state.at, state.line);
+  written = tidied(slice(source, state.at, end));
+  text = unescapeMarkup(written, 0, state.line, "");
+  after = if (text == "") then { ...state, at: end } else added(state, "text", text, end);
+  moved = { ...after, line: state.line + newlines(source, state.at, end) };
+  c = byteAt(source, end);
+  if (c == 96) { return push(source, moved, "word", "`", end + 1); }
+  if (c == 36) { return push(source, within(moved, "content"), "word", "${", end + 2); }
+  if (c == 123) { return push(source, within(moved, "content"), "symbol", "{", end + 1); }
+  if (byteOr(source, end + 1) == 47) {
+    slash = added(moved, "symbol", "</", end + 2);
+    named = scanTagName(source, slash);
+    if (byteOr(source, named.at) != 62) { return Fail.fail(named.line, "a closing tag is written </name>"); }
+    return scanContent(source, added(named, "symbol", ">", named.at + 1));
+  }
+  return scanTag(source, scanTagName(source, added(moved, "symbol", "<", end + 1)));
+};
+
+endOfWords: (string, integer, integer) => integer uses Fail
+endOfWords = (source, at, line) => {
+  if (at >= length(source)) { return Fail.fail(line, "this html block is not closed"); }
+  c = byteAt(source, at);
+  if (c == 96 || c == 60 || c == 123 || c == 36 && byteOr(source, at + 1) == 123) { return at; }
+  if (c == 92) { return endOfWords(source, at + 2, line); }
+  return endOfWords(source, at + 1, line);
+};
+
+scanTagName: (string, Scan) => Scan uses Fail
+scanTagName = (source, state) => {
+  if (!isLower(byteOr(source, state.at))) { return Fail.fail(state.line, "a tag name starts with a small letter"); }
+  end = endOfName(source, state.at);
+  return added(state, "tag", slice(source, state.at, end), end);
+};
+
+// inside a tag, after its name
+scanTag: (string, Scan) => List<Token> uses Fail
+scanTag = (source, state) => {
+  c = byteOr(source, state.at);
+  if (c == 10) { return scanTag(source, { ...state, at: state.at + 1, line: state.line + 1 }); }
+  if (c == 32 || c == 9 || c == 13) { return scanTag(source, { ...state, at: state.at + 1 }); }
+  if (isLower(c)) {
+    end = endOfName(source, state.at);
+    return scanTag(source, added(state, "attribute", slice(source, state.at, end), end));
+  }
+  if (c == 61) { return scanTag(source, added(state, "symbol", "=", state.at + 1)); }
+  if (c == 34) {
+    close = closingQuote(source, state.at + 1, state.line);
+    text = unescape(source, state.at + 1, close, state.line, false, "");
+    return scanTag(source, added(state, "string", text, close + 1));
+  }
+  if (c == 123) { return push(source, within(state, "tag"), "symbol", "{", state.at + 1); }
+  if (c == 62) { return scanContent(source, added(state, "symbol", ">", state.at + 1)); }
+  if (c == 47 && byteOr(source, state.at + 1) == 62) {
+    return scanContent(source, added(state, "symbol", "/>", state.at + 2));
+  }
+  return Fail.fail(state.line, "a tag holds attributes and ends in > or />");
+};
+
+// Words as they show: the spaces around a line break go, with the break, and
+// lines that are left are joined by one space.
+tidied: (string) => string
+tidied = (written) => {
+  lines = split(written, "\n");
+  if (length(lines) == 1) { return written; }
+  return join(keptLines(lines, 0, []), " ");
+};
+
+keptLines: (List<string>, integer, List<string>) => List<string>
+keptLines = (lines, at, done) => {
+  if (at >= length(lines)) { return done; }
+  left = if (at == 0) then lines[at] else trimStart(lines[at], 0);
+  line = if (at == length(lines) - 1) then left else trimEnd(left, length(left));
+  return keptLines(lines, at + 1, if (line == "") then done else [...done, line]);
+};
+
+trimStart: (string, integer) => string
+trimStart = (line, at) => {
+  if (at < length(line) && isBlank(byteAt(line, at))) { return trimStart(line, at + 1); }
+  return slice(line, at, length(line));
+};
+
+trimEnd: (string, integer) => string
+trimEnd = (line, end) => {
+  if (end > 0 && isBlank(byteAt(line, end - 1))) { return trimEnd(line, end - 1); }
+  return slice(line, 0, end);
+};
+
+isBlank: (integer) => boolean
+isBlank = (c) => c == 32 || c == 9 || c == 13;
+
+// a `\` before one of the characters that mean something stands for it
+unescapeMarkup: (string, integer, integer, string) => string uses Fail
+unescapeMarkup = (text, at, line, done) => {
+  if (at >= length(text)) { return done; }
+  if (byteAt(text, at) != 92) { return unescapeMarkup(text, at + 1, line, done + slice(text, at, at + 1)); }
+  after = slice(text, at + 1, at + 2);
+  meant = if (after == "<" || after == "{" || after == "}") then after else escaped(after, line, true);
+  return unescapeMarkup(text, at + 2, line, done + meant);
 };
 
 // `[` touching a name, `)` or `]` reads an element

@@ -1,0 +1,6 @@
+shell module main exports main;
+
+main: () => void
+main = () => {
+  page = html`<p></p>`; // error: html is not imported
+};

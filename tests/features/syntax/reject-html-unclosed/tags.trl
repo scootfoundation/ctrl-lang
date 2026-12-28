@@ -1,0 +1,30 @@
+pure module tags exports html, p, div, br, text, class, hidden, typeAttribute;
+
+// A vocabulary of the test's own: a block writes out the calls it stands for.
+
+import join from pure module standard/string;
+
+html: (string) => string
+html = (page) => page;
+
+p: (List<string>, List<string>) => string
+p = (attributes, children) => "p(" + join(attributes, ",") + "; " + join(children, "|") + ")";
+
+div: (List<string>, List<string>) => string
+div = (attributes, children) => "div(" + join(attributes, ",") + "; " + join(children, "|") + ")";
+
+// takes attributes only, so it is written <br />
+br: (List<string>) => string
+br = (attributes) => "br(" + join(attributes, ",") + ")";
+
+text: (string) => string
+text = (words) => "'" + words + "'";
+
+class: (string) => string
+class = (names) => "class=" + names;
+
+hidden: (boolean) => string
+hidden = (isOn) => if (isOn) then "hidden" else "shown";
+
+typeAttribute: (string) => string
+typeAttribute = (name) => "type=" + name;

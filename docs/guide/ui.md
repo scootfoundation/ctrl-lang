@@ -89,13 +89,13 @@ Found(asked, reply) then if (asked != state.waiting) then ... // an old reply
 
 ## Elements and attributes
 
-There is a function for each element, so a misspelled tag does not compile. Each takes its attributes and then its children: `main`, `section`, `header`, `footer`, `nav`, `div`, `p`, `h1`, `h2`, `h3`, `ul`, `ol`, `li`, `span`, `button` and `link` (an `a` element). `input` takes only attributes. `text(words)` shows words, escaped.
+There is a function for each element, so a misspelled tag does not compile. Each takes its attributes and then its children: `main`, `section`, `header`, `footer`, `nav`, `div`, `p`, `h1`, `h2`, `h3`, `ul`, `ol`, `li`, `span`, `button` and `a`. `input` takes only attributes. `text(words)` shows words, escaped.
 
 | Attribute | What it does |
 | --- | --- |
 | `class(names)`, `id(name)` | For styles and links |
 | `placeholder(words)`, `value(words)` | What an input shows |
-| `inputType(name)` | The `type` of an input |
+| `typeAttribute(name)` | The `type` of an input |
 | `disabled(isOn)`, `checked(isOn)` | On when given `true` |
 | `href(address)` | Left out unless the address is on this site, or starts `http:`, `https:` or `mailto:` |
 | `onClick(message)` | Sends the message when clicked |

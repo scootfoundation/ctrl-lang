@@ -2,7 +2,7 @@ shell module world exports
   standardHome,
   Abort, World, Scope, TypeInfo, CaseInfo, CaseRef, EffectInfo, OperationInfo, ValueInfo,
   emptyWorld, declare, scopeOf, valueInfo, casesOf, caseInfo, effectInfo, lineOfExpr, isLambda,
-  kindsOf, resolveWritten, isNative, isHideable, Names;
+  kindsOf, resolveWritten, isNative, isHideable, exportedName, Names;
 
 // Module-level names and written types.
 
@@ -13,7 +13,7 @@ import
 import
   Name, TypeExpr, Use, FieldType, Expr, Decl, TypeBody, CaseDecl, Operation, Import, Module, Node from pure module syntax;
 import length, contains, map, filter, fold, all from pure module standard/list;
-import startsWith, join from pure module standard/string;
+import startsWith, endsWith, join, slice, length from pure module standard/string;
 import emptyMap, get, keys, set from pure module standard/map;
 
 // a compile error: file, line, message
@@ -637,6 +637,8 @@ importInto = (world, scope, one) => match one {
 importName: (World, Scope, Names, string, Name) => Scope uses Abort
 importName = (world, scope, origin, source, imported) => match imported {
   Name(line, name) then {
+    wanted = exportedName(name);
+    if (wanted != name) { return importCalled(scope, origin, source, line, name, wanted); }
     values = copyName(scope.visible.values, origin.values, name);
     types = copyName(scope.visible.types, origin.types, name);
     cases = copyCase(scope.visible.cases, origin.cases, name);
@@ -657,6 +659,16 @@ importName = (world, scope, origin, source, imported) => match imported {
     visible = { values: values, types: types, cases: brought, effects: effects };
     return { ...scope, visible: visible };
   }
+};
+
+// What an html block calls is imported under its name with `$html` after it.
+exportedName: (string) => string
+exportedName = (name) => if (endsWith(name, "$html")) then slice(name, 0, length(name) - 5) else name;
+
+importCalled: (Scope, Names, string, integer, string, string) => Scope uses Abort
+importCalled = (scope, origin, source, line, name, wanted) => match get(origin.values, wanted) {
+  Some(id) then { ...scope, visible: { ...scope.visible, values: set(scope.visible.values, name, id) } }
+  None then Abort.abort(scope.path, line, `module ${source} does not export ${wanted}, which this html block needs`)
 };
 
 present: (Map<string, string>, string) => boolean

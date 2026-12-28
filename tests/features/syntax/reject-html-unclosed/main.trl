@@ -1,0 +1,7 @@
+shell module main exports main;
+
+import html from pure module tags;
+
+main: () => void
+main = () => {
+  page = html`<p>words</p> // error: the block is never closed

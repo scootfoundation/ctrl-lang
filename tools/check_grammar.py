@@ -24,6 +24,7 @@ RESERVED = set(
 )
 TERMINALS = {
     "lowerName", "upperName", "integerLiteral", "numberLiteral", "stringLiteral", "indexOpen", "templateText",
+    "tagName", "attributeName", "markupText",
 }
 
 TOKEN = re.compile(
@@ -48,10 +49,59 @@ class SyntaxProblem(Exception):
 TEMPLATE_TEXT = re.compile(r"""(?:[^`\\$]|\\[nrt"\\`$]|\$(?!\{))*""")
 
 
+# between the tags of an html block, and inside one
+MARKUP_TEXT = re.compile(r"""(?:[^`<{\\$]|\\[nrt"\\`$<{}]|\$(?!\{))*""")
+TAG = re.compile(r"""(?P<space>\s+)|(?P<attributeName>[a-z][A-Za-z0-9]*)|(?P<stringLiteral>"(?:[^"\\\n]|\\[nrt"\\])*")
+    |(?P<symbol>/>|[={>])""", re.VERBOSE)
+CLOSING = re.compile(r"</([a-z][A-Za-z0-9]*)>")
+OPENING = re.compile(r"<([a-z][A-Za-z0-9]*)")
+
+
+def markup(source, at, line, tokens, holes, mode):
+    """Read an html block from `at`, in `mode` "content" or "tag", up to a value or its end."""
+    while True:
+        if mode == "tag":
+            found = TAG.match(source, at)
+            if not found:
+                raise SyntaxProblem("a tag holds attributes and ends in > or />", source[at:at + 1], line)
+            kind, text, at = found.lastgroup, found.group(), found.end()
+            line += text.count("\n")
+            if kind == "space":
+                continue
+            tokens.append((kind, text, line))
+            if text == "{":
+                holes.append([0, "tag"])
+                return at, line
+            if text in (">", "/>"):
+                mode = "content"
+            continue
+        words = MARKUP_TEXT.match(source, at).group()
+        if any(part.strip() for part in words.split("\n")) or (words and "\n" not in words):
+            tokens.append(("markupText", words, line))
+        line += words.count("\n")
+        at += len(words)
+        if source.startswith("`", at):
+            tokens.append(("symbol", "`", line))
+            return at + 1, line
+        for opener in ("${", "{"):
+            if source.startswith(opener, at):
+                tokens.append(("symbol", opener, line))
+                holes.append([0, "content"])
+                return at + len(opener), line
+        if closing := CLOSING.match(source, at):
+            tokens.extend([("symbol", "</", line), ("tagName", closing[1], line), ("symbol", ">", line)])
+            at = closing.end()
+        elif opening := OPENING.match(source, at):
+            tokens.extend([("symbol", "<", line), ("tagName", opening[1], line)])
+            at, mode = opening.end(), "tag"
+        else:
+            raise SyntaxProblem("this html block is not closed", "`", line)
+
+
 def tokenize(source):
     """Return (kind, text, line) triples, ending with an "end" token."""
     tokens, at, line, touching = [], 0, 1, False
-    holes = []  # for each ${ being read, the number of { open inside it
+    holes = []  # for each value being read, the number of { open inside it and what comes after it
     while at < len(source):
         found = TOKEN.match(source, at)
         if not found:
@@ -64,14 +114,22 @@ def tokenize(source):
                 kind = "indexOpen"
             tokens.append((kind, text, line))
             starts = text == "`"
+            if starts and touching and tokens[-2][:2] == ("lowerName", "html"):
+                at, line = markup(source, found.end(), line, tokens, holes, "content")
+                touching = tokens[-1][1] == "`"
+                continue
             if holes and text == "{":
-                holes[-1] += 1
+                holes[-1][0] += 1
             elif holes and text == "}":
-                starts = holes[-1] == 0
-                if starts:
-                    holes.pop()
+                if holes[-1][0] == 0:
+                    back = holes.pop()[1]
+                    if back != "template":
+                        at, line = markup(source, found.end(), line, tokens, holes, back)
+                        touching = tokens[-1][1] == "`"
+                        continue
+                    starts = True
                 else:
-                    holes[-1] -= 1
+                    holes[-1][0] -= 1
             if starts:
                 body = TEMPLATE_TEXT.match(source, found.end()).group()
                 tokens.append(("templateText", body, line))
@@ -82,7 +140,7 @@ def tokenize(source):
                     raise SyntaxProblem("this template is not closed", "`", line)
                 tokens.append(("symbol", closer, line))
                 if closer == "${":
-                    holes.append(0)
+                    holes.append([0, "template"])
                 at, touching = end + len(closer), closer == "`"
                 continue
         touching = kind != "space"

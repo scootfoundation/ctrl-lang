@@ -13,7 +13,7 @@ import
   Pattern, PatternKind, PWild, PName, PCase, PNil, PCons,
   Decl, TypeDecl, EffectDecl, ValueDecl, TypeBody, Cases, Alias, Refined, CaseDecl, Operation,
   Import, Module from pure module syntax;
-import length, contains from pure module standard/list;
+import length, contains, filter from pure module standard/list;
 
 // where the parser has got to
 effect Cursor {
@@ -42,7 +42,7 @@ parseTokens: (List<Token>) => Module uses Fail
 parseTokens = (tokens) => {
   mutable at = 0;
   try {
-    return withTasks(sourceModule(), tokens);
+    return withMarkup(withTasks(sourceModule(), tokens), tokens);
   } handle {
     on Cursor.peek do (ahead) => resume(tokens[smaller(at + ahead, length(tokens) - 1)]);
     on Cursor.advance do () => {
@@ -586,6 +586,145 @@ hasTasks = (tokens, at) => {
   return hasTasks(tokens, at + 1);
 };
 
+// ---- html blocks
+//
+// An html block is another way of writing calls. `<p class="note">Hi</p>` is
+// `p([class("note")], [text("Hi")])`, where `p`, `class` and `text` are those
+// of the module `html` was imported from. A name the block calls ends in
+// `$html`, which a program cannot write, so nothing of the program's own can
+// take its place.
+
+// the block, after its opening backtick
+markup: (integer) => Expr uses {Cursor, Fail}
+markup = (line) => {
+  if (!next("<")) { return failHere("an html block holds one element"); }
+  root = element();
+  if (!take("`")) { return failHere("an html block holds one element"); }
+  return call(line, "html", [root]);
+};
+
+call: (integer, string, List<Expr>) => Expr
+call = (line, function, args) => Expr(line, CallExpr(Expr(line, VarRef(function)), args));
+
+element: () => Expr uses {Cursor, Fail}
+element = () => {
+  line = expect("<").line;
+  tag = name("tag");
+  attributes = Expr(line, ListExpr(writtenAttributes([])));
+  if (take("/>")) { return call(line, `${tag}$html`, [attributes]); }
+  expect(">");
+  inside = Expr(line, ListExpr(children([])));
+  expect("</");
+  closingLine = current().line;
+  closing = name("tag");
+  if (closing != tag) { return Fail.fail(closingLine, `</${closing}> closes <${tag}>`); }
+  expect(">");
+  return call(line, `${tag}$html`, [attributes, inside]);
+};
+
+writtenAttributes: (List<Item>) => List<Item> uses {Cursor, Fail}
+writtenAttributes = (done) => {
+  if (current().kind != "attribute") { return done; }
+  found = Cursor.advance();
+  value = attributeValue(found.line);
+  return writtenAttributes([...done, Item(false, call(found.line, attributeFunction(found.text), [value]))]);
+};
+
+// `name="words"`, `name={value}`, or `name` alone for `true`
+attributeValue: (integer) => Expr uses {Cursor, Fail}
+attributeValue = (line) => {
+  if (!take("=")) { return Expr(line, BoolLit(true)); }
+  if (current().kind == "string") { return literal(current().line, StrLit(current().text)); }
+  expect("{");
+  value = expression();
+  expect("}");
+  return value;
+};
+
+// `type` is a word of the language, so its function is `typeAttribute`
+attributeFunction: (string) => string
+attributeFunction = (written) => if (written == "type") then "typeAttribute$html" else `${written}$html`;
+
+children: (List<Item>) => List<Item> uses {Cursor, Fail}
+children = (done) => {
+  if (next("</")) { return done; }
+  line = current().line;
+  if (next("<")) {
+    found = element();
+    return children([...done, Item(false, found)]);
+  }
+  if (take("{")) {
+    spread = take("...");
+    value = expression();
+    expect("}");
+    return children([...done, Item(spread, value)]);
+  }
+  if (current().kind != "text" && !next("${")) { return unexpected(); }
+  words = shownWords(Expr(line, StrLit("")));
+  return children([...done, Item(false, call(line, "text$html", [words]))]);
+};
+
+// words and `${value}`s side by side are one piece of text
+shownWords: (Expr) => Expr uses {Cursor, Fail}
+shownWords = (done) => {
+  if (current().kind == "text") {
+    found = Cursor.advance();
+    return shownWords(appended(done, Expr(found.line, StrLit(found.text))));
+  }
+  if (!next("${")) { return done; }
+  line = Cursor.advance().line;
+  value = expression();
+  expect("}");
+  return shownWords(appended(done, Expr(line, UnaryExpr("$", value))));
+};
+
+// A module with html blocks imports what they call from where it imports `html`.
+withMarkup: (Module, List<Token>) => Module uses Fail
+withMarkup = (tree, tokens) => match tree {
+  Module(line, role, name, exported, imported, declared, isTrusted) then {
+    used = calledByMarkup(tokens, 0, []);
+    if (length(used) == 0) { return tree; }
+    more = [...imported, ...vocabulary(imported, used)];
+    return Module(line, role, name, exported, more, declared, isTrusted);
+  }
+};
+
+// each name the blocks call, with the line that first does
+calledByMarkup: (List<Token>, integer, List<Name>) => List<Name>
+calledByMarkup = (tokens, at, done) => {
+  if (at >= length(tokens)) { return done; }
+  token = tokens[at];
+  if (token.kind == "tag") {
+    return calledByMarkup(tokens, at + 1, noted(noted(done, token.line, `${token.text}$html`), token.line, "text$html"));
+  }
+  if (token.kind == "attribute") {
+    return calledByMarkup(tokens, at + 1, noted(done, token.line, attributeFunction(token.text)));
+  }
+  return calledByMarkup(tokens, at + 1, done);
+};
+
+noted: (List<Name>, integer, string) => List<Name>
+noted = (done, line, wanted) =>
+  if (length(filter(done, (one) => isName(one, wanted))) > 0) then done
+  else [...done, Name(line, wanted)];
+
+isName: (Name, string) => boolean
+isName = (one, wanted) => match one {
+  Name(_, text) then text == wanted
+};
+
+vocabulary: (List<Import>, List<Name>) => List<Import> uses Fail
+vocabulary = (imported, used) => match imported {
+  [] then match used[0] {
+    Name(line, _) then Fail.fail(line, "an html block needs `html` imported, as from pure module web/html")
+  }
+  [first, ...rest] then match first {
+    Import(line, names, source, role) then
+      if (length(filter(names, (one) => isName(one, "html"))) > 0) then [Import(line, used, source, role)]
+      else vocabulary(rest, used)
+  }
+};
+
 // ---- expressions
 
 expression: () => Expr uses {Cursor, Fail}
@@ -795,6 +934,7 @@ primary = () => {
   if (token.kind == "lower") {
     Cursor.advance();
     if (token.text == "decode" && next("<")) { return decodeExpression(line); }
+    if (token.text == "html" && take("`")) { return markup(line); }
     return Expr(line, VarRef(token.text));
   }
   if (take("true")) { return Expr(line, BoolLit(true)); }

@@ -1,0 +1,9 @@
+shell module main exports main;
+
+import html from pure module tags;
+
+main: () => void
+main = () => {
+  page = html`<div>
+    <p>words</div></p>`; // error: each closing tag names the other element
+};

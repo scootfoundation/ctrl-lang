@@ -13,6 +13,7 @@ import Abort from shell module world;
 import
   withTypes from shell module types;
 import length from pure module standard/list;
+import replace from pure module standard/string;
 
 main: () => void uses {Files, Process}
 main = () => match Process.arguments() {
@@ -43,7 +44,8 @@ buildProgram = (library, source, output) => {
     write(output, text);
   } handle {
     on Abort.abort do (path, line, message) => {
-      Process.print(`${path}:${line}: ${message}\n`);
+      // what an html block calls is named without the mark that keeps it apart
+      Process.print(`${path}:${line}: ${replace(message, "$html", "")}\n`);
       Process.exit(1);
     };
   }
