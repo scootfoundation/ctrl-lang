@@ -15,6 +15,7 @@ python3 tools/run_tests.py                      # every program under tests/feat
 | `roles` | What `pure`, `state` and `shell` modules may import and export |
 | `shapes` | What a type is |
 | `types`, `check`, `exhaust` | Types, effects and coverage of `match`, giving a `typed` tree |
+| `linear` | That a `once` value is used at most once, on the typed tree. A generic function is walked again for type parameters filled with `once` values. |
 | `lower` | The typed tree to LLVM IR |
 
 `runtime/ctrl_runtime.c` has strings, lists, maps, files and stopping. `library/` has `map`, `filter`, `fold` and `all` in ctrl, and the external effects.
@@ -71,7 +72,6 @@ The value holds the paused code. Dropping it unrun unwinds that code the way a `
 
 ## Limits
 
-- `once` is accepted and not checked when compiling. Calling `resume` a second time stops the program.
 - A `query` or `mutation` clause must call `resume` or keep it on every path, but what is kept may still be dropped without being called, which unwinds the paused code.
 - A paused block has 8 MB of stack, and going past it crashes the program.
 - A function value is only adapted at the top. A `List` of pure functions cannot be passed where a list of functions that use `Ask` is wanted.

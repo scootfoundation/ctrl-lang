@@ -1,0 +1,10 @@
+shell module main exports { main };
+
+twice<T>: (T) => List<T>
+twice = (value) => [value, value];
+
+copy: (once () => void) => integer
+copy = (action) => length(twice(action));   // error: twice uses what it is given more than once
+
+main: () => void
+main = () => {};

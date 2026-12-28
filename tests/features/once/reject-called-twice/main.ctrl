@@ -1,0 +1,7 @@
+shell module main exports { main };
+
+runTwice: (once () => integer) => integer
+runTwice = (action) => action() + action();   // error: action is already used
+
+main: () => void
+main = () => {};

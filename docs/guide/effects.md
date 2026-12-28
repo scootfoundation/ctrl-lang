@@ -106,7 +106,7 @@ done, two, one
 
 ## Keeping resume
 
-`resume` is a function value. It can be stored and called later, once. This task scheduler keeps each paused task and gives them turns.
+`resume` is a function value. It can be stored and called later. This task scheduler keeps each paused task and gives them turns.
 
 ```typescript
 shell module main exports { main };
@@ -158,7 +158,37 @@ a ends
 b ends
 ```
 
-Calling `resume` a second time stops the program. A `pause` clause that drops `resume` without calling it ends the paused code, and what that code held is released.
+A `pause` clause that drops `resume` without calling it ends the paused code, and what that code held is released.
+
+## Running once
+
+Calling `resume` uses up the paused code, so its type is `once`: a function that may be called at most one time. The compiler rejects a second use.
+
+```typescript
+shell module main exports { main };
+
+effect Ask { query ask: () => integer; }
+
+main: () => void
+main = () => {
+  try {
+    toString(Ask.ask());
+  } handle {
+    on Ask.ask do () => {
+      resume(1);
+      resume(2);   // error: resume is already used
+    };
+  }
+};
+```
+
+A value that holds a `once` function, such as a list of paused tasks, also runs once, and the compiler works this out from its type.
+
+- Reading its name uses it, so it can be passed on or taken apart one time on each path.
+- A function written inside cannot hold on to it.
+- It cannot be kept in a `mutable`.
+- A generic function can take one only if it uses its argument at most once. `map` and `filter` read their list repeatedly, so they cannot take a list of paused tasks.
+- An ordinary function can be passed where a `once` function is wanted, but not the other way round.
 
 ## Effects of functions passed in
 

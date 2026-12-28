@@ -1,0 +1,9 @@
+shell module main exports { main };
+
+later: (once () => integer) => (() => integer)
+later = (action) => {
+  return () => action();   // error: action runs once, so a function inside cannot hold on to it
+};
+
+main: () => void
+main = () => {};

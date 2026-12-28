@@ -18,6 +18,10 @@ shell module types exports {
   isNever,
   isNamed,
   allEffects,
+  onceOf,
+  isOnce,
+  isArrow,
+  unonce,
   absorb,
   unify,
   substitute,
@@ -163,6 +167,44 @@ typeName = (kind) => match prune(kind) {
 
 isNamed: (Type, string) => boolean uses Types
 isNamed = (kind, name) => typeName(kind) == name;
+
+// a function type that may be called at most one time
+onceOf: (Type) => Type
+onceOf = (function) => TCon("once", [ArgumentType(function)]);
+
+isOnce: (Type) => boolean uses Types
+isOnce = (kind) => isNamed(kind, "once");
+
+isArrow: (Type) => boolean uses Types
+isArrow = (kind) => match prune(kind) {
+  TFun(_, _, _) then true
+  TVar(_) then false
+  TCon(_, _) then false
+  TRigid(_) then false
+  TRecord(_) then false
+};
+
+// the function type inside `once`; any other type as it is
+unonce: (Type) => Type uses Types
+unonce = (kind) => {
+  found = prune(kind);
+  return match found {
+    TCon(name, args) then inside(found, name, args)
+    TVar(_) then found
+    TRigid(_) then found
+    TFun(_, _, _) then found
+    TRecord(_) then found
+  };
+};
+
+inside: (Type, string, List<Argument>) => Type uses Types
+inside = (whole, name, args) => {
+  if (name != "once") { return whole; }
+  return match args[0] {
+    ArgumentType(kind) then prune(kind)
+    ArgumentEffects(_) then whole
+  };
+};
 
 isNever: (Type) => boolean uses Types
 isNever = (kind) => isNamed(kind, "never");
@@ -428,11 +470,17 @@ show = (kind) => {
   return match found {
     TVar(id) then showAllowed(Types.variable(id).allowed)
     TRigid(name) then name
-    TCon(name, args) then shortName(name) + showArguments(typeArguments(args, []))
+    TCon(name, args) then showNamed(name, args)
     TRecord(fields) then "{ " + join(map(fields, showField), ", ") + " }"
     TFun(params, result, effects) then
       "(" + join(map(params, show), ", ") + ") => " + show(result) + showUses(allEffects(effects))
   };
+};
+
+showNamed: (string, List<Argument>) => string uses Types
+showNamed = (name, args) => {
+  if (name == "once") { return "once " + join(map(typeArguments(args, []), show), ""); }
+  return shortName(name) + showArguments(typeArguments(args, []));
 };
 
 showAllowed: (List<string>) => string
