@@ -2,6 +2,7 @@
 
 A small, strict, immutable functional language where control flow is programmed with effect handlers. The [compiler](docs/compiler.md) for the subset is written in ctrl and builds itself.
 
+- [The language as it works today](https://scootfoundation.github.io/ctrl-lang/), the public site
 - [Language reference](docs/reference.md), a draft of the whole language
 - [Build plan](docs/build-plan.md) for a compiler written in ctrl
 - [Grammar](docs/grammar.md) of the subset the first compiler accepts
@@ -10,4 +11,4 @@ A small, strict, immutable functional language where control flow is programmed 
 
 To build a program: `./ctrl <folder holding main.ctrl> <program>`. This needs only clang; the first run also builds the compiler.
 
-To run the tests: `python3 tools/run_tests.py`. `tools/check_grammar.py` and `tools/check_tests.py` check the grammar and the test programs. These tools need Python 3.
+To run the tests: `python3 tools/run_tests.py`. `tools/check_grammar.py`, `tools/check_tests.py` and `tools/check_docs.py` check the grammar, the test programs and the examples on the site. These tools need Python 3.
