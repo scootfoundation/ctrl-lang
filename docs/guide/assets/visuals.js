@@ -1,6 +1,8 @@
-// The moving pictures on the docs pages: step through a program, and try a
-// checked type. The steps are in walkthroughs.json, which tools/check_docs.py
+// The moving pictures on the docs pages: play a program, step through one, and
+// try a checked type. The steps are in walkthroughs.json, which tools/check_docs.py
 // holds against the examples they describe.
+
+import { highlight } from '../playground/highlight.js';
 
 function element(tag, className, ...children) {
   const made = document.createElement(tag);
@@ -130,6 +132,24 @@ function ranges(place) {
 }
 
 for (const place of document.querySelectorAll('.ranges')) ranges(place);
+
+// a program built with `./ctrl --web`, beside the source it was built from
+async function demo(place) {
+  const app = place.dataset.app;
+  const response = await fetch(`${app}/main.ctrl`);
+  if (!response.ok) return;
+  const code = element('code');
+  code.innerHTML = highlight(await response.text());
+  const source = element('div', 'demo-code highlight', element('pre', '', code));
+  source.dataset.file = 'main.ctrl';
+  source.tabIndex = 0;
+  const game = element('iframe');
+  game.src = `${app}/index.html`;
+  game.title = `The ${app} program, running`;
+  place.append(source, game);
+}
+
+for (const place of document.querySelectorAll('.demo')) demo(place);
 
 const places = document.querySelectorAll('.walkthrough');
 if (places.length) {
