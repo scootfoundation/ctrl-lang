@@ -33,6 +33,7 @@ jobs:
           build/ctrlc build library compiler build/ctrlc.ll
           npm ci --prefix tools/playground
           node tools/playground/build.mjs build/ctrlc.ll _site/playground
+          ./ctrl --web examples/books _site/books
       - uses: actions/upload-pages-artifact@v5
 
   deploy:

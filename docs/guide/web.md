@@ -47,6 +47,10 @@ view = (count) => Element("div", [], [
 ]);
 ```
 
+## A larger one
+
+[Book search](books/) is published with these pages. It searches a JSON file of books and keeps a reading list in the browser. [Its source](https://github.com/scootfoundation/ctrl-lang/tree/main/examples/books) keeps the decisions in pure modules, so a test drives the whole app with events of its own, including a reply that arrives late. Files in a program's `static/` folder are copied into what is built.
+
 ## The html module
 
 `import { Html, Text, Element, Attr, OnClick, OnInput, render } from module html;`

@@ -1,0 +1,22 @@
+[
+  {"id": 1, "title": "Emma", "author": "Jane Austen"},
+  {"id": 2, "title": "Persuasion", "author": "Jane Austen"},
+  {"id": 3, "title": "Pride and Prejudice", "author": "Jane Austen"},
+  {"id": 4, "title": "Jane Eyre", "author": "Charlotte Brontë"},
+  {"id": 5, "title": "Wuthering Heights", "author": "Emily Brontë"},
+  {"id": 6, "title": "Middlemarch", "author": "George Eliot"},
+  {"id": 7, "title": "Silas Marner", "author": "George Eliot"},
+  {"id": 8, "title": "Bleak House", "author": "Charles Dickens"},
+  {"id": 9, "title": "Great Expectations", "author": "Charles Dickens"},
+  {"id": 10, "title": "Frankenstein", "author": "Mary Shelley"},
+  {"id": 11, "title": "Dracula", "author": "Bram Stoker"},
+  {"id": 12, "title": "Moby-Dick", "author": "Herman Melville"},
+  {"id": 13, "title": "Walden", "author": "Henry David Thoreau"},
+  {"id": 14, "title": "Little Women", "author": "Louisa May Alcott"},
+  {"id": 15, "title": "Kidnapped", "author": "Robert Louis Stevenson"},
+  {"id": 16, "title": "Treasure Island", "author": "Robert Louis Stevenson"},
+  {"id": 17, "title": "The Time Machine", "author": "H. G. Wells"},
+  {"id": 18, "title": "The War of the Worlds", "author": "H. G. Wells"},
+  {"id": 19, "title": "The Garden Party", "author": "Katherine Mansfield"},
+  {"id": 20, "title": "Bliss", "author": "Katherine Mansfield"}
+]

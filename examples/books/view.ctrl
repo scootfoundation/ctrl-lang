@@ -1,0 +1,40 @@
+pure module view exports { view };
+
+import { State, Search, Blank, Waiting, Shown, Broken } from module search;
+import { Book } from module books;
+import { Html, Text, Element, Attr, OnClick, OnInput } from module html;
+
+view: (State) => Html
+view = (state) => Element("main", [], [
+  Element("h1", [], [Text("Books")]),
+  Element("input", [Attr("type", "search"), Attr("placeholder", "Title or author"), OnInput("search")], []),
+  results(state.search),
+  Element("h2", [], [Text("Reading list")]),
+  readingList(state.saved)
+]);
+
+results: (Search) => Html
+results = (search) => match search {
+  Blank then Element("p", [], [Text("Type to search.")])
+  Waiting(term) then Element("p", [], [Text("Searching…")])
+  Shown(term, books) then shown(term, books)
+  Broken(why) then Element("p", [], [Text(why)])
+};
+
+shown: (string, List<Book>) => Html
+shown = (term, books) => {
+  if (length(books) == 0) { return Element("p", [], [Text("Nothing matches " + term + ".")]); }
+  return Element("ul", [], map(books, (book) => row(book, "save", "Save")));
+};
+
+readingList: (List<Book>) => Html
+readingList = (books) => {
+  if (length(books) == 0) { return Element("p", [], [Text("Nothing saved yet.")]); }
+  return Element("ul", [], map(books, (book) => row(book, "remove", "Remove")));
+};
+
+row: (Book, string, string) => Html
+row = (book, action, label) => Element("li", [], [
+  Text(book.title + ", " + book.author + " "),
+  Element("button", [OnClick(action + " " + toString(book.id))], [Text(label)])
+]);
