@@ -1,0 +1,6 @@
+ab - 0
+abc - 0
+abde - 0
+ab - 0 ab
+abdefabdef abdef! 0
+abdex-x-abdex-abdeabdex- -abdeabdex-abdex-x-abde 6
