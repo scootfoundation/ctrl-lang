@@ -1,6 +1,9 @@
 // The one worker a page runs programs in. It is kept between runs, so that the
 // compiler is only loaded once.
 
+// the build of the site this page is from, which the worker's files must be from too
+const build = new URL(import.meta.url).search;
+
 let worker;
 let current;   // what to tell about the program that is running
 const watchers = [];
@@ -22,7 +25,7 @@ export function run(files, on) {
   let room = 100000;   // a program that prints for ever must not fill the page
   current = on;
   for (const watcher of watchers) watcher(true);
-  worker ??= new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
+  worker ??= new Worker(new URL('./worker.js' + build, import.meta.url), { type: 'module' });
   worker.onmessage = ({ data }) => {
     if (data.kind === 'status') return current?.status(data.text);
     if (data.kind === 'done') return finish(data.text);

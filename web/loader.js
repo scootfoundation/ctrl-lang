@@ -93,7 +93,8 @@ async function start() {
   if (!WebAssembly.Suspending) throw new Error('This browser cannot run the app: it has no JSPI.');
   const output = wasi.ConsoleStdout.lineBuffered(line => { problem.textContent += line + '\n'; });
   const host = new wasi.WASI(['app'], [], [new wasi.OpenFile(new wasi.File([])), output, output], { debug: false });
-  const { instance } = await WebAssembly.instantiateStreaming(fetch('./app.wasm'),
+  // the page names the build it is from, as loader.js?v=<build>
+  const { instance } = await WebAssembly.instantiateStreaming(fetch('./app.wasm' + new URL(import.meta.url).search),
     { wasi_snapshot_preview1: host.wasiImport, page });
   memory = instance.exports.memory;
   host.inst = instance;
