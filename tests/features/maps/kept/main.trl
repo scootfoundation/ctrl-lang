@@ -1,0 +1,68 @@
+shell module main exports { main };
+
+// A map behaves the same however the runtime holds it: built up, kept while
+// more is added, listed, cut down, and read by tasks.
+
+import { Process } from shell module standard/system;
+import { length, fold, map } from pure module standard/list;
+import { toString } from pure module standard/number;
+import { join } from pure module standard/string;
+import { emptyMap, get, keys, set, remove } from pure module standard/map;
+import { parallelMap } from pure module standard/task;
+
+words: (integer, Map<string, integer>) => Map<string, integer>
+words = (n, table) => {
+  if (n == 0) {
+    return table;
+  }
+  return words(n - 1, set(table, "w" + toString(n * 37 % 101), n));
+};
+
+numbers: (integer, Map<integer, string>) => Map<integer, string>
+numbers = (n, table) => {
+  if (n == 0) {
+    return table;
+  }
+  return numbers(n - 1, set(table, n * 7919 % 1000 - 500, toString(n)));
+};
+
+found: (Option<integer>) => integer
+found = (value) => match value {
+  Some(n) then n
+  None    then -1
+};
+
+text: (Option<string>) => string
+text = (value) => match value {
+  Some(t) then t
+  None    then "-"
+};
+
+total: (Map<string, integer>) => integer
+total = (table) => fold(keys(table), 0, (sum, key) => sum + found(get(table, key)));
+
+show: (Map<integer, string>) => string
+show = (table) => {
+  all = keys(table);
+  return toString(length(all)) + " " + join(map([-500, -499, 0, 1, 499, 500], (key) => text(get(table, key))), ",");
+};
+
+main: () => void uses Process
+main = () => {
+  first = words(300, emptyMap());
+  Process.print(toString(found(get(first, "w5"))) + " " + toString(found(get(first, "w500"))) + "\n");
+  // added to while `first` is still held: `first` must not change
+  second = set(set(first, "new", 1000), "w5", 2000);
+  Process.print(toString(found(get(first, "w5"))) + " " + toString(found(get(first, "new"))) + " " + toString(total(first)) + "\n");
+  Process.print(toString(found(get(second, "w5"))) + " " + toString(found(get(second, "new"))) + " " + toString(total(second)) + "\n");
+  Process.print(join(keys(words(12, emptyMap())), " ") + "\n");
+  Process.print(toString(found(get(remove(words(50, emptyMap()), "w37"), "w37"))) + "\n");
+
+  signed = numbers(3000, emptyMap());
+  Process.print(show(signed) + "\n");
+  Process.print(show(remove(numbers(700, emptyMap()), 0)) + "\n");
+
+  shared = words(5000, emptyMap());
+  Process.print(toString(fold(parallelMap(["w1", "w2", "w3", "w4"], (key) => found(get(shared, key))), 0, (a, b) => a + b)) + "\n");
+  Process.print(toString(length(keys(shared))) + "\n");
+};
