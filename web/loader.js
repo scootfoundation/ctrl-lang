@@ -1,0 +1,107 @@
+// Runs a ctrl program built with `./ctrl --web`. It supplies the `Page`
+// operations: showing a page, waiting for what happens next, fetching and
+// keeping text. Waiting needs JSPI, which lets WebAssembly pause in place.
+
+import * as wasi from './wasi/index.js';
+
+const app = document.getElementById('app');
+const problem = document.getElementById('problem');
+const encoder = new TextEncoder(), decoder = new TextDecoder();
+
+// what has happened and not been asked for yet
+const events = [];
+let wake = null;
+function happened(...parts) {
+  events.push(parts);
+  wake?.();
+}
+app.addEventListener('click', event => {
+  const target = event.target.closest('[data-click]');
+  if (!target) return;
+  event.preventDefault();
+  happened('click', target.dataset.click, '');
+});
+app.addEventListener('input', event => {
+  const name = event.target.dataset.input;
+  if (name !== undefined) happened('input', name, event.target.value);
+});
+
+// Change what is on the page into what is wanted, keeping the elements that
+// stay, so that typing is not interrupted.
+function update(shown, wanted) {
+  const old = [...shown.childNodes], fresh = [...wanted.childNodes];
+  fresh.forEach((next, at) => {
+    const now = old[at];
+    if (!now) return void shown.append(next);
+    if (now.nodeName !== next.nodeName) return void now.replaceWith(next);
+    if (now.nodeType !== Node.ELEMENT_NODE) {
+      if (now.nodeValue !== next.nodeValue) now.nodeValue = next.nodeValue;
+      return;
+    }
+    for (const { name } of [...now.attributes]) {
+      if (!next.hasAttribute(name)) now.removeAttribute(name);
+    }
+    for (const { name, value } of next.attributes) {
+      if (now.getAttribute(name) !== value) now.setAttribute(name, value);
+      if (name === 'value' && now.value !== value) now.value = value;
+    }
+    update(now, next);
+  });
+  old.slice(fresh.length).forEach(node => node.remove());
+}
+
+let memory;
+const text = (at, length) => decoder.decode(new Uint8Array(memory.buffer, at, length));
+// the strings the program is about to copy out
+let parts = [];
+const give = strings => { parts = strings.map(string => encoder.encode(string)); };
+const store = 'ctrl:' + location.pathname + ':';
+
+const page = {
+  put(at, length) {
+    const wanted = document.createElement('template');
+    wanted.innerHTML = text(at, length);
+    update(app, wanted.content);
+  },
+  wait: new WebAssembly.Suspending(async () => {
+    while (!events.length) await new Promise(resolve => { wake = resolve; });
+    give(events.shift());
+    return parts.length;
+  }),
+  length: at => parts[at].length,
+  copy: (at, to) => new Uint8Array(memory.buffer).set(parts[at], to),
+  fetch(tagAt, tagLength, urlAt, urlLength) {
+    const tag = text(tagAt, tagLength);
+    fetch(text(urlAt, urlLength))
+      .then(async reply => happened(reply.ok ? 'reply' : 'failed', tag, reply.ok ? await reply.text() : ''))
+      .catch(() => happened('failed', tag, ''));
+  },
+  keep(nameAt, nameLength, valueAt, valueLength) {
+    // storage can be full or turned off; the program carries on without it
+    try { localStorage.setItem(store + text(nameAt, nameLength), text(valueAt, valueLength)); } catch {}
+  },
+  kept(nameAt, nameLength) {
+    let found = null;
+    try { found = localStorage.getItem(store + text(nameAt, nameLength)); } catch {}
+    if (found === null) return 0;
+    give([found]);
+    return 1;
+  },
+};
+
+async function start() {
+  if (!WebAssembly.Suspending) throw new Error('This browser cannot run the app: it has no JSPI.');
+  const output = wasi.ConsoleStdout.lineBuffered(line => { problem.textContent += line + '\n'; });
+  const host = new wasi.WASI(['app'], [], [new wasi.OpenFile(new wasi.File([])), output, output], { debug: false });
+  const { instance } = await WebAssembly.instantiateStreaming(fetch('./app.wasm'),
+    { wasi_snapshot_preview1: host.wasiImport, page });
+  memory = instance.exports.memory;
+  host.inst = instance;
+  try {
+    await WebAssembly.promising(instance.exports._start)();
+  } catch (error) {
+    if (!(error instanceof wasi.WASIProcExit)) throw error;
+  }
+}
+
+start().catch(error => { problem.textContent += error.message + '\n'; });

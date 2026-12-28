@@ -107,7 +107,7 @@ continues = (text, at, end) => {
 
 base: (Folders, string) => string
 base = (folders, name) => {
-  if (name == "prelude" || name == "system") { return folders.library; }
+  if (contains(["prelude", "system", "html", "browser"], name)) { return folders.library; }
   return folders.root;
 };
 

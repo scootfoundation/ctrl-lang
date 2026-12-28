@@ -667,7 +667,7 @@ addEffect: (Building, integer, string, boolean) => Building uses Abort
 addEffect = (building, line, name, outside) => {
   scope = building.scope;
   id = scope.home + "." + name;
-  if (outside && scope.home != "system") {
+  if (outside && scope.home != "system" && scope.home != "browser") {
     Abort.abort(scope.path, line, "the runtime does not supply " + name);
   }
   taken(building, present(scope.own.effects, name), present(scope.visible.effects, name), line, name);

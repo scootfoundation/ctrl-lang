@@ -1,0 +1,13 @@
+shell module main exports { main };
+
+import { Process } from module system;
+import { Text, Element, Attr, OnClick, OnInput, render } from module html;
+
+main: () => void uses Process
+main = () => {
+  Process.print(render(Element("div", [Attr("class", "a\"b")], [
+    Text("1 < 2 & \"so\" > 0"),
+    Element("input", [OnInput("search")], []),
+    Element("button", [OnClick("go<")], [Text("Go")])
+  ])) + "\n");
+};

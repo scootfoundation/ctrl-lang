@@ -1,0 +1,34 @@
+shell module browser exports { Page, Event, Clicked, Changed, Received, show, next };
+
+// A program that runs on a web page. Build it with `./ctrl --web`.
+
+import { Html, render } from module html;
+
+// A click or typing carries the name given in the view. A reply carries the tag
+// given to `Page.fetch`, and `None` if the request failed.
+type Event = Clicked(string)
+  | Changed(string, string)
+  | Received(string, Option<string>);
+
+// what the runtime supplies, so there are no bodies
+external effect Page {
+  mutation put: (string) => void;
+  mutation wait: () => List<string>;
+  mutation fetch: (string, string) => void;
+  mutation keep: (string, string) => void;
+  query kept: (string) => Option<string>;
+}
+
+show: (Html) => void uses Page
+show = (page) => { Page.put(render(page)); };
+
+// waits for the next thing to happen
+next: () => Event uses Page
+next = () => {
+  parts = Page.wait();
+  kind = parts[0];
+  if (kind == "click") { return Clicked(parts[1]); }
+  if (kind == "input") { return Changed(parts[1], parts[2]); }
+  if (kind == "reply") { return Received(parts[1], Some(parts[2])); }
+  return Received(parts[1], None);
+};

@@ -1,0 +1,47 @@
+shell module main exports { main };
+
+import { Process } from module system;
+import { Page, next, show, Clicked, Changed, Received } from module browser;
+import { Text } from module html;
+
+main: () => void uses Process
+main = () => {
+  mutable waiting = [["click", "save", ""], ["input", "search", "emma"], ["reply", "books", "[]"],
+    ["failed", "books", ""]];
+  try {
+    report(4);
+  } handle {
+    on Page.put do (html) => {
+      Process.print("put " + html + "\n");
+      return resume();
+    };
+    on Page.wait do () => {
+      match waiting {
+        [] then {}
+        [first, ...rest] then { waiting = rest; return resume(first); }
+      };
+      return resume([]);
+    };
+    on Page.fetch do (tag, url) => resume();
+    on Page.keep do (name, text) => resume();
+    on Page.kept do (name) => resume(None);
+  }
+};
+
+report: (integer) => void uses {Page, Process}
+report = (left) => {
+  if (left == 0) { show(Text("done")); return; }
+  line = match next() {
+    Clicked(name) then "clicked " + name
+    Changed(name, text) then name + " is " + text
+    Received(tag, reply) then tag + " " + replied(reply)
+  };
+  Process.print(line + "\n");
+  return report(left - 1);
+};
+
+replied: (Option<string>) => string
+replied = (reply) => match reply {
+  Some(body) then "gave " + body
+  None then "failed"
+};

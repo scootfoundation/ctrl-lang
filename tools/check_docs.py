@@ -3,7 +3,8 @@
 
 Each ```typescript block is a module. Blocks gather until the `main` module,
 which makes a program. A ```text block after it is what the program prints,
-and a `// error: message` comment says it must not compile.
+and a `// error: message` comment says it must not compile. A program for a web
+page is only compiled.
 """
 
 import pathlib
@@ -29,6 +30,8 @@ def run(modules, output):
         if built.returncode:
             return "did not compile: " + built.stdout + built.stderr
         ran = subprocess.run([program], capture_output=True, text=True, timeout=60)
+        if "from module browser" in "".join(modules.values()):
+            return None   # it runs only on a web page
         if output is None:
             return "no ```text block says what it prints"
         return None if ran.returncode == 0 and ran.stdout == output else f"printed {ran.stdout!r} {ran.stderr}"

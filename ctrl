@@ -1,12 +1,18 @@
 #!/bin/sh
 # Build a ctrl program:  ./ctrl <source folder> <program>
+# Build a web page:      ./ctrl --web <source folder> <out folder>   (needs Node)
 # Build the compiler:    ./ctrl --build
 #
 # Needs only clang. The compiler is built as build/ctrlc from the saved IR in
 # seed/ and the sources in compiler/, and rebuilt when either changes.
 set -e
+web=
+if [ "${1:-}" = "--web" ]; then
+    web=yes
+    shift
+fi
 if [ $# -ne 2 ] && [ "${1:-}" != "--build" ]; then
-    echo "usage: $0 <source folder> <program> | --build" >&2
+    echo "usage: $0 <source folder> <program> | --web <source folder> <out folder> | --build" >&2
     exit 2
 fi
 here=$(cd "$(dirname "$0")" && pwd)
@@ -25,6 +31,15 @@ if [ ! -x "$compiler" ] || [ -n "$(find "$here/compiler" "$here/library" "$here/
     "$work/seed" build "$here/library" "$here/compiler" "$work/ctrlc.ll" >&2
     link "$work/ctrlc.ll" "$work/ctrlc"
     mv "$work/ctrlc" "$compiler"
+fi
+
+if [ -n "$web" ]; then
+    if [ ! -d "$here/tools/playground/node_modules" ]; then
+        npm ci --prefix "$here/tools/playground" >&2
+    fi
+    mkdir -p "$2"
+    "$compiler" build "$here/library" "$1" "$2/app.ll" >&2
+    exec node "$here/tools/playground/web.mjs" "$1" "$2"
 fi
 
 if [ "$1" != "--build" ]; then
