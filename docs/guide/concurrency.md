@@ -13,8 +13,10 @@ import Process from shell module standard/system;
 import toString from pure module standard/number;
 import await from pure module standard/task;
 
-sumTo: (integer, integer) => integer
-sumTo = (n, total) => if (n == 0) then total else sumTo(n - 1, total + n);
+main: () => void uses Process
+main = () => {
+  Process.print(toString(both()) + "\n");
+};
 
 both: () => integer
 both = () => {
@@ -23,10 +25,8 @@ both = () => {
   return await(small) + await(large);
 };
 
-main: () => void uses Process
-main = () => {
-  Process.print(toString(both()) + "\n");
-};
+sumTo: (integer, integer) => integer
+sumTo = (n, total) => if (n == 0) then total else sumTo(n - 1, total + n);
 ```
 
 ```text
@@ -49,10 +49,10 @@ import Process from shell module standard/system;
 import toString from pure module standard/number;
 import await from pure module standard/task;
 
-answer: () => integer uses Process
-answer = () => {
-  Process.print("asked\n");
-  return 42;
+main: () => void uses Process
+main = () => {
+  Process.print(toString(maybe(false)) + "\n");
+  Process.print(toString(maybe(true)) + "\n");
 };
 
 maybe: (boolean) => integer uses Process
@@ -62,10 +62,10 @@ maybe = (wanted) => {
   return 0;
 };
 
-main: () => void uses Process
-main = () => {
-  Process.print(toString(maybe(false)) + "\n");
-  Process.print(toString(maybe(true)) + "\n");
+answer: () => integer uses Process
+answer = () => {
+  Process.print("asked\n");
+  return 42;
 };
 ```
 
@@ -92,19 +92,6 @@ import await from pure module standard/task;
 
 effect Log { mutation log: (string) => void; }
 
-work: (string) => integer uses Log
-work = (name) => {
-  Log.log(name + " done");
-  return 1;
-};
-
-both: () => integer uses Log
-both = () => {
-  a = spawn work("a");
-  b = spawn work("b");
-  return await(b) + await(a);
-};
-
 main: () => void uses Process
 main = () => {
   mutable count = 0;
@@ -118,6 +105,19 @@ main = () => {
       return resume();
     };
   }
+};
+
+both: () => integer uses Log
+both = () => {
+  a = spawn work("a");
+  b = spawn work("b");
+  return await(b) + await(a);
+};
+
+work: (string) => integer uses Log
+work = (name) => {
+  Log.log(name + " done");
+  return 1;
 };
 ```
 
@@ -148,17 +148,17 @@ import toString from pure module standard/number;
 import parallelMap from pure module standard/task;
 import sum from pure module standard/list;
 
+main: () => void uses Process
+main = () => {
+  steps = parallelMap([6, 7, 27, 97], (n) => collatz(n, 0));
+  Process.print(toString(sum(steps)) + "\n");
+};
+
 collatz: (integer, integer) => integer
 collatz = (n, steps) => {
   if (n == 1) { return steps; }
   if (n % 2 == 0) { return collatz(n / 2, steps + 1); }
   return collatz(3 * n + 1, steps + 1);
-};
-
-main: () => void uses Process
-main = () => {
-  steps = parallelMap([6, 7, 27, 97], (n) => collatz(n, 0));
-  Process.print(toString(sum(steps)) + "\n");
 };
 ```
 
@@ -178,14 +178,14 @@ import toString from pure module standard/number;
 import awaitAll from pure module standard/task;
 import sum from pure module standard/list;
 
-square: (integer) => integer
-square = (n) => n * n;
-
 main: () => void uses Process
 main = () => {
   values = awaitAll([spawn square(2), spawn square(3), spawn square(4)]);
   Process.print(toString(sum(values)) + "\n");
 };
+
+square: (integer) => integer
+square = (n) => n * n;
 ```
 
 ```text
@@ -206,15 +206,6 @@ shell module main exports main;
 import Process from shell module standard/system;
 import race, Concurrent from shell module standard/race;
 
-fetch: (string) => string uses Process
-fetch = (place) => {
-  Process.print("asked " + place + "\n");
-  return place + " answered";
-};
-
-quickest: () => string uses {Process, Concurrent}
-quickest = () => race([spawn fetch("near"), spawn fetch("far")]);
-
 main: () => void uses Process
 main = () => {
   try {
@@ -222,6 +213,15 @@ main = () => {
   } handle {
     on Concurrent.winner do (count) => resume(1);
   }
+};
+
+quickest: () => string uses {Process, Concurrent}
+quickest = () => race([spawn fetch("near"), spawn fetch("far")]);
+
+fetch: (string) => string uses Process
+fetch = (place) => {
+  Process.print("asked " + place + "\n");
+  return place + " answered";
 };
 ```
 

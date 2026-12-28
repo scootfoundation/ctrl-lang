@@ -23,16 +23,16 @@ results = (search) => match search {
   Broken(why) then p([], [text(why)])
 };
 
-shown: (string, List<Book>) => Html<Msg>
-shown = (term, books) => {
-  if (length(books) == 0) { return p([], [text(`Nothing matches ${term}.`)]); }
-  return ul([], map(books, (book) => row(book, Saved(book), "Save")));
-};
-
 readingList: (List<Book>) => Html<Msg>
 readingList = (books) => {
   if (length(books) == 0) { return p([], [text("Nothing saved yet.")]); }
   return ul([], map(books, (book) => row(book, Removed(book.id), "Remove")));
+};
+
+shown: (string, List<Book>) => Html<Msg>
+shown = (term, books) => {
+  if (length(books) == 0) { return p([], [text(`Nothing matches ${term}.`)]); }
+  return ul([], map(books, (book) => row(book, Saved(book), "Save")));
 };
 
 row: (Book, Msg, string) => Html<Msg>

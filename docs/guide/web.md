@@ -34,18 +34,18 @@ loop = (count) => {
   return loop(changed);
 };
 
-step: (integer, string) => integer
-step = (count, name) => {
-  if (name == "add") { return count + 1; }
-  return 0;
-};
-
 view: (integer) => Html
 view = (count) => Element("div", [], [
   Element("p", [], [Text("Clicked " + toString(count) + " times")]),
   Element("button", [OnClick("add")], [Text("Add one")]),
   Element("button", [OnClick("reset")], [Text("Reset")])
 ]);
+
+step: (integer, string) => integer
+step = (count, name) => {
+  if (name == "add") { return count + 1; }
+  return 0;
+};
 ```
 
 ## A larger one

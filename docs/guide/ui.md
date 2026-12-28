@@ -32,19 +32,19 @@ update = (state, message) => match message {
   Removed(number) then { ...state, todos: filter(state.todos, (todo) => todo.number != number) }
 };
 
-added: (Todos) => Todos
-added = (state) => {
-  if (state.draft == "") { return state; }
-  todo = { number: state.next, title: state.draft };
-  return { draft: "", next: state.next + 1, todos: [...state.todos, todo] };
-};
-
 view: (Todos) => Html<Msg>
 view = (state) => main([], [
   input([placeholder("What needs doing?"), value(state.draft), onInput((words) => Drafted(words))]),
   button([onClick(Added)], [text("Add")]),
   ul([], map(state.todos, row))
 ]);
+
+added: (Todos) => Todos
+added = (state) => {
+  if (state.draft == "") { return state; }
+  todo = { number: state.next, title: state.draft };
+  return { draft: "", next: state.next + 1, todos: [...state.todos, todo] };
+};
 
 row: (Todo) => Html<Msg>
 row = (todo) => li([], [

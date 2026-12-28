@@ -70,6 +70,17 @@ import Process from shell module standard/system;
 import sum, map, filter from pure module standard/list;
 import toString from pure module standard/number;
 
+main: () => void uses Process
+main = () => {
+  Process.print(toString(twice(double, 5)) + "\n");
+  Process.print(toString(sumTo(1000000, 0)) + "\n");
+  big = [1, 2, 3, 4] |> filter((n) => n > 2) |> map(double);
+  Process.print(toString(sum(big)) + "\n");
+};
+
+twice<T>: (T => T, T) => T
+twice = (f, x) => f(f(x));
+
 double: (integer) => integer
 double = n => n * 2;
 
@@ -77,17 +88,6 @@ sumTo: (integer, integer) => integer
 sumTo = (n, total) => {
   if (n == 0) { return total; }
   return sumTo(n - 1, total + n);
-};
-
-twice<T>: (T => T, T) => T
-twice = (f, x) => f(f(x));
-
-main: () => void uses Process
-main = () => {
-  Process.print(toString(twice(double, 5)) + "\n");
-  Process.print(toString(sumTo(1000000, 0)) + "\n");
-  big = [1, 2, 3, 4] |> filter((n) => n > 2) |> map(double);
-  Process.print(toString(sum(big)) + "\n");
 };
 ```
 
@@ -110,11 +110,11 @@ import Process from shell module standard/system;
 import map from pure module standard/list;
 import join from pure module standard/string;
 
-sign: (integer) => string
-sign = (n) => if (n < 0) then "minus" else if (n == 0) then "zero" else "plus";
-
 main: () => void uses Process
 main = () => Process.print(join(map([-2, 0, 2], sign), " ") + "\n");
+
+sign: (integer) => string
+sign = (n) => if (n < 0) then "minus" else if (n == 0) then "zero" else "plus";
 ```
 
 ```text
@@ -132,14 +132,14 @@ import Process from shell module standard/system;
 import sum from pure module standard/list;
 import toString from pure module standard/number;
 
-total: (...integer) => integer
-total = (...values) => sum(values);
-
 main: () => void uses Process
 main = () => {
   scores = [3, 5, 8];
   Process.print(toString(total(1, 2) + total() + total(...scores)) + "\n");
 };
+
+total: (...integer) => integer
+total = (...values) => sum(values);
 ```
 
 ```text
@@ -161,18 +161,6 @@ type Point: { x: integer, y: integer };
 
 type Shape = Dot(Point) | Line(Point, Point);
 
-describe: (Shape) => string
-describe = (shape) => match shape {
-  Dot(at)        then "a dot at " + toString(at.x)
-  Line(a, b)   then "a line of width " + toString(b.x - a.x)
-};
-
-count: (List<Shape>) => integer
-count = (shapes) => match shapes {
-  []               then 0
-  [first, ...rest] then 1 + count(rest)
-};
-
 main: () => void uses Process
 main = () => {
   start = { x: 1, y: 2 };
@@ -185,6 +173,18 @@ main = () => {
     Some(age) then { Process.print(toString(age) + "\n"); }
     None then {}
   };
+};
+
+describe: (Shape) => string
+describe = (shape) => match shape {
+  Dot(at)        then "a dot at " + toString(at.x)
+  Line(a, b)   then "a line of width " + toString(b.x - a.x)
+};
+
+count: (List<Shape>) => integer
+count = (shapes) => match shapes {
+  []               then 0
+  [first, ...rest] then 1 + count(rest)
 };
 ```
 
@@ -212,11 +212,11 @@ type Price: Integer<0, 20>;
 type Quantity: Integer<0, 5>;
 type Money: Integer<0, 100>;
 
-total: (Price, Quantity) => Money
-total = (price, quantity) => price * quantity;
-
 main: () => void uses Process
 main = () => Process.print(toString(total(9, 3)) + "\n");
+
+total: (Price, Quantity) => Money
+total = (price, quantity) => price * quantity;
 ```
 
 ```text
@@ -240,8 +240,11 @@ type Money: Integer<0, 100>;
 
 type Code: string where short;
 
-short: (string) => boolean
-short = (text) => length(text) <= 4;
+main: () => void uses Process
+main = () => {
+  Process.print(toString(total(20, 5)) + "\n");
+  Process.print(describe("ab12") + " " + describe("abc123") + "\n");
+};
 
 total: (Price, Quantity) => Money
 total = (price, quantity) => price * quantity;
@@ -255,11 +258,8 @@ describe = (raw) => {
 shout: (Code) => string
 shout = (code) => code + "!";
 
-main: () => void uses Process
-main = () => {
-  Process.print(toString(total(20, 5)) + "\n");
-  Process.print(describe("ab12") + " " + describe("abc123") + "\n");
-};
+short: (string) => boolean
+short = (text) => length(text) <= 4;
 ```
 
 ```text
@@ -275,11 +275,11 @@ shell module main exports main;
 
 type Money: Integer<0, 100>;
 
-start: Money
-start = 101;   // error: expected Integer<0, 100>
-
 main: () => void
 main = () => {};
+
+start: Money
+start = 101;   // error: expected Integer<0, 100>
 ```
 
 ## Reading JSON
@@ -296,9 +296,6 @@ import decode from pure module standard/json;
 type Title: string where notEmpty;
 type Book: { id: Integer<1, 99>, title: Title };
 
-notEmpty: (string) => boolean
-notEmpty = (text) => text != "";
-
 main: () => void uses Process
 main = () => {
   show("[{\"id\": 3, \"title\": \"Emma\"}]");
@@ -310,6 +307,9 @@ show = (text) => match decode<List<Book>>(text) {
   Valid(books) then Process.print(books[0].title + "\n")
   Invalid(problems) then Process.print(join(problems, "\n") + "\n")
 };
+
+notEmpty: (string) => boolean
+notEmpty = (text) => text != "";
 ```
 
 ```text
