@@ -1,0 +1,1 @@
+<my-box data-a.b:c_1="kept">&lt;inner&gt;</my-box>
