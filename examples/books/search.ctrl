@@ -36,9 +36,7 @@ typed = (state, term) => {
 found: (State, string, Option<string>) => Next
 found = (state, asked, reply) => match state.search {
   Waiting(wanted) then answer(state, wanted, asked, reply)
-  Blank then stay(state)
-  Shown(term, books) then stay(state)
-  Broken(why) then stay(state)
+  _ then stay(state)
 };
 
 answer: (State, string, string, Option<string>) => Next
@@ -60,10 +58,10 @@ read = (state, term, text) => match decode<List<Book>>(text) {
 pressed: (State, string) => Next
 pressed = (state, name) => {
   shown = shownBooks(state.search);
-  added = filter(shown, (book) => name == "save " + toString(book.id) && !has(state.saved, book));
-  kept = filter(state.saved, (book) => name != "remove " + toString(book.id));
+  added = filter(shown, (book) => name == `save ${book.id}` && !has(state.saved, book));
+  kept = filter(state.saved, (book) => name != `remove ${book.id}`);
   saved = [...kept, ...added];
-  return { state: { search: state.search, saved: saved }, requests: [Keep(asJson(saved))] };
+  return { state: { search: state.search, saved: saved }, requests: [Keep(encode(saved))] };
 };
 
 has: (List<Book>, Book) => boolean
@@ -72,9 +70,7 @@ has = (books, wanted) => length(filter(books, (book) => book.id == wanted.id)) >
 shownBooks: (Search) => List<Book>
 shownBooks = (search) => match search {
   Shown(term, books) then books
-  Blank then []
-  Waiting(term) then []
-  Broken(why) then []
+  _ then []
 };
 
 withSearch: (State, Search) => State
@@ -82,27 +78,3 @@ withSearch = (state, search) => { search: search, saved: state.saved };
 
 stay: (State) => Next
 stay = (state) => { state: state, requests: [] };
-
-asJson: (List<Book>) => string
-asJson = (books) => "[" + join(map(books, bookJson), ",") + "]";
-
-bookJson: (Book) => string
-bookJson = (book) =>
-  "{\"id\":" + toString(book.id) + ",\"title\":" + quoted(book.title) + ",\"author\":" + quoted(book.author) + "}";
-
-quoted: (string) => string
-quoted = (text) => "\"" + join(escaped(text, 0, []), "") + "\"";
-
-escaped: (string, integer, List<string>) => List<string>
-escaped = (text, at, done) => {
-  if (at >= length(text)) { return done; }
-  return escaped(text, at + 1, [...done, escapedByte(text, at)]);
-};
-
-// enough for the text of this app, which has no control characters
-escapedByte: (string, integer) => string
-escapedByte = (text, at) => {
-  one = slice(text, at, at + 1);
-  if (one == "\"" || one == "\\") { return "\\" + one; }
-  return one;
-};

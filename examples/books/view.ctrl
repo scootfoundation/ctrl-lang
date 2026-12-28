@@ -23,7 +23,7 @@ results = (search) => match search {
 
 shown: (string, List<Book>) => Html
 shown = (term, books) => {
-  if (length(books) == 0) { return Element("p", [], [Text("Nothing matches " + term + ".")]); }
+  if (length(books) == 0) { return Element("p", [], [Text(`Nothing matches ${term}.`)]); }
   return Element("ul", [], map(books, (book) => row(book, "save", "Save")));
 };
 
@@ -35,6 +35,6 @@ readingList = (books) => {
 
 row: (Book, string, string) => Html
 row = (book, action, label) => Element("li", [], [
-  Text(book.title + ", " + book.author + " "),
-  Element("button", [OnClick(action + " " + toString(book.id))], [Text(label)])
+  Text(`${book.title}, ${book.author} `),
+  Element("button", [OnClick(`${action} ${book.id}`)], [Text(label)])
 ]);

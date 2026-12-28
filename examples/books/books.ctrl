@@ -10,31 +10,12 @@ notEmpty = (text) => text != "";
 // the books with the term in the title or the author, whatever the capitals
 matching: (List<Book>, string) => List<Book>
 matching = (books, term) => {
-  wanted = lower(term);
-  return filter(books, (book) => holds(lower(book.title), wanted, 0) || holds(lower(book.author), wanted, 0));
+  wanted = toLower(term);
+  return filter(books, (book) => mentions(book.title, wanted) || mentions(book.author, wanted));
 };
 
-// only the letters A to Z have a lower case here
-lower: (string) => string
-lower = (text) => join(lowered(text, 0, []), "");
-
-lowered: (string, integer, List<string>) => List<string>
-lowered = (text, at, done) => {
-  if (at >= length(text)) { return done; }
-  return lowered(text, at + 1, [...done, lowerByte(text, at)]);
-};
-
-lowerByte: (string, integer) => string
-lowerByte = (text, at) => {
-  byte = byteAt(text, at);
-  if (byte < 65 || byte > 90) { return slice(text, at, at + 1); }
-  letters = "abcdefghijklmnopqrstuvwxyz";
-  return slice(letters, byte - 65, byte - 64);
-};
-
-holds: (string, string, integer) => boolean
-holds = (text, wanted, at) => {
-  if (at + length(wanted) > length(text)) { return false; }
-  if (slice(text, at, at + length(wanted)) == wanted) { return true; }
-  return holds(text, wanted, at + 1);
+mentions: (string, string) => boolean
+mentions = (text, wanted) => match find(toLower(text), wanted) {
+  Some(at) then true
+  None then false
 };
