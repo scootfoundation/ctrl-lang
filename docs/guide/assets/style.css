@@ -101,6 +101,21 @@ button.knob:empty::after { content: attr(data-add); }
 .drawing-said { margin: 0.75rem 0 0; min-height: 1.6em; font-style: italic; color: var(--soft); }
 .drawing-said.failed { color: var(--red); }
 
+/* ---- the tour: text beside what it shows */
+
+.columns .row { display: flex; flex-direction: column; }
+.columns .prose, .columns .stage { display: contents; }
+@media (min-width: 75rem) {
+  main.columns { max-width: 100rem; }
+  .columns > p { max-width: 64ch; }
+  .columns .row { display: grid; grid-template-columns: minmax(18rem, 2fr) minmax(0, 3fr); gap: 3rem; align-items: start; margin-top: 4.5rem; }
+  .columns .row.minor { margin-top: 2.5rem; }
+  .columns .prose, .columns .stage { display: block; min-width: 0; }
+  .columns .prose.stuck { position: sticky; top: 1.75rem; }
+  .columns .prose > p { margin: 0.75rem 0; }
+  .columns :is(.prose, .stage) > :first-child { margin-top: 0; }
+}
+
 /* ---- editing: see-through text over the same text in colour */
 
 .code-editor { margin: 1.25rem 0; overflow: auto; background: #fafbf7; border: 1px solid var(--ink); }
