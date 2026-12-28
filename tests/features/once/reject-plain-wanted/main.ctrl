@@ -1,0 +1,10 @@
+shell module main exports { main };
+
+often: (() => integer) => integer
+often = (action) => action() + action();
+
+pass: (once () => integer) => integer
+pass = (action) => often(action);   // error: expected () => integer
+
+main: () => void
+main = () => {};

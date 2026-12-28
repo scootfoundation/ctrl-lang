@@ -1,0 +1,10 @@
+shell module main exports { main };
+
+keep: (once () => integer) => integer
+keep = (action) => {
+  mutable held = action;   // error: a once value cannot be kept in a mutable
+  return held();
+};
+
+main: () => void
+main = () => {};

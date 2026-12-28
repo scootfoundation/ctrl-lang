@@ -1,0 +1,9 @@
+shell module main exports { main };
+
+type Job = Job(once () => void);
+
+copy: (Job) => List<Job>
+copy = (job) => [job, job];   // error: job is already used
+
+main: () => void
+main = () => {};

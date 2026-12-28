@@ -5,7 +5,7 @@ shell module check exports { checkProgram, Pair, Program, Definition, FunctionDe
 import { sortedNames, union, without, shortName, plural, number } from module util;
 import { Type, Effects, Field, Argument } from module shapes;
 import {
-  Types, integerType, numberType, booleanType, stringType, voidType, neverType, listOf, noEffects, onlyPassed, onlyHeld, onlyMeta, freshVar, anyVar, prune, typeName, isNever, isNamed, allEffects, absorb, unify, substitute, show, numericNames, addableNames, comparableNames, keyNames
+  Types, integerType, numberType, booleanType, stringType, voidType, neverType, listOf, noEffects, onlyPassed, onlyHeld, onlyMeta, freshVar, anyVar, prune, typeName, isNever, isNamed, allEffects, absorb, unify, substitute, onceOf, isOnce, isArrow, unonce, show, numericNames, addableNames, comparableNames, keyNames
 } from module types;
 import {
   Name, Expr, Node, IntLit, NumLit, StrLit, BoolLit, VarRef, ResumeRef, Construct, Perform,
@@ -19,10 +19,11 @@ import {
 } from module world;
 import {
   TExpr, TNode, TBody, TStmt, TBlock, TElse, TClause, TArm, TPattern, TFieldValue, TItem,
-  Coercion, lineOf, typeOf
+  Coercion, lineOf, typeOf, TExprBody
 } from module typed;
 import { Shape, Sibling, useful, render } from module exhaust;
 import { ExportedType, checkImports, checkExports } from module roles;
+import { checkOnce } from module linear;
 
 type Definition = FunctionDefinition(List<string>, List<string>, TBody)
   | ConstantDefinition(TExpr);
@@ -79,6 +80,7 @@ checkProgram = (modules) => {
   try {
     world = checkModules(emptyWorld, modules, emptyMap());
     checkMain(world);
+    checkOnce(world, bodies(definitions));
     return { world: world, definitions: definitions };
   } handle {
     on Store.openFrame do () => {
@@ -113,6 +115,19 @@ checkProgram = (modules) => {
       return resume();
     };
   }
+};
+
+bodies: (Map<string, Definition>) => Map<string, { params: List<string>, body: TBody }>
+bodies = (definitions) => fold(keys(definitions), emptyMap(), (found, id) =>
+  match get(definitions, id) {
+    Some(definition) then set(found, id, bodyOf(definition))
+    None then found
+  });
+
+bodyOf: (Definition) => { params: List<string>, body: TBody }
+bodyOf = (definition) => match definition {
+  FunctionDefinition(params, _, body) then { params: params, body: body }
+  ConstantDefinition(value) then { params: [], body: TExprBody(value) }
 };
 
 entry: (Option<Map<string, integer>>) => Map<string, integer>
@@ -1295,6 +1310,10 @@ fit = (context, line, found, expected) => {
   if (isNever(found)) { return None; }
   have = prune(found);
   want = prune(expected);
+  // an ordinary function will do where one that runs once is wanted
+  if (isOnce(want) && (isArrow(have) || isOnce(have))) {
+    return fit(context, line, unonce(have), unonce(want));
+  }
   match have {
     TFun(params, result, effects) then {
       match want {
@@ -1394,7 +1413,7 @@ storedResume = (context, line) => {
 
 resumeValue: (integer, Type, Type, List<string>) => Checked uses Types
 resumeValue = (line, answer, result, effects) => {
-  kind = TFun(answerParams(answer), result, onlyHeld(effects));
+  kind = onceOf(TFun(answerParams(answer), result, onlyHeld(effects)));
   return made(line, kind, TResumeValue);
 };
 
@@ -1521,7 +1540,7 @@ namedCall = (context, line, function, name, args, expected) => {
 valueCall: (Context, integer, Expr, string, List<Expr>) => Checked uses {Types, Abort, Store}
 valueCall = (context, line, function, name, args) => {
   target = expression(context, function, None);
-  return match prune(target.found) {
+  return match unonce(target.found) {
     TFun(params, result, effects) then applyCall(context, line, target, name, args, params, result, effects)
     TVar(id) then notCallable(context, line, name, length(Types.variable(id).allowed) == 0)
     TCon(_, _) then notCallable(context, line, name, false)
@@ -2173,7 +2192,7 @@ type FunctionShape: { params: List<Type>, result: Type, effects: Effects };
 wantedShape: (Option<Type>) => Option<FunctionShape> uses Types
 wantedShape = (expected) => match expected {
   None then None
-  Some(found) then match prune(found) {
+  Some(found) then match unonce(found) {
     TFun(params, result, effects) then Some({ params: params, result: result, effects: effects })
     TVar(_) then None
     TCon(_, _) then None

@@ -1,0 +1,53 @@
+shell module main exports { main };
+
+// what a value that runs once may do
+
+import { Process } from module system;
+
+type Job = Job(once () => string) | Idle;
+
+main: () => void uses Process
+main = () => {
+  answer = () => "a";
+  Process.print(runIt(answer) + runIt(answer) + "\n");
+  Process.print(either(true, answer) + either(false, answer) + "\n");
+  Process.print(allOf([Job(answer), Idle, Job(() => "b")]) + "\n");
+  Process.print(early(Job(answer)) + "\n");
+  kept = keep(Job(answer), []);
+  Process.print(allOf(kept) + "\n");
+};
+
+runIt: (once () => string) => string
+runIt = (action) => action();
+
+// each path may use it
+either: (boolean, once () => string) => string
+either = (first, action) => {
+  if (first) { return action() + "1"; }
+  return action() + "2";
+};
+
+allOf: (List<Job>) => string
+allOf = (jobs) => match jobs {
+  [] then ""
+  [first, ...rest] then match first {
+    Job(run) then run() + allOf(rest)
+    Idle     then allOf(rest)
+  }
+};
+
+early: (Job) => string
+early = (job) => match job {
+  Job(run) then pass(run)
+  Idle     then "idle"
+};
+
+// a generic function that only hands its argument on can take one
+pass: (once () => string) => string
+pass = (run) => same(run)();
+
+same<T>: (T) => T
+same = (value) => value;
+
+keep: (Job, List<Job>) => List<Job>
+keep = (job, done) => [...done, job];

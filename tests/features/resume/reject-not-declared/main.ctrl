@@ -3,7 +3,7 @@ shell module main exports { main };
 effect Ask { query ask: () => void; }
 effect Log { mutation log: () => void; }
 
-type Kept = Kept(() => void);
+type Kept = Kept(once () => void);
 
 main: () => void
 main = () => {};

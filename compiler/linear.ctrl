@@ -1,0 +1,452 @@
+shell module linear exports { checkOnce };
+
+// A value that runs once, or holds one, is used at most one time on each path
+// through a body. Reading its name uses it. This walks the checked program,
+// whose types are all known by now.
+
+import { shortName } from module util;
+import { Type, Argument, Effects, Field } from module shapes;
+import { Types, prune } from module types;
+import { World, Abort, CaseInfo, casesOf, valueInfo } from module world;
+import {
+  TExpr, TNode, TInt, TNum, TStr, TBool, TLocal, TFunctionRef, TConstantRef, TResume,
+  TResumeValue, TBuiltin, TDirect, TClosureCall, TPerform, TField, TIndex, TRecordValue,
+  TListValue, TLambda, TMatch, TBinary, TNot, TNegate, TLiteral, TConstructValue, TNullary,
+  TConstruct, TFieldValue, TItem, TStmt, TLet, TReturn, TIf, TExprStmt, TTry, TBlock, TElse,
+  TNoElse, TElseIf, TElseBlock, TClause, TArm, TPattern, TPAny, TPName, TPNil, TPCons, TPCase,
+  TBody, TExprBody, TBlockBody, typeOf
+} from module typed;
+
+// the names bound in the function being walked, and those already used
+type Names: { bound: Map<string, boolean>, spent: Map<string, boolean> };
+
+effect Flow {
+  query names: () => Names;
+  mutation setNames: (Names) => void;
+  query seen: (string) => boolean;
+  mutation see: (string) => void;
+}
+
+// `linear` names the type parameters that are filled with once values
+type Walk: {
+  world: World, definitions: Map<string, Body>, path: string, linear: Map<string, boolean>
+};
+
+// the parameters and body of a top-level function; a constant has no parameters
+type Body: { params: List<string>, body: TBody };
+
+checkOnce: (World, Map<string, Body>) => void uses {Types, Abort}
+checkOnce = (world, definitions) => {
+  mutable current = { bound: emptyMap(), spent: emptyMap() };
+  mutable done = emptyMap();
+  try {
+    each(world, definitions, keys(definitions), 0);
+  } handle {
+    on Flow.names do () => resume(current);
+    on Flow.setNames do (names) => {
+      current = names;
+      return resume();
+    };
+    on Flow.seen do (key) => resume(marked(get(done, key)));
+    on Flow.see do (key) => {
+      done = set(done, key, true);
+      return resume();
+    };
+  }
+};
+
+marked: (Option<boolean>) => boolean
+marked = (found) => match found {
+  Some(flag) then flag
+  None then false
+};
+
+each: (World, Map<string, Body>, List<string>, integer) => void uses {Types, Abort, Flow}
+each = (world, definitions, ids, at) => {
+  if (at >= length(ids)) { return; }
+  walkDefinition({ world: world, definitions: definitions, path: "", linear: emptyMap() }, ids[at]);
+  each(world, definitions, ids, at + 1);
+};
+
+walkDefinition: (Walk, string) => void uses {Types, Abort, Flow}
+walkDefinition = (walk, id) => {
+  info = valueInfo(walk.world, id);
+  inside = { ...walk, path: pathOf(walk.world, info.home) };
+  match get(walk.definitions, id) {
+    Some(found) then { function(inside, found.params, found.body); }
+    None then {}
+  };
+};
+
+pathOf: (World, string) => string
+pathOf = (world, home) => match get(world.scopes, home) {
+  Some(scope) then scope.path
+  None then home
+};
+
+// a body with names of its own, such as a lambda or a clause
+function: (Walk, List<string>, TBody) => void uses {Types, Abort, Flow}
+function = (walk, params, body) => {
+  outer = Flow.names();
+  Flow.setNames({ bound: emptyMap(), spent: emptyMap() });
+  bindAll(params, 0);
+  walkBody(walk, body);
+  Flow.setNames(outer);
+};
+
+bindAll: (List<string>, integer) => void uses Flow
+bindAll = (names, at) => {
+  if (at >= length(names)) { return; }
+  bind(names[at]);
+  bindAll(names, at + 1);
+};
+
+bind: (string) => void uses Flow
+bind = (name) => {
+  names = Flow.names();
+  Flow.setNames({ bound: set(names.bound, name, true), spent: remove(names.spent, name) });
+};
+
+use: (Walk, integer, string) => void uses {Abort, Flow}
+use = (walk, line, name) => {
+  names = Flow.names();
+  if (!marked(get(names.bound, name))) {
+    Abort.abort(walk.path, line, name + " runs once, so a function inside cannot hold on to it");
+  }
+  if (marked(get(names.spent, name))) { Abort.abort(walk.path, line, name + " is already used"); }
+  Flow.setNames({ ...names, spent: set(names.spent, name, true) });
+};
+
+// ---- whether a type is, or holds, a function that runs once
+
+linear: (Walk, Type) => boolean uses Types
+linear = (walk, kind) => holds(walk.world, walk.linear, kind, emptyMap());
+
+holds: (World, Map<string, boolean>, Type, Map<string, boolean>) => boolean uses Types
+holds = (world, rigid, kind, within) => match prune(kind) {
+  TVar(_) then false
+  TRigid(name) then marked(get(rigid, name))
+  TFun(_, _, _) then false
+  TCon(name, args) then
+    name == "once" || anyArgument(world, rigid, args, 0, within) || holdsCases(world, name, within)
+  TRecord(fields) then anyField(world, rigid, fields, 0, within)
+};
+
+anyArgument: (World, Map<string, boolean>, List<Argument>, integer, Map<string, boolean>) => boolean uses Types
+anyArgument = (world, rigid, args, at, within) => {
+  if (at >= length(args)) { return false; }
+  here = match args[at] {
+    ArgumentType(kind) then holds(world, rigid, kind, within)
+    ArgumentEffects(_) then false
+  };
+  return here || anyArgument(world, rigid, args, at + 1, within);
+};
+
+anyField: (World, Map<string, boolean>, List<Field>, integer, Map<string, boolean>) => boolean uses Types
+anyField = (world, rigid, fields, at, within) => {
+  if (at >= length(fields)) { return false; }
+  here = match fields[at] {
+    Field(_, kind) then holds(world, rigid, kind, within)
+  };
+  return here || anyField(world, rigid, fields, at + 1, within);
+};
+
+// a union holds one if a case does; `within` stops a union looking at itself
+holdsCases: (World, string, Map<string, boolean>) => boolean uses Types
+holdsCases = (world, name, within) => {
+  if (marked(get(within, name))) { return false; }
+  return anyCase(world, casesOf(world, name), 0, set(within, name, true));
+};
+
+anyCase: (World, List<CaseInfo>, integer, Map<string, boolean>) => boolean uses Types
+anyCase = (world, cases, at, within) => {
+  if (at >= length(cases)) { return false; }
+  return anyType(world, cases[at].fields, 0, within) || anyCase(world, cases, at + 1, within);
+};
+
+anyType: (World, List<Type>, integer, Map<string, boolean>) => boolean uses Types
+anyType = (world, types, at, within) => {
+  if (at >= length(types)) { return false; }
+  return holds(world, emptyMap(), types[at], within) || anyType(world, types, at + 1, within);
+};
+
+// ---- generic functions
+
+// a generic function given once values must use them as such, so its body is
+// walked again for that choice
+instance: (Walk, integer, string, List<Type>) => void uses {Types, Abort, Flow}
+instance = (walk, line, id, typeArgs) => {
+  flags = map(typeArgs, (kind) => linear(walk, kind));
+  if (length(filter(flags, (flag) => flag)) == 0) { return; }
+  key = id + ":" + join(map(flags, letter), "");
+  if (Flow.seen(key)) { return; }
+  Flow.see(key);
+  info = valueInfo(walk.world, id);
+  inside = { ...walk, linear: filled(info.typeParams, flags, 0, emptyMap()) };
+  outer = Flow.names();
+  try {
+    walkDefinition(inside, id);
+  } handle {
+    on Abort.abort do (path, at, message) => Abort.abort(walk.path, line, shortName(id)
+      + " uses what it is given more than once, so it cannot take a once value");
+  }
+};
+
+letter: (boolean) => string
+letter = (flag) => {
+  if (flag) { return "1"; }
+  return "0";
+};
+
+filled: (List<string>, List<boolean>, integer, Map<string, boolean>) => Map<string, boolean>
+filled = (names, flags, at, done) => {
+  if (at >= length(names)) { return done; }
+  return filled(names, flags, at + 1, set(done, names[at], flags[at]));
+};
+
+// ---- expressions
+
+walkBody: (Walk, TBody) => void uses {Types, Abort, Flow}
+walkBody = (walk, body) => match body {
+  TExprBody(value) then { expr(walk, value); }
+  TBlockBody(code) then { block(walk, code); }
+};
+
+exprs: (Walk, List<TExpr>, integer) => void uses {Types, Abort, Flow}
+exprs = (walk, items, at) => {
+  if (at >= length(items)) { return; }
+  expr(walk, items[at]);
+  exprs(walk, items, at + 1);
+};
+
+option: (Walk, Option<TExpr>) => void uses {Types, Abort, Flow}
+option = (walk, found) => match found {
+  Some(one) then { expr(walk, one); }
+  None then {}
+};
+
+expr: (Walk, TExpr) => void uses {Types, Abort, Flow}
+expr = (walk, value) => match value {
+  TExpr(line, found, _, node) then match node {
+    TLocal(name) then {
+      if (linear(walk, found)) { use(walk, line, name); }
+    }
+    TResume(argument) then {
+      option(walk, argument);
+      use(walk, line, "resume");
+    }
+    TResumeValue then { use(walk, line, "resume"); }
+    TFunctionRef(id, typeArgs) then { instance(walk, line, id, typeArgs); }
+    TDirect(id, typeArgs, args, _, _) then {
+      exprs(walk, args, 0);
+      instance(walk, line, id, typeArgs);
+    }
+    TClosureCall(callee, args, _, _) then {
+      expr(walk, callee);
+      exprs(walk, args, 0);
+    }
+    TBuiltin(_, args, _) then { exprs(walk, args, 0); }
+    TPerform(_, _, _, args) then { exprs(walk, args, 0); }
+    TConstruct(_, args) then { exprs(walk, args, 0); }
+    TField(record, _) then { expr(walk, record); }
+    TIndex(items, index) then {
+      expr(walk, items);
+      expr(walk, index);
+    }
+    TRecordValue(spread, values, _) then {
+      option(walk, spread);
+      fields(walk, values, 0);
+    }
+    TListValue(items) then { listItems(walk, items, 0); }
+    TLambda(params, body, _) then { function(walk, params, body); }
+    TMatch(subject, arms) then {
+      expr(walk, subject);
+      matchArms(walk, arms);
+    }
+    TBinary(_, left, right, _) then {
+      expr(walk, left);
+      expr(walk, right);
+    }
+    TNot(operand) then { expr(walk, operand); }
+    TNegate(operand) then { expr(walk, operand); }
+    TLiteral(operand) then { expr(walk, operand); }
+    TInt(_) then {}
+    TNum(_) then {}
+    TStr(_) then {}
+    TBool(_) then {}
+    TConstantRef(_) then {}
+    TConstructValue(_, _) then {}
+    TNullary(_) then {}
+  }
+};
+
+fields: (Walk, List<TFieldValue>, integer) => void uses {Types, Abort, Flow}
+fields = (walk, values, at) => {
+  if (at >= length(values)) { return; }
+  match values[at] {
+    TFieldValue(_, value) then { expr(walk, value); }
+  };
+  fields(walk, values, at + 1);
+};
+
+listItems: (Walk, List<TItem>, integer) => void uses {Types, Abort, Flow}
+listItems = (walk, items, at) => {
+  if (at >= length(items)) { return; }
+  match items[at] {
+    TItem(_, value) then { expr(walk, value); }
+  };
+  listItems(walk, items, at + 1);
+};
+
+// ---- paths that divide and join again
+
+// each arm starts from what was used before them all; afterwards a name is used
+// if any arm that carries on used it
+matchArms: (Walk, List<TArm>) => void uses {Types, Abort, Flow}
+matchArms = (walk, arms) => {
+  before = Flow.names();
+  spent = armsFrom(walk, arms, 0, before, before.spent);
+  Flow.setNames({ ...before, spent: spent });
+};
+
+armsFrom: (Walk, List<TArm>, integer, Names, Map<string, boolean>) => Map<string, boolean> uses {Types, Abort, Flow}
+armsFrom = (walk, arms, at, before, spent) => {
+  if (at >= length(arms)) { return spent; }
+  Flow.setNames(before);
+  joined = match arms[at] {
+    TArm(_, pattern, body) then armSpent(walk, pattern, body, spent)
+  };
+  return armsFrom(walk, arms, at + 1, before, joined);
+};
+
+armSpent: (Walk, TPattern, TBody, Map<string, boolean>) => Map<string, boolean> uses {Types, Abort, Flow}
+armSpent = (walk, pattern, body, spent) => {
+  bindPattern(pattern);
+  walkBody(walk, body);
+  if (leaves(body)) { return spent; }
+  return both(spent, Flow.names().spent);
+};
+
+both: (Map<string, boolean>, Map<string, boolean>) => Map<string, boolean>
+both = (first, second) => fold(keys(second), first, (found, name) => set(found, name, true));
+
+leaves: (TBody) => boolean
+leaves = (body) => match body {
+  TExprBody(_) then false
+  TBlockBody(code) then returns(code)
+};
+
+returns: (TBlock) => boolean
+returns = (code) => match code {
+  TBlock(_, _, done) then done
+};
+
+bindPattern: (TPattern) => void uses Flow
+bindPattern = (pattern) => match pattern {
+  TPName(name, _) then { bind(name); }
+  TPCons(_, head, tail) then {
+    bindPattern(head);
+    bindPattern(tail);
+  }
+  TPCase(_, _, parts) then { bindPatterns(parts, 0); }
+  TPAny then {}
+  TPNil then {}
+};
+
+bindPatterns: (List<TPattern>, integer) => void uses Flow
+bindPatterns = (parts, at) => {
+  if (at >= length(parts)) { return; }
+  bindPattern(parts[at]);
+  bindPatterns(parts, at + 1);
+};
+
+// ---- statements
+
+block: (Walk, TBlock) => void uses {Types, Abort, Flow}
+block = (walk, code) => match code {
+  TBlock(_, statements, _) then { statementsFrom(walk, statements, 0); }
+};
+
+statementsFrom: (Walk, List<TStmt>, integer) => void uses {Types, Abort, Flow}
+statementsFrom = (walk, statements, at) => {
+  if (at >= length(statements)) { return; }
+  statement(walk, statements[at]);
+  statementsFrom(walk, statements, at + 1);
+};
+
+statement: (Walk, TStmt) => void uses {Types, Abort, Flow}
+statement = (walk, one) => match one {
+  TLet(line, name, value, isMutable, assigns) then {
+    expr(walk, value);
+    if ((isMutable || assigns) && linear(walk, typeOf(value))) {
+      Abort.abort(walk.path, line, "a once value cannot be kept in a mutable");
+    }
+    bind(name);
+  }
+  TReturn(_, value) then { option(walk, value); }
+  TIf(_, condition, yes, otherwise) then {
+    expr(walk, condition);
+    conditional(walk, yes, otherwise);
+  }
+  TExprStmt(_, value) then { expr(walk, value); }
+  TTry(_, tried, clauses, _) then {
+    block(walk, tried);
+    handlers(walk, clauses, 0);
+  }
+};
+
+conditional: (Walk, TBlock, TElse) => void uses {Types, Abort, Flow}
+conditional = (walk, yes, otherwise) => {
+  before = Flow.names();
+  block(walk, yes);
+  first = carried(returns(yes), before.spent);
+  Flow.setNames(before);
+  match otherwise {
+    TNoElse then {}
+    TElseIf(nested) then { statement(walk, nested); }
+    TElseBlock(code) then { block(walk, code); }
+  };
+  second = carried(elseReturns(otherwise), before.spent);
+  Flow.setNames({ ...before, spent: both(first, second) });
+};
+
+carried: (boolean, Map<string, boolean>) => Map<string, boolean> uses Flow
+carried = (left, before) => {
+  if (left) { return before; }
+  return Flow.names().spent;
+};
+
+elseReturns: (TElse) => boolean
+elseReturns = (otherwise) => match otherwise {
+  TNoElse then false
+  TElseIf(nested) then ifReturns(nested)
+  TElseBlock(code) then returns(code)
+};
+
+ifReturns: (TStmt) => boolean
+ifReturns = (one) => match one {
+  TIf(_, _, yes, otherwise) then returns(yes) && elseReturns(otherwise)
+  TLet(_, _, _, _, _) then false
+  TReturn(_, _) then true
+  TExprStmt(_, _) then false
+  TTry(_, _, _, _) then true
+};
+
+// a clause may run any number of times, so it holds nothing from outside
+handlers: (Walk, List<TClause>, integer) => void uses {Types, Abort, Flow}
+handlers = (walk, clauses, at) => {
+  if (at >= length(clauses)) { return; }
+  match clauses[at] {
+    TClause(_, _, _, kind, _, params, body) then { handler(walk, kind, params, body); }
+  };
+  handlers(walk, clauses, at + 1);
+};
+
+handler: (Walk, string, List<string>, TBody) => void uses {Types, Abort, Flow}
+handler = (walk, kind, params, body) => {
+  if (kind == "final") {
+    function(walk, params, body);
+    return;
+  }
+  function(walk, [...params, "resume"], body);
+};

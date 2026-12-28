@@ -54,7 +54,7 @@ Constant     = lowerName "=" Expression ";" ;
 Type         = [ "once" ] ( FunctionType | PlainType ) ;
 FunctionType = Parameters "=>" PlainType [ "uses" EffectSet ] ;
 Parameters   = "(" [ Type { "," Type } ] ")" | NamedType ;
-PlainType    = NamedType | RecordType | "(" FunctionType ")" ;
+PlainType    = NamedType | RecordType | "(" [ "once" ] FunctionType ")" ;
 NamedType    = "number" | "integer" | "boolean" | "string" | "void" | "never"
              | upperName [ "<" Type { "," Type } ">" ] ;
 RecordType   = "{" FieldType { "," FieldType } "}" ;

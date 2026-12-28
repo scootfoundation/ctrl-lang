@@ -327,9 +327,8 @@ operation = () => {
 
 typeExpression: () => TypeExpr uses {Cursor, Fail}
 typeExpression = () => {
-  // whether a function runs once is checked when the program runs
-  if (take("once")) { return typeExpression(); }
   line = current().line;
+  if (take("once")) { return TypeName(line, "once", [typeExpression()]); }
   if (next("(")) {
     if (!followedByArrow(0, 0)) { return plainType(); }
     Cursor.advance();
@@ -377,7 +376,9 @@ plainType = () => {
     inner = typeExpression();
     match inner {
       TypeFunction(_, _, _, _) then {}
-      TypeName(_, _, _)        then { failHere("brackets here go round a function type"); }
+      TypeName(_, name, _)     then {
+        if (name != "once") { failHere("brackets here go round a function type"); }
+      }
       TypeRecord(_, _)         then { failHere("brackets here go round a function type"); }
     };
     expect(")");

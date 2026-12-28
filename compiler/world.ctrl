@@ -9,7 +9,7 @@ shell module world exports {
 import { union, sortedNames, plural, number } from module util;
 import { Type, Effects, Field, Argument } from module shapes;
 import {
-  Types, integerType, numberType, booleanType, stringType, voidType, neverType, listOf, noEffects, onlyPassed, onlyHeld, typeName, isNever, allEffects, substitute, keyNames
+  Types, integerType, numberType, booleanType, stringType, voidType, neverType, listOf, noEffects, onlyPassed, onlyHeld, typeName, isNever, allEffects, substitute, keyNames, onceOf, isArrow
 } from module types;
 import {
   Name, TypeExpr, FieldType, Expr, Decl, TypeBody, CaseDecl, Operation, Import, Module, Node
@@ -292,6 +292,11 @@ resolveName = (world, scope, line, name, args, params, busy) => {
   if (name == "string") { return stringType; }
   if (name == "void") { return voidType; }
   if (name == "never") { return neverType; }
+  if (name == "once") {
+    inner = resolve(world, scope, args[0], params, busy);
+    if (!isArrow(inner)) { Abort.abort(scope.path, line, "once is written before a function type"); }
+    return onceOf(inner);
+  }
   match get(params, name) {
     Some(parameter) then {
       if (length(args) > 0) { Abort.abort(scope.path, line, name + " takes no types"); }
