@@ -2,7 +2,7 @@ pure module parser exports { parse };
 
 // A recursive descent parser for docs/grammar.md.
 
-import { Fail, Result, attempt } from module errors;
+import { Problem, Result } from module errors;
 import { Token, tokenize } from module lexer;
 import {
   Name, TypeExpr, TypeName, TypeFunction, TypeRecord, FieldType,
@@ -21,8 +21,22 @@ effect Cursor {
   mutation advance: () => Token;
 }
 
+effect Fail { final fail: (integer, string) => never; }
+
 parse: (string) => Result<Module>
-parse = (source) => attempt(() => parseTokens(tokenize(source)));
+parse = (source) => match tokenize(source) {
+  Ok(tokens)   then parsed(tokens)
+  Err(problem) then Err(problem)
+};
+
+parsed: (List<Token>) => Result<Module>
+parsed = (tokens) => {
+  try {
+    return Ok(parseTokens(tokens));
+  } handle {
+    on Fail.fail do (line, message) => Err(Problem(line, message));
+  }
+};
 
 parseTokens: (List<Token>) => Module uses Fail
 parseTokens = (tokens) => {

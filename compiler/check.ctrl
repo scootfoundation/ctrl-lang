@@ -3,12 +3,9 @@ shell module check exports { checkProgram, Pair, Program, Definition, FunctionDe
 // Type, effect and exhaustiveness checking.
 
 import { sortedNames, union, without, shortName, plural, number } from module util;
+import { Type, Effects, Field, Argument } from module shapes;
 import {
-  Type, Effects, Field, Types, Argument,
-  integerType, numberType, booleanType, stringType, voidType, neverType, listOf,
-  noEffects, onlyPassed, onlyHeld, onlyMeta, freshVar, anyVar, prune, typeName, isNever,
-  isNamed, allEffects, absorb, unify, substitute, show,
-  numericNames, addableNames, comparableNames, keyNames
+  Types, integerType, numberType, booleanType, stringType, voidType, neverType, listOf, noEffects, onlyPassed, onlyHeld, onlyMeta, freshVar, anyVar, prune, typeName, isNever, isNamed, allEffects, absorb, unify, substitute, show, numericNames, addableNames, comparableNames, keyNames
 } from module types;
 import {
   Name, Expr, Node, IntLit, NumLit, StrLit, BoolLit, VarRef, ResumeRef, Construct, Perform,
@@ -25,6 +22,7 @@ import {
   Coercion, lineOf, typeOf
 } from module typed;
 import { Shape, Sibling, useful, render } from module exhaust;
+import { ExportedType, checkImports, checkExports } from module roles;
 
 type Definition = FunctionDefinition(List<string>, List<string>, TBody)
   | ConstantDefinition(TExpr);
@@ -77,7 +75,7 @@ checkProgram = (modules) => {
   mutable definitions = emptyMap();
   mutable working = emptyMap();
   try {
-    world = checkModules(emptyWorld, modules);
+    world = checkModules(emptyWorld, modules, emptyMap());
     checkMain(world);
     return { world: world, definitions: definitions };
   } handle {
@@ -142,20 +140,52 @@ isMarked = (found) => match found {
 // a parsed module and the path of its file
 type Pair = Pair(Module, string);
 
-checkModules: (World, List<Pair>) => World uses {Types, Abort, Store}
-checkModules = (world, modules) => match modules {
+checkModules: (World, List<Pair>, Map<string, string>) => World uses {Types, Abort, Store}
+checkModules = (world, modules, roles) => match modules {
   [] then world
-  [first, ...rest] then checkModules(checkModule(world, first), rest)
+  [first, ...rest] then match first {
+    Pair(tree, path) then match tree {
+      Module(_, role, name, offered, imports, _) then {
+        checkImports(path, role, imports, roles);
+        checked = checkModule(world, tree, path, role, offered);
+        return checkModules(checked, rest, set(roles, name, role));
+      }
+    }
+  }
 };
 
-checkModule: (World, Pair) => World uses {Types, Abort, Store}
-checkModule = (world, pair) => match pair {
-  Pair(tree, path) then {
-    declared = declare(world, tree, path);
-    home = declared.order[length(declared.order) - 1];
-    map(scopeOf(declared, home).ownValues, (id) => checkValue(declared, id));
-    return declared;
+checkModule: (World, Module, string, string, List<Name>) => World uses {Types, Abort, Store}
+checkModule = (world, tree, path, role, offered) => {
+  declared = declare(world, tree, path);
+  home = declared.order[length(declared.order) - 1];
+  scope = scopeOf(declared, home);
+  map(scope.ownValues, (id) => checkValue(declared, id));
+  checkExports(declared, scope, role, offered, exportedTypes(declared, scope, offered));
+  return declared;
+};
+
+// the exported values of a module that have a type by now
+exportedTypes: (World, Scope, List<Name>) => List<ExportedType> uses {Abort, Store}
+exportedTypes = (world, scope, offered) => match offered {
+  [] then []
+  [first, ...rest] then match first {
+    Name(_, name) then {
+      found = exportedType(world, scope, name);
+      return [...found, ...exportedTypes(world, scope, rest)];
+    }
   }
+};
+
+exportedType: (World, Scope, string) => List<ExportedType> uses {Abort, Store}
+exportedType = (world, scope, name) => match get(scope.own.values, name) {
+  Some(id) then typedExport(valueInfo(world, id), name)
+  None then []
+};
+
+typedExport: (ValueInfo, string) => List<ExportedType> uses Store
+typedExport = (info, name) => match declaredType(info) {
+  Some(found) then [{ name: name, line: info.line, found: found }]
+  None then []
 };
 
 checkMain: (World) => void uses {Types, Abort, Store}

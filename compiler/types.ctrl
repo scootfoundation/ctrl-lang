@@ -1,30 +1,38 @@
 shell module types exports {
-  Type, TVar, TCon, TRigid, TFun, TRecord, Argument, ArgumentType, ArgumentEffects,
-  Effects, Field, VarState, Types,
-  integerType, numberType, booleanType, stringType, voidType, neverType, listOf,
-  noEffects, onlyPassed, onlyHeld, onlyMeta,
-  freshVar, anyVar, prune, typeName, isNever, isNamed, allEffects, absorb, unify,
-  substitute, show, numericNames, addableNames, comparableNames, keyNames, withTypes
+  Types,
+  integerType,
+  numberType,
+  booleanType,
+  stringType,
+  voidType,
+  neverType,
+  listOf,
+  noEffects,
+  onlyPassed,
+  onlyHeld,
+  onlyMeta,
+  freshVar,
+  anyVar,
+  prune,
+  typeName,
+  isNever,
+  isNamed,
+  allEffects,
+  absorb,
+  unify,
+  substitute,
+  show,
+  numericNames,
+  addableNames,
+  comparableNames,
+  keyNames,
+  withTypes
 };
 
 // Types, effect sets and unification.
 
+import { Type, Argument, Effects, Field, VarState } from module shapes;
 import { union, without, shortName, sortedNames, within, both } from module util;
-
-// An effect set on a function type: names written in the type (`passed`), names
-// from a type parameter (`held`), and unknowns for a parameter (`metas`).
-type Effects = Effects(List<string>, List<string>, List<integer>);
-
-type Type = TVar(integer)
-  | TCon(string, List<Argument>)
-  | TRigid(string)
-  | TFun(List<Type>, Type, Effects)
-  | TRecord(List<Field>);
-type Argument = ArgumentType(Type) | ArgumentEffects(Effects);
-type Field = Field(string, Type);
-
-// what a type variable has become, and which basic types it may be (none: any)
-type VarState: { bound: Option<Type>, allowed: List<string> };
 
 // the store of type variables and effect unknowns
 effect Types {

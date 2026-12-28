@@ -1,0 +1,24 @@
+pure module tools exports { twice, checked };
+
+effect Bad { final bad: () => never; }
+
+twice<E>: (() => void uses E) => void uses E
+twice = (action) => {
+  action();
+  action();
+};
+
+checked: (integer) => integer
+checked = (n) => {
+  try {
+    return positive(n);
+  } handle {
+    on Bad.bad do () => 0;
+  }
+};
+
+positive: (integer) => integer uses Bad
+positive = (n) => {
+  if (n < 0) { return Bad.bad(); }
+  return n;
+};

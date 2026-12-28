@@ -1,0 +1,14 @@
+// Pure and state modules may use effects they handle themselves, and may pass
+// on the effects of functions they are given.
+shell module main exports { main };
+
+import { Process } from module system;
+import { Event, Add, history } from module account;
+import { twice, checked } from module tools;
+
+main: () => void uses Process
+main = () => {
+  Process.print(toString(history([Add(2), Add(3)])) + "\n");
+  Process.print(toString(checked(5)) + " " + toString(checked(-5)) + "\n");
+  twice(() => Process.print("again\n"));
+};

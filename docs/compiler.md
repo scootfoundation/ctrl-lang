@@ -12,6 +12,8 @@ python3 tools/run_tests.py                      # every program under tests/feat
 | `lexer`, `parser`, `syntax` | Source text to a syntax tree |
 | `load` | Finds the modules of a program and orders them |
 | `world` | Module-level names, types and effects |
+| `roles` | What `pure`, `state` and `shell` modules may import and export |
+| `shapes` | What a type is |
 | `types`, `check`, `exhaust` | Types, effects and coverage of `match`, giving a `typed` tree |
 | `lower` | The typed tree to LLVM IR |
 

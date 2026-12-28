@@ -1,0 +1,6 @@
+pure module tools exports { announce };
+
+effect Log { mutation log: (string) => void; }
+
+announce: () => void uses Log   // error: a pure module lets out an effect
+announce = () => { Log.log("hello"); };

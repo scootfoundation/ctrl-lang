@@ -1,0 +1,6 @@
+state module tools exports { twice };
+
+import { announce } from module noisy;   // error: a state module cannot import a shell module
+
+twice: (integer) => integer
+twice = (n) => n * 2;

@@ -17,8 +17,9 @@ shell module lower exports { lower };
 // words, so that it is always known which values are counted.
 
 import { sortedNames, number } from module util;
+import { Type, Effects, Field, Argument } from module shapes;
 import {
-  Type, Effects, Field, Types, Argument, ArgumentType, prune, typeName, allEffects
+  Types, prune, typeName, allEffects
 } from module types;
 import {
   World, Abort, Scope, ValueInfo, EffectInfo, OperationInfo, scopeOf, valueInfo, effectInfo
