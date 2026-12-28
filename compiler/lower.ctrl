@@ -27,7 +27,7 @@ import {
 import { Program, Definition, FunctionDefinition, ConstantDefinition } from module check;
 import {
   Coercion, TExpr, TNode, TInt, TNum, TStr, TBool, TLocal, TFunctionRef, TConstantRef,
-  TResume, TBuiltin, TDirect, TClosureCall, TPerform, TField, TIndex, TRecordValue, TListValue,
+  TResume, TResumeValue, TBuiltin, TDirect, TClosureCall, TPerform, TField, TIndex, TRecordValue, TListValue,
   TLambda, TMatch, TBinary, TNot, TNegate, TLiteral, TConstructValue, TNullary, TConstruct,
   TFieldValue, TItem, TStmt, TLet, TReturn, TIf, TExprStmt, TTry, TBlock, TElse, TNoElse, TElseIf,
   TElseBlock, TClause, TArm, TPattern, TPAny, TPName, TPNil, TPCons, TPCase, TBody, TExprBody,
@@ -167,7 +167,9 @@ runtimeNames = [
   "ctrl_list_sum_integer/1", "ctrl_list_sum_number/1",
   "ctrl_map_get/3", "ctrl_map_insert/5", "ctrl_map_remove/3", "ctrl_map_keys/1",
   "ctrl_files_read/1", "ctrl_files_write/2", "ctrl_process_arguments/0",
-  "ctrl_process_print/1", "ctrl_process_exit/1"
+  "ctrl_process_print/1", "ctrl_process_exit/1", "ctrl_fiber_new/0", "ctrl_fiber_id/1",
+  "ctrl_fiber_load/2", "ctrl_fiber_switch/3", "ctrl_fiber_result/1", "ctrl_fiber_operation/1",
+  "ctrl_fiber_take/2", "ctrl_fiber_suspensions/1", "ctrl_fiber_arg/2", "ctrl_fiber_suspend/2"
 ];
 
 declarationOf: (string) => string
@@ -194,6 +196,7 @@ declarations = () => [
   "declare void @ctrl_divide_by_zero() noreturn",
   "declare void @ctrl_dup(i64)",
   "declare void @ctrl_drop(i64)",
+  "declare void @ctrl_fiber_finish(i64, i64)",
   "@ctrl_unwinding = external global i64",
   "@ctrl_value = external global i64",
   ...map(["sadd", "ssub", "smul"], overflowDeclaration)
@@ -201,6 +204,7 @@ declarations = () => [
 
 emitProgram: (Program) => string uses {Out, Types, Abort}
 emitProgram = (program) => {
+  Out.define(fiberStart);
   world = program.world;
   map(world.order, (home) => emitModule(program, home));
   emitJobs(program, 0);
@@ -211,6 +215,20 @@ emitProgram = (program) => {
   args = map(passed, (effectName) => externalEvidence(effectInfo(world, effectName)));
   return "define void @ctrl_entry() {\n  %r = call tailcc i64 " + symbol(id) + "(" + parameters(args) + ")\n  ret void\n}\n";
 };
+
+// how the runtime runs the block of a paused `try` on its new stack
+fiberStart: string
+fiberStart = join([
+  "define void @ctrl_fiber_start(i64 %body, i64 %self) {",
+  "  %closure = inttoptr i64 %body to ptr",
+  "  %word = load i64, ptr %closure",
+  "  %code = inttoptr i64 %word to ptr",
+  "  %result = call tailcc i64 %code(i64 %body)",
+  "  call void @ctrl_fiber_finish(i64 %self, i64 %result)",
+  "  ret void",
+  "}",
+  ""
+], "\n");
 
 // generic functions are built as they are asked for
 emitJobs: (Program, integer) => void uses {Out, Types, Abort}
@@ -867,7 +885,8 @@ freeList = (items, found) => fold(items, found, (sofar, one) => freeExpr(one, so
 freeNode: (TNode, Map<string, boolean>) => Map<string, boolean>
 freeNode = (node, found) => match node {
   TLocal(name) then noted(found, name)
-  TResume(argument)  then freeOption(argument, found)
+  TResume(argument)  then freeOption(argument, noted(found, "resume"))
+  TResumeValue then noted(found, "resume")
   TBuiltin(_, args, _) then freeList(args, found)
   TDirect(_, _, args, _, _) then freeList(args, found)
   TClosureCall(callee, args, _, _) then freeList(args, freeExpr(callee, found))
@@ -953,7 +972,7 @@ freeElse = (otherwise, found) => match otherwise {
 freeClauses: (List<TClause>, Map<string, boolean>) => Map<string, boolean>
 freeClauses = (clauses, found) => match clauses {
   [] then found
-  [TClause(_, _, _, _, _, body), ...rest] then freeClauses(rest, freeBody(body, found))
+  [TClause(_, _, _, _, _, _, body), ...rest] then freeClauses(rest, freeBody(body, found))
 };
 
 // ---- closures
@@ -1234,6 +1253,7 @@ isResume: (TExpr) => boolean
 isResume = (expr) => match expr {
   TExpr(_, _, _, node) then match node {
     TResume(_)        then true
+    TResumeValue then false
     TInt(_)           then false
     TNum(_)           then false
     TStr(_)           then false
@@ -1266,6 +1286,7 @@ isMatch = (expr) => match expr {
   TExpr(_, _, _, node) then match node {
     TMatch(_, _)      then true
     TResume(_)        then false
+    TResumeValue then false
     TInt(_)           then false
     TNum(_)           then false
     TStr(_)           then false
@@ -1392,7 +1413,7 @@ clauseFor: (List<TClause>, string, integer) => List<TClause>
 clauseFor = (clauses, effectName, index) => match clauses {
   [] then []
   [first, ...rest] then match first {
-    TClause(_, owner, at, _, _, _) then
+    TClause(_, owner, at, _, _, _, _) then
       pickClause(owner == effectName && at == index, first, rest, effectName, index)
   }
 };
@@ -1405,13 +1426,25 @@ pickClause = (found, first, rest, effectName, index) => {
 
 isFinalClause: (TClause) => boolean
 isFinalClause = (clause) => match clause {
-  TClause(_, _, _, isFinal, _, _) then isFinal
+  TClause(_, _, _, kind, _, _, _) then kind == "final"
 };
 
 anyFinal: (List<TClause>) => boolean
 anyFinal = (clauses) => match clauses {
   [] then false
   [first, ...rest] then isFinalClause(first) || anyFinal(rest)
+};
+
+// a clause that needs the code that asked to be paused while it runs
+keepsResume: (TClause) => boolean
+keepsResume = (clause) => match clause {
+  TClause(_, _, _, kind, isDirect, _, _) then kind != "final" && !isDirect
+};
+
+anyKeepsResume: (List<TClause>) => boolean
+anyKeepsResume = (clauses) => match clauses {
+  [] then false
+  [first, ...rest] then keepsResume(first) || anyKeepsResume(rest)
 };
 
 clauseValues: (Context, List<TClause>, string, integer) => List<string> uses {Code, Out, Types, Abort}
@@ -1425,11 +1458,19 @@ clauseValues = (context, clauses, effectName, index) => match clauseFor(clauses,
 
 clauseValue: (Context, TClause) => string uses {Code, Out, Types, Abort}
 clauseValue = (context, clause) => match clause {
-  TClause(_, owner, index, _, params, body) then {
+  TClause(_, owner, index, kind, isDirect, params, body) then {
     declared = effectInfo(context.world, owner);
     operations = filter(declared.operations, (one) => one.index == index);
     flags = boxedAll(context.rigid, operations[0].params);
-    return closure(context, "clause", params, flags, [], freeBody(body, emptyMap()), true,
+    mentioned = freeBody(body, emptyMap());
+    if (kind != "final" && !isDirect) {
+      // what resumes the paused code comes in as one more argument
+      return closure(context, "clause", [...params, "resume"], [...flags, true], [], mentioned, true,
+        (inner) => bodyCode(inner, body));
+    }
+    // here `resume` just gives the answer back, whatever `resume` is outside
+    outside = { ...context, names: remove(context.names, "resume") };
+    return closure(outside, "clause", params, flags, [], mentioned, true,
       (inner) => bodyCode(inner, body));
   }
 };
@@ -1457,6 +1498,10 @@ tryStatement: (Context, TBlock, List<TClause>, List<string>) => Context uses {Co
 tryStatement = (context, tried, clauses, handled) => {
   token = runtime("ctrl_object", ["8", "0"]);
   Code.own(Held(token));
+  if (anyKeepsResume(clauses)) {
+    pausable(context, token, tried, clauses, handled);
+    return context;
+  }
   handlers = handlerBlocks(context, token, clauses, handled, emptyMap());
   inside = { ...context, evidence: addAll(context.evidence, handled, handlers) };
   if (!anyFinal(clauses)) {
@@ -1494,6 +1539,239 @@ returning: (Context, TBlock) => void uses {Code, Out, Types, Abort}
 returning = (context, code) => {
   blockCode(context, code, true);
   ret("0");
+};
+
+// ---- a `try` whose block can be paused
+//
+// The block runs on a stack of its own. An operation whose clause keeps
+// `resume` is a stub which hands over its arguments and pauses. The driver
+// runs the block until it pauses or ends, and on a pause calls the clause,
+// giving it a function value which runs the driver again. That value holds the
+// paused code: dropping it unrun unwinds the code.
+
+pausable: (Context, string, TBlock, List<TClause>, List<string>) => void uses {Code, Out, Types, Abort}
+pausable = (context, token, tried, clauses, handled) => {
+  fiber = runtime("ctrl_fiber_new", []);
+  Code.own(Held(fiber));
+  id = runtime("ctrl_fiber_id", [fiber]);
+  paused = keptClauses(context, clauses);
+  handlers = pausingHandlers(context, token, id, clauses, handled, 0, emptyMap());
+  inside = { ...context, evidence: addAll(context.evidence, handled, handlers) };
+  body = closure(inside, "try", [], [], [], freeBlock(tried, emptyMap()), true,
+    (inner) => returning(inner, tried));
+  runtime("ctrl_fiber_load", [fiber, body]);
+  name = context.name + "$drive." + number(Out.fresh());
+  build(name + ".answer", () => driver(name, paused, true));
+  build(name + ".none", () => driver(name, paused, false));
+  dup(fiber);
+  dup(token);
+  dupAll(paused.values, 0);
+  env = blockOf([codeAddress(name + ".none"), fiber, token, "0", ...paused.values],
+    [false, true, true, false, ...trues(paused.values)]);
+  callValue(env, [], true, false);
+};
+
+// the clauses the driver calls, and whether each is given an answer by resuming
+type Paused: { values: List<string>, answers: List<boolean>, arities: List<integer> };
+
+keptClauses: (Context, List<TClause>) => Paused uses {Code, Out, Types, Abort}
+keptClauses = (context, clauses) => fold(clauses, { values: [], answers: [], arities: [] }, (done, clause) => {
+  if (!keepsResume(clause)) { return done; }
+  made = clauseValue(context, clause);
+  Code.own(Held(made));
+  return { values: [...done.values, made],
+    answers: [...done.answers, givesAnswer(context, clause)],
+    arities: [...done.arities, arityOf(clause)] };
+});
+
+arityOf: (TClause) => integer
+arityOf = (clause) => match clause {
+  TClause(_, _, _, _, _, params, _) then length(params)
+};
+
+givesAnswer: (Context, TClause) => boolean uses {Types, Abort}
+givesAnswer = (context, clause) => match clause {
+  TClause(_, owner, index, _, _, _, _) then {
+    declared = effectInfo(context.world, owner);
+    operations = filter(declared.operations, (one) => one.index == index);
+    return typeName(operations[0].result) != "void";
+  }
+};
+
+// like `handlerBlocks`, with a stub for each operation that pauses; `at` counts
+// those, in the order `keptClauses` keeps them
+pausingHandlers: (Context, string, string, List<TClause>, List<string>, integer, Map<string, string>) => Map<string, string> uses {Code, Out, Types, Abort}
+pausingHandlers = (context, token, id, clauses, handled, at, done) => match handled {
+  [] then done
+  [first, ...rest] then {
+    values = pausingValues(context, id, clauses, first, 0, at);
+    dup(token);
+    made = blockOf([token, ...values.operations], [true, ...trues(values.operations)]);
+    Code.own(Held(made));
+    return pausingHandlers(context, token, id, clauses, rest, values.next,
+      set(done, first, made));
+  }
+};
+
+type Operations: { operations: List<string>, next: integer };
+
+pausingValues: (Context, string, List<TClause>, string, integer, integer) => Operations uses {Code, Out, Types, Abort}
+pausingValues = (context, id, clauses, effectName, index, at) =>
+  match clauseFor(clauses, effectName, index) {
+    [] then { operations: [], next: at }
+    [first, ..._] then {
+      if (keepsResume(first)) {
+        made = stub(context, id, first, position(clauses, effectName, index, 0));
+        more = pausingValues(context, id, clauses, effectName, index + 1, at + 1);
+        return { operations: [made, ...more.operations], next: more.next };
+      }
+      made = clauseValue(context, first);
+      more = pausingValues(context, id, clauses, effectName, index + 1, at);
+      return { operations: [made, ...more.operations], next: more.next };
+    }
+  };
+
+// where the clause for an operation is among the clauses that pause
+position: (List<TClause>, string, integer, integer) => integer
+position = (clauses, effectName, index, before) => match clauses {
+  [] then before
+  [first, ...rest] then match first {
+    TClause(_, owner, at, _, _, _, _) then {
+      if (owner == effectName && at == index) { return before; }
+      return position(rest, effectName, index, before + oneIf(keepsResume(first)));
+    }
+  }
+};
+
+oneIf: (boolean) => integer
+oneIf = (flag) => {
+  if (flag) { return 1; }
+  return 0;
+};
+
+stub: (Context, string, TClause, integer) => string uses {Code, Out, Types, Abort}
+stub = (context, id, clause, operation) => match clause {
+  TClause(_, _, _, _, _, params, _) then {
+    name = context.name + "$pause." + number(Out.fresh());
+    args = argumentNames(0, length(params));
+    emitDefinition(name, ["%env", ...args], [
+      "  %block = inttoptr i64 %env to ptr",
+      "  %field = getelementptr i64, ptr %block, i64 1",
+      "  %id = load i64, ptr %field",
+      ...passing(args, 0),
+      "  call void @ctrl_drop(i64 %env)",
+      "  %answer = call i64 @ctrl_fiber_suspend(i64 %id, i64 " + number(operation) + ")",
+      "  ret i64 %answer"
+    ]);
+    return blockOf([codeAddress(name), id], [false, false]);
+  }
+};
+
+passing: (List<string>, integer) => List<string>
+passing = (args, at) => {
+  if (at >= length(args)) { return []; }
+  line = "  call i64 @ctrl_fiber_arg(i64 " + number(at) + ", i64 " + args[at] + ")";
+  return [line, ...passing(args, at + 1)];
+};
+
+// the block holds: code, fiber, token, which pause this resumes, the clauses
+driver: (string, Paused, boolean) => List<string> uses {Code, Out}
+driver = (name, paused, answered) => {
+  env = temp("env");
+  Code.own(Held(env));
+  input = argument(answered);
+  fiber = load(env, 1);
+  token = load(env, 2);
+  suspension = load(env, 3);
+  ended = runtime("ctrl_fiber_switch", [fiber, suspension, input]);
+  isEnded = value("icmp ne i64 " + ended + ", 0");
+  names = labels(["ended", "paused"]);
+  branch(isEnded, names[0], names[1]);
+  Code.enter(names[0]);
+  blockEnded(token, fiber);
+  Code.enter(names[1]);
+  operation = runtime("ctrl_fiber_operation", [fiber]);
+  dispatch(name, paused, env, fiber, token, operation, 0);
+  if (answered) { return [env, input]; }
+  return [env];
+};
+
+argument: (boolean) => string uses Code
+argument = (answered) => {
+  if (answered) { return temp("answer"); }
+  return "0";
+};
+
+// the block has ended: with its result, or past a `final` operation
+blockEnded: (string, string) => void uses Code
+blockEnded = (token, fiber) => {
+  flag = value("load i64, ptr @ctrl_unwinding");
+  isSet = value("icmp ne i64 " + flag + ", 0");
+  names = labels(["stopped", "normal", "caught", "onward"]);
+  branch(isSet, names[0], names[1]);
+  Code.enter(names[1]);
+  result = runtime("ctrl_fiber_result", [fiber]);
+  ret(result);
+  Code.enter(names[0]);
+  mine = value("icmp eq i64 " + flag + ", " + token);
+  branch(mine, names[2], names[3]);
+  Code.enter(names[3]);
+  unwindNow();
+  Code.enter(names[2]);
+  Code.emit("store i64 0, ptr @ctrl_unwinding");
+  caught = value("load i64, ptr @ctrl_value");
+  ret(caught);
+};
+
+dispatch: (string, Paused, string, string, string, string, integer) => void uses {Code, Out}
+dispatch = (name, paused, env, fiber, token, operation, at) => {
+  if (at >= length(paused.values)) {
+    stopWith("unreachable");
+    return;
+  }
+  isThis = value("icmp eq i64 " + operation + ", " + number(at));
+  names = labels(["clause", "other"]);
+  branch(isThis, names[0], names[1]);
+  Code.enter(names[0]);
+  callClause(name, paused, env, fiber, token, at);
+  Code.enter(names[1]);
+  dispatch(name, paused, env, fiber, token, operation, at + 1);
+};
+
+callClause: (string, Paused, string, string, string, integer) => void uses {Code, Out}
+callClause = (name, paused, env, fiber, token, at) => {
+  args = takeArguments(fiber, 0, paused.arities[at]);
+  count = runtime("ctrl_fiber_suspensions", [fiber]);
+  clauses = loadClauses(env, 0, length(paused.values));
+  dup(fiber);
+  dup(token);
+  dupAll(clauses, 0);
+  code = codeAddress(name + suffix(paused.answers[at]));
+  again = blockOf([code, fiber, token, count, ...clauses],
+    [false, true, true, false, ...trues(clauses)]);
+  clause = clauses[at];
+  dup(clause);
+  callValue(clause, [...args, again], true, false);
+};
+
+suffix: (boolean) => string
+suffix = (answered) => {
+  if (answered) { return ".answer"; }
+  return ".none";
+};
+
+loadClauses: (string, integer, integer) => List<string> uses Code
+loadClauses = (env, at, count) => {
+  if (at >= count) { return []; }
+  one = load(env, 4 + at);
+  return [one, ...loadClauses(env, at + 1, count)];
+};
+
+takeArguments: (string, integer, integer) => List<string> uses Code
+takeArguments = (fiber, at, count) => {
+  if (at >= count) { return []; }
+  one = runtime("ctrl_fiber_take", [fiber, number(at)]);
+  return [one, ...takeArguments(fiber, at + 1, count)];
 };
 
 // ---- expressions
@@ -1579,6 +1857,7 @@ nodeCode = (context, line, found, node, tail) => match node {
   TFunctionRef(id, typeArgs) then functionRef(context, id, typeArgs)
   TConstantRef(id) then value("call tailcc i64 " + symbol(id) + "()")
   TResume(argument) then resumeCode(context, argument, tail)
+  TResumeValue then read(context, "resume")
   TBuiltin(name, args, about) then builtinCode(context, name, args, about, found)
   TDirect(id, typeArgs, args, passed, effects) then
     directCall(context, id, typeArgs, args, passed, effects, tail)
@@ -1614,10 +1893,25 @@ lambdaCode = (context, params, body, passed, found) => {
     (inner) => bodyCode(inner, body));
 };
 
+// in a clause that pauses, `resume` is a function value the clause was given;
+// otherwise the clause ends with it, and it just gives the answer back
 resumeCode: (Context, Option<TExpr>, boolean) => string uses {Code, Out, Types, Abort}
-resumeCode = (context, argument, tail) => match argument {
-  Some(written) then expression(context, written, tail)
-  None then "0"
+resumeCode = (context, argument, tail) => match get(context.names, "resume") {
+  Some(_) then resumePaused(context, argument, tail)
+  None then match argument {
+    Some(written) then expression(context, written, tail)
+    None then "0"
+  }
+};
+
+resumePaused: (Context, Option<TExpr>, boolean) => string uses {Code, Out, Types, Abort}
+resumePaused = (context, argument, tail) => {
+  operands = match argument {
+    Some(written) then handedOver(context, [written])
+    None then []
+  };
+  target = read(context, "resume");
+  return callValue(target, operands, tail, true);
 };
 
 directCall: (Context, string, List<Type>, List<TExpr>, List<string>, Effects, boolean) => string uses {Code, Out, Types, Abort}

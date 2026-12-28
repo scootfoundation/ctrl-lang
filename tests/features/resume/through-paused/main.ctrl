@@ -1,0 +1,71 @@
+shell module main exports { main };
+
+// a final operation, and an outer effect, from inside paused code
+
+import { Process } from module system;
+
+effect Stop { final stop: (string) => never; }
+effect Note { mutation note: (string) => void; }
+effect Step { pause step: () => void; }
+
+main: () => void uses Process
+main = () => {
+  mutable notes = "";
+  try {
+    Process.print(outer() + "\n");
+    Process.print(inner() + "\n");
+  } handle {
+    on Note.note do (text) => {
+      notes = notes + text;
+      return resume();
+    };
+  }
+  
+};
+
+// each step resumes at once, but after writing a note
+stepped: (() => string uses {Step, Note, Stop}) => string uses {Note, Stop}
+stepped = (action) => {
+  try {
+    return action();
+  } handle {
+    on Step.step do () => {
+      Note.note(".");
+      return resume();
+    };
+  }
+};
+
+outer: () => string uses Note
+outer = () => {
+  try {
+    return stepped(() => {
+      held = "held " + "text";
+      Step.step();
+      Stop.stop("stopped with " + held);
+    });
+  } handle {
+    on Stop.stop do (reason) => reason;
+  }
+};
+
+// the paused code has a try of its own, paused in turn by the outer one
+inner: () => string uses Note
+inner = () => {
+  try {
+    return nested();
+  } handle {
+    on Stop.stop do (reason) => reason;
+  }
+};
+
+nested: () => string uses {Note, Stop}
+nested = () => stepped(() => {
+  first = stepped(() => {
+    Step.step();
+    Note.note("!");
+    return "a";
+  });
+  Step.step();
+  return first + "b";
+});

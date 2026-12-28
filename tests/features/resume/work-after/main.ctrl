@@ -1,0 +1,56 @@
+shell module main exports { main };
+
+import { Process } from module system;
+
+effect Log { mutation log: (string) => void; }
+effect Pick { query pick: (string) => integer; }
+
+main: () => void uses Process
+main = () => {
+  Process.print(traced() + "\n");
+  Process.print(toString(both()) + "\n");
+  Process.print(toString(deep(20000)) + "\n");
+};
+
+// each clause finishes after everything that followed it
+traced: () => string
+traced = () => {
+  mutable after = "";
+  try {
+    Log.log("one");
+    Log.log("two");
+    return "done";
+  } handle {
+    on Log.log do (text) => {
+      result = resume();
+      after = after + text + ";";
+      return result + " " + after;
+    };
+  }
+};
+
+// resume in the middle of an expression
+both: () => integer
+both = () => {
+  try {
+    return Pick.pick("a") * 10 + Pick.pick("bc");
+  } handle {
+    on Pick.pick do (name) => resume(length(name)) + 100;
+  }
+};
+
+deep: (integer) => integer
+deep = (limit) => {
+  try {
+    return count(limit);
+  } handle {
+    on Pick.pick do (name) => resume(length(name)) + 1;
+  }
+};
+
+count: (integer) => integer uses Pick
+count = (left) => {
+  if (left == 0) { return 0; }
+  step = Pick.pick("x");
+  return count(left - step);
+};

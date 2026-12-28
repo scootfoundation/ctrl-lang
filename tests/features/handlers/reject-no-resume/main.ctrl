@@ -10,9 +10,9 @@ f = () => {
   try {
     return Ask.ask(1);
   } handle {
-    on Ask.ask do (n) => {
+    on Ask.ask do (n) => {   // error: must call or store resume on every path
       if (n > 0) { return resume(n); }
-      return 0;   // error: must end by calling resume
+      return 0;
     };
   }
 };

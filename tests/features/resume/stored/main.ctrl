@@ -1,0 +1,34 @@
+shell module main exports { main };
+
+// `resume` kept and called after its clause, and its `try`, have finished
+
+import { Process } from module system;
+
+effect Ask { query ask: (string) => string; }
+
+type Waiting = Finished(string) | Asked(string, once (string) => Waiting);
+
+main: () => void uses Process
+main = () => {
+  Process.print(answer(converse("hello"), ["Ada", "blue"]) + "\n");
+};
+
+converse: (string) => Waiting
+converse = (greeting) => {
+  try {
+    name = Ask.ask("name?");
+    colour = Ask.ask("colour?");
+    return Finished(greeting + " " + name + ", " + colour);
+  } handle {
+    on Ask.ask do (question) => Asked(question, resume);
+  }
+};
+
+answer: (Waiting, List<string>) => string
+answer = (state, replies) => match state {
+  Finished(text) then text
+  Asked(question, next) then match replies {
+    [] then "no answer to " + question
+    [first, ...rest] then answer(next(first), rest)
+  }
+};

@@ -36,7 +36,9 @@ type Local: { found: Type, isMutable: boolean, depth: integer };
 type Frame = Fixed(List<string>) | Open(integer);
 
 // what `resume` means here
-type Resumption = NoResume | FinalResume | Resumption(Type, Type);
+// the answer `resume` takes, what the whole `try` gives, and the effects that
+// carrying on may use
+type Resumption = NoResume | FinalResume | Resumption(Type, Type, List<string>);
 
 // what is true at one point in a declaration
 type Context: {
@@ -619,10 +621,14 @@ tryStatement = (context, line, tried, clauses, handleLine) => {
   handled = handledEffects(infos, 0, []);
   checkCovered(context, handleLine, infos, handled);
   ids = sortedNames(handled);
-  inside = { ...context, frames: [...context.frames, Fixed(ids)] };
+  frame = Store.openFrame();
+  inside = { ...context, frames: [...context.frames, Open(frame), Fixed(ids)] };
   attempted = block(inside, tried);
   checkTried(context, tried, attempted.done);
-  trees = map(infos, (info) => checkClause(context, info, context.result));
+  used = Store.performed(frame);
+  captured(context, used, keys(used), []);
+  trees = map(infos, (info) => checkClause(context, info, context.result, keys(used)));
+  if (anyKeepsResume(trees)) { checkNoNewExits(context, infos, keys(used), trees); }
   return { context: context, done: true, tree: TTry(line, attempted.tree, trees, ids) };
 };
 
@@ -694,10 +700,10 @@ covered = (context, handleLine, infos, owner, operation) => {
   return true;
 };
 
-checkClause: (Context, ClauseInfo, Type) => TClause uses {Types, Abort, Store}
-checkClause = (context, info, result) => match info.value {
+checkClause: (Context, ClauseInfo, Type, List<string>) => TClause uses {Types, Abort, Store}
+checkClause = (context, info, result, used) => match info.value {
   Expr(line, node) then match node {
-    LambdaExpr(names, code) then clauseBody(context, info, result, line, names, code)
+    LambdaExpr(names, code) then clauseBody(context, info, result, used, line, names, code)
     IntLit(_) then Abort.abort(context.path, line, "not a clause")
     NumLit(_) then Abort.abort(context.path, line, "not a clause")
     StrLit(_) then Abort.abort(context.path, line, "not a clause")
@@ -717,34 +723,220 @@ checkClause = (context, info, result) => match info.value {
   }
 };
 
-clauseBody: (Context, ClauseInfo, Type, integer, List<string>, Body) => TClause uses {Types, Abort, Store}
-clauseBody = (context, info, result, line, names, code) => {
+clauseBody: (Context, ClauseInfo, Type, List<string>, integer, List<string>, Body) => TClause uses {Types, Abort, Store}
+clauseBody = (context, info, result, used, line, names, code) => {
   operation = info.operation;
   if (length(names) != length(operation.params)) {
     Abort.abort(context.path, info.line, info.effectName + "." + info.opName + " takes "
       + number(length(operation.params)) + " arguments");
   }
-  isFinal = operation.kind == "final";
-  inside = { ...context, resumption: resumptionFor(isFinal, operation.result, result) };
+  inside = { ...context, resumption: resumptionFor(operation.kind, operation.result, result, used) };
   bound = bindAll(inside, line, names, operation.params, 0);
   body = functionBody(bound, code, result);
-  if (!isFinal) { checkTails(bound, info.line, body); }
-  return TClause(info.line, info.declared.id, operation.index, isFinal, names, body);
+  isDirect = operation.kind != "final" && endsByResuming(bound, info.line, body);
+  if (!isDirect && (operation.kind == "query" || operation.kind == "mutation")) {
+    if (!alwaysAnswers(body)) {
+      Abort.abort(context.path, info.line,
+        "a query or mutation clause must call or store resume on every path");
+    }
+  }
+  return TClause(info.line, info.declared.id, operation.index, operation.kind, isDirect, names, body);
 };
 
-resumptionFor: (boolean, Type, Type) => Resumption
-resumptionFor = (isFinal, answer, result) => {
-  if (isFinal) { return FinalResume; }
-  return Resumption(answer, result);
+resumptionFor: (string, Type, Type, List<string>) => Resumption
+resumptionFor = (kind, answer, result, used) => {
+  if (kind == "final") { return FinalResume; }
+  return Resumption(answer, result, used);
+};
+
+// a clause that calls `resume` last on every path, and nowhere else, needs
+// nothing kept: it is an ordinary call from the code that asked
+endsByResuming: (Context, integer, TBody) => boolean uses Types
+endsByResuming = (context, clauseLine, code) => {
+  try {
+    checkTails(context, clauseLine, code);
+    return true;
+  } handle {
+    on Abort.abort do (path, line, message) => false;
+  }
+};
+
+keepsResume: (TClause) => boolean
+keepsResume = (clause) => match clause {
+  TClause(_, _, _, kind, isDirect, _, _) then kind != "final" && !isDirect
+};
+
+anyKeepsResume: (List<TClause>) => boolean
+anyKeepsResume = (clauses) => match clauses {
+  [] then false
+  [first, ...rest] then keepsResume(first) || anyKeepsResume(rest)
+};
+
+// carrying on may run a clause again; a `final` operation in one would leave
+// through `resume`, which only says what the block uses
+checkNoNewExits: (Context, List<ClauseInfo>, List<string>, List<TClause>) => void uses {Types, Abort, Store}
+checkNoNewExits = (context, infos, used, trees) => {
+  frame = Store.openFrame();
+  inside = { ...context, frames: [...context.frames, Open(frame)] };
+  map(infos, (info) => checkClause(inside, info, context.result, used));
+  performed = Store.performed(frame);
+  map(keys(performed), (id) => checkExit(context, performed, used, id));
+};
+
+checkExit: (Context, Map<string, integer>, List<string>, string) => boolean uses {Abort, Store}
+checkExit = (context, performed, used, id) => {
+  line = lineAt(get(performed, id));
+  require(context, line, [id]);
+  if (!contains(used, id) && hasFinal(context.world, id)) {
+    Abort.abort(context.path, line, "a clause that keeps resume cannot use " + shortName(id)
+      + " unless the try block does");
+  }
+  return true;
+};
+
+hasFinal: (World, string) => boolean uses Abort
+hasFinal = (world, id) => {
+  if (!hasDot(id, 0)) { return false; }
+  return length(filter(effectInfo(world, id).operations, (one) => one.kind == "final")) > 0;
+};
+
+// ---- every path of a query or mutation clause calls or stores `resume`
+
+type Answer = Answered | Pending | Missed;
+
+alwaysAnswers: (TBody) => boolean uses Types
+alwaysAnswers = (code) => isAnswered(bodyAnswer(code));
+
+isAnswered: (Answer) => boolean
+isAnswered = (answer) => match answer {
+  Answered then true
+  Pending  then false
+  Missed   then false
+};
+
+// of several paths: any that leaves without answering spoils it
+together: (Answer, Answer) => Answer
+together = (first, second) => {
+  if (first == Missed || second == Missed) { return Missed; }
+  if (first == Answered && second == Answered) { return Answered; }
+  return Pending;
+};
+
+answeredIf: (boolean) => Answer
+answeredIf = (flag) => {
+  if (flag) { return Answered; }
+  return Pending;
+};
+
+bodyAnswer: (TBody) => Answer uses Types
+bodyAnswer = (body) => match body {
+  TExprBody(value) then exprAnswer(value)
+  TBlockBody(code) then blockAnswer(code)
+};
+
+blockAnswer: (TBlock) => Answer uses Types
+blockAnswer = (code) => match code {
+  TBlock(_, statements, _) then sequenceAnswer(statements)
+};
+
+sequenceAnswer: (List<TStmt>) => Answer uses Types
+sequenceAnswer = (statements) => match statements {
+  [] then Pending
+  [first, ...rest] then after(statementAnswer(first), rest)
+};
+
+after: (Answer, List<TStmt>) => Answer uses Types
+after = (first, rest) => {
+  if (first == Pending) { return sequenceAnswer(rest); }
+  return first;
+};
+
+statementAnswer: (TStmt) => Answer uses Types
+statementAnswer = (one) => match one {
+  TLet(_, _, value, _, _) then exprAnswer(value)
+  TReturn(_, value)       then returned(optionResumes(value))
+  TIf(_, condition, yes, otherwise) then
+    conditional(resumes(condition), blockAnswer(yes), elseAnswer(otherwise))
+  TExprStmt(_, value)     then exprAnswer(value)
+  TTry(_, tried, _, _)    then blockAnswer(tried)
+};
+
+returned: (boolean) => Answer
+returned = (flag) => {
+  if (flag) { return Answered; }
+  return Missed;
+};
+
+conditional: (boolean, Answer, Answer) => Answer
+conditional = (first, yes, no) => {
+  if (first) { return Answered; }
+  return together(yes, no);
+};
+
+elseAnswer: (TElse) => Answer uses Types
+elseAnswer = (otherwise) => match otherwise {
+  TNoElse then Pending
+  TElseIf(nested) then statementAnswer(nested)
+  TElseBlock(code) then blockAnswer(code)
+};
+
+// an expression that never gives a value ends the path it is on
+exprAnswer: (TExpr) => Answer uses Types
+exprAnswer = (value) => match value {
+  TExpr(_, found, _, node) then match node {
+    TMatch(subject, arms) then matchAnswer(resumes(subject), arms)
+    TInt(_) then answeredIf(resumes(value) || isNever(found))
+    TNum(_) then answeredIf(resumes(value) || isNever(found))
+    TStr(_) then answeredIf(resumes(value) || isNever(found))
+    TBool(_) then answeredIf(resumes(value) || isNever(found))
+    TLocal(_) then answeredIf(resumes(value) || isNever(found))
+    TFunctionRef(_, _) then answeredIf(resumes(value) || isNever(found))
+    TConstantRef(_) then answeredIf(resumes(value) || isNever(found))
+    TResume(_) then answeredIf(resumes(value) || isNever(found))
+    TResumeValue then answeredIf(resumes(value) || isNever(found))
+    TBuiltin(_, _, _) then answeredIf(resumes(value) || isNever(found))
+    TDirect(_, _, _, _, _) then answeredIf(resumes(value) || isNever(found))
+    TClosureCall(_, _, _, _) then answeredIf(resumes(value) || isNever(found))
+    TPerform(_, _, _, _) then answeredIf(resumes(value) || isNever(found))
+    TField(_, _) then answeredIf(resumes(value) || isNever(found))
+    TIndex(_, _) then answeredIf(resumes(value) || isNever(found))
+    TRecordValue(_, _, _) then answeredIf(resumes(value) || isNever(found))
+    TListValue(_) then answeredIf(resumes(value) || isNever(found))
+    TLambda(_, _, _) then answeredIf(resumes(value) || isNever(found))
+    TBinary(_, _, _, _) then answeredIf(resumes(value) || isNever(found))
+    TNot(_) then answeredIf(resumes(value) || isNever(found))
+    TNegate(_) then answeredIf(resumes(value) || isNever(found))
+    TLiteral(_) then answeredIf(resumes(value) || isNever(found))
+    TConstructValue(_, _) then answeredIf(resumes(value) || isNever(found))
+    TNullary(_) then answeredIf(resumes(value) || isNever(found))
+    TConstruct(_, _) then answeredIf(resumes(value) || isNever(found))
+  }
+};
+
+matchAnswer: (boolean, List<TArm>) => Answer uses Types
+matchAnswer = (first, arms) => {
+  if (first) { return Answered; }
+  return armsAnswer(arms);
+};
+
+armsAnswer: (List<TArm>) => Answer uses Types
+armsAnswer = (arms) => match arms {
+  [] then Answered
+  [first, ...more] then together(armAnswer(first), armsAnswer(more))
+};
+
+armAnswer: (TArm) => Answer uses Types
+armAnswer = (arm) => match arm {
+  TArm(_, _, body) then bodyAnswer(body)
 };
 
 // ---- a query or mutation clause calls `resume` last, on every path
 
 notLast: string
-notLast = "a query or mutation clause must end by calling resume";
+notLast = "not a final call";
 
 afterResume: string
-afterResume = "work after resume is not supported yet";
+afterResume = "not a final call";
 
 checkTails: (Context, integer, TBody) => void uses {Types, Abort}
 checkTails = (context, clauseLine, code) => match code {
@@ -756,6 +948,7 @@ tailExpr: (Context, integer, TExpr) => void uses {Types, Abort}
 tailExpr = (context, clauseLine, value) => match value {
   TExpr(line, found, _, node) then match node {
     TResume(argument) then { checkArgument(context, argument); }
+    TResumeValue then { mustStop(context, line, found); }
     TMatch(subject, arms) then {
       if (resumes(subject)) { Abort.abort(context.path, line, afterResume); }
       tailArms(context, clauseLine, arms);
@@ -875,6 +1068,7 @@ tailValue = (context, clauseLine, statements, at, value, isTail) => match value 
     TFunctionRef(_, _) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
     TConstantRef(_) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
     TResume(_) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
+    TResumeValue then { plainStatement(context, clauseLine, statements, at, value, isTail); }
     TBuiltin(_, _, _) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
     TDirect(_, _, _, _, _) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
     TClosureCall(_, _, _, _) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
@@ -970,6 +1164,7 @@ resumes: (TExpr) => boolean
 resumes = (value) => match value {
   TExpr(_, _, _, node) then match node {
     TResume(_) then true
+    TResumeValue then true
     TBuiltin(_, args, _)      then anyResumes(args)
     TDirect(_, _, args, _, _) then anyResumes(args)
     TClosureCall(function, args, _, _) then resumes(function) || anyResumes(args)
@@ -991,7 +1186,7 @@ resumes = (value) => match value {
     TLocal(_) then false
     TFunctionRef(_, _) then false
     TConstantRef(_) then false
-    TLambda(_, _, _) then false
+    TLambda(_, body, _) then bodyResumes(body)
     TConstructValue(_, _) then false
     TNullary(_) then false
   }
@@ -1187,17 +1382,33 @@ integerLiteral = (line, digits) => {
   return made(line, found, TInt(digits));
 };
 
-storedResume: (Context, integer) => Checked uses Abort
+storedResume: (Context, integer) => Checked uses {Types, Abort, Store}
 storedResume = (context, line) => {
   checkResumption(context, line);
-  return Abort.abort(context.path, line, "storing resume is not supported yet");
+  return match context.resumption {
+    Resumption(answer, result, effects) then resumeValue(line, answer, result, effects)
+    NoResume then Abort.abort(context.path, line, "resume is only available in a handler clause")
+    FinalResume then Abort.abort(context.path, line, "a final operation has no resume")
+  };
+};
+
+resumeValue: (integer, Type, Type, List<string>) => Checked uses Types
+resumeValue = (line, answer, result, effects) => {
+  kind = TFun(answerParams(answer), result, onlyHeld(effects));
+  return made(line, kind, TResumeValue);
+};
+
+answerParams: (Type) => List<Type> uses Types
+answerParams = (answer) => {
+  if (typeName(answer) == "void") { return []; }
+  return [answer];
 };
 
 checkResumption: (Context, integer) => void uses Abort
 checkResumption = (context, line) => match context.resumption {
   NoResume then { Abort.abort(context.path, line, "resume is only available in a handler clause"); }
   FinalResume then { Abort.abort(context.path, line, "a final operation has no resume"); }
-  Resumption(_, _) then {}
+  Resumption(_, _, _) then {}
 };
 
 isBuiltin: (string) => boolean
@@ -1349,6 +1560,7 @@ callNode = (target, args, passed, effects) => match target {
     TLocal(_) then TClosureCall(target, args, passed, effects)
     TConstantRef(_) then TClosureCall(target, args, passed, effects)
     TResume(_) then TClosureCall(target, args, passed, effects)
+    TResumeValue then TClosureCall(target, args, passed, effects)
     TBuiltin(_, _, _) then TClosureCall(target, args, passed, effects)
     TDirect(_, _, _, _, _) then TClosureCall(target, args, passed, effects)
     TClosureCall(_, _, _, _) then TClosureCall(target, args, passed, effects)
@@ -1388,20 +1600,22 @@ resumeCall: (Context, integer, List<Expr>) => Checked uses {Types, Abort, Store}
 resumeCall = (context, line, args) => {
   checkResumption(context, line);
   return match context.resumption {
-    Resumption(answer, result) then resumeWith(context, line, args, answer, result)
+    Resumption(answer, result, effects) then
+      resumeWith(context, line, args, answer, result, effects)
     NoResume then Abort.abort(context.path, line, "resume is only available in a handler clause")
     FinalResume then Abort.abort(context.path, line, "a final operation has no resume")
   };
 };
 
-resumeWith: (Context, integer, List<Expr>, Type, Type) => Checked uses {Types, Abort, Store}
-resumeWith = (context, line, args, answer, result) => {
+resumeWith: (Context, integer, List<Expr>, Type, Type, List<string>) => Checked uses {Types, Abort, Store}
+resumeWith = (context, line, args, answer, result, effects) => {
+  require(context, line, effects);
   wants = wantsArguments(answer);
   if (length(args) != wants) {
     Abort.abort(context.path, line, "resume takes " + number(wants) + " argument" + plural(wants));
   }
   if (wants == 0) { return made(line, result, TResume(None)); }
-  checked = expression({ ...context, resumption: NoResume }, args[0], Some(answer));
+  checked = expression(context, args[0], Some(answer));
   return made(line, result, TResume(Some(checked.tree)));
 };
 
@@ -1975,8 +2189,7 @@ lambda = (context, line, names, code, expected) => {
   params = lambdaParams(names, wanted);
   result = lambdaResult(wanted);
   frame = Store.openFrame();
-  inside = { ...context, frames: [...context.frames, Open(frame)], depth: context.depth + 1,
-    resumption: NoResume };
+  inside = { ...context, frames: [...context.frames, Open(frame)], depth: context.depth + 1 };
   bound = bindAll(inside, line, names, params, 0);
   body = functionBody(bound, code, result);
   performed = Store.performed(frame);

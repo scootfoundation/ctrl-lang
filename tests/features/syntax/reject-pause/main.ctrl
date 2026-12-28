@@ -1,6 +1,0 @@
-shell module main exports { main };
-
-effect Yield { pause yield: () => void; }   // error: pause is not supported yet
-
-main: () => void
-main = () => {};

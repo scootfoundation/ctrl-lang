@@ -61,10 +61,19 @@ A function type's effects come in two kinds, and they are passed differently.
 
 This is what makes a callback go to the handler around the place it was written, and not to one inside the function that runs it. Where a value of one shape is used as the other, the compiler wraps it.
 
-A handler is a block of one function per operation. A tail-resuming clause is an ordinary call. A `final` operation runs its clause, sets a flag holding the result, and each caller returns until the `try` that owns the handler takes it.
+A handler is a block of one function per operation. A `final` operation runs its clause, sets a flag holding the result, and each caller returns until the `try` that owns the handler takes it. A `query` or `mutation` clause that only ends by calling `resume` is an ordinary call, which costs nothing extra.
+
+### Paused code
+
+A clause pauses the code that asked if it is a `pause` clause, does more work after `resume` returns, or keeps `resume` as a value. A `try` with such a clause runs its block on a stack of its own, 8 MB of which only the pages used take memory. The operation switches back to the code around the `try`, which calls the clause with a function value for `resume`. Calling that value switches in again.
+
+The value holds the paused code. Dropping it unrun unwinds that code the way a `final` operation does, releasing what it holds.
 
 ## Limits
 
+- `once` is accepted and not checked when compiling. Calling `resume` a second time stops the program.
+- A `query` or `mutation` clause must call `resume` or keep it on every path, but what is kept may still be dropped without being called, which unwinds the paused code.
+- A paused block has 8 MB of stack, and going past it crashes the program.
 - A function value is only adapted at the top. A `List` of pure functions cannot be passed where a list of functions that use `Ask` is wanted.
 - A `final` operation performed after its `try` has ended, through a function value that escaped it, stops the program.
 - A list is a balanced tree, so reading by position takes logarithmic time.

@@ -15,6 +15,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
+#include <ucontext.h>
 
 typedef int64_t value;
 
@@ -37,6 +39,8 @@ _Noreturn void ctrl_divide_by_zero(void) { ctrl_stop("division by zero"); }
 // ---- memory
 
 enum { BLOCK, STRING, LIST, MAP };
+// a fiber is a STRING-like object with a mark in its boxed bits
+#define FIBER_MARK 1
 
 // The compiler writes the same header before the constants it makes: a count of
 // -1, and the object 16 bytes after the start.
@@ -150,6 +154,8 @@ typedef struct map {
     value height, key, item;
 } map;
 
+static void abandon(value v);
+
 void ctrl_drop(value v) {
     lose(v);
     while (pending_length) {
@@ -169,6 +175,8 @@ void ctrl_drop(value v) {
             lose(VAL(m->right));
             if (BOXED(h) & 1) lose(m->key);
             if (BOXED(h) & 2) lose(m->item);
+        } else if (KIND(h) == STRING && BOXED(h) == FIBER_MARK) {
+            abandon(next);
         }
         release(h);
     }
@@ -177,6 +185,165 @@ void ctrl_drop(value v) {
 
 // An object of `bytes` bytes whose words marked in `boxed` are objects.
 value ctrl_object(value bytes, value boxed) { return VAL(allocate((size_t)bytes, BLOCK, (uint64_t)boxed)); }
+
+// ---- paused code
+//
+// A `try` with a clause that keeps `resume` runs its block on a stack of its
+// own. Performing such an operation switches from there back to whoever last
+// started or resumed the block, and `resume` switches in again. The fibers that
+// are running form a chain through `parent`, from the innermost outwards.
+
+#define STACK_SIZE ((size_t)1 << 23)
+#define MAX_ARGUMENTS 16
+#define CANCELLED 1   // what ctrl_unwinding holds while abandoned code unwinds
+
+typedef struct fiber {
+    ucontext_t context;        // where the paused code is
+    ucontext_t back;           // where to go when it pauses or ends
+    struct fiber *parent;      // the fiber that was running when it was entered
+    struct fiber *leaf;        // the innermost fiber of the paused code
+    char *stack;
+    value id;
+    value body;                // the block, until it starts
+    value result;
+    value suspensions;         // how often it has paused
+    value operation;
+    value arguments[MAX_ARGUMENTS];
+    value input;               // what the pause gives back
+    int started, done, waiting, running;
+} fiber;
+
+static fiber *current;         // the innermost running fiber; NULL is the main stack
+static value fiber_count;
+static value outgoing[MAX_ARGUMENTS];
+static void *spare_stacks[64];
+static int spare_stack_count;
+
+__attribute__((weak)) void ctrl_fiber_start(value body, value self) {
+    (void)body;
+    (void)self;
+}
+
+static void enter(unsigned high, unsigned low) {
+    fiber *f = (fiber *)(uintptr_t)(((uint64_t)high << 32) | low);
+    f->started = 1;
+    ctrl_fiber_start(f->body, VAL(f));
+    ctrl_stop("a paused block came back twice");
+}
+
+value ctrl_fiber_new(void) {
+    fiber *f = allocate(sizeof(fiber), STRING, FIBER_MARK);
+    memset(f, 0, sizeof(fiber));
+    f->id = ++fiber_count;
+    return VAL(f);
+}
+
+value ctrl_fiber_id(value self) { return PTR(fiber, self)->id; }
+
+// Takes over the block the fiber is to run.
+value ctrl_fiber_load(value self, value body) {
+    fiber *f = PTR(fiber, self);
+    f->body = body;
+    if (spare_stack_count) {
+        f->stack = spare_stacks[--spare_stack_count];
+    } else {
+        f->stack = mmap(NULL, STACK_SIZE, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+        if (f->stack == MAP_FAILED) ctrl_stop("out of memory for a paused block");
+        mprotect(f->stack, 4096, PROT_NONE);
+    }
+    getcontext(&f->context);
+    f->context.uc_stack.ss_sp = f->stack;
+    f->context.uc_stack.ss_size = STACK_SIZE;
+    f->context.uc_link = NULL;
+    uint64_t address = (uint64_t)(uintptr_t)f;
+    makecontext(&f->context, (void (*)(void))enter, 2, (unsigned)(address >> 32), (unsigned)address);
+    f->leaf = f;
+    f->waiting = 1;
+    return 0;
+}
+
+static void free_stack(fiber *f) {
+    if (!f->stack) return;
+    if (spare_stack_count < 64) {
+        spare_stacks[spare_stack_count++] = f->stack;
+    } else {
+        munmap(f->stack, STACK_SIZE);
+    }
+    f->stack = NULL;
+}
+
+// Run the fiber until it pauses or ends.
+static void go(fiber *f) {
+    f->waiting = 0;
+    f->running = 1;
+    f->parent = current;
+    current = f->leaf;
+    swapcontext(&f->back, &f->leaf->context);
+    current = f->parent;
+    f->running = 0;
+    if (f->done) free_stack(f);
+}
+
+// Start the block, or give the pause numbered `suspension` its answer. Gives 1
+// if the block has ended and 0 if it paused.
+value ctrl_fiber_switch(value self, value suspension, value input) {
+    fiber *f = PTR(fiber, self);
+    if (f->done || f->running || suspension != f->suspensions) ctrl_stop("resume was already called");
+    f->input = input;
+    go(f);
+    return f->done;
+}
+
+value ctrl_fiber_result(value self) { return PTR(fiber, self)->result; }
+value ctrl_fiber_operation(value self) { return PTR(fiber, self)->operation; }
+value ctrl_fiber_take(value self, value index) { return PTR(fiber, self)->arguments[index]; }
+value ctrl_fiber_suspensions(value self) { return PTR(fiber, self)->suspensions; }
+
+value ctrl_fiber_arg(value index, value argument) {
+    if (index >= MAX_ARGUMENTS) ctrl_stop("too many arguments for a paused operation");
+    outgoing[index] = argument;
+    return 0;
+}
+
+// Pause the block of the fiber `id`, which has the code running now inside it.
+value ctrl_fiber_suspend(value id, value operation) {
+    fiber *f = current;
+    while (f && f->id != id) f = f->parent;
+    if (!f) ctrl_stop("an operation was performed after its try had ended");
+    memcpy(f->arguments, outgoing, sizeof outgoing);
+    f->operation = operation;
+    f->suspensions++;
+    f->waiting = 1;
+    f->leaf = current;
+    swapcontext(&f->leaf->context, &f->back);
+    return f->input;
+}
+
+void ctrl_fiber_finish(value self, value result) {
+    fiber *f = PTR(fiber, self);
+    f->result = result;
+    f->done = 1;
+    setcontext(&f->back);
+}
+
+// Nobody can resume the paused code any more: unwind it, releasing what it holds.
+static void abandon(value self) {
+    fiber *f = PTR(fiber, self);
+    if (f->done) return;
+    if (!f->started && f->suspensions == 0 && f->waiting && f->body) {
+        ctrl_drop(f->body);
+        free_stack(f);
+        return;
+    }
+    value unwinding = ctrl_unwinding, carried = ctrl_value;
+    while (!f->done) {
+        ctrl_unwinding = CANCELLED;
+        f->input = 0;
+        go(f);
+    }
+    ctrl_unwinding = unwinding;
+    ctrl_value = carried;
+}
 
 // ---- strings
 

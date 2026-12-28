@@ -306,8 +306,8 @@ operations = (done) => {
 operation: () => Operation uses {Cursor, Fail}
 operation = () => {
   line = current().line;
-  if (!(next("query") || next("mutation") || next("final"))) {
-    return failHere("expected query, mutation or final");
+  if (!(next("query") || next("mutation") || next("pause") || next("final"))) {
+    return failHere("expected query, mutation, pause or final");
   }
   kind = Cursor.advance().text;
   title = lower();
@@ -327,6 +327,8 @@ operation = () => {
 
 typeExpression: () => TypeExpr uses {Cursor, Fail}
 typeExpression = () => {
+  // whether a function runs once is checked when the program runs
+  if (take("once")) { return typeExpression(); }
   line = current().line;
   if (next("(")) {
     if (!followedByArrow(0, 0)) { return plainType(); }

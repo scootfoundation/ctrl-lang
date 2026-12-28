@@ -1,6 +1,6 @@
 pure module typed exports {
   Coercion, TExpr, TNode, TInt, TNum, TStr, TBool, TLocal, TFunctionRef, TConstantRef,
-  TResume, TBuiltin, TDirect, TClosureCall, TPerform, TField, TIndex, TRecordValue, TListValue,
+  TResume, TResumeValue, TBuiltin, TDirect, TClosureCall, TPerform, TField, TIndex, TRecordValue, TListValue,
   TLambda, TMatch, TBinary, TNot, TNegate, TLiteral, TConstructValue, TNullary, TConstruct,
   TFieldValue, TItem, TStmt, TLet, TReturn, TIf, TExprStmt, TTry, TBlock, TElse, TNoElse, TElseIf,
   TElseBlock, TClause, TArm, TPattern, TPAny, TPName, TPNil, TPCons, TPCase, TBody, TExprBody,
@@ -27,6 +27,7 @@ type TNode = TInt(string)
   | TFunctionRef(string, List<Type>)
   | TConstantRef(string)
   | TResume(Option<TExpr>)
+  | TResumeValue
   | TBuiltin(string, List<TExpr>, Type)
   | TDirect(string, List<Type>, List<TExpr>, List<string>, Effects)
   | TClosureCall(TExpr, List<TExpr>, List<string>, Effects)
@@ -57,8 +58,9 @@ type TStmt = TLet(integer, string, TExpr, boolean, boolean)
 // line, statements, whether every path returns
 type TBlock = TBlock(integer, List<TStmt>, boolean);
 type TElse = TNoElse | TElseIf(TStmt) | TElseBlock(TBlock);
-// line, effect, operation index, final, parameters, body
-type TClause = TClause(integer, string, integer, boolean, List<string>, TBody);
+// line, effect, operation index, kind, whether it only ends by resuming,
+// parameters, body
+type TClause = TClause(integer, string, integer, string, boolean, List<string>, TBody);
 type TArm = TArm(integer, TPattern, TBody);
 type TPattern = TPAny
   | TPName(string, Type)

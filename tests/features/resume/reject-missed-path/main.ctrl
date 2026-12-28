@@ -1,0 +1,15 @@
+shell module main exports { main };
+
+effect Ask { query ask: (integer) => integer; }
+
+main: () => void
+main = () => {
+  try {
+    toString(Ask.ask(1));
+  } handle {
+    on Ask.ask do (n) => {   // error: must call or store resume on every path
+      if (n > 0) { return resume(n); }
+      return;
+    };
+  }
+};

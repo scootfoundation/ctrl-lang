@@ -66,11 +66,11 @@ scanName = (source, state) => {
   end = endOfName(source, state.at);
   text = slice(source, state.at, end);
   if (isUpper(byteAt(source, state.at))) { return push(source, state, "upper", text, end); }
-  if (contains(["pause", "once", "using", "where", "is", "trusted"], text)) {
+  if (contains(["using", "where", "is", "trusted"], text)) {
     return Fail.fail(state.line, text + " is not supported yet");
   }
   reserved = ["module", "exports", "import", "from", "type", "external", "effect", "query",
-    "mutation", "final", "uses", "try", "handle", "resume", "mutable", "on", "do", "if",
+    "mutation", "pause", "once", "final", "uses", "try", "handle", "resume", "mutable", "on", "do", "if",
     "else", "match", "then", "return", "true", "false"];
   if (contains(reserved, text)) { return push(source, state, "word", text, end); }
   return push(source, state, "lower", text, end);

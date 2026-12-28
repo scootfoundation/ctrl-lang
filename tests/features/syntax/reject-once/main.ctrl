@@ -1,7 +1,0 @@
-shell module main exports { main };
-
-main: () => void
-main = () => {};
-
-run: (once () => integer) => integer   // error: once is not supported yet
-run = (f) => f();
