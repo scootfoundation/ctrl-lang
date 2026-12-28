@@ -1,0 +1,77 @@
+// Build what the playground page loads:
+//   node tools/playground/build.mjs <ctrlc.ll of the current compiler> <folder>
+// The compiler becomes WebAssembly, the runtime an object file, and clang is
+// copied beside them. Then every example on the site is compiled and run the way
+// the page does it.
+
+import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { runClang } from '@yowasp/clang';
+import { wasmify, clangFlags, linkFlags } from '../../docs/guide/playground/wasmify.js';
+import { compile, runProgram } from '../../docs/guide/playground/compile.js';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.join(here, '../..');
+const [compilerIr, out] = process.argv.slice(2);
+const read = file => fs.readFileSync(file, 'utf8');
+fs.mkdirSync(out, { recursive: true });
+
+const sources = {
+  'ctrlc.ll': wasmify(read(compilerIr)),
+  'runtime.c': read(path.join(root, 'runtime/ctrl_runtime.c')),
+};
+const built = await runClang(['clang', ...clangFlags, '-c', 'runtime.c', '-o', 'runtime.o'], sources);
+const runtime = built['runtime.o'];
+const linked = await runClang(['clang', ...clangFlags, ...linkFlags, 'ctrlc.ll', 'runtime.o', '-o', 'ctrlc.wasm'],
+  { ...sources, 'runtime.o': runtime });
+fs.writeFileSync(path.join(out, 'runtime.o'), runtime);
+fs.writeFileSync(path.join(out, 'ctrlc.wasm'), linked['ctrlc.wasm']);
+
+const library = {};
+for (const name of fs.readdirSync(path.join(root, 'library'))) {
+  library[name] = read(path.join(root, 'library', name));
+}
+fs.writeFileSync(path.join(out, 'library.json'), JSON.stringify(library));
+
+const modules = path.join(here, 'node_modules');
+fs.cpSync(path.join(modules, '@yowasp/clang/gen'), path.join(out, 'clang'), { recursive: true });
+// ctrl needs no C++, which is half of what clang comes with
+execFileSync('tar', ['--delete', '--wildcards', '-f', path.join(out, 'clang/llvm-resources.tar'), '*c++*']);
+fs.cpSync(path.join(modules, '@bjorn3/browser_wasi_shim/dist'), path.join(out, 'wasi'), { recursive: true });
+
+// ---- the examples on the site
+
+const tools = {
+  compiler: await WebAssembly.compile(linked['ctrlc.wasm']),
+  runtime, library, runClang,
+  wasi: await import('@bjorn3/browser_wasi_shim'),
+};
+let count = 0, failed = 0;
+for (const page of fs.readdirSync(path.join(root, 'docs/guide')).filter(name => name.endsWith('.md'))) {
+  const blocks = [...read(path.join(root, 'docs/guide', page)).matchAll(/^```(typescript|text)\n(.*?)^```$/gms)];
+  let files = {};
+  for (let at = 0; at < blocks.length; at++) {
+    const [, kind, body] = blocks[at];
+    if (kind !== 'typescript') continue;
+    const name = body.match(/^(?:pure|state|shell) module (\w+)/)?.[1];
+    files[name + '.ctrl'] = body;
+    if (name !== 'main') continue;
+    const program = files;
+    files = {};
+    // pausing needs a second stack, which WebAssembly does not give
+    if (Object.values(program).some(text => /\bpause\b|\/\/ error:|rest = resume\(\)/.test(text))) continue;
+    count++;
+    const expected = blocks[at + 1]?.[1] === 'text' ? blocks[at + 1][2] : '';
+    const result = await compile(tools, program);
+    let printed = '';
+    if (result.program) await runProgram(tools, result.program, text => { printed += text; });
+    if (printed !== expected) {
+      failed++;
+      console.log(`${page}: an example printed ${JSON.stringify(printed)} ${result.errors ?? ''}`);
+    }
+  }
+}
+console.log(`${count} examples, ${failed} problems`);
+process.exit(failed ? 1 : 0);

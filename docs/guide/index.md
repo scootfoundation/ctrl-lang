@@ -4,6 +4,7 @@ ctrl is a small, strict, immutable functional language where control flow is pro
 
 These pages describe **what works today**. Every example on them is compiled and run as a test. The [language reference](https://github.com/scootfoundation/ctrl-lang/blob/main/docs/reference.md) is the design for the whole language, and much of it is not built yet.
 
+- [Playground](playground.html): write and run ctrl in your browser
 - [Basics](basics.html): values, functions, control flow and types
 - [Effects](effects.html): effects and handlers
 - [Modules](modules.html): modules and their roles

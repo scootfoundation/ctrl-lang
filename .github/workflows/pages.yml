@@ -3,7 +3,7 @@ name: Docs
 on:
   push:
     branches: [main]
-    paths: [docs/guide/**, .github/workflows/pages.yml]
+    paths: [docs/guide/**, compiler/**, runtime/**, library/**, seed/**, tools/playground/**, .github/workflows/pages.yml]
   workflow_dispatch:
 
 permissions:
@@ -25,6 +25,14 @@ jobs:
         with:
           source: ./docs/guide
           destination: ./_site
+      # the playground is the current compiler, built to run in the browser
+      - name: Build the playground
+        run: |
+          sudo chown -R "$USER" _site
+          ./ctrl --build
+          build/ctrlc build library compiler build/ctrlc.ll
+          npm ci --prefix tools/playground
+          node tools/playground/build.mjs build/ctrlc.ll _site/playground
       - uses: actions/upload-pages-artifact@v5
 
   deploy:

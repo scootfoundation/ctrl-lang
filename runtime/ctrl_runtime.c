@@ -10,13 +10,15 @@
 // a value on passes the reference; reading a name takes a new one. The
 // functions here only borrow their arguments, and give back owned results.
 #include <math.h>
-#include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifndef __wasm__
+#include <pthread.h>
 #include <sys/mman.h>
 #include <ucontext.h>
+#endif
 
 typedef int64_t value;
 
@@ -193,6 +195,7 @@ value ctrl_object(value bytes, value boxed) { return VAL(allocate((size_t)bytes,
 // started or resumed the block, and `resume` switches in again. The fibers that
 // are running form a chain through `parent`, from the innermost outwards.
 
+#ifndef __wasm__
 #define STACK_SIZE ((size_t)1 << 23)
 #define MAX_ARGUMENTS 16
 #define CANCELLED 1   // what ctrl_unwinding holds while abandoned code unwinds
@@ -344,6 +347,25 @@ static void abandon(value self) {
     ctrl_unwinding = unwinding;
     ctrl_value = carried;
 }
+
+#else
+
+// WebAssembly has no way to switch stacks from C, so nothing can be paused.
+static value no_pausing(void) { ctrl_stop("pausing is not supported in WebAssembly yet"); }
+value ctrl_fiber_new(void) { return no_pausing(); }
+value ctrl_fiber_id(value f) { return no_pausing(); }
+value ctrl_fiber_load(value f, value body) { return no_pausing(); }
+value ctrl_fiber_switch(value f, value suspension, value input) { return no_pausing(); }
+value ctrl_fiber_result(value f) { return no_pausing(); }
+value ctrl_fiber_operation(value f) { return no_pausing(); }
+value ctrl_fiber_take(value f, value index) { return no_pausing(); }
+value ctrl_fiber_suspensions(value f) { return no_pausing(); }
+value ctrl_fiber_arg(value index, value argument) { return no_pausing(); }
+value ctrl_fiber_suspend(value id, value operation) { return no_pausing(); }
+void ctrl_fiber_finish(value f, value result) { no_pausing(); }
+static void abandon(value f) {}
+
+#endif
 
 // ---- strings
 
@@ -828,6 +850,9 @@ static void *run(void *unused) {
 int main(int argc, char **argv) {
     argument_count = argc;
     argument_values = argv;
+#ifdef __wasm__
+    run(NULL);   // the stack size is set when linking
+#else
     // Walking a deep structure recurses deeply, so give the program a large stack.
     pthread_attr_t attributes;
     pthread_t thread;
@@ -835,6 +860,7 @@ int main(int argc, char **argv) {
     pthread_attr_setstacksize(&attributes, (size_t)1 << 29);
     if (pthread_create(&thread, &attributes, run, NULL)) ctrl_stop("cannot start the program");
     pthread_join(thread, NULL);
+#endif
     // For testing: has everything the program made been released?
     if (live && getenv("CTRL_CHECK_MEMORY")) {
         fflush(stdout);

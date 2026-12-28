@@ -1,0 +1,49 @@
+// Compile and run ctrl, in a browser or in Node. `tools` holds the compiler
+// (a WebAssembly module), the runtime object, the library sources, `runClang`
+// and the WASI shim.
+
+import { wasmify, clangFlags, linkFlags } from './wasmify.js';
+
+const encode = text => new TextEncoder().encode(text);
+
+function folder(wasi, files) {
+  return new Map(Object.entries(files).map(([name, text]) => [name, new wasi.File(encode(text))]));
+}
+
+// standard output and errors, a chunk at a time
+function stream(wasi, write) {
+  const decoder = new TextDecoder();
+  return new wasi.ConsoleStdout(bytes => write(decoder.decode(bytes, { stream: true })));
+}
+
+async function start(wasi, module, args, directories, write) {
+  const host = new wasi.WASI(args, [], [
+    new wasi.OpenFile(new wasi.File([])), stream(wasi, write), stream(wasi, write), ...directories,
+  ], { debug: false });
+  const instance = await WebAssembly.instantiate(module, { wasi_snapshot_preview1: host.wasiImport });
+  return host.start(instance);
+}
+
+// `files` maps file names to sources. Gives { program } or { errors }.
+export async function compile(tools, files) {
+  const { wasi } = tools;
+  const out = new wasi.PreopenDirectory('/out', new Map());
+  let said = '';
+  const status = await start(wasi, tools.compiler,
+    ['ctrlc', 'build', '/library', '/source', '/out/program.ll'],
+    [new wasi.PreopenDirectory('/library', folder(wasi, tools.library)),
+     new wasi.PreopenDirectory('/source', folder(wasi, files)), out],
+    text => { said += text; });
+  const written = out.dir.contents.get('program.ll');
+  if (status !== 0 || !written) return { errors: said.replaceAll('/source/', '') };
+  const ir = wasmify(new TextDecoder().decode(written.data));
+  const built = await tools.runClang(
+    ['clang', ...clangFlags, ...linkFlags, 'program.ll', 'runtime.o', '-o', 'program.wasm'],
+    { 'program.ll': ir, 'runtime.o': tools.runtime });
+  return { program: built['program.wasm'] };
+}
+
+export async function runProgram(tools, bytes, write) {
+  const module = await WebAssembly.compile(bytes);
+  return start(tools.wasi, module, ['program'], [], write);
+}
