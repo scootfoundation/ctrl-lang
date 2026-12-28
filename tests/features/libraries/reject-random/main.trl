@@ -1,6 +1,6 @@
-trusted shell module main exports { main };
+trusted shell module main exports main;
 
-import { Random } from shell module standard/random;
+import Random from shell module standard/random;
 
 main: () => void
 main = () => {

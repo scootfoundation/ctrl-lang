@@ -5,7 +5,7 @@ A program is a folder. Each file holds one module, named like the file, and a pr
 No function is available without an import. The ones that come with Trellis are in the [standard modules](library.md), and names starting `standard/` are kept for them.
 
 ```typescript
-pure module shapes exports { Shape, Square, Circle, area };
+pure module shapes exports Shape, Square, Circle, area;
 
 type Shape = Square(number) | Circle(number);
 
@@ -17,11 +17,11 @@ area = (shape) => match shape {
 ```
 
 ```typescript
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
-import { Shape, Square, area } from pure module shapes;
-import { toString } from pure module standard/number;
+import Process from shell module standard/system;
+import Shape, Square, area from pure module shapes;
+import toString from pure module standard/number;
 
 main: () => void uses Process
 main = () => {
@@ -64,9 +64,9 @@ A `pure` or `state` module may use effects that it handles itself, and may pass 
 The compiler rejects a module that goes past its role:
 
 ```typescript
-pure module main exports { main };
+pure module main exports main;
 
-import { Process } from shell module standard/system;   // error: a pure module cannot import standard/system, a shell module
+import Process from shell module standard/system;   // error: a pure module cannot import standard/system, a shell module
 
 main: () => void
 main = () => {};

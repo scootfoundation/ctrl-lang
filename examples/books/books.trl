@@ -1,7 +1,7 @@
-pure module books exports { Book, BookId, Name, notEmpty, matching };
+pure module books exports Book, BookId, Name, notEmpty, matching;
 
-import { filter } from pure module standard/list;
-import { find, toLower } from pure module standard/string;
+import filter from pure module standard/list;
+import find, toLower from pure module standard/string;
 
 type BookId: Integer<1, 999>;
 type Name: string where notEmpty;

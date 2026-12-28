@@ -1,6 +1,6 @@
-shell module main exports { main };
+shell module main exports main;
 
-import { C } from shell module c;
+import C from shell module c;
 
 main: () => void
 main = () => {};

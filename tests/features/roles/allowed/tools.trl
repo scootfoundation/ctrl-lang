@@ -1,4 +1,4 @@
-pure module tools exports { twice, checked };
+pure module tools exports twice, checked;
 
 effect Bad { final bad: () => never; }
 

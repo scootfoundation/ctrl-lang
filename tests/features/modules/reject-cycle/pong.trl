@@ -1,6 +1,6 @@
-pure module pong exports { pong };
+pure module pong exports pong;
 
-import { ping } from pure module ping;   // error: import cycle
+import ping from pure module ping;   // error: import cycle
 
 pong: (integer) => integer
 pong = (n) => ping(n);

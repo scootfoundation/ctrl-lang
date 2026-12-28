@@ -1,6 +1,6 @@
-shell module main exports { main };
+shell module main exports main;
 
-import { toString } from pure module standard/number;
+import toString from pure module standard/number;
 
 main: () => void
 main = () => {

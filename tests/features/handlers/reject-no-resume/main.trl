@@ -1,4 +1,4 @@
-shell module main exports { main };
+shell module main exports main;
 
 effect Ask { query ask: (integer) => integer; }
 

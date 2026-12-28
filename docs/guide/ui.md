@@ -13,10 +13,10 @@ The library is young. It changes the page by position, not by key.
 ## A todo list
 
 ```typescript
-pure module todo exports { Todos, Msg, Drafted, Added, Removed, start, update, view };
+pure module todo exports Todos, Msg, Drafted, Added, Removed, start, update, view;
 
-import { Html, main, input, button, ul, li, text, value, placeholder, onInput, onClick } from pure module web/html;
-import { map, filter } from pure module standard/list;
+import Html, main, input, button, ul, li, text, value, placeholder, onInput, onClick from pure module web/html;
+import map, filter from pure module standard/list;
 
 type Todo: { number: integer, title: string };
 type Todos: { draft: string, next: integer, todos: List<Todo> };
@@ -54,11 +54,11 @@ row = (todo) => li([], [
 ```
 
 ```typescript
-shell module main exports { main };
+shell module main exports main;
 
-import { Page } from shell module standard/browser;
-import { run } from shell module web/app;
-import { start, update, view } from pure module todo;
+import Page from shell module standard/browser;
+import run from shell module web/app;
+import start, update, view from pure module todo;
 
 main: () => void uses Page
 main = () => { run(start, view, update); };

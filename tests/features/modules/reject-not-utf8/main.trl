@@ -1,5 +1,5 @@
 // error: ÿ is not valid UTF-8
-shell module main exports { main };
+shell module main exports main;
 
 main: () => void
 main = () => {};

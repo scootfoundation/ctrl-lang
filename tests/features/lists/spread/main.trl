@@ -1,12 +1,12 @@
-shell module main exports { main };
+shell module main exports main;
 
 // A long `map` over a function with no effects, which the runtime may share
 // among threads, gives what it would give on one.
 
-import { Process } from shell module standard/system;
-import { length, map, fold } from pure module standard/list;
-import { toString } from pure module standard/number;
-import { emptyMap, get, set } from pure module standard/map;
+import Process from shell module standard/system;
+import length, map, fold from pure module standard/list;
+import toString from pure module standard/number;
+import emptyMap, get, set from pure module standard/map;
 
 type Point: { x: integer, name: string };
 

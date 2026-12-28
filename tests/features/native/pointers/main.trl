@@ -1,9 +1,9 @@
-shell module main exports { main };
+shell module main exports main;
 
 // a `Pointer` stays inside the trusted module, wrapped in a type of its own
-import { Process } from shell module standard/system;
-import { toString } from pure module standard/number;
-import { Counter, newCounter, add, total, drop, missing } from shell module counter;
+import Process from shell module standard/system;
+import toString from pure module standard/number;
+import Counter, newCounter, add, total, drop, missing from shell module counter;
 
 main: () => void uses Process
 main = () => {

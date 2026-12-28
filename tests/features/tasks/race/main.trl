@@ -1,9 +1,9 @@
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
-import { toString } from pure module standard/number;
-import { Task } from pure module standard/task;
-import { race, Concurrent } from shell module standard/race;
+import Process from shell module standard/system;
+import toString from pure module standard/number;
+import Task from pure module standard/task;
+import race, Concurrent from shell module standard/race;
 
 effect Log { mutation log: (string) => void; }
 effect Fail { final fail: (string) => never; }

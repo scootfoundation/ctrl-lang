@@ -1,9 +1,9 @@
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
-import { map } from pure module standard/list;
-import { join } from pure module standard/string;
-import { toString, toNumber } from pure module standard/number;
+import Process from shell module standard/system;
+import map from pure module standard/list;
+import join from pure module standard/string;
+import toString, toNumber from pure module standard/number;
 
 sign: (integer) => string
 sign = (n) => if (n < 0) then "minus" else if (n == 0) then "zero" else "plus";

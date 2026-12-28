@@ -1,4 +1,4 @@
-pure module standard/map exports { emptyMap, get, set, remove, keys };
+pure module standard/map exports emptyMap, get, set, remove, keys;
 
 // Maps. `set` and `remove` give a new map.
 // The compiler supplies these.

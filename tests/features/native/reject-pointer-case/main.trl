@@ -1,6 +1,6 @@
-shell module main exports { main };
+shell module main exports main;
 
-import { Counter, Held } from shell module counter; // error: matching on it would hand main a Pointer
+import Counter, Held from shell module counter; // error: matching on it would hand main a Pointer
 
 main: () => void
 main = () => {};

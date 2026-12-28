@@ -1,4 +1,4 @@
-shell module standard/random exports { Random };
+shell module standard/random exports Random;
 
 // The system's secure random numbers. The runtime supplies these, and a test
 // can handle them to get the same ones every time.

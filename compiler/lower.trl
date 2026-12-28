@@ -1,4 +1,4 @@
-shell module lower exports { lower };
+shell module lower exports lower;
 
 // LLVM IR, as text, from a checked program.
 //
@@ -16,16 +16,14 @@ shell module lower exports { lower };
 // built once for each way of filling its type parameters with objects and plain
 // words, so that it is always known which values are counted.
 
-import { sortedNames, number, without, hasDot, shortName } from pure module util;
-import { Type, Effects, Field, Argument } from pure module shapes;
-import {
-  Types, prune, typeName, allEffects, widen, isRange, bounds
-} from shell module types;
-import {
-  World, Abort, Scope, ValueInfo, EffectInfo, OperationInfo, scopeOf, valueInfo, effectInfo, isNative, isHideable
-} from shell module world;
-import { Program, Definition, FunctionDefinition, ConstantDefinition } from shell module check;
-import {
+import sortedNames, number, without, hasDot, shortName from pure module util;
+import Type, Effects, Field, Argument from pure module shapes;
+import
+  Types, prune, typeName, allEffects, widen, isRange, bounds from shell module types;
+import
+  World, Abort, Scope, ValueInfo, EffectInfo, OperationInfo, scopeOf, valueInfo, effectInfo, isNative, isHideable from shell module world;
+import Program, Definition, FunctionDefinition, ConstantDefinition from shell module check;
+import
   Coercion, TExpr, TNode, TInt, TNum, TStr, TBool, TLocal, TFunctionRef, TConstantRef,
   TResume, TResumeValue, TIs, TDecode, TEncode, JsonType, JInteger, JNumber, JBoolean, JString, JRange, JWhere,
   JList, JRecord, JsonField, TBuiltin, TDirect, TClosureCall, TPerform, TField, TIndex, TRecordValue, TListValue,
@@ -33,11 +31,10 @@ import {
   TLetIn,
   TFieldValue, TItem, TStmt, TLet, TReturn, TIf, TExprStmt, TTry, TBlock, TElse, TNoElse, TElseIf,
   TElseBlock, TClause, TArm, TPattern, TPAny, TPName, TPNil, TPCons, TPCase, TBody, TExprBody,
-  TBlockBody, typeOf
-} from pure module typed;
-import { length, contains, map, filter, fold } from pure module standard/list;
-import { byteAt, slice, join, startsWith } from pure module standard/string;
-import { emptyMap, get, remove, keys, set } from pure module standard/map;
+  TBlockBody, typeOf from pure module typed;
+import length, contains, map, filter, fold from pure module standard/list;
+import byteAt, slice, join, startsWith from pure module standard/string;
+import emptyMap, get, remove, keys, set from pure module standard/map;
 
 // ---- the whole program
 

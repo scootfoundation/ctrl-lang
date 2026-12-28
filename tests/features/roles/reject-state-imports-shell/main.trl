@@ -1,6 +1,6 @@
-shell module main exports { main };
+shell module main exports main;
 
-import { twice } from state module tools;
+import twice from state module tools;
 
 main: () => void
 main = () => {};

@@ -1,6 +1,5 @@
-pure module standard/list exports {
-  length, sum, contains, set, map, filter, fold, all
-};
+pure module standard/list exports
+  length, sum, contains, set, map, filter, fold, all;
 
 // The functions on lists. Those that take a function are written here in Trellis,
 // so that effects pass through them; the compiler supplies the rest.

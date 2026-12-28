@@ -1,4 +1,4 @@
-pure module tools exports { Task, maker };
+pure module tools exports Task, maker;
 
 effect Log { mutation log: (string) => void; }
 

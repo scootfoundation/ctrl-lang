@@ -1,4 +1,4 @@
-trusted shell module mine exports { Mine };
+trusted shell module mine exports Mine;
 
 external effect Mine {
   query sqrt: (number) => number;

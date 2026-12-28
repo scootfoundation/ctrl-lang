@@ -1,9 +1,9 @@
-shell module main exports { main };
+shell module main exports main;
 
 // Arithmetic and calls: nothing is allocated.
 
-import { Process } from shell module standard/system;
-import { toString } from pure module standard/number;
+import Process from shell module standard/system;
+import toString from pure module standard/number;
 
 fib: (integer) => integer
 fib = (n) => {

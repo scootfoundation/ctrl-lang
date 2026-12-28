@@ -1,4 +1,4 @@
-trusted shell module libm exports { Math, doubled };
+trusted shell module libm exports Math, doubled;
 
 external effect Math {
   query sqrt: (number) => number;

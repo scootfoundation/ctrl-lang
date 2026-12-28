@@ -1,8 +1,8 @@
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
-import { Page, next, show, Clicked, Changed, Received } from shell module standard/browser;
-import { Text } from pure module standard/html;
+import Process from shell module standard/system;
+import Page, next, show, Clicked, Changed, Received from shell module standard/browser;
+import Text from pure module standard/html;
 
 main: () => void uses Process
 main = () => {

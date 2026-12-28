@@ -1,8 +1,8 @@
-shell module main exports { main };
+shell module main exports main;
 
 // a final operation, and an outer effect, from inside paused code
 
-import { Process } from shell module standard/system;
+import Process from shell module standard/system;
 
 effect Stop { final stop: (string) => never; }
 effect Note { mutation note: (string) => void; }

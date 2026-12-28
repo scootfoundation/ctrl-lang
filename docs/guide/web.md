@@ -14,11 +14,11 @@ For an app, use the [web UI library](ui.md), where events are values of your own
 ## A counter by hand
 
 ```typescript
-shell module main exports { main };
+shell module main exports main;
 
-import { Page, show, next, Clicked, Changed, Received } from shell module standard/browser;
-import { Html, Text, Element, Attr, OnClick } from pure module standard/html;
-import { toString } from pure module standard/number;
+import Page, show, next, Clicked, Changed, Received from shell module standard/browser;
+import Html, Text, Element, Attr, OnClick from pure module standard/html;
+import toString from pure module standard/number;
 
 main: () => void uses Page
 main = () => { loop(0); };
@@ -54,13 +54,13 @@ view = (count) => Element("div", [], [
 
 ## The standard/html module
 
-`import { Html, Text, Element, Attr, OnClick, OnInput, render } from pure module standard/html;`
+`import Html, Text, Element, Attr, OnClick, OnInput, render from pure module standard/html;`
 
 A page is plain data: `Text(words)`, or `Element(tag, attributes, children)`. An attribute is `Attr(name, value)`, `OnClick(name)` or `OnInput(name)`. Words and values are escaped. A tag or attribute name is a letter followed by letters, digits, `-`, `_`, `:` or `.`; `render` leaves out an attribute with any other name, and gives only the children of an element with any other tag. A name such as `onclick` passes, so do not build names from what someone typed. `render` gives the HTML text.
 
 ## The standard/browser module
 
-`import { Page, Event, Clicked, Changed, Received, show, next } from shell module standard/browser;` in a `shell` module.
+`import Page, Event, Clicked, Changed, Received, show, next from shell module standard/browser;` in a `shell` module.
 
 | Name | What it does |
 | --- | --- |

@@ -1,6 +1,6 @@
-shell module main exports { main };
+shell module main exports main;
 
-import { toString } from pure module standard/number;
+import toString from pure module standard/number;
 
 main: () => void
 main = () => { toString(9223372036854775808); };   // error: does not fit in an integer

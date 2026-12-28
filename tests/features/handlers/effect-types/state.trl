@@ -1,4 +1,4 @@
-shell module state exports { State, stateful };
+shell module state exports State, stateful;
 
 effect State<S> {
   query get: () => S;

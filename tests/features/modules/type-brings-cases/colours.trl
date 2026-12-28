@@ -1,4 +1,4 @@
-pure module colours exports { Colour, Red, Green, Blue, next };
+pure module colours exports Colour, Red, Green, Blue, next;
 
 type Colour = Red | Green | Blue;
 

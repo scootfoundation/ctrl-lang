@@ -1,7 +1,6 @@
-pure module standard/string exports {
+pure module standard/string exports
   length, byteAt, slice, join, find, split, replace, startsWith, endsWith, trim, toLower, toUpper,
-  parseInteger
-};
+  parseInteger;
 
 // The functions on text. The compiler supplies the first four.
 

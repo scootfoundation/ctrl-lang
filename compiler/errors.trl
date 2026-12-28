@@ -1,4 +1,4 @@
-pure module errors exports { Problem, Result, Ok, Err };
+pure module errors exports Problem, Result, Ok, Err;
 
 // A compile error: the line it is on, and what is wrong there.
 type Problem = Problem(integer, string);

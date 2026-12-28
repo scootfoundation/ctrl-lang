@@ -1,9 +1,9 @@
-shell module main exports { main };
+shell module main exports main;
 
 // running out of a paused block's stack stops the program, which keeps what it had printed
 
-import { Process } from shell module standard/system;
-import { toString } from pure module standard/number;
+import Process from shell module standard/system;
+import toString from pure module standard/number;
 
 effect Give { pause give: (integer) => integer; }
 

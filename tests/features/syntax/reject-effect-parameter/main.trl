@@ -1,4 +1,4 @@
-shell module main exports { main };
+shell module main exports main;
 
 effect Heap<h> { query read: () => integer; }   // error: effect type parameters are not supported yet
 

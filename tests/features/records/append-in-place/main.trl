@@ -1,10 +1,10 @@
-shell module main exports { main };
+shell module main exports main;
 
 // adding to a string in place cannot be seen: not by another holder of the
 // record or of the string, nor by a value that reads the field again
 
-import { Process } from shell module standard/system;
-import { fold } from pure module standard/list;
+import Process from shell module standard/system;
+import fold from pure module standard/list;
 
 type Page: { text: string, other: string, count: integer };
 

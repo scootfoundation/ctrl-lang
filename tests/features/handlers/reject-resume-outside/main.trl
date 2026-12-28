@@ -1,4 +1,4 @@
-shell module main exports { main };
+shell module main exports main;
 
 main: () => void
 main = () => { resume(1); };   // error: resume is only available in a handler clause

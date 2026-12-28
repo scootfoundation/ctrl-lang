@@ -1,4 +1,4 @@
-pure module another exports { one };   // error: should be named other
+pure module another exports one;   // error: should be named other
 
 one: () => integer
 one = () => 1;

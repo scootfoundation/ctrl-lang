@@ -1,11 +1,11 @@
-shell module main exports { main };
+shell module main exports main;
 
 // `standard/math` is pure, though it calls the C library
-import { Process } from shell module standard/system;
-import { toString } from pure module standard/number;
-import { map } from pure module standard/list;
-import { join } from pure module standard/string;
-import { results, roots } from pure module sums;
+import Process from shell module standard/system;
+import toString from pure module standard/number;
+import map from pure module standard/list;
+import join from pure module standard/string;
+import results, roots from pure module sums;
 
 main: () => void uses Process
 main = () => {

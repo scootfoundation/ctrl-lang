@@ -1,7 +1,7 @@
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
-import { await } from pure module standard/task;
+import Process from shell module standard/system;
+import await from pure module standard/task;
 
 effect Log { mutation log: (string) => void; }
 

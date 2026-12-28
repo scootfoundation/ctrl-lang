@@ -1,8 +1,7 @@
-trusted pure module standard/math exports {
+trusted pure module standard/math exports
   pi, sqrt, cbrt, sin, cos, tan, asin, acos, atan, exp, log, log2, log10,
   floor, ceil, round, trunc, abs, pow, atan2, hypot, remainder, min, max,
-  absInteger, minInteger, maxInteger
-};
+  absInteger, minInteger, maxInteger;
 
 // The C library's mathematics. A trusted module may call C without saying so,
 // and these have no effect to speak of, so they are pure.

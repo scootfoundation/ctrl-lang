@@ -1,4 +1,4 @@
-shell module main exports { main };
+shell module main exports main;
 
 type Point: { x: integer, y: integer };
 

@@ -1,4 +1,4 @@
-trusted shell module main exports { main };
+trusted shell module main exports main;
 
 external effect One {
   query same: () => integer;

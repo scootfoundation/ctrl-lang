@@ -1,4 +1,4 @@
-shell module main exports { main };
+shell module main exports main;
 
 effect Payments { mutation charge: () => Reply<boolean>; }   // error: Reply is not supported yet
 

@@ -1,11 +1,10 @@
-pure module sums exports { results, roots };
+pure module sums exports results, roots;
 
-import {
+import
   pi, sqrt, cbrt, sin, cos, tan, asin, acos, atan, exp, log, log2, log10, floor, ceil, round, trunc, abs,
-  pow, atan2, hypot, remainder, min, max, absInteger, minInteger, maxInteger
-} from pure module standard/math;
-import { map } from pure module standard/list;
-import { toNumber } from pure module standard/number;
+  pow, atan2, hypot, remainder, min, max, absInteger, minInteger, maxInteger from pure module standard/math;
+import map from pure module standard/list;
+import toNumber from pure module standard/number;
 
 results: () => List<number>
 results = () => [

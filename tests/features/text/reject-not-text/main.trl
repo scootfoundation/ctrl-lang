@@ -1,6 +1,6 @@
-shell module main exports { main };
+shell module main exports main;
 
-import { split } from pure module standard/string;
+import split from pure module standard/string;
 
 main: () => void
 main = () => {

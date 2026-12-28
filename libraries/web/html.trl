@@ -1,13 +1,12 @@
-pure module web/html exports {
+pure module web/html exports
   Html, Attribute, Screen,
   main, section, header, footer, nav, div, p, h1, h2, h3, ul, ol, li, span, button, link, input,
   text, wrap, screen,
-  class, id, placeholder, value, inputType, disabled, checked, href, onClick, onInput
-};
+  class, id, placeholder, value, inputType, disabled, checked, href, onClick, onInput;
 
-import { map, fold, length, contains } from pure module standard/list;
-import { byteAt, slice, join, find, toLower, startsWith, trim } from pure module standard/string;
-import { toString } from pure module standard/number;
+import map, fold, length, contains from pure module standard/list;
+import byteAt, slice, join, find, toLower, startsWith, trim from pure module standard/string;
+import toString from pure module standard/number;
 
 // A page as plain data, whose events are values of the program's own type `Msg`.
 // Only this module can say which tags and attribute names there are.

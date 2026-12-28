@@ -1,4 +1,4 @@
-shell module main exports { main };
+shell module main exports main;
 
 type Box = Box(Option<integer>);
 

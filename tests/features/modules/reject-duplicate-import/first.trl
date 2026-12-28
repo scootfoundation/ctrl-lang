@@ -1,4 +1,4 @@
-pure module first exports { say };
+pure module first exports say;
 
 say: () => string
 say = () => "first";

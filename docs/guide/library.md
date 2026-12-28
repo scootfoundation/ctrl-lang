@@ -29,12 +29,12 @@ No function is available without an import. The ones that come with Trellis are 
 Templates and operators are part of the language and need no import.
 
 ```typescript
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
-import { length, map, fold } from pure module standard/list;
-import { slice, join } from pure module standard/string;
-import { toString } from pure module standard/number;
+import Process from shell module standard/system;
+import length, map, fold from pure module standard/list;
+import slice, join from pure module standard/string;
+import toString from pure module standard/number;
 
 main: () => void uses Process
 main = () => {
@@ -67,11 +67,11 @@ These are in `standard/string`. Positions count bytes, and only the letters a to
 | `parseInteger(text)` | An `Option<integer>`: `None` if it is not one, or is too large |
 
 ```typescript
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
-import { fold } from pure module standard/list;
-import { split, trim, toUpper, parseInteger } from pure module standard/string;
+import Process from shell module standard/system;
+import fold from pure module standard/list;
+import split, trim, toUpper, parseInteger from pure module standard/string;
 
 total: (string) => integer
 total = (line) => fold(split(line, ","), 0, add);
@@ -104,11 +104,11 @@ These are in `standard/math`, which calls the [C library](native.md).
 As in C, a question with no answer, such as `sqrt(-1.0)`, gives a number that is not equal to itself. The last digit of an answer can differ between systems.
 
 ```typescript
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
-import { toString } from pure module standard/number;
-import { pi, hypot, floor } from pure module standard/math;
+import Process from shell module standard/system;
+import toString from pure module standard/number;
+import pi, hypot, floor from pure module standard/math;
 
 main: () => void uses Process
 main = () => {
@@ -136,10 +136,10 @@ These are in `standard/crypto`. Each takes strings, and the digests are 64 chara
 There is no encryption or public keys yet.
 
 ```typescript
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
-import { sha256 } from pure module standard/crypto;
+import Process from shell module standard/system;
+import sha256 from pure module standard/crypto;
 
 main: () => void uses Process
 main = () => {
@@ -166,11 +166,11 @@ These reach outside the program, so they are effects that show in `uses`, and a 
 A `sleep` in a [task](concurrency.md) is performed by whoever awaits it, so tasks do not wait at the same time.
 
 ```typescript
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
-import { Random } from shell module standard/random;
-import { toString } from pure module standard/number;
+import Process from shell module standard/system;
+import Random from shell module standard/random;
+import toString from pure module standard/number;
 
 roll: () => integer uses Random
 roll = () => Random.between(1, 7);
@@ -196,7 +196,7 @@ loaded = () => {
 
 ## The standard/system module
 
-`import { Files, Process } from shell module standard/system;` in a `shell` module.
+`import Files, Process from shell module standard/system;` in a `shell` module.
 
 | Operation | What it does |
 | --- | --- |

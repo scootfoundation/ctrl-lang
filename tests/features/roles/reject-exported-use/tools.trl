@@ -1,4 +1,4 @@
-pure module tools exports { announce };
+pure module tools exports announce;
 
 effect Log { mutation log: (string) => void; }
 

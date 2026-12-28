@@ -9,19 +9,19 @@ const stop = document.getElementById('stop');
 const example = document.getElementById('example');
 
 const examples = {
-  'Hello': `shell module main exports { main };
+  'Hello': `shell module main exports main;
 
-import { Process } from shell module standard/system;
+import Process from shell module standard/system;
 
 main: () => void uses Process
 main = () => {
   Process.print("hello\\n");
 };
 `,
-  'Effects': `shell module main exports { main };
+  'Effects': `shell module main exports main;
 
-import { Process } from shell module standard/system;
-import { toString } from pure module standard/number;
+import Process from shell module standard/system;
+import toString from pure module standard/number;
 
 effect Counter {
   query current: () => integer;
@@ -54,11 +54,11 @@ main = () => {
   Process.print(toString(counted()) + "\\n");
 };
 `,
-  'Records and unions': `shell module main exports { main };
+  'Records and unions': `shell module main exports main;
 
-import { Process } from shell module standard/system;
-import { sum, map } from pure module standard/list;
-import { toString } from pure module standard/number;
+import Process from shell module standard/system;
+import sum, map from pure module standard/list;
+import toString from pure module standard/number;
 
 type Shape = Square(number) | Circle(number);
 

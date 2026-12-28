@@ -1,4 +1,4 @@
-trusted shell module counter exports { raw };
+trusted shell module counter exports raw;
 
 external effect Cells {
   mutation makeCell: () => Pointer<integer>;

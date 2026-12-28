@@ -1,9 +1,9 @@
-shell module main exports { main };
+shell module main exports main;
 
 // a tag or attribute name that is not a name cannot add to the page
 
-import { Process } from shell module standard/system;
-import { Html, Text, Element, Attr, render } from pure module standard/html;
+import Process from shell module standard/system;
+import Html, Text, Element, Attr, render from pure module standard/html;
 
 main: () => void uses Process
 main = () => {

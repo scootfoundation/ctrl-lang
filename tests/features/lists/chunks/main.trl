@@ -1,13 +1,13 @@
-shell module main exports { main };
+shell module main exports main;
 
 // A list keeps its items in short runs. This crosses their edges in every way:
 // joining, taking the head off, updating and searching, with items that are
 // reference counted.
 
-import { Process } from shell module standard/system;
-import { length, contains, set } from pure module standard/list;
-import { join } from pure module standard/string;
-import { toString } from pure module standard/number;
+import Process from shell module standard/system;
+import length, contains, set from pure module standard/list;
+import join from pure module standard/string;
+import toString from pure module standard/number;
 
 words: (integer, integer) => List<string>
 words = (start, end) => {

@@ -1,10 +1,10 @@
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
-import { toString } from pure module standard/number;
-import { await, awaitAll, Task } from pure module standard/task;
-import { length, map } from pure module standard/list;
-import { join } from pure module standard/string;
+import Process from shell module standard/system;
+import toString from pure module standard/number;
+import await, awaitAll, Task from pure module standard/task;
+import length, map from pure module standard/list;
+import join from pure module standard/string;
 
 effect Log { mutation log: (string) => void; }
 

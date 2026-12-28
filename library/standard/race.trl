@@ -1,7 +1,7 @@
-shell module standard/race exports { Concurrent, race };
+shell module standard/race exports Concurrent, race;
 
-import { Task, await } from pure module standard/task;
-import { length } from pure module standard/list;
+import Task, await from pure module standard/task;
+import length from pure module standard/list;
 
 // Which task wins depends on timing. A program's own handler for `winner` gives
 // -1, which lets the tasks run for it, and a test's can name the winner.

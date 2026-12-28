@@ -1,6 +1,6 @@
-shell module main exports { main };
+shell module main exports main;
 
-import { emptyMap, get } from pure module standard/map;
+import emptyMap, get from pure module standard/map;
 
 main: () => void
 main = () => { f(emptyMap()); };

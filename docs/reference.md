@@ -29,7 +29,7 @@ Three bets shape the design:
 Three small steps show most of the language. Start with a function. Its type goes on one line and its definition on the next.
 
 ```typescript
-pure module hello exports { main };
+pure module hello exports main;
 
 main: () => number
 main = () => double(21);   // 42
@@ -80,7 +80,7 @@ Every program is built from values: numbers, text, records, lists. A binding giv
 `=` binds a name once. Binding it again is an error, which catches accidental reuse.
 
 ```typescript
-pure module greeting exports { main };
+pure module greeting exports main;
 
 limit = 10;   // visible to the whole module
 
@@ -96,7 +96,7 @@ main = () => {
 Declare a name with `mutable` when it needs to be assigned again.
 
 ```typescript
-pure module squares exports { sumOfSquares };
+pure module squares exports sumOfSquares;
 
 sumOfSquares: (number, number) => number
 sumOfSquares = (a, b) => {
@@ -127,7 +127,7 @@ A function has two lines: its type, then its definition. The definition is alway
 A body is either one expression or a block. A block that produces a value needs `return`.
 
 ```typescript
-pure module shapes exports { square, clampedSquare };
+pure module shapes exports square, clampedSquare;
 
 square: (number) => number
 square = (n) => n * n;
@@ -145,7 +145,7 @@ clampedSquare = (n) => {
 A function can be passed in, returned, or written in place without a name. A function written in place can read the names around it.
 
 ```typescript
-pure module adders exports { main };
+pure module adders exports main;
 
 main: () => number
 main = () => {
@@ -167,9 +167,9 @@ twice = (f, value) => f(f(value));
 Put `...` before the last parameter’s type to accept any number of values. Inside the function they arrive as a `List`. At the definition and the call, `...` also collects and spreads them.
 
 ```typescript
-pure module totals exports { total, main };
+pure module totals exports total, main;
 
-import { length } from pure module standard/list;
+import length from pure module standard/list;
 
 main: () => number
 main = () => {
@@ -194,7 +194,7 @@ Only the last parameter can be written this way, so fixed ones come first, as in
 `x |> f(y)` means `f(x, y)`, so a chain of calls reads in the order it happens.
 
 ```typescript
-pure module pipes exports { main };
+pure module pipes exports main;
 
 main: () => number
 main = () => 1 |> add(3) |> add(5);   // add(add(1, 3), 5) is 9
@@ -208,7 +208,7 @@ add = (a, b) => a + b;
 A function type says what the function takes, what it gives back, and which effects it needs. No `uses` means it is pure. Several effects go in braces, as in `uses {Log, Fail}`.
 
 ```typescript
-shell module noisy exports { Log, announce, apply };
+shell module noisy exports Log, announce, apply;
 
 effect Log { mutation log: (string) => void; }
 
@@ -230,7 +230,7 @@ There are three ways to choose what happens next: `if`, `match` and calling a fu
 ### `if`
 
 ```typescript
-pure module bounds exports { clamp };
+pure module bounds exports clamp;
 
 clamp: (number, number) => number
 clamp = (n, limit) => {
@@ -247,7 +247,7 @@ clamp = (n, limit) => {
 `match` picks an arm by the shape of a value and names the parts it finds. Each arm reads “this case `then` that”. The arms must cover every case, so adding a case to a type shows you every place to update. Patterns can be nested, as in `Pair(Some(a), _)`. `_` means anything, and is allowed only inside another pattern.
 
 ```typescript
-pure module robot exports { distance };
+pure module robot exports distance;
 
 type Command = Wait | Forward(number) | Jump(number, number);
 
@@ -266,7 +266,7 @@ An arm can be a block when there are several steps to run.
 There are no loops. A function calls itself, and carries what it has so far in an argument. A call whose result is returned as it is, a tail call, is guaranteed not to grow the stack. A call inside `try` or a `using` block is not one.
 
 ```typescript
-pure module counting exports { main };
+pure module counting exports main;
 
 main: () => number
 main = () => countDown(4, 0);   // 10
@@ -283,7 +283,7 @@ countDown = (n, total) => {
 `if (condition) then a else b` is an expression that gives `a` or `b`, which have the same type. It needs both sides.
 
 ```typescript
-pure module signs exports { sign };
+pure module signs exports sign;
 
 sign: (integer) => string
 sign = (n) => if (n < 0) then "minus" else if (n == 0) then "zero" else "plus";
@@ -294,7 +294,7 @@ sign = (n) => if (n < 0) then "minus" else if (n == 0) then "zero" else "plus";
 Each file is a module. Its first line says its role, names it and lists everything it offers, so you can tell what a file is for before reading the rest.
 
 ```typescript
-pure module geometry exports { Shape, Circle, Square, area };
+pure module geometry exports Shape, Circle, Square, area;
 
 type Shape = Circle(number) | Square(number);
 
@@ -310,9 +310,9 @@ area = (shape) => match shape {
 Another module imports the names it wants. A union’s cases are names too, and are exported like anything else. Importing the union brings the cases its module exports, so importing `Shape` also brings `Square`.
 
 ```typescript
-pure module floor exports { main };
+pure module floor exports main;
 
-import { Shape, Square, area } from pure module geometry;
+import Shape, Square, area from pure module geometry;
 
 main: () => number
 main = () => area(Square(3));   // 9
@@ -365,7 +365,7 @@ Types are written on top-level functions and inferred inside them. There is no `
 A 64-bit floating point number. It works with `+` `-` `*` `/` and the comparisons `==` `!=` `<` `<=` `>` `>=`.
 
 ```typescript
-pure module temperature exports { toFahrenheit };
+pure module temperature exports toFahrenheit;
 
 toFahrenheit: (number) => number
 toFahrenheit = (celsius) => celsius * 9 / 5 + 32;
@@ -376,7 +376,7 @@ toFahrenheit = (celsius) => celsius * 9 / 5 + 32;
 A 64-bit signed whole number, used for counts and positions. A literal without a decimal point is a `number` where one is expected, including by how the value is used later in the same function, and is an `integer` otherwise. The two never mix on their own: use `toNumber` or `truncate`. Division drops the remainder, which `%` gives.
 
 ```typescript
-pure module pages exports { pagesFor };
+pure module pages exports pagesFor;
 
 pagesFor: (integer, integer) => integer
 pagesFor = (items, perPage) => (items + perPage - 1) / perPage;
@@ -387,7 +387,7 @@ pagesFor = (items, perPage) => (items + perPage - 1) / perPage;
 `true` or `false`, combined with `&&`, `||` and `!`.
 
 ```typescript
-pure module access exports { mayEnter };
+pure module access exports mayEnter;
 
 mayEnter: (boolean, boolean) => boolean
 mayEnter = (hasTicket, isBanned) => hasTicket && !isBanned;
@@ -402,7 +402,7 @@ A template is text in backticks, which may run over lines. `${value}` puts a `st
 `split`, `find`, `replace`, `startsWith`, `endsWith`, `trim`, `toLower`, `toUpper` and `parseInteger` work on text, and are in `standard/string` too. `encode(value)` and `decode`, from `standard/json`, write and read JSON.
 
 ```typescript
-pure module answers exports { isYes };
+pure module answers exports isYes;
 
 isYes: (string) => boolean
 isYes = (answer) => answer == "yes";
@@ -413,7 +413,7 @@ isYes = (answer) => answer == "yes";
 A record groups named fields. Read a field with a dot. To “change” one, build a new record. `{ ...point, x: 1 }` copies `point` with one field replaced.
 
 ```typescript
-pure module points exports { main };
+pure module points exports main;
 
 main: () => number
 main = () => {
@@ -433,7 +433,7 @@ shiftRight = (point) => {
 A union lists the cases a value can be. Each case is a constructor and may carry values. `match` is how you find out which one you have. Where no case carries values, `==` and `!=` work too.
 
 ```typescript
-pure module tree exports { main };
+pure module tree exports main;
 
 type Tree = Leaf | Branch(Tree, number, Tree);
 
@@ -450,7 +450,7 @@ total = (tree) => match tree {
 A union can be generic. These two replace `null` and exceptions.
 
 ```typescript
-pure module maybe exports { Maybe, Result, orElse };
+pure module maybe exports Maybe, Result, orElse;
 
 type Maybe<T> = Nothing | Just(T);    // a value that may be missing
 type Result<T> = Ok(T) | Err(string); // a value or a reason it failed
@@ -468,9 +468,9 @@ orElse = (option, fallback) => match option {
 Values of one type, in order. It is built in. The values sit side by side in memory, and positions count from 0.
 
 ```typescript
-pure module scores exports { main };
+pure module scores exports main;
 
-import { sum, set } from pure module standard/list;
+import sum, set from pure module standard/list;
 
 main: () => number
 main = () => {
@@ -483,9 +483,9 @@ main = () => {
 `match` takes a list apart. `[]` is the empty list, and `[head, ...tail]` names the first value and the rest. The same `...` builds a new list, as in `[...queue, job]`.
 
 ```typescript
-pure module lengths exports { total };
+pure module lengths exports total;
 
-import { length } from pure module standard/list;
+import length from pure module standard/list;
 
 total: (List<List<number>>) => integer
 total = (lists) => match lists {
@@ -511,9 +511,9 @@ total = (lists) => match lists {
 `map`, `filter`, `fold` and `all` carry the effects of the function you pass in. A pipeline reads in the order it happens:
 
 ```typescript
-pure module pipeline exports { main };
+pure module pipeline exports main;
 
-import { sum, map, filter } from pure module standard/list;
+import sum, map, filter from pure module standard/list;
 
 main: () => number
 main = () =>
@@ -530,9 +530,9 @@ Changing a list, or adding to its end, happens in place when nothing else holds 
 A `Map` looks values up by an `integer` or `string` key. `get` returns an `Option<V>`, which is `None` or `Some(value)`. Both types are built in.
 
 ```typescript
-pure module ages exports { ageOf };
+pure module ages exports ageOf;
 
-import { get } from pure module standard/map;
+import get from pure module standard/map;
 
 ageOf: (Map<string, integer>, string) => integer
 ageOf = (ages, name) => match get(ages, name) {
@@ -558,7 +558,7 @@ The operations are `emptyMap()`, `get`, `set(map, key, value)`, `remove(map, key
 `once () => number` is a function that may be called at most one time. `resume` always has a `once` type, because calling it uses up the paused code.
 
 ```typescript
-pure module later exports { main };
+pure module later exports main;
 
 main: () => number
 main = () => {
@@ -587,7 +587,7 @@ runTwice = (action) => action() + action();   // error: action is already used
 `void` means a call finishes but has no value to give. `never` means it does not come back, which is the result of a `final` operation.
 
 ```typescript
-shell module checks exports { Fail, positive };
+shell module checks exports Fail, positive;
 
 effect Fail { final fail: (string) => never; }
 
@@ -603,7 +603,7 @@ positive = (n) => {
 `type` has two forms. With `=` it creates a new union and its cases. With `:` it gives a name to a shape that already exists, such as a record or a function type. The name and the shape can be used interchangeably.
 
 ```typescript
-pure module named exports { Point, Transform, shift };
+pure module named exports Point, Transform, shift;
 
 type Point: { x: number, y: number };
 type Transform: (Point) => Point;
@@ -619,7 +619,7 @@ shift = (distance) => (point) => {
 A `where` type is an existing type plus a check it has passed.
 
 ```typescript
-shell module signup exports { Email, hasAt, Mail, subscribe };
+shell module signup exports Email, hasAt, Mail, subscribe;
 
 type Email: string where hasAt;
 
@@ -665,7 +665,7 @@ The text has to match the type's shape. For different field names or formats, de
 A generic type or function works for any type. Name the type parameters in `<...>` right after its name. They are filled in from how it is used, so calls never spell them out.
 
 ```typescript
-pure module pairs exports { main };
+pure module pairs exports main;
 
 type Pair<A, B> = Both(A, B);
 
@@ -681,7 +681,7 @@ swap = (pair) => match pair {
 A parameter can also stand for a set of effects. By convention it is called `E`. Here `applyTwice` is pure when `step` is pure, and logs when `step` logs.
 
 ```typescript
-pure module repeats exports { applyTwice };
+pure module repeats exports applyTwice;
 
 applyTwice<T, E>: (T => T uses E, T) => T uses E
 applyTwice = (step, value) => step(step(value));
@@ -774,7 +774,7 @@ As with a `query`, the clause calls or stores `resume` on every path. A clause c
 A `mutation` whose reply can be lost, such as charging a card, returns `Reply<T>`, which is `Answered(T)` or `Unknown`. You choose this when you declare the operation. The compiler cannot yet tell which effects reach outside the program.
 
 ```typescript
-shell module billing exports { Outcome, Paid, Declined, Payments, Mail, Counter, buy };
+shell module billing exports Outcome, Paid, Declined, Payments, Mail, Counter, buy;
 
 type Outcome = Paid | Declined;
 
@@ -905,9 +905,9 @@ apply = (f, a) => f(a);
 `spawn` starts a task, and `await` waits for its value.
 
 ```typescript
-pure module totals exports { both };
+pure module totals exports both;
 
-import { await } from pure module standard/task;
+import await from pure module standard/task;
 
 sumTo: (integer, integer) => integer
 sumTo = (n, total) => if (n == 0) then total else sumTo(n - 1, total + n);
@@ -951,15 +951,15 @@ There are no exceptions built in. An error is either a value you return or an ef
 First, two small modules. `Result` is plain data, so it lives in a pure module. `attempt` turns a `final` effect back into an ordinary value, so it lives in a shell module.
 
 ```typescript
-pure module result exports { Result, Ok, Err };
+pure module result exports Result, Ok, Err;
 
 type Result<T> = Ok(T) | Err(string);
 ```
 
 ```typescript
-shell module errors exports { Fail, attempt };
+shell module errors exports Fail, attempt;
 
-import { Result, Ok, Err } from pure module result;
+import Result, Ok, Err from pure module result;
 
 effect Fail { final fail: (string) => never; }
 
@@ -976,11 +976,11 @@ attempt = (action) => {
 The program then treats bad readings in two ways: stop at the first one, or let a handler decide.
 
 ```typescript
-shell module readings exports { main };
+shell module readings exports main;
 
-import { Result, Ok, Err } from pure module result;
-import { Fail, attempt } from shell module errors;
-import { sum, map } from pure module standard/list;
+import Result, Ok, Err from pure module result;
+import Fail, attempt from shell module errors;
+import sum, map from pure module standard/list;
 
 // tolerant: ask what to use instead
 type Repair = Use(number) | GiveUp;
@@ -1046,9 +1046,9 @@ State can be passed along as a value, or held in a `mutable` that a handler read
 The plain way is a function from the old state and an event to the new state. `fold` runs it over a list of events.
 
 ```typescript
-state module account exports { Event, Deposit, Withdraw, step, history, main };
+state module account exports Event, Deposit, Withdraw, step, history, main;
 
-import { fold } from pure module standard/list;
+import fold from pure module standard/list;
 
 type Event = Deposit(number) | Withdraw(number);
 
@@ -1074,7 +1074,7 @@ withdraw = (balance, amount) => {
 The other way puts the balance behind an effect, so code can read and write it without taking it as an argument. The handler keeps it in a `mutable`.
 
 ```typescript
-shell module state exports { State, stateful };
+shell module state exports State, stateful;
 
 effect State {
   query get: () => number;
@@ -1099,10 +1099,10 @@ stateful = (initial, action) => {
 `get` is a `query` that answers with the current balance, and `put` is a `mutation` that replaces it.
 
 ```typescript
-shell module ledger exports { main };
+shell module ledger exports main;
 
-import { Event, step, history } from state module account;
-import { State, stateful } from shell module state;
+import Event, step, history from state module account;
+import State, stateful from shell module state;
 
 main: () => number
 main = () => stateful(0, balanceAfter);   // 70
@@ -1127,7 +1127,7 @@ Both give the same answer and share `step`. Prefer the plain version when one fu
 Tasks take turns by calling `yield`, all on one thread: the scheduler is an ordinary handler. For work on several cores see [Tasks](#tasks). A paused task is just its `resume`, kept as a value in a queue.
 
 ```typescript
-shell module scheduler exports { Yield, Log, demo };
+shell module scheduler exports Yield, Log, demo;
 
 effect Yield { pause yield: () => void; }
 effect Log { mutation log: (string) => void; }
@@ -1190,7 +1190,7 @@ A customer pays for an order, and the reply from the payment provider may never 
 ### Prices
 
 ```typescript
-pure module pricing exports { Price, Quantity, Money, total };
+pure module pricing exports Price, Quantity, Money, total;
 
 type Price: Integer<0, 20>;
 type Quantity: Integer<0, 5>;
@@ -1205,11 +1205,10 @@ total = (price, quantity) => price * quantity;
 The whole life of an order is a `step` function with no effects.
 
 ```typescript
-state module order exports {
+state module order exports
   Order, Draft, Charging, Unsure, Paid, Cancelled,
   Event, Submit, Cancel, Approved, Declined, TimedOut, Found, Missing,
-  start, step
-};
+  start, step;
 
 type Order = Draft | Charging | Unsure | Paid | Cancelled;
 type Event = Submit | Cancel | Approved | Declined | TimedOut | Found | Missing;
@@ -1263,15 +1262,14 @@ fromUnsure = (event) => match event {
 ### The checkout
 
 ```typescript
-shell module checkout exports { OrderId, Outcome, Accepted, Refused, Store, Payments, Stop, checkout, recover };
+shell module checkout exports OrderId, Outcome, Accepted, Refused, Store, Payments, Stop, checkout, recover;
 
-import {
+import
   Order, Draft, Charging, Unsure, Paid, Cancelled,
   Event, Submit, Cancel, Approved, Declined, TimedOut, Found, Missing,
-  step
-} from state module order;
+  step from state module order;
 
-import { Money } from pure module pricing;
+import Money from pure module pricing;
 
 type OrderId: Integer<1, 1>;
 type Outcome = Accepted | Refused;
@@ -1373,7 +1371,7 @@ A search box for books, with a button to save one to a reading list. Replies can
 Text becomes a typed value only by passing a check.
 
 ```typescript
-pure module books exports { BookId, Query, Title, Book, notEmpty };
+pure module books exports BookId, Query, Title, Book, notEmpty;
 
 type BookId: Integer<1, 2>;   // two books are enough to check with
 type Query: string where notEmpty;
@@ -1389,15 +1387,14 @@ The only way to get a `Query` is to pass `notEmpty`, so no module can send an em
 ### All the decisions
 
 ```typescript
-state module search exports {
+state module search exports
   State, Search, Blank, Waiting, Shown, Broken,
   Event, Typed, Found, PressedSave, AddReplied,
-  Request, Find, Add, Next, start, update, typedEvent
-};
+  Request, Find, Add, Next, start, update, typedEvent;
 
-import { Result, Ok, Err } from pure module result;
-import { BookId, Query, Book } from pure module books;
-import { contains } from pure module standard/list;
+import Result, Ok, Err from pure module result;
+import BookId, Query, Book from pure module books;
+import contains from pure module standard/list;
 
 type Search = Blank | Waiting(Query) | Shown(Query, List<Book>) | Broken(string);
 type Saving = Idle | Sending(BookId);
@@ -1504,12 +1501,12 @@ record = (state, id, result) => match result {
 ### Talking to the server
 
 ```typescript
-shell module web exports { Api, perform };
+shell module web exports Api, perform;
 
-import { Event, Found, AddReplied, Request, Find, Add } from state module search;
-import { BookId, Query, Book } from pure module books;
-import { Result, Ok, Err } from pure module result;
-import { decode } from pure module standard/json;
+import Event, Found, AddReplied, Request, Find, Add from state module search;
+import BookId, Query, Book from pure module books;
+import Result, Ok, Err from pure module result;
+import decode from pure module standard/json;
 
 effect Api {
   query find: (Query) => Result<string>;
@@ -1560,7 +1557,7 @@ How Trellis could verify code. `check`, `model module` and running tasks side by
 An account holds some money and can be frozen. The whole machine is a starting state and a pure `step` function.
 
 ```typescript
-state module vault exports { Account, Event, start, step };
+state module vault exports Account, Event, start, step;
 
 type Money: Integer<0, 100>;   // only these 101 values exist
 
@@ -1655,10 +1652,10 @@ The two counts and both results come from a short simulation of this model, sinc
 A model is an ordinary handler that plays the part of the outside world. `Chance.either()` tells the checker to try both answers.
 
 ```typescript
-model module shop exports { World, inShop, buy };
+model module shop exports World, inShop, buy;
 
-import { Order, Draft, Charging, Unsure, Paid, Cancelled } from state module order;
-import { Store, Payments, Stop, Accepted, Refused, checkout } from shell module checkout;
+import Order, Draft, Charging, Unsure, Paid, Cancelled from state module order;
+import Store, Payments, Stop, Accepted, Refused, checkout from shell module checkout;
 
 effect Chance { query either: () => boolean; }
 
@@ -1747,7 +1744,7 @@ settled = (end) => match end.order {
   Cancelled then end.charges == 0
 };
 
-// added to module shop, with: import { recover } from shell module checkout;
+// added to module shop, with: import recover from shell module checkout;
 tidyUp: () => void uses {Store, Payments}
 tidyUp = () => {
   try {
@@ -1763,11 +1760,11 @@ tidyUp = () => {
 A model browser holds what the user last typed, what the server has saved and which requests are still waiting. At each step it types, presses save, or answers any one waiting request, which may fail or lose its reply.
 
 ```typescript
-model module browser exports { World, rightResults, savedIsTrue };
+model module browser exports World, rightResults, savedIsTrue;
 
-import { State, Blank, Waiting, Shown, Broken, Request } from state module search;
-import { BookId, Query } from pure module books;
-import { Result, Ok } from pure module result;
+import State, Blank, Waiting, Shown, Broken, Request from state module search;
+import BookId, Query from pure module books;
+import Result, Ok from pure module result;
 
 type World: { app: State, typed: Result<Query>, server: List<BookId>, waiting: List<Request> };
 
@@ -1816,9 +1813,9 @@ Five principles decide how this behaves:
 A value is released after its last use. Passing it to a function only lends it. Storing something lent adds a holder, so the compiler inserts a copy of the reference:
 
 ```typescript
-pure module sharing exports { main };
+pure module sharing exports main;
 
-import { sum } from pure module standard/list;
+import sum from pure module standard/list;
 
 main: () => number
 main = () => {
@@ -1836,7 +1833,7 @@ addOne = (list) => [1, ...list];   // list is only lent, so it is left as it was
 Memory needs nothing from you. A file or socket does, because closing it matters. A type for one says what happens on release with `onRelease`, and `using` holds a value to the end of its block, so you know when that is.
 
 ```typescript
-shell module sockets exports { Socket, Network };
+shell module sockets exports Socket, Network;
 
 type Socket = Socket(number)
   onRelease = (socket) => match socket {
@@ -1859,7 +1856,7 @@ How the effects of `onRelease` show up in `uses` is not designed yet.
 A `mutable` is local to one function. Mutable cells that can be shared and passed around are different: they change what a program means, so they are a visible effect, much like [Koka’s](https://koka-lang.github.io/koka/doc/book.html) `st<h>`. The `h` stops a cell escaping the handler that owns it.
 
 ```typescript
-shell module heap exports { Heap };
+shell module heap exports Heap;
 
 // declaration only: the handler is not designed yet
 effect Heap<h> {
@@ -1874,7 +1871,7 @@ effect Heap<h> {
 A module vouches for native code by putting `trusted` in front of its role. In a trusted module, a function that does not list a native effect in its `uses` calls the native code, and one that does list it leaves that to its caller, which is how a test stands in. The compiler builds this for [functions written in C](guide/native.md), and not yet `native/memory`.
 
 ```typescript
-trusted shell module native/memory exports { Raw };
+trusted shell module native/memory exports Raw;
 
 // implemented in C or LLVM, so there are no bodies
 external effect Raw {
@@ -1913,18 +1910,18 @@ The web app worked example has the decisions and the server calls. This page add
 `view` returns a description of the page, with the events already attached. It has no effects, so a test can call it and look at the result.
 
 ```typescript
-pure module html exports { Html, Text, Column, TextBox, Button };
+pure module html exports Html, Text, Column, TextBox, Button;
 
 type Html<E> = Text(string) | Column(List<Html<E>>) | TextBox((string) => E) | Button(string, E);
 ```
 
 ```typescript
-state module page exports { view };
+state module page exports view;
 
-import { State, Search, Blank, Waiting, Shown, Broken, Event, PressedSave, typedEvent } from state module search;
-import { Book } from pure module books;
-import { Html, Text, Column, TextBox, Button } from pure module standard/html;
-import { map } from pure module standard/list;
+import State, Search, Blank, Waiting, Shown, Broken, Event, PressedSave, typedEvent from state module search;
+import Book from pure module books;
+import Html, Text, Column, TextBox, Button from pure module standard/html;
+import map from pure module standard/list;
 
 view: (State) => Html<Event>
 view = (state) => Column([TextBox(typedEvent), results(state.search)]);
@@ -1946,10 +1943,10 @@ row = (book) => Button(book.title, PressedSave(book.id));
 What JavaScript provides is declared as `external` effects, with no bodies.
 
 ```typescript
-shell module browser exports { App, Browser, Fetch };
+shell module browser exports App, Browser, Fetch;
 
-import { Html } from pure module standard/html;
-import { Result } from pure module result;
+import Html from pure module standard/html;
+import Result from pure module result;
 
 type App<S, E, R, F>: {
   start: S,
@@ -1978,14 +1975,14 @@ Nothing checks the kind of an external operation. Declare as a `query` something
 `main` is the only module that knows about URLs. It answers `Api` with `Fetch`.
 
 ```typescript
-shell module main exports { main };
+shell module main exports main;
 
-import { BookId, Query } from pure module books;
-import { start, update } from state module search;
-import { view } from state module page;
-import { Api, perform } from shell module web;
-import { Browser, Fetch } from shell module standard/browser;
-import { Result, Ok, Err } from pure module result;
+import BookId, Query from pure module books;
+import start, update from state module search;
+import view from state module page;
+import Api, perform from shell module web;
+import Browser, Fetch from shell module standard/browser;
+import Result, Ok, Err from pure module result;
 
 main: () => void uses {Browser, Fetch}
 main = () => {
@@ -2038,10 +2035,10 @@ With LLVM the target is WebAssembly, with JavaScript glue because WebAssembly ca
 
 | Construct | Form | Notes |
 | --- | --- | --- |
-| Module | `pure module geometry exports { Shape, area };` | one per file; lists everything it offers, including union cases |
+| Module | `pure module geometry exports Shape, area;` | one per file; lists everything it offers, including union cases |
 | Module roles | `pure module`, `state module`, `shell module` | says what a module may hold and import |
 | Effect | `effect Log { mutation log: (string) => void; }` | each operation is `query`, `mutation`, `pause` or `final` |
-| Import | `import { Shape, area } from pure module geometry;` | every name used is listed, including union cases |
+| Import | `import Shape, area from pure module geometry;` | every name used is listed, including union cases |
 | Signature | `sum: (List<number>) => number` | on the line above the definition |
 | Binding | `x = 1;` | cannot be assigned again |
 | Mutable binding | `mutable x = 1; x = 2;` | assigned only by the declaring function |

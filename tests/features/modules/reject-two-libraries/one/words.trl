@@ -1,4 +1,4 @@
-pure module words exports { word };
+pure module words exports word;
 
 word: string
 word = "one";

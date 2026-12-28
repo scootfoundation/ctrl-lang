@@ -1,12 +1,12 @@
-shell module main exports { main };
+shell module main exports main;
 
 // Small functions that call nothing have their bodies copied into their
 // callers. A call still works out its arguments once each, in order, and gives
 // what the function would.
 
-import { Process } from shell module standard/system;
-import { toString } from pure module standard/number;
-import { map, length } from pure module standard/list;
+import Process from shell module standard/system;
+import toString from pure module standard/number;
+import map, length from pure module standard/list;
 
 type Point: { x: integer, y: integer };
 type Named: { name: string, at: Point };

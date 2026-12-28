@@ -1,4 +1,4 @@
-shell module roles exports { checkImports, checkExports, ExportedType, showsPointer };
+shell module roles exports checkImports, checkExports, ExportedType, showsPointer;
 
 // What the role on a module's first line allows. A pure module imports only
 // pure modules, and a state module imports pure and state ones. Neither may
@@ -6,13 +6,13 @@ shell module roles exports { checkImports, checkExports, ExportedType, showsPoin
 // uses effects only where it handles them itself, or passes on those of a
 // function it was given.
 
-import { Type, Effects, Argument, Field } from pure module shapes;
-import { Types, prune } from shell module types;
-import { Name, Import, TypeExpr, Use, FieldType, TypeBody } from pure module syntax;
-import { Abort, World, Scope, TypeInfo, CaseInfo, casesOf } from shell module world;
-import { hasDot, shortName } from pure module util;
-import { contains, map, fold } from pure module standard/list;
-import { emptyMap, get, set } from pure module standard/map;
+import Type, Effects, Argument, Field from pure module shapes;
+import Types, prune from shell module types;
+import Name, Import, TypeExpr, Use, FieldType, TypeBody from pure module syntax;
+import Abort, World, Scope, TypeInfo, CaseInfo, casesOf from shell module world;
+import hasDot, shortName from pure module util;
+import contains, map, fold from pure module standard/list;
+import emptyMap, get, set from pure module standard/map;
 
 // the type of an exported value, and the line it is declared on
 type ExportedType: { name: string, line: integer, found: Type };

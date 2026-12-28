@@ -48,9 +48,9 @@ mkdir hello
 Save this as `hello/main.trl`:
 
 ```typescript
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
+import Process from shell module standard/system;
 
 main: () => void uses Process
 main = () => {

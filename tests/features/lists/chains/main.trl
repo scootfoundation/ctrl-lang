@@ -1,13 +1,13 @@
-shell module main exports { main };
+shell module main exports main;
 
 // A `map`, `filter`, `fold` or `sum` over what a `map` or `filter` gives can be
 // run as one pass when the functions are pure. It gives what the separate
 // passes would, and functions that have effects still run one list at a time.
 
-import { map, filter, fold, sum, length } from pure module standard/list;
-import { join } from pure module standard/string;
-import { toString } from pure module standard/number;
-import { Process } from shell module standard/system;
+import map, filter, fold, sum, length from pure module standard/list;
+import join from pure module standard/string;
+import toString from pure module standard/number;
+import Process from shell module standard/system;
 
 type Item: { name: string, price: integer };
 

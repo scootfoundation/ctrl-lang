@@ -1,9 +1,9 @@
-shell module main exports { main };
+shell module main exports main;
 
 // A simulation that replaces a record at every step.
 
-import { Process } from shell module standard/system;
-import { toString } from pure module standard/number;
+import Process from shell module standard/system;
+import toString from pure module standard/number;
 
 type State: { at: integer, speed: integer, bounces: integer, name: string };
 

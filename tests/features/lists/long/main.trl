@@ -1,8 +1,8 @@
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
-import { length, set } from pure module standard/list;
-import { toString } from pure module standard/number;
+import Process from shell module standard/system;
+import length, set from pure module standard/list;
+import toString from pure module standard/number;
 
 // quadratic copying would take far too long here
 main: () => void uses Process

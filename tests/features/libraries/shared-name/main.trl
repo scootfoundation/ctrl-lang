@@ -1,10 +1,10 @@
-shell module main exports { main };
+shell module main exports main;
 
 // a program's own C effect may name a function `standard/math` calls too
-import { Process } from shell module standard/system;
-import { toString } from pure module standard/number;
-import { sqrt } from pure module standard/math;
-import { Mine } from shell module mine;
+import Process from shell module standard/system;
+import toString from pure module standard/number;
+import sqrt from pure module standard/math;
+import Mine from shell module mine;
 
 main: () => void uses {Process, Mine}
 main = () => {

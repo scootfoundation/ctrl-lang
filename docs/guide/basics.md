@@ -5,10 +5,10 @@
 A name is bound once. `mutable` makes a name that can be assigned again. Every value is immutable: changing a list or a record makes a new one.
 
 ```typescript
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
-import { toString } from pure module standard/number;
+import Process from shell module standard/system;
+import toString from pure module standard/number;
 
 main: () => void uses Process
 main = () => {
@@ -30,9 +30,9 @@ Names are letters and digits, with no underscores. Comments run from `//` to the
 Text in backticks is a template. `${value}` puts a `string`, `integer`, `number` or `boolean` into it, and it may run over lines.
 
 ```typescript
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
+import Process from shell module standard/system;
 
 main: () => void uses Process
 main = () => {
@@ -64,11 +64,11 @@ Hello Ada, you have 2 new messages.
 Every top-level function has a type line followed by its definition. A body is one expression or a block. A block gives its value with `return`. Calls in tail position do not grow the stack, which is how Trellis repeats: there are no loop statements.
 
 ```typescript
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
-import { sum, map, filter } from pure module standard/list;
-import { toString } from pure module standard/number;
+import Process from shell module standard/system;
+import sum, map, filter from pure module standard/list;
+import toString from pure module standard/number;
 
 double: (integer) => integer
 double = n => n * 2;
@@ -104,11 +104,11 @@ main = () => {
 `if (condition) then a else b` is an expression. Both sides have the same type, and it always has an `else`.
 
 ```typescript
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
-import { map } from pure module standard/list;
-import { join } from pure module standard/string;
+import Process from shell module standard/system;
+import map from pure module standard/list;
+import join from pure module standard/string;
 
 sign: (integer) => string
 sign = (n) => if (n < 0) then "minus" else if (n == 0) then "zero" else "plus";
@@ -126,11 +126,11 @@ minus zero plus
 `...` before the last parameter's type accepts any number of values, which arrive as a list. `...` also spreads a list into such a function.
 
 ```typescript
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
-import { sum } from pure module standard/list;
-import { toString } from pure module standard/number;
+import Process from shell module standard/system;
+import sum from pure module standard/list;
+import toString from pure module standard/number;
 
 total: (...integer) => integer
 total = (...values) => sum(values);
@@ -151,11 +151,11 @@ main = () => {
 A record names its fields. A union is one of several cases, and `match` must cover all of them. A last arm `_` catches every case not named above it. Leave it out where you want the compiler to point at each `match` when a case is added. There are no literal patterns. A list is matched with `[]` and `[first, ...rest]`.
 
 ```typescript
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
-import { toString } from pure module standard/number;
-import { emptyMap, get, set } from pure module standard/map;
+import Process from shell module standard/system;
+import toString from pure module standard/number;
+import emptyMap, get, set from pure module standard/map;
 
 type Point: { x: integer, y: integer };
 
@@ -203,10 +203,10 @@ Here the largest total is the largest price times the largest quantity. Raise a 
 <!-- vary: type Price: Integer<0, «20|30|10»>; -->
 <!-- vary: type Quantity: Integer<0, «5|3»>; -->
 ```typescript
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
-import { toString } from pure module standard/number;
+import Process from shell module standard/system;
+import toString from pure module standard/number;
 
 type Price: Integer<0, 20>;
 type Quantity: Integer<0, 5>;
@@ -228,11 +228,11 @@ A `where` type is an existing type plus a check it has passed. For both kinds, `
 <!-- vary: total(«20|7|21», 5) -->
 <!-- vary: describe("«abc123|cd34»") -->
 ```typescript
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
-import { length } from pure module standard/list;
-import { toString } from pure module standard/number;
+import Process from shell module standard/system;
+import length from pure module standard/list;
+import toString from pure module standard/number;
 
 type Price: Integer<0, 20>;
 type Quantity: Integer<0, 5>;
@@ -271,7 +271,7 @@ A checked value works wherever its base type does, and arithmetic or joining giv
 
 <!-- vary: start = «101|100»; -->
 ```typescript
-shell module main exports { main };
+shell module main exports main;
 
 type Money: Integer<0, 100>;
 
@@ -287,11 +287,11 @@ main = () => {};
 `decode<T>(text)` reads JSON as a `T`. It gives `Valid(value)`, or `Invalid(problems)` with one line for everything that is wrong. It checks ranges and runs `where` checks.
 
 ```typescript
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
-import { join } from pure module standard/string;
-import { decode } from pure module standard/json;
+import Process from shell module standard/system;
+import join from pure module standard/string;
+import decode from pure module standard/json;
 
 type Title: string where notEmpty;
 type Book: { id: Integer<1, 99>, title: Title };
@@ -326,10 +326,10 @@ Emma
 `encode(value)` writes a value as JSON text, for the same types `decode` reads. The fields of a record come out in alphabetical order. A `number` that is infinite or not a number is written as `null`.
 
 ```typescript
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
-import { encode } from pure module standard/json;
+import Process from shell module standard/system;
+import encode from pure module standard/json;
 
 type Book: { id: integer, title: string };
 

@@ -18,11 +18,11 @@ Below, each number is a stem. `filter` stops some of them, `map` doubles the res
 
 <!-- vary: n > «5|10|0») -->
 ```typescript
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
-import { sum, map, filter } from pure module standard/list;
-import { toString } from pure module standard/number;
+import Process from shell module standard/system;
+import sum, map, filter from pure module standard/list;
+import toString from pure module standard/number;
 
 double: (integer) => integer
 double = n => n * 2;
@@ -48,10 +48,10 @@ A pure function is only as good as the cases it remembers. A union is one of sev
 
 <!-- vary: «|// »Quince then -->
 ```typescript
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
-import { toString } from pure module standard/number;
+import Process from shell module standard/system;
+import toString from pure module standard/number;
 
 type Fruit = Apple(integer) | Pear(integer) | Quince;
 
@@ -85,10 +85,10 @@ A type can say what a value may be, so that pure code is never handed nonsense. 
 <!-- vary: type Price: Integer<0, «20|30|10»>; -->
 <!-- vary: type Quantity: Integer<0, «5|3»>; -->
 ```typescript
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
-import { toString } from pure module standard/number;
+import Process from shell module standard/system;
+import toString from pure module standard/number;
 
 type Price: Integer<0, 20>;
 type Quantity: Integer<0, 5>;
@@ -115,10 +115,10 @@ Sooner or later a program has to print, save or send. Those are side effects, an
 
 <!-- vary: «|Process.print("psst\\n"); »return n * 2; -->
 ```typescript
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
-import { toString } from pure module standard/number;
+import Process from shell module standard/system;
+import toString from pure module standard/number;
 
 double: (integer) => integer
 double = (n) => {
@@ -160,9 +160,9 @@ Here `work` is typed `uses {Counter, Fail}`. `counted` answers `Counter` three t
 <!-- vary: Counter.add(«4|1|6»); -->
 <!-- vary: Counter.current() > «5|9|2») -->
 ```typescript
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
+import Process from shell module standard/system;
 
 effect Counter {
   query current: () => integer;
@@ -222,9 +222,9 @@ The two trellises below are the same code. Only the answer differs, and so does 
 <!-- vary: forecast(«0|2|8») + -->
 <!-- vary: forecast(«9|1|3») + "\n" -->
 ```typescript
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
+import Process from shell module standard/system;
 
 effect Weather { query rain: () => integer; }
 
@@ -260,11 +260,11 @@ Click the boxed `held` to forget to cancel, and see how many it catches.
 
 <!-- vary: cancelled = «held|[]»; -->
 ```typescript
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
-import { contains, filter, length } from pure module standard/list;
-import { toString } from pure module standard/number;
+import Process from shell module standard/system;
+import contains, filter, length from pure module standard/list;
+import toString from pure module standard/number;
 
 effect Desk {
   query full: (string) => boolean;
@@ -334,9 +334,9 @@ The types say this is safe to run: `leftOver` has no `uses`, so whatever `trip` 
 
 <!-- vary: «resume(2);|// resume(2);»   // error: -->
 ```typescript
-shell module main exports { main };
+shell module main exports main;
 
-import { toString } from pure module standard/number;
+import toString from pure module standard/number;
 
 effect Ask { query ask: () => integer; }
 
@@ -364,11 +364,11 @@ Cores should not change what a program does. `spawn` starts a task on another co
 <!-- vary: return «await(b) + await(a)|await(a) + await(b)»; -->
 
 ```typescript
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
-import { toString } from pure module standard/number;
-import { await } from pure module standard/task;
+import Process from shell module standard/system;
+import toString from pure module standard/number;
+import await from pure module standard/task;
 
 effect Log { mutation log: (string) => void; }
 
@@ -421,9 +421,9 @@ Types manage effects one function at a time. Roles do it for whole files: the li
 <figure class="drawing" data-drawing="modules"></figure>
 
 ```typescript
-pure module main exports { main };
+pure module main exports main;
 
-import { Process } from shell module standard/system;   // error: a pure module cannot import standard/system, a shell module
+import Process from shell module standard/system;   // error: a pure module cannot import standard/system, a shell module
 
 main: () => void
 main = () => {};

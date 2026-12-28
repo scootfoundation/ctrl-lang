@@ -1,4 +1,4 @@
-pure module typed exports {
+pure module typed exports
   Coercion, TExpr, TNode, TInt, TNum, TStr, TBool, TLocal, TFunctionRef, TConstantRef,
   TResume, TResumeValue, TIs, TDecode, TEncode, JsonType, JInteger, JNumber, JBoolean, JString, JRange, JWhere,
   JList, JRecord, JsonField, TBuiltin, TDirect, TClosureCall, TPerform, TField, TIndex, TRecordValue, TListValue,
@@ -6,14 +6,13 @@ pure module typed exports {
   TLetIn,
   TFieldValue, TItem, TStmt, TLet, TReturn, TIf, TExprStmt, TTry, TBlock, TElse, TNoElse, TElseIf,
   TElseBlock, TClause, TArm, TPattern, TPAny, TPName, TPNil, TPCons, TPCase, TBody, TExprBody,
-  TBlockBody, lineOf, typeOf
-};
+  TBlockBody, lineOf, typeOf;
 
 // The checked program. It says for each expression what the code generator
 // needs: its type, how a name or call resolves, and where a function value has
 // to be adapted to take its handlers differently.
 
-import { Type, Effects } from pure module shapes;
+import Type, Effects from pure module shapes;
 
 // the type a function value has, and the type wanted of it
 type Coercion = Coercion(Type, Type);

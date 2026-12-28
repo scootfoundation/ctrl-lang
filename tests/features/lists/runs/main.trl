@@ -1,12 +1,12 @@
-shell module main exports { main };
+shell module main exports main;
 
 // `map`, `filter` and `fold` read a list a run at a time. Lists put together in
 // different ways keep their items in runs of different lengths, and each of
 // them still sees every item once, in order.
 
-import { length, map, filter, fold } from pure module standard/list;
-import { toString } from pure module standard/number;
-import { Process } from shell module standard/system;
+import length, map, filter, fold from pure module standard/list;
+import toString from pure module standard/number;
+import Process from shell module standard/system;
 
 range: (integer, integer, List<integer>) => List<integer>
 range = (start, end, done) => {

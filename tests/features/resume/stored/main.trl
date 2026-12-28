@@ -1,8 +1,8 @@
-shell module main exports { main };
+shell module main exports main;
 
 // `resume` kept and called after its clause, and its `try`, have finished
 
-import { Process } from shell module standard/system;
+import Process from shell module standard/system;
 
 effect Ask { query ask: (string) => string; }
 

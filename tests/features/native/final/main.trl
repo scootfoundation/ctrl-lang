@@ -1,8 +1,8 @@
-shell module main exports { main };
+shell module main exports main;
 
 // a `final` operation is a C function that does not return
-import { Process } from shell module standard/system;
-import { Stop } from shell module stop;
+import Process from shell module standard/system;
+import Stop from shell module stop;
 
 main: () => void uses {Process, Stop}
 main = () => {

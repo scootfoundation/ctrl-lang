@@ -1,9 +1,9 @@
-shell module main exports { main };
+shell module main exports main;
 
 // the expected lines were made with Python's hashlib and hmac
-import { Process } from shell module standard/system;
-import { sha256, hmacSha256, pbkdf2Sha256, constantTimeEquals } from pure module standard/crypto;
-import { map } from pure module standard/list;
+import Process from shell module standard/system;
+import sha256, hmacSha256, pbkdf2Sha256, constantTimeEquals from pure module standard/crypto;
+import map from pure module standard/list;
 
 main: () => void uses Process
 main = () => {

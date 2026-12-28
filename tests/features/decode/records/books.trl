@@ -1,4 +1,4 @@
-pure module books exports { Book, Title, BookId, Shelf, notEmpty };
+pure module books exports Book, Title, BookId, Shelf, notEmpty;
 
 type BookId: Integer<1, 99>;
 type Title: string where notEmpty;

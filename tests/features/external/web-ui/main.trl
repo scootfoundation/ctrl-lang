@@ -1,11 +1,11 @@
-shell module main exports { main };
+shell module main exports main;
 
 // The web UI library, driven by events of the test's own.
 
-import { Process } from shell module standard/system;
-import { Page } from shell module standard/browser;
-import { run } from shell module web/app;
-import { start, update, view } from pure module screen;
+import Process from shell module standard/system;
+import Page from shell module standard/browser;
+import run from shell module web/app;
+import start, update, view from pure module screen;
 
 main: () => void uses Process
 main = () => {

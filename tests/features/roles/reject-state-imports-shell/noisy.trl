@@ -1,4 +1,4 @@
-shell module noisy exports { announce };
+shell module noisy exports announce;
 
 announce: () => integer
 announce = () => 1;

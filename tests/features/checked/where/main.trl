@@ -1,11 +1,11 @@
-shell module main exports { main };
+shell module main exports main;
 
 // a type with a check: `is` is the only way in
 
-import { Process } from shell module standard/system;
-import { length, contains, map } from pure module standard/list;
-import { byteAt } from pure module standard/string;
-import { toString } from pure module standard/number;
+import Process from shell module standard/system;
+import length, contains, map from pure module standard/list;
+import byteAt from pure module standard/string;
+import toString from pure module standard/number;
 
 type Email: string where hasAt;
 
