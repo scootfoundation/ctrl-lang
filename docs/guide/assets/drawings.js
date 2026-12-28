@@ -280,6 +280,39 @@ function match(figure, example) {
   };
 }
 
+// ---- handlers: the same code twice, answered differently
+
+function gardeners(figure, example) {
+  const canvas = canvasIn(figure, 'Two identical trellises with rails for plan and forecast. On each, plan asks how much rain there is and forecast answers. The answers differ, so the pears say different things.', 270, 760);
+  const PLAN = 82, FORECAST = 196;
+  const grow = growing(canvas, 1500, (c, wide, high, grown) => {
+    const answers = [...example.textContent.matchAll(/forecast\((\d+)\)/g)].map(found => Number(found[1]));
+    label(c, 'plan', 70, PLAN, { name: true, align: 'right' });
+    label(c, 'forecast', 70, FORECAST, { name: true, align: 'right' });
+    const half = (wide - 82) / 2;
+    answers.forEach((millimetres, i) => {
+      const left = 82 + i * half, right = left + half - 26, ask = left + half * 0.3;
+      for (const y of [PLAN, FORECAST]) wire(c, left, right, y);
+      for (const x of [left, right]) post(c, x, 36, high - 30);
+      vine(along(left + 4, ask, PLAN, 3, 181), { width: 7.5, taper: 0.1, seed: 182 }).draw(c, part(0, 0.25, grown));
+      shoot([[ask + 6, PLAN], [ask + 36, PLAN + 30], [ask + 30, FORECAST - 38], [ask + 48, FORECAST]], 183).draw(c, part(0.3, 0.55, grown));
+      vine(along(ask, right - 46, PLAN, 3, 184), { width: 6, seed: 185 }).draw(c, part(0.6, 0.85, grown));
+      const answered = ease(part(0.55, 0.65, grown));
+      if (grown > 0.2 && answered < 0.5) blossom(c, ask, PLAN - 2, 13 * (1 - answered));
+      pear(c, ask - 12, PLAN + 4, 32 * answered);
+      if (grown > 0.2) label(c, 'Weather.rain()', ask, 22, { align: 'center' });
+      if (grown > 0.52) {
+        tie(c, ask + 48, FORECAST);
+        label(c, `resume(${millimetres})`, ask + 48, FORECAST + 36, { align: 'center' });
+      }
+      pear(c, right - 46, PLAN + 3, 40 * ease(part(0.85, 1, grown)));
+      if (grown > 0.93) label(c, millimetres > 2 ? 'stay in' : 'prune the pear', right - 24, PLAN + 62, { align: 'right' });
+    });
+  });
+  again(figure, grow);
+  return grow;
+}
+
 // ---- checked integers: what a product can reach, against a ruler
 
 function checked(figure, example) {
@@ -421,7 +454,7 @@ function modules(figure) {
   update();
 }
 
-const DRAWINGS = { flow, match, run, checked, once, tasks, modules };
+const DRAWINGS = { flow, match, gardeners, run, checked, once, tasks, modules };
 
 await fonts;
 for (const figure of document.querySelectorAll('figure.drawing')) {

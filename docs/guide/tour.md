@@ -168,7 +168,12 @@ More on [effects](effects.html).
 
 `plan` asks how much rain there is, and cannot tell who is replying. A program can answer from a sensor, and a test can answer with whatever it wants to try. `plan` stays as it is.
 
-<!-- vary: forecast(«0|2|8») -->
+The two trellises below are the same code. Only the answer differs, and so does the pear.
+
+<figure class="drawing" data-drawing="gardeners"></figure>
+
+<!-- vary: forecast(«0|2|8») + -->
+<!-- vary: forecast(«9|1|3») + "\n" -->
 ```typescript
 shell module main exports { main };
 
@@ -189,11 +194,11 @@ forecast = (millimetres) => {
 };
 
 main: () => void uses Process
-main = () => Process.print(forecast(0) + "\n");
+main = () => Process.print(forecast(0) + " / " + forecast(9) + "\n");
 ```
 
 ```text
-prune the pear
+prune the pear / stay in
 ```
 
 More on [answering](effects.html#answering).
