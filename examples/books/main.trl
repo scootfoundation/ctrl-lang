@@ -1,7 +1,12 @@
 shell module main exports { main };
 
 import { Page } from shell module standard/browser;
-import { run } from shell module app;
+import { runWithRequests } from shell module web/app;
+import { start, update } from pure module search;
+import { view } from pure module view;
 
 main: () => void uses Page
-main = () => { run(); };
+main = () => {
+  first = start(Page.kept("list"));
+  runWithRequests({ state: first, requests: [] }, view, update);
+};

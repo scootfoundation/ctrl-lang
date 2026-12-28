@@ -8,7 +8,7 @@ It is a library, not part of the language. A program names it in [`library.paths
 ../../libraries
 ```
 
-The library is young. It cannot fetch or keep anything yet, and it changes the page by position, not by key.
+The library is young. It changes the page by position, not by key.
 
 ## A todo list
 
@@ -65,6 +65,27 @@ main = () => { run(start, view, update); };
 ```
 
 `view` and `update` are pure, so a test can call them with plain values. `run` uses only the `Page` effect, so a test can also handle that and drive the whole app with events of its own.
+
+## Requests
+
+An app that fetches or keeps things uses `runWithRequests`. Its `update` gives a `Next`: the new state, and a list of requests as plain data, from `web/request`. It also takes a first `Next`, for what to ask at the start.
+
+| Request | What it does |
+| --- | --- |
+| `Get(address, make)` | Fetches the address, and later sends `make(reply)`. The reply is `None` if it failed. |
+| `Keep(name, text)` | Keeps text in the browser. Read it back with `Page.kept(name)`. |
+
+A reply can arrive after it has stopped mattering, so put into the message what it answers:
+
+```
+Typed(term) then {
+  state: { ...state, waiting: term },
+  requests: [Get("books.json", (reply) => Found(term, reply))]
+}
+Found(asked, reply) then if (asked != state.waiting) then ... // an old reply
+```
+
+[`examples/books`](https://github.com/scootfoundation/trellis-lang/tree/main/examples/books) is a whole app built this way.
 
 ## Elements and attributes
 

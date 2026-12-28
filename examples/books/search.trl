@@ -1,19 +1,20 @@
 pure module search exports {
-  State, Search, Blank, Waiting, Shown, Broken, Next, Request, Find, Keep, start, typed, found, pressed
+  State, Search, Blank, Waiting, Shown, Broken, Msg, Typed, Found, Saved, Removed, start, update
 };
 
-// All the decisions. Each function takes the state and what happened, and gives
-// the new state and what has to be asked of the outside.
+// All the decisions. `update` takes the state and what happened, and gives the
+// new state and what has to be asked of the outside.
 
-import { Book, matching } from pure module books;
+import { Book, BookId, matching } from pure module books;
+import { Request, Get, Keep, Next } from pure module web/request;
 import { length, filter } from pure module standard/list;
 import { encode, decode } from pure module standard/json;
 
 type Search = Blank | Waiting(string) | Shown(string, List<Book>) | Broken(string);
 type State: { search: Search, saved: List<Book> };
 
-type Request = Find(string) | Keep(string);
-type Next: { state: State, requests: List<Request> };
+// a reply says which search it answers, so that a late one can be ignored
+type Msg = Typed(string) | Found(string, Option<string>) | Saved(Book) | Removed(BookId);
 
 // the reading list as it was kept last time
 start: (Option<string>) => State
@@ -28,20 +29,30 @@ restored = (kept) => match kept {
   None then []
 };
 
-typed: (State, string) => Next
-typed = (state, term) => {
-  if (term == "") { return stay(withSearch(state, Blank)); }
-  return { state: withSearch(state, Waiting(term)), requests: [Find(term)] };
+update: (State, Msg) => Next<State, Msg>
+update = (state, message) => match message {
+  Typed(term) then typed(state, term)
+  Found(asked, reply) then found(state, asked, reply)
+  Saved(book) then keeping(state, if (has(state.saved, book)) then state.saved else [...state.saved, book])
+  Removed(id) then keeping(state, filter(state.saved, (book) => book.id != id))
 };
 
-// a reply says which search it answers, so that a late one can be ignored
-found: (State, string, Option<string>) => Next
+typed: (State, string) => Next<State, Msg>
+typed = (state, term) => {
+  if (term == "") { return stay(withSearch(state, Blank)); }
+  return {
+    state: withSearch(state, Waiting(term)),
+    requests: [Get("books.json", (reply) => Found(term, reply))]
+  };
+};
+
+found: (State, string, Option<string>) => Next<State, Msg>
 found = (state, asked, reply) => match state.search {
   Waiting(wanted) then answer(state, wanted, asked, reply)
   _ then stay(state)
 };
 
-answer: (State, string, string, Option<string>) => Next
+answer: (State, string, string, Option<string>) => Next<State, Msg>
 answer = (state, wanted, asked, reply) => {
   if (asked != wanted) { return stay(state); }
   return match reply {
@@ -50,33 +61,22 @@ answer = (state, wanted, asked, reply) => {
   };
 };
 
-read: (State, string, string) => Next
+read: (State, string, string) => Next<State, Msg>
 read = (state, term, text) => match decode<List<Book>>(text) {
   Valid(books) then stay(withSearch(state, Shown(term, matching(books, term))))
   Invalid(problems) then stay(withSearch(state, Broken("The list of books is not as expected.")))
 };
 
-// a click names a button: "save 3" or "remove 3"
-pressed: (State, string) => Next
-pressed = (state, name) => {
-  shown = shownBooks(state.search);
-  added = filter(shown, (book) => name == `save ${book.id}` && !has(state.saved, book));
-  kept = filter(state.saved, (book) => name != `remove ${book.id}`);
-  saved = [...kept, ...added];
-  return { state: { search: state.search, saved: saved }, requests: [Keep(encode(saved))] };
+keeping: (State, List<Book>) => Next<State, Msg>
+keeping = (state, saved) => {
+  return { state: { search: state.search, saved: saved }, requests: [Keep("list", encode(saved))] };
 };
 
 has: (List<Book>, Book) => boolean
 has = (books, wanted) => length(filter(books, (book) => book.id == wanted.id)) > 0;
 
-shownBooks: (Search) => List<Book>
-shownBooks = (search) => match search {
-  Shown(term, books) then books
-  _ then []
-};
-
 withSearch: (State, Search) => State
 withSearch = (state, search) => { search: search, saved: state.saved };
 
-stay: (State) => Next
+stay: (State) => Next<State, Msg>
 stay = (state) => { state: state, requests: [] };
