@@ -1,0 +1,42 @@
+# Examples in docs/reference.md that use something outside the subset.
+# Each line is the token where parsing must stop, then the example's first line.
+
+# Variadic parameters
+... pure module totals exports { total, main };
+
+# once, pause
+once pure module later exports { main };
+once runTwice: (once () => number) => number
+once type Step<E> = Done | Paused(once () => Step<E> uses E);
+pause effect Yield { pause yield: () => void; }
+pause shell module scheduler exports { Yield, Log, demo };
+
+# where, is, decode
+where shell module signup exports { Email, hasAt, Mail, subscribe };
+is state module search exports {
+< shell module web exports { Api, perform };
+
+# Bounded integers
+13 // added to module signup. Decoded<T> is built in: Valid(T) | Invalid(List<string>)
+0 pure module pricing exports { Price, Quantity, Money, total };
+1 shell module checkout exports { OrderId, Outcome, Accepted, Refused, Store, Payments, Stop, checkout, recover };
+1 pure module books exports { BookId, Query, Title, Book, notEmpty };
+0 state module vault exports { Account, Event, start, step };
+
+# check and model
+frozenBalanceStays check frozenBalanceStays: (Account, Event) => boolean
+frozenHasMoney check frozenHasMoney from start by step: (Account) => boolean
+everyOrderSettles check everyOrderSettles running (buy, buy) then tidyUp in inShop: (World) => boolean
+model model module shop exports { World, inShop, buy };
+model model module browser exports { World, rightResults, savedIsTrue };
+
+# onRelease
+onRelease shell module sockets exports { Socket, Network };
+
+# Type parameters on effects and operations
+< shell module heap exports { Heap };
+< shell module native/memory exports { Raw };
+< shell module browser exports { App, Browser, Fetch };
+
+# Type lines with no definition
+: shell module main exports { main };
