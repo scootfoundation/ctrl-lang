@@ -5,21 +5,21 @@ shell module check exports { checkProgram, Pair, Program, Definition, FunctionDe
 import { sortedNames, union, without, shortName, plural, number } from module util;
 import { Type, Effects, Field, Argument } from module shapes;
 import {
-  Types, integerType, numberType, booleanType, stringType, voidType, neverType, listOf, noEffects, onlyPassed, onlyHeld, onlyMeta, freshVar, anyVar, prune, typeName, isNever, isNamed, allEffects, absorb, unify, substitute, onceOf, restItem, isOnce, isArrow, unonce, show, numericNames, addableNames, comparableNames, keyNames
+  Types, integerType, numberType, booleanType, stringType, voidType, neverType, listOf, noEffects, onlyPassed, onlyHeld, onlyMeta, freshVar, anyVar, prune, typeName, isNever, isNamed, allEffects, absorb, unify, substitute, onceOf, restItem, isChecked, isRange, bounds, checkOf, widen, isOnce, isArrow, unonce, show, numericNames, addableNames, comparableNames, keyNames
 } from module types;
 import {
-  Name, Expr, Node, IntLit, NumLit, StrLit, BoolLit, VarRef, ResumeRef, SpreadArg, Construct, Perform,
+  Name, Expr, Node, IntLit, NumLit, StrLit, BoolLit, VarRef, ResumeRef, SpreadArg, IsExpr, Construct, Perform,
   CallExpr, FieldExpr, IndexExpr, RecordExpr, ListExpr, LambdaExpr, MatchExpr, BinaryExpr,
-  UnaryExpr, FieldValue, Item, Body, Block, Arm, Stmt, Else, Clause, Pattern, PatternKind, Module
+  UnaryExpr, FieldValue, Item, Body, Block, Arm, Stmt, Else, Clause, Pattern, PatternKind, Module, TypeExpr
 } from module syntax;
 import {
   Abort, World, Scope, ValueInfo, CaseInfo, OperationInfo, EffectInfo,
   emptyWorld, declare, scopeOf, valueInfo, casesOf, caseInfo, effectInfo, lineOfExpr, isLambda,
-  kindsOf
+  kindsOf, resolveWritten
 } from module world;
 import {
   TExpr, TNode, TBody, TStmt, TBlock, TElse, TClause, TArm, TPattern, TFieldValue, TItem,
-  Coercion, lineOf, typeOf, TExprBody
+  Coercion, lineOf, typeOf, TExprBody, TIs
 } from module typed;
 import { Shape, Sibling, useful, render } from module exhaust;
 import { ExportedType, checkImports, checkExports } from module roles;
@@ -321,6 +321,7 @@ defineBody = (context, info, value, params, result, effects) => match value {
     VarRef(_) then Abort.abort(context.path, line, "not a function")
     ResumeRef then Abort.abort(context.path, line, "not a function")
     SpreadArg(_) then Abort.abort(context.path, line, "not a function")
+    IsExpr(_, _) then Abort.abort(context.path, line, "not a function")
     Construct(_, _) then Abort.abort(context.path, line, "not a function")
     Perform(_, _, _) then Abort.abort(context.path, line, "not a function")
     CallExpr(_, _) then Abort.abort(context.path, line, "not a function")
@@ -539,11 +540,150 @@ ifStatement = (context, line, condition, yes, otherwise) => {
 ifParts: (Context, integer, Expr, Block, Else) => IfResult uses {Types, Abort, Store}
 ifParts = (context, line, condition, yes, otherwise) => {
   tested = expression(context, condition, Some(booleanType));
-  first = block(context, yes);
+  first = block(narrowed(context, condition, tested.tree), yes);
   return match otherwise {
     NoElse then { done: false, tree: TIf(line, tested.tree, first.tree, TNoElse) }
     ElseIf(nested) then elseIf(context, line, tested.tree, first, nested)
     ElseBlock(code) then elseBlock(context, line, tested.tree, first, block(context, code))
+  };
+};
+
+// inside `if (name is T)`, a name that cannot change has the type `T`
+narrowed: (Context, Expr, TExpr) => Context
+narrowed = (context, condition, tree) => match condition {
+  Expr(_, node) then match node {
+    IsExpr(subject, _) then narrow(context, variableName(subject), testedType(tree))
+    IntLit(_) then context
+    NumLit(_) then context
+    StrLit(_) then context
+    BoolLit(_) then context
+    VarRef(_) then context
+    ResumeRef then context
+    SpreadArg(_) then context
+    Construct(_, _) then context
+    Perform(_, _, _) then context
+    CallExpr(_, _) then context
+    FieldExpr(_, _) then context
+    IndexExpr(_, _) then context
+    RecordExpr(_, _) then context
+    ListExpr(_) then context
+    MatchExpr(_, _) then context
+    LambdaExpr(_, _) then context
+    BinaryExpr(_, _, _) then context
+    UnaryExpr(_, _) then context
+  }
+};
+
+variableName: (Expr) => string
+variableName = (value) => match value {
+  Expr(_, node) then match node {
+    VarRef(name) then name
+    IsExpr(_, _) then ""
+    IntLit(_) then ""
+    NumLit(_) then ""
+    StrLit(_) then ""
+    BoolLit(_) then ""
+    ResumeRef then ""
+    SpreadArg(_) then ""
+    Construct(_, _) then ""
+    Perform(_, _, _) then ""
+    CallExpr(_, _) then ""
+    FieldExpr(_, _) then ""
+    IndexExpr(_, _) then ""
+    RecordExpr(_, _) then ""
+    ListExpr(_) then ""
+    MatchExpr(_, _) then ""
+    LambdaExpr(_, _) then ""
+    BinaryExpr(_, _, _) then ""
+    UnaryExpr(_, _) then ""
+  }
+};
+
+testedType: (TExpr) => Option<Type>
+testedType = (tree) => match tree {
+  TExpr(_, _, _, node) then match node {
+    TIs(_, target, _) then Some(target)
+    TInt(_) then None
+    TNum(_) then None
+    TStr(_) then None
+    TBool(_) then None
+    TLocal(_) then None
+    TFunctionRef(_, _) then None
+    TConstantRef(_) then None
+    TResume(_) then None
+    TResumeValue then None
+    TBuiltin(_, _, _) then None
+    TDirect(_, _, _, _, _) then None
+    TClosureCall(_, _, _, _) then None
+    TPerform(_, _, _, _) then None
+    TField(_, _) then None
+    TIndex(_, _) then None
+    TRecordValue(_, _, _) then None
+    TListValue(_) then None
+    TLambda(_, _, _) then None
+    TMatch(_, _) then None
+    TBinary(_, _, _, _) then None
+    TNot(_) then None
+    TNegate(_) then None
+    TLiteral(_) then None
+    TConstructValue(_, _) then None
+    TNullary(_) then None
+    TConstruct(_, _) then None
+  }
+};
+
+narrow: (Context, string, Option<Type>) => Context
+narrow = (context, name, target) => match find(context, name) {
+  None then context
+  Some(local) then match target {
+    None then context
+    Some(wanted) then withType(context, name, local, wanted)
+  }
+};
+
+withType: (Context, string, Local, Type) => Context
+withType = (context, name, local, wanted) => {
+  if (local.isMutable) { return context; }
+  return { ...context, locals: set(context.locals, name, { ...local, found: wanted }) };
+};
+
+// `value is T` asks a checked type's check
+isTest: (Context, integer, Expr, TypeExpr) => Checked uses {Types, Abort, Store}
+isTest = (context, line, subject, written) => {
+  target = resolveWritten(context.world, scopeOf(context.world, context.home), written);
+  if (!isChecked(target)) { Abort.abort(context.path, line, "is needs a type with a check"); }
+  checked = expression(context, subject, None);
+  if (!unify(widen(checked.found), widen(target))) {
+    Abort.abort(context.path, line, "expected " + show(widen(target)));
+  }
+  if (isRange(target)) { return made(line, booleanType, TIs(checked.tree, target, "")); }
+  id = checkId(context, line, checkOf(target));
+  checkCheck(context, line, id, widen(target));
+  return made(line, booleanType, TIs(checked.tree, target, id));
+};
+
+checkId: (Context, integer, List<string>) => string uses Abort
+checkId = (context, line, written) => {
+  home = scopeOf(context.world, written[0]);
+  return match get(home.visible.values, written[1]) {
+    Some(id) then id
+    None then Abort.abort(context.path, line, "the check " + written[1] + " is not defined")
+  };
+};
+
+// a check is a function of the base type that gives a boolean and does nothing
+checkCheck: (Context, integer, string, Type) => void uses {Types, Abort}
+checkCheck = (context, line, id, base) => {
+  info = valueInfo(context.world, id);
+  wrong = "the check " + shortName(id) + " has to be a (" + show(base) + ") => boolean";
+  match info.annotation {
+    Some(found) then {
+      if (length(info.typeParams) > 0 || length(info.effectParams) > 0
+          || !unify(found, TFun([base], booleanType, noEffects))) {
+        Abort.abort(context.path, line, wrong);
+      }
+    }
+    None then { Abort.abort(context.path, line, wrong); }
   };
 };
 
@@ -581,6 +721,7 @@ statementValue = (context, value) => match value {
     VarRef(_) then expression(context, value, None)
     ResumeRef then expression(context, value, None)
     SpreadArg(_) then expression(context, value, None)
+    IsExpr(_, _) then expression(context, value, None)
     Construct(_, _) then expression(context, value, None)
     Perform(_, _, _) then expression(context, value, None)
     CallExpr(_, _) then expression(context, value, None)
@@ -729,6 +870,7 @@ checkClause = (context, info, result, used) => match info.value {
     VarRef(_) then Abort.abort(context.path, line, "not a clause")
     ResumeRef then Abort.abort(context.path, line, "not a clause")
     SpreadArg(_) then Abort.abort(context.path, line, "not a clause")
+    IsExpr(_, _) then Abort.abort(context.path, line, "not a clause")
     Construct(_, _) then Abort.abort(context.path, line, "not a clause")
     Perform(_, _, _) then Abort.abort(context.path, line, "not a clause")
     CallExpr(_, _) then Abort.abort(context.path, line, "not a clause")
@@ -913,6 +1055,7 @@ exprAnswer = (value) => match value {
     TConstantRef(_) then answeredIf(resumes(value) || isNever(found))
     TResume(_) then answeredIf(resumes(value) || isNever(found))
     TResumeValue then answeredIf(resumes(value) || isNever(found))
+    TIs(_, _, _) then answeredIf(resumes(value) || isNever(found))
     TBuiltin(_, _, _) then answeredIf(resumes(value) || isNever(found))
     TDirect(_, _, _, _, _) then answeredIf(resumes(value) || isNever(found))
     TClosureCall(_, _, _, _) then answeredIf(resumes(value) || isNever(found))
@@ -968,6 +1111,7 @@ tailExpr = (context, clauseLine, value) => match value {
   TExpr(line, found, _, node) then match node {
     TResume(argument) then { checkArgument(context, argument); }
     TResumeValue then { mustStop(context, line, found); }
+    TIs(_, _, _) then { mustStop(context, line, found); }
     TMatch(subject, arms) then {
       if (resumes(subject)) { Abort.abort(context.path, line, afterResume); }
       tailArms(context, clauseLine, arms);
@@ -1088,6 +1232,7 @@ tailValue = (context, clauseLine, statements, at, value, isTail) => match value 
     TConstantRef(_) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
     TResume(_) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
     TResumeValue then { plainStatement(context, clauseLine, statements, at, value, isTail); }
+    TIs(_, _, _) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
     TBuiltin(_, _, _) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
     TDirect(_, _, _, _, _) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
     TClosureCall(_, _, _, _) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
@@ -1184,6 +1329,7 @@ resumes = (value) => match value {
   TExpr(_, _, _, node) then match node {
     TResume(_) then true
     TResumeValue then true
+    TIs(subject, _, _) then resumes(subject)
     TBuiltin(_, args, _)      then anyResumes(args)
     TDirect(_, _, args, _, _) then anyResumes(args)
     TClosureCall(function, args, _, _) then resumes(function) || anyResumes(args)
@@ -1297,6 +1443,10 @@ adapted = (context, checked, expected) => match expected {
 adaptedTo: (Context, Checked, Type) => Checked uses {Types, Abort}
 adaptedTo = (context, checked, wanted) => match checked.tree {
   TExpr(line, produced, _, node) then {
+    if (isRange(wanted) && inRange(checked.tree, bounds(wanted))) {
+      settleLiteral(checked.found);
+      return { found: wanted, tree: checked.tree };
+    }
     coercion = fit(context, line, checked.found, wanted);
     result = resultType(checked.found, wanted);
     return { found: result, tree: TExpr(line, produced, coercion, node) };
@@ -1314,6 +1464,13 @@ fit = (context, line, found, expected) => {
   if (isNever(found)) { return None; }
   have = prune(found);
   want = prune(expected);
+  // a checked value still works as its base type
+  if (isChecked(have) && !isChecked(want) && needsBase(want)) {
+    return fit(context, line, widen(have), want);
+  }
+  if (isChecked(want) && !isOpenType(have) && !unify(have, want)) {
+    Abort.abort(context.path, line, "expected " + show(want) + "; check the value with is");
+  }
   // an ordinary function will do where one that runs once is wanted
   if (isOnce(want) && (isArrow(have) || isOnce(have))) {
     return fit(context, line, unonce(have), unonce(want));
@@ -1341,6 +1498,179 @@ fit = (context, line, found, expected) => {
   };
   if (unify(found, expected)) { return None; }
   return mismatch(context, line, expected);
+};
+
+// whether a place of this type takes the base of a checked type, not the type
+needsBase: (Type) => boolean uses Types
+needsBase = (want) => match want {
+  TVar(id) then length(Types.variable(id).allowed) > 0
+  TCon(_, _) then true
+  TRigid(_) then false
+  TFun(_, _, _) then false
+  TRecord(_) then true
+};
+
+isOpenType: (Type) => boolean
+isOpenType = (kind) => match kind {
+  TVar(_) then true
+  TCon(_, _) then false
+  TRigid(_) then false
+  TFun(_, _, _) then false
+  TRecord(_) then false
+};
+
+// ---- what a whole number can be, when it can be told from how it is made
+
+// numbers no bigger than this can be multiplied without overflow
+limit: integer
+limit = 1000000000;
+
+type Span = Span(integer, integer);
+
+inRange: (TExpr, List<string>) => boolean uses Types
+inRange = (tree, wanted) => match spanOf(tree) {
+  None then false
+  Some(span) then match span {
+    Span(low, high) then within(wholeNumber(wanted[0]), wholeNumber(wanted[1]), low, high)
+  }
+};
+
+within: (Option<integer>, Option<integer>, integer, integer) => boolean
+within = (low, high, lo, hi) => match low {
+  None then false
+  Some(a) then match high {
+    None then false
+    Some(b) then lo >= a && hi <= b
+  }
+};
+
+wholeNumber: (string) => Option<integer>
+wholeNumber = (text) => {
+  if (length(text) > 0 && byteAt(text, 0) == 45) {
+    return negatedNumber(wholeNumber(slice(text, 1, length(text))));
+  }
+  return digitsValue(text, 0, 0);
+};
+
+negatedNumber: (Option<integer>) => Option<integer>
+negatedNumber = (found) => match found {
+  None then None
+  Some(value) then Some(-value)
+};
+
+digitsValue: (string, integer, integer) => Option<integer>
+digitsValue = (text, at, done) => {
+  if (done > limit) { return None; }
+  if (at >= length(text)) { return Some(done); }
+  return digitsValue(text, at + 1, done * 10 + byteAt(text, at) - 48);
+};
+
+spanOf: (TExpr) => Option<Span> uses Types
+spanOf = (tree) => match tree {
+  TExpr(_, found, _, node) then {
+    if (isRange(found)) { return typeSpan(bounds(found)); }
+    return match node {
+      TInt(digits) then pointSpan(wholeNumber(digits))
+      TLiteral(inner) then spanOf(inner)
+      TNegate(inner) then negatedSpan(spanOf(inner))
+      TBinary(operator, left, right, _) then combined(operator, spanOf(left), spanOf(right))
+      TNum(_) then None
+      TStr(_) then None
+      TBool(_) then None
+      TLocal(_) then None
+      TFunctionRef(_, _) then None
+      TConstantRef(_) then None
+      TResume(_) then None
+      TResumeValue then None
+      TIs(_, _, _) then None
+      TBuiltin(_, _, _) then None
+      TDirect(_, _, _, _, _) then None
+      TClosureCall(_, _, _, _) then None
+      TPerform(_, _, _, _) then None
+      TField(_, _) then None
+      TIndex(_, _) then None
+      TRecordValue(_, _, _) then None
+      TListValue(_) then None
+      TLambda(_, _, _) then None
+      TMatch(_, _) then None
+      TNot(_) then None
+      TConstructValue(_, _) then None
+      TNullary(_) then None
+      TConstruct(_, _) then None
+    };
+  }
+};
+
+typeSpan: (List<string>) => Option<Span>
+typeSpan = (written) => match wholeNumber(written[0]) {
+  None then None
+  Some(low) then match wholeNumber(written[1]) {
+    None then None
+    Some(high) then Some(Span(low, high))
+  }
+};
+
+pointSpan: (Option<integer>) => Option<Span>
+pointSpan = (found) => match found {
+  None then None
+  Some(value) then Some(Span(value, value))
+};
+
+negatedSpan: (Option<Span>) => Option<Span>
+negatedSpan = (found) => match found {
+  None then None
+  Some(span) then match span {
+    Span(low, high) then Some(Span(-high, -low))
+  }
+};
+
+combined: (string, Option<Span>, Option<Span>) => Option<Span>
+combined = (operator, left, right) => match left {
+  None then None
+  Some(a) then match right {
+    None then None
+    Some(b) then match a {
+      Span(low, high) then match b {
+        Span(lo, hi) then spanned(operator, low, high, lo, hi)
+      }
+    }
+  }
+};
+
+spanned: (string, integer, integer, integer, integer) => Option<Span>
+spanned = (operator, low, high, lo, hi) => {
+  if (operator == "+") { return small(low + lo, high + hi); }
+  if (operator == "-") { return small(low - hi, high - lo); }
+  if (operator != "*") { return None; }
+  corners = [low * lo, low * hi, high * lo, high * hi];
+  return small(least(corners, 1, corners[0]), most(corners, 1, corners[0]));
+};
+
+// keep spans small enough to work with
+small: (integer, integer) => Option<Span>
+small = (low, high) => {
+  if (low < -limit || high > limit) { return None; }
+  return Some(Span(low, high));
+};
+
+least: (List<integer>, integer, integer) => integer
+least = (items, at, done) => {
+  if (at >= length(items)) { return done; }
+  if (items[at] < done) { return least(items, at + 1, items[at]); }
+  return least(items, at + 1, done);
+};
+
+most: (List<integer>, integer, integer) => integer
+most = (items, at, done) => {
+  if (at >= length(items)) { return done; }
+  if (items[at] > done) { return most(items, at + 1, items[at]); }
+  return most(items, at + 1, done);
+};
+
+// a number written where a range is wanted is a whole number
+settleLiteral: (Type) => void uses Types
+settleLiteral = (found) => {
+  if (isUnconstrained(found) || typeName(found) == "") { unify(found, integerType); }
 };
 
 mismatch<T>: (Context, integer, Type) => T uses {Types, Abort}
@@ -1386,6 +1716,7 @@ dispatch = (context, line, node, expected) => match node {
   VarRef(name) then adapted(context, variableRef(context, line, name), expected)
   ResumeRef then storedResume(context, line)
   SpreadArg(_) then Abort.abort(context.path, line, "... here is only for a variadic function")
+  IsExpr(subject, written) then adapted(context, isTest(context, line, subject, written), expected)
   Construct(name, args) then adapted(context, construction(context, line, name, args, expected), expected)
   Perform(effectName, opName, args) then adapted(context, performance(context, line, effectName, opName, args), expected)
   CallExpr(function, args) then adapted(context, call(context, line, function, args, expected), expected)
@@ -1512,6 +1843,7 @@ call = (context, line, function, args, expected) => match function {
   Expr(_, node) then match node {
     ResumeRef then resumeCall(context, line, args)
     SpreadArg(_) then valueCall(context, line, function, "this", args)
+    IsExpr(_, _) then valueCall(context, line, function, "this", args)
     VarRef(name) then namedCall(context, line, function, name, args, expected)
     IntLit(_) then valueCall(context, line, function, "this", args)
     NumLit(_) then valueCall(context, line, function, "this", args)
@@ -1608,6 +1940,7 @@ restArgument: (Expr) => Item
 restArgument = (arg) => match arg {
   Expr(_, node) then match node {
     SpreadArg(list) then Item(true, list)
+    IsExpr(_, _) then Item(false, arg)
     IntLit(_) then Item(false, arg)
     NumLit(_) then Item(false, arg)
     StrLit(_) then Item(false, arg)
@@ -1668,6 +2001,7 @@ callNode = (target, args, passed, effects) => match target {
     TConstantRef(_) then TClosureCall(target, args, passed, effects)
     TResume(_) then TClosureCall(target, args, passed, effects)
     TResumeValue then TClosureCall(target, args, passed, effects)
+    TIs(_, _, _) then TClosureCall(target, args, passed, effects)
     TBuiltin(_, _, _) then TClosureCall(target, args, passed, effects)
     TDirect(_, _, _, _, _) then TClosureCall(target, args, passed, effects)
     TClosureCall(_, _, _, _) then TClosureCall(target, args, passed, effects)
@@ -1792,7 +2126,7 @@ lengthOf = (context, line, name, args) => {
 toText: (Context, integer, string, List<Expr>) => Checked uses {Types, Abort, Store}
 toText = (context, line, name, args) => {
   checked = expression(context, args[0], None);
-  if (!unify(checked.found, freshVar(numericNames))) {
+  if (!unify(widen(checked.found), freshVar(numericNames))) {
     Abort.abort(context.path, lineOfExpr(args[0]), "toString needs integer, number");
   }
   return made(line, stringType, TBuiltin(name, [checked.tree], checked.found));
@@ -1852,7 +2186,7 @@ listScan: (Context, integer, string, List<Expr>) => Checked uses {Types, Abort, 
 listScan = (context, line, name, args) => {
   item = freshVar(scanned(name));
   first = expression(context, args[0], None);
-  if (!unify(first.found, listOf(item))) {
+  if (!unify(widen(first.found), listOf(item))) {
     Abort.abort(context.path, line, name + " needs " + scannedNames(name) + " values in a list");
   }
   if (name == "sum") { return made(line, item, TBuiltin(name, [first.tree], item)); }
@@ -2035,7 +2369,7 @@ performOperation = (context, line, effectName, opName, args, owner) => {
 fieldAccess: (Context, integer, Expr, string) => Checked uses {Types, Abort, Store}
 fieldAccess = (context, line, record, name) => {
   checked = expression(context, record, None);
-  return match prune(checked.found) {
+  return match widen(checked.found) {
     TRecord(fields) then fieldOf(context, line, checked, fields, name, 0)
     TVar(id) then unknownRecord(context, line, name, length(Types.variable(id).allowed) == 0)
     TCon(_, _) then unknownRecord(context, line, name, false)
@@ -2397,7 +2731,7 @@ binary = (context, line, operator, left, right) => {
   }
   allowed = allowedFor(operator);
   first = expression(context, left, None);
-  operand = operandType(context, line, operator, allowed, first.found);
+  operand = operandType(context, line, operator, allowed, widen(first.found));
   second = expression(context, right, Some(operand));
   node = TBinary(operator, first.tree, second.tree, operand);
   return made(line, resultOf(operator, operand), node);
@@ -2463,6 +2797,7 @@ unary = (context, line, operator, operand) => {
       VarRef(_) then negation(context, line, operand)
       ResumeRef then negation(context, line, operand)
       SpreadArg(_) then negation(context, line, operand)
+      IsExpr(_, _) then negation(context, line, operand)
       Construct(_, _) then negation(context, line, operand)
       Perform(_, _, _) then negation(context, line, operand)
       CallExpr(_, _) then negation(context, line, operand)
@@ -2487,8 +2822,9 @@ negativeLiteral = (context, line, inner, digits) => {
 
 negation: (Context, integer, Expr) => Checked uses {Types, Abort, Store}
 negation = (context, line, operand) => {
+  checked = expression(context, operand, None);
   found = freshVar(numericNames);
-  checked = expression(context, operand, Some(found));
+  if (!unify(found, widen(checked.found))) { Abort.abort(context.path, line, "- needs a number"); }
   return made(line, found, TNegate(checked.tree));
 };
 

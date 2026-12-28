@@ -7,13 +7,16 @@ The compiler accepts a [subset](https://github.com/scootfoundation/ctrl-lang/blo
 ## Not built yet
 
 - Type parameters on effects and operations, and `Pointer` and `Reference`
-- Bounded integers and string templates
-- `where`, `is`, `decode`, `trusted` and `onRelease`
+- String templates
+- `decode`, `trusted` and `onRelease`
 - `check` and model modules, and native code
 
 ## Differences from the reference
 
 - The rules for `once` values are stricter than they need to be: reading one field of a record that holds one uses the whole record, and a function written inside cannot capture one even if it runs once itself.
+- A constant for a `where` type is not checked when compiling: use `is`.
+- `is` narrows a name that cannot change, and only when it is the whole condition of an `if`.
+- Bounds are only worked out from `+`, `-`, `*`, constants and other bounded values.
 - A kept `resume` in a `query` or `mutation` clause can still be dropped without being called.
 
 ## Limits of the compiler

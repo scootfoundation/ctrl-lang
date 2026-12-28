@@ -1,6 +1,0 @@
-shell module main exports { main };
-
-type Money: Integer<0, 100>;   // error: bounded integers are not supported yet
-
-main: () => void
-main = () => {};

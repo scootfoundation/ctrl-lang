@@ -1,0 +1,33 @@
+shell module main exports { main };
+
+// bounded integers: what arithmetic on them can give is worked out
+
+import { Process } from module system;
+
+type Price: Integer<0, 20>;
+type Quantity: Integer<0, 5>;
+type Money: Integer<0, 100>;
+type Degrees: Integer<-50, 50>;
+
+main: () => void uses Process
+main = () => {
+  Process.print(toString(total(20, 5)) + "\n");
+  Process.print(deposit(90, 5) + " " + deposit(90, 50) + "\n");
+  Process.print(toString(below(-12)) + "\n");
+};
+
+total: (Price, Quantity) => Money
+total = (price, quantity) => price * quantity;
+
+deposit: (Money, Money) => string
+deposit = (balance, amount) => {
+  next = balance + amount;
+  if (next is Money) { return keep(next); }
+  return "too much";
+};
+
+keep: (Money) => string
+keep = (money) => toString(money + 0);
+
+below: (Degrees) => integer
+below = (degrees) => -degrees * 2;

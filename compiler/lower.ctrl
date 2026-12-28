@@ -19,7 +19,7 @@ shell module lower exports { lower };
 import { sortedNames, number } from module util;
 import { Type, Effects, Field, Argument } from module shapes;
 import {
-  Types, prune, typeName, allEffects
+  Types, prune, typeName, allEffects, widen, isRange, bounds
 } from module types;
 import {
   World, Abort, Scope, ValueInfo, EffectInfo, OperationInfo, scopeOf, valueInfo, effectInfo
@@ -27,7 +27,7 @@ import {
 import { Program, Definition, FunctionDefinition, ConstantDefinition } from module check;
 import {
   Coercion, TExpr, TNode, TInt, TNum, TStr, TBool, TLocal, TFunctionRef, TConstantRef,
-  TResume, TResumeValue, TBuiltin, TDirect, TClosureCall, TPerform, TField, TIndex, TRecordValue, TListValue,
+  TResume, TResumeValue, TIs, TBuiltin, TDirect, TClosureCall, TPerform, TField, TIndex, TRecordValue, TListValue,
   TLambda, TMatch, TBinary, TNot, TNegate, TLiteral, TConstructValue, TNullary, TConstruct,
   TFieldValue, TItem, TStmt, TLet, TReturn, TIf, TExprStmt, TTry, TBlock, TElse, TNoElse, TElseIf,
   TElseBlock, TClause, TArm, TPattern, TPAny, TPName, TPNil, TPCons, TPCase, TBody, TExprBody,
@@ -289,7 +289,7 @@ paramsOf = (found) => match found {
 
 // whether values of this type are objects, which have to be counted
 boxed: (Map<string, boolean>, Type) => boolean uses Types
-boxed = (rigid, found) => match prune(found) {
+boxed = (rigid, found) => match widen(found) {
   TCon(name, _) then
     !(name == "integer" || name == "number" || name == "boolean" || name == "void" || name == "never")
   TRigid(name)  then present(get(rigid, name))
@@ -887,6 +887,7 @@ freeNode = (node, found) => match node {
   TLocal(name) then noted(found, name)
   TResume(argument)  then freeOption(argument, noted(found, "resume"))
   TResumeValue then noted(found, "resume")
+  TIs(subject, _, _) then freeExpr(subject, found)
   TBuiltin(_, args, _) then freeList(args, found)
   TDirect(_, _, args, _, _) then freeList(args, found)
   TClosureCall(callee, args, _, _) then freeList(args, freeExpr(callee, found))
@@ -1254,6 +1255,7 @@ isResume = (expr) => match expr {
   TExpr(_, _, _, node) then match node {
     TResume(_)        then true
     TResumeValue then false
+    TIs(_, _, _) then false
     TInt(_)           then false
     TNum(_)           then false
     TStr(_)           then false
@@ -1287,6 +1289,7 @@ isMatch = (expr) => match expr {
     TMatch(_, _)      then true
     TResume(_)        then false
     TResumeValue then false
+    TIs(_, _, _) then false
     TInt(_)           then false
     TNum(_)           then false
     TStr(_)           then false
@@ -1858,6 +1861,7 @@ nodeCode = (context, line, found, node, tail) => match node {
   TConstantRef(id) then value("call tailcc i64 " + symbol(id) + "()")
   TResume(argument) then resumeCode(context, argument, tail)
   TResumeValue then read(context, "resume")
+  TIs(subject, target, check) then isCode(context, subject, target, check)
   TBuiltin(name, args, about) then builtinCode(context, name, args, about, found)
   TDirect(id, typeArgs, args, passed, effects) then
     directCall(context, id, typeArgs, args, passed, effects, tail)
@@ -1895,6 +1899,21 @@ lambdaCode = (context, params, body, passed, found) => {
 
 // in a clause that pauses, `resume` is a function value the clause was given;
 // otherwise the clause ends with it, and it just gives the answer back
+// `value is T`: the bounds of a range, or the check of a `where` type
+isCode: (Context, TExpr, Type, string) => string uses {Code, Out, Types, Abort}
+isCode = (context, subject, target, check) => {
+  operand = expression(context, subject, false);
+  if (!isRange(target)) {
+    // the check owns what it is given
+    return callCode(symbol(check), [operand], false, false);
+  }
+  ends = bounds(target);
+  above = value("icmp sge i64 " + operand + ", " + ends[0]);
+  below = value("icmp sle i64 " + operand + ", " + ends[1]);
+  both = value("and i1 " + above + ", " + below);
+  return value("zext i1 " + both + " to i64");
+};
+
 resumeCode: (Context, Option<TExpr>, boolean) => string uses {Code, Out, Types, Abort}
 resumeCode = (context, argument, tail) => match get(context.names, "resume") {
   Some(_) then resumePaused(context, argument, tail)

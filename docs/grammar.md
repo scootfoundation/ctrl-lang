@@ -16,11 +16,11 @@ Notation: `"x"` is a literal token, `[ x ]` is optional, `{ x }` is zero or more
 
 These words are reserved and cannot be names:
 
-`module` `exports` `import` `from` `type` `external` `effect` `query` `mutation` `pause` `once` `final` `uses` `try` `handle` `resume` `mutable` `on` `do` `if` `else` `match` `then` `return` `true` `false`
+`module` `exports` `import` `from` `type` `external` `effect` `query` `mutation` `pause` `once` `where` `is` `final` `uses` `try` `handle` `resume` `mutable` `on` `do` `if` `else` `match` `then` `return` `true` `false`
 
 These are reserved too, but belong to parts of the language outside the subset. The compiler reports "not supported yet" and the word:
 
-`using` `where` `is` `trusted`
+`using` `trusted`
 
 `pure`, `state` and `shell` mean something only before `module`, and `number`, `integer`, `boolean`, `string`, `void` and `never` only in a type. Elsewhere they are ordinary names.
 
@@ -35,7 +35,7 @@ NameList     = "{" AnyName { "," AnyName } "}" ;
 AnyName      = lowerName | upperName ;
 
 Declaration  = TypeDecl | EffectDecl | Function | Constant ;
-TypeDecl     = "type" upperName [ TypeParams ] ( "=" Case { "|" Case } | ":" Type ) ";" ;
+TypeDecl     = "type" upperName [ TypeParams ] ( "=" Case { "|" Case } | ":" Type [ "where" lowerName ] ) ";" ;
 Case         = upperName [ "(" Type { "," Type } ")" ] ;
 TypeParams   = "<" upperName { "," upperName } ">" ;
 
@@ -57,7 +57,8 @@ Parameters   = "(" [ ParamType { "," ParamType } ] ")" | NamedType ;
 ParamType    = [ "..." ] Type ;
 PlainType    = NamedType | RecordType | "(" [ "once" ] FunctionType ")" ;
 NamedType    = "number" | "integer" | "boolean" | "string" | "void" | "never"
-             | upperName [ "<" Type { "," Type } ">" ] ;
+             | upperName [ "<" TypeArg { "," TypeArg } ">" ] ;
+TypeArg      = Type | [ "-" ] integerLiteral ;
 RecordType   = "{" FieldType { "," FieldType } "}" ;
 FieldType    = lowerName ":" Type ;
 EffectSet    = upperName | "{" upperName { "," upperName } "}" ;
@@ -95,7 +96,7 @@ Pipe         = Or { "|>" PipeTarget } ;
 PipeTarget   = ( upperName | [ upperName "." ] lowerName { "." lowerName } ) [ Arguments ] ;
 Or           = And { "||" And } ;
 And          = Compare { "&&" Compare } ;
-Compare      = Sum [ ( "==" | "!=" | "<" | "<=" | ">" | ">=" ) Sum ] ;
+Compare      = Sum [ ( "==" | "!=" | "<" | "<=" | ">" | ">=" ) Sum ] { "is" Type } ;
 Sum          = Product { ( "+" | "-" ) Product } ;
 Product      = Unary { ( "*" | "/" | "%" ) Unary } ;
 Unary        = ( "!" | "-" ) Unary | Construct | Postfix ;
@@ -156,7 +157,7 @@ A parser reading left to right needs more than the next token in three places:
 
 ## Outside the subset
 
-These fail to parse: `using`, `where`, `is`, `decode<T>(...)`, `trusted`, `onRelease`, `Integer<a, b>`, string templates, `check`, `model module`, type parameters on effects and operations, and definitions with no body.
+These fail to parse: `using`, `decode<T>(...)`, `trusted`, `onRelease`, string templates, `check`, `model module`, type parameters on effects and operations, and definitions with no body.
 
 These parse, and the checker has to reject them: `Reply`, `Ack`, `Decoded`, `Pointer` and `Reference`; a `query` or `mutation` clause with a path that neither calls nor stores `resume`; and an imported or exported name that does not exist.
 

@@ -1,0 +1,47 @@
+shell module main exports { main };
+
+// a type with a check: `is` is the only way in
+
+import { Process } from module system;
+
+type Email: string where hasAt;
+
+type Range: { low: integer, high: integer } where ordered;
+
+main: () => void uses Process
+main = () => {
+  greet("ada@example.com");
+  greet("nobody");
+  span = { low: 1, high: 4 };
+  if (span is Range) { Process.print(toString(width(span)) + "\n"); }
+  if (({ low: 2, high: 1 }) is Range) { Process.print("ordered\n"); } else { Process.print("not ordered\n"); }
+};
+
+greet: (string) => void uses Process
+greet = (raw) => {
+  if (raw is Email) {
+    welcome(raw);
+  } else {
+    Process.print(raw + " is not an address\n");
+  }
+};
+
+welcome: (Email) => void uses Process
+welcome = (email) => {
+  Process.print("welcome " + email + ", " + toString(length(email)) + " bytes\n");
+};
+
+width: (Range) => integer
+width = (range) => range.high - range.low;
+
+hasAt: (string) => boolean
+hasAt = (text) => contains(map(positions(text, 0), at => byteAt(text, at)), 64);
+
+positions: (string, integer) => List<integer>
+positions = (text, at) => {
+  if (at >= length(text)) { return []; }
+  return [at, ...positions(text, at + 1)];
+};
+
+ordered: ({ low: integer, high: integer }) => boolean
+ordered = (range) => range.low <= range.high;

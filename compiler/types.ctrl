@@ -21,6 +21,13 @@ shell module types exports {
   onceOf,
   restOf,
   restItem,
+  rangeType,
+  refinedType,
+  isChecked,
+  isRange,
+  bounds,
+  checkOf,
+  widen,
   isOnce,
   isArrow,
   unonce,
@@ -159,7 +166,7 @@ followed = (kind, bound) => match bound {
 
 // the name of a basic type, a built-in type or a union; "" for anything else
 typeName: (Type) => string uses Types
-typeName = (kind) => match prune(kind) {
+typeName = (kind) => match widen(kind) {
   TCon(name, _) then name
   TVar(_) then ""
   TRigid(_) then ""
@@ -173,6 +180,69 @@ isNamed = (kind, name) => typeName(kind) == name;
 // a function type that may be called at most one time
 onceOf: (Type) => Type
 onceOf = (function) => TCon("once", [ArgumentType(function)]);
+
+// ---- checked types: a base type and a check it has passed
+//
+// `Integer<low, high>` is named "range:low:high", and a `where` type
+// "where:check:Name". Each carries its base type.
+
+rangeType: (string, string) => Type
+rangeType = (low, high) => TCon("range:" + low + ":" + high, [ArgumentType(TCon("integer", []))]);
+
+refinedType: (string, string, Type) => Type
+refinedType = (check, name, base) => TCon("where:" + check + ":" + name, [ArgumentType(base)]);
+
+// the name of a type as it is, checked or not
+ownName: (Type) => string uses Types
+ownName = (kind) => match prune(kind) {
+  TCon(name, _) then name
+  TVar(_) then ""
+  TRigid(_) then ""
+  TFun(_, _, _) then ""
+  TRecord(_) then ""
+};
+
+isRange: (Type) => boolean uses Types
+isRange = (kind) => startsWith(ownName(kind), "range:");
+
+isChecked: (Type) => boolean uses Types
+isChecked = (kind) => isRange(kind) || startsWith(ownName(kind), "where:");
+
+startsWith: (string, string) => boolean
+startsWith = (text, start) => length(text) >= length(start) && slice(text, 0, length(start)) == start;
+
+// the two bounds of a range, as written
+bounds: (Type) => List<string> uses Types
+bounds = (kind) => split(ownName(kind), 6, 6, []);
+
+// the home module and name of the check of a `where` type, and the type's name
+checkOf: (Type) => List<string> uses Types
+checkOf = (kind) => split(ownName(kind), 6, 6, []);
+
+// the parts of a name between its colons, from `at`
+split: (string, integer, integer, List<string>) => List<string>
+split = (text, start, at, done) => {
+  if (at >= length(text)) { return [...done, slice(text, start, at)]; }
+  if (byteAt(text, at) == 58) { return split(text, at + 1, at + 1, [...done, slice(text, start, at)]); }
+  return split(text, start, at + 1, done);
+};
+
+// the base of a checked type; any other type as it is
+widen: (Type) => Type uses Types
+widen = (kind) => {
+  found = prune(kind);
+  if (!isChecked(found)) { return found; }
+  return match found {
+    TCon(_, args) then match args[0] {
+      ArgumentType(base) then widen(base)
+      ArgumentEffects(_) then found
+    }
+    TVar(_) then found
+    TRigid(_) then found
+    TFun(_, _, _) then found
+    TRecord(_) then found
+  };
+};
 
 // the type of a last parameter that takes any number of values
 restOf: (Type) => Type
@@ -504,6 +574,11 @@ show = (kind) => {
 
 showNamed: (string, List<Argument>) => string uses Types
 showNamed = (name, args) => {
+  if (startsWith(name, "range:")) {
+    ends = split(name, 6, 6, []);
+    return "Integer<" + ends[0] + ", " + ends[1] + ">";
+  }
+  if (startsWith(name, "where:")) { return split(name, 6, 6, [])[2]; }
   if (name == "...") { return "..." + join(map(typeArguments(args, []), show), ""); }
   if (name == "once") { return "once " + join(map(typeArguments(args, []), show), ""); }
   return shortName(name) + showArguments(typeArguments(args, []));

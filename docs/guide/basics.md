@@ -145,3 +145,59 @@ a line of width 9
 2
 36
 ```
+
+## Checked types
+
+`Integer<low, high>` is a whole number within bounds. The compiler works out what `+`, `-` and `*` on such numbers can give, and accepts a result that always fits. A `where` type is an existing type plus a check it has passed. Either way, `is` runs the check, and inside `if (name is T)` the name has that type.
+
+```typescript
+shell module main exports { main };
+
+import { Process } from module system;
+
+type Price: Integer<0, 20>;
+type Quantity: Integer<0, 5>;
+type Money: Integer<0, 100>;
+
+type Code: string where short;
+
+short: (string) => boolean
+short = (text) => length(text) <= 4;
+
+total: (Price, Quantity) => Money
+total = (price, quantity) => price * quantity;
+
+describe: (string) => string
+describe = (raw) => {
+  if (raw is Code) { return shout(raw); }
+  return "too long";
+};
+
+shout: (Code) => string
+shout = (code) => code + "!";
+
+main: () => void uses Process
+main = () => {
+  Process.print(toString(total(20, 5)) + "\n");
+  Process.print(describe("ab12") + " " + describe("abc123") + "\n");
+};
+```
+
+```text
+100
+ab12! too long
+```
+
+A checked value works wherever its base type does, and arithmetic or joining gives the base type again. A constant out of bounds does not compile:
+
+```typescript
+shell module main exports { main };
+
+type Money: Integer<0, 100>;
+
+start: Money
+start = 101;   // error: expected Integer<0, 100>
+
+main: () => void
+main = () => {};
+```

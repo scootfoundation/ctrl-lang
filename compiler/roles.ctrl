@@ -103,6 +103,7 @@ checkBody = (scope, role, name, info) => match info.body {
       None then {}
     };
   }
+  Refined(_, _) then {}
   Cases(_) then {}
 };
 

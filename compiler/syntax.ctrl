@@ -1,11 +1,11 @@
 pure module syntax exports {
   Name, TypeExpr, TypeName, TypeFunction, TypeRecord, FieldType,
-  Expr, Node, IntLit, NumLit, StrLit, BoolLit, VarRef, ResumeRef, SpreadArg, Construct, Perform,
+  Expr, Node, IntLit, NumLit, StrLit, BoolLit, VarRef, ResumeRef, SpreadArg, IsExpr, Construct, Perform,
   CallExpr, FieldExpr, IndexExpr, RecordExpr, ListExpr, LambdaExpr, MatchExpr, BinaryExpr,
   UnaryExpr, FieldValue, Item, Body, ExprBody, BlockBody, Block, Arm,
   Stmt, LetStmt, ReturnStmt, IfStmt, ExprStmt, TryStmt, Else, NoElse, ElseIf, ElseBlock, Clause,
   Pattern, PatternKind, PWild, PName, PCase, PNil, PCons,
-  Decl, TypeDecl, EffectDecl, ValueDecl, TypeBody, Cases, Alias, CaseDecl, Operation,
+  Decl, TypeDecl, EffectDecl, ValueDecl, TypeBody, Cases, Alias, Refined, CaseDecl, Operation,
   Import, Module
 };
 
@@ -26,6 +26,7 @@ type Node = IntLit(string)
   | VarRef(string)
   | ResumeRef
   | SpreadArg(Expr)
+  | IsExpr(Expr, TypeExpr)
   | Construct(string, Option<List<Expr>>)
   | Perform(string, string, List<Expr>)
   | CallExpr(Expr, List<Expr>)
@@ -59,7 +60,7 @@ type PatternKind = PWild | PName(string) | PCase(string, List<Pattern>) | PNil |
 type Decl = TypeDecl(integer, string, List<string>, TypeBody)
   | EffectDecl(integer, string, List<Operation>, boolean)
   | ValueDecl(integer, string, List<string>, Option<TypeExpr>, Expr, integer);
-type TypeBody = Cases(List<CaseDecl>) | Alias(TypeExpr);
+type TypeBody = Cases(List<CaseDecl>) | Alias(TypeExpr) | Refined(TypeExpr, Name);
 type CaseDecl = CaseDecl(integer, string, List<TypeExpr>);
 type Operation = Operation(integer, string, string, TypeExpr);
 
