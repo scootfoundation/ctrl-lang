@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { runClang } from '@yowasp/clang';
 import { wasmify, clangFlags, linkFlags } from '../../docs/guide/playground/wasmify.js';
 import { compile, runProgram } from '../../docs/guide/playground/compile.js';
+import { whyNot } from '../../docs/guide/playground/runnable.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, '../..');
@@ -60,14 +61,14 @@ for (const page of fs.readdirSync(path.join(root, 'docs/guide')).filter(name => 
     if (name !== 'main') continue;
     const program = files;
     files = {};
-    // pausing needs a second stack, which WebAssembly does not give
-    if (Object.values(program).some(text => /\bpause\b|\/\/ error:|rest = resume\(\)|from module browser/.test(text))) continue;
+    if (whyNot(program)) continue;
     count++;
+    const wanted = Object.values(program).join('').match(/\/\/ error: (.*)/)?.[1];
     const expected = blocks[at + 1]?.[1] === 'text' ? blocks[at + 1][2] : '';
     const result = await compile(tools, program);
     let printed = '';
     if (result.program) await runProgram(tools, result.program, text => { printed += text; });
-    if (printed !== expected) {
+    if (wanted ? !result.errors?.includes(wanted) : printed !== expected) {
       failed++;
       console.log(`${page}: an example printed ${JSON.stringify(printed)} ${result.errors ?? ''}`);
     }

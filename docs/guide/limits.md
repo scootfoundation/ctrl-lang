@@ -1,7 +1,5 @@
 # What is missing
 
-[Home](index.html)
-
 The compiler accepts a [subset](https://github.com/scootfoundation/ctrl-lang/blob/main/docs/grammar.md) of the [reference](https://github.com/scootfoundation/ctrl-lang/blob/main/docs/reference.md).
 
 ## Not built yet

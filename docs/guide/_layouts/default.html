@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% if page.url == "/" or page.url == "/index.html" %}ctrl{% else %}{{ page.title }} · ctrl{% endif %}</title>
+  <meta name="description" content="{{ site.description }}">
+  <!-- every page is at the top of the site, so these paths need no prefix -->
+  <link rel="stylesheet" href="assets/style.css">
+  <script type="module" src="playground/examples.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <a class="logo" href="index.html">ctrl</a>
+    <nav aria-label="Pages">
+      {% assign links = "index:Overview basics:Basics effects:Effects modules:Modules web:Web_pages library:Built-ins limits:What_is_missing playground:Playground" | split: " " %}
+      {% for link in links %}
+        {% assign parts = link | split: ":" %}
+        {% assign file = parts[0] | append: ".html" %}
+        {% assign current = page.name | split: "." | first %}
+        <a href="{{ file }}"{% if current == parts[0] %} aria-current="page"{% endif %}>{{ parts[1] | replace: "_", " " }}</a>
+      {% endfor %}
+      <a href="https://github.com/scootfoundation/ctrl-lang">GitHub</a>
+    </nav>
+  </header>
+  <main>
+    {{ content }}
+  </main>
+</body>
+</html>

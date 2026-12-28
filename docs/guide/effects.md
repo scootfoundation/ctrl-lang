@@ -1,7 +1,5 @@
 # Effects
 
-[Home](index.html)
-
 An effect is a set of operations. Code performs an operation, and the nearest `try` with a clause for it decides what happens. A function says which effects it performs with `uses`, and the compiler checks it.
 
 Each operation is one of four kinds:

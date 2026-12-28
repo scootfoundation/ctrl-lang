@@ -1,7 +1,5 @@
 # Basics
 
-[Home](index.html)
-
 ## Values and names
 
 A name is bound once. `mutable` makes a name that can be assigned again. Every value is immutable: changing a list or a record makes a new one.

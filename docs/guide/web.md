@@ -1,7 +1,5 @@
 # Web pages
 
-[Home](index.html)
-
 A program can run on a web page. It shows a page, waits for something to happen, and shows the next one. Build it into a folder of files that any web server can serve:
 
 ```

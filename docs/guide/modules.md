@@ -1,7 +1,5 @@
 # Modules
 
-[Home](index.html)
-
 A program is a folder. Each file holds one module, named like the file, and a program starts at `main` in `main.ctrl`. A module lists what it exports, and others import by name. Importing a type also brings in the cases it exports.
 
 ```typescript
