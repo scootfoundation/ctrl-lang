@@ -70,5 +70,5 @@ type Operation = Operation(integer, string, string, List<string>, TypeExpr);
 
 // line, names, module, and the role written for it
 type Import = Import(integer, List<Name>, string, string);
-// line, role, name, exports, imports, declarations
-type Module = Module(integer, string, string, List<Name>, List<Import>, List<Decl>);
+// line, role, name, exports, imports, declarations, and whether it is written `trusted`
+type Module = Module(integer, string, string, List<Name>, List<Import>, List<Decl>, boolean);

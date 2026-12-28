@@ -1627,6 +1627,29 @@ value ctrl_process_exit(value status) {
     exit((int)status);
 }
 
+// ---- native code
+//
+// What a C function gave, made into a ctrl value. A string is copied, and what
+// C returned stays C's own.
+
+value ctrl_native_string(const char *bytes) {
+    if (!bytes) ctrl_stop("a C function returned NULL for a string");
+    return new_string(bytes, (value)strlen(bytes));
+}
+
+value ctrl_native_pointer(void *found) {
+    if (!found) ctrl_stop("a C function returned NULL for a Pointer");
+    return VAL(found);
+}
+
+value ctrl_native_option_string(const char *bytes) {
+    return bytes ? some_owned(new_string(bytes, (value)strlen(bytes))) : NONE;
+}
+
+value ctrl_native_option_pointer(void *found) { return found ? some(VAL(found), 0) : NONE; }
+
+void ctrl_native_returned(void) { ctrl_stop("a C function for a final operation returned"); }
+
 // ---- the web page
 //
 // The `Page` operations, for a program built with -DCTRL_PAGE and run by

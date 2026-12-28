@@ -1,0 +1,12 @@
+trusted shell module main exports { main };
+
+external effect One {
+  query same: () => integer;
+}
+
+external effect Two {
+  query same: () => number; // error: there is one C function of a name
+}
+
+main: () => void
+main = () => {};

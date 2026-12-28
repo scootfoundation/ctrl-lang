@@ -266,7 +266,7 @@ def check_reference(rules, problems):
         first_line = source.split("\n", 1)[0]
         where = f"reference.md:{text.count(chr(10), 0, block.start()) + 2}"
         expected = outside.pop(first_line, None)
-        starts = ["Module"] if re.search(r"^\w+ module .* exports", source, re.M) else ["Declaration*"]
+        starts = ["Module"] if re.search(r"^(?:trusted )?\w+ module .* exports", source, re.M) else ["Declaration*"]
         try:
             parse(rules, source, *starts)
         except SyntaxProblem as problem:

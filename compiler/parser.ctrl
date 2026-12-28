@@ -173,9 +173,10 @@ opensBlock = () => next("{") && !opensRecord();
 
 sourceModule: () => Module uses {Cursor, Fail}
 sourceModule = () => {
+  isTrusted = take("trusted");
   first = current();
   if (!contains(["pure", "state", "shell"], first.text)) {
-    if (first.text == "model" || first.text == "trusted") {
+    if (first.text == "model") {
       return failHere(`${first.text} is not supported yet`);
     }
     return failHere("a file starts with pure, state or shell");
@@ -187,7 +188,7 @@ sourceModule = () => {
   exported = nameList();
   expect(";");
   imported = imports([]);
-  return Module(first.line, first.text, title, exported, imported, declarations([]));
+  return Module(first.line, first.text, title, exported, imported, declarations([]), isTrusted);
 };
 
 imports: (List<Import>) => List<Import> uses {Cursor, Fail}

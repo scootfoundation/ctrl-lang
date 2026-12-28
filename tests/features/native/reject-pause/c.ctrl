@@ -1,0 +1,5 @@
+trusted shell module c exports { C };
+
+external effect C {
+  pause wait: () => integer; // error: C cannot pause
+}

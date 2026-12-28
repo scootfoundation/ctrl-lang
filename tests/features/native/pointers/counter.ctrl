@@ -1,0 +1,37 @@
+trusted shell module counter exports { Counter, newCounter, add, total, drop, missing };
+
+external effect Cells {
+  mutation makeCell: (integer) => Pointer<Cell>;
+  mutation addCell: (Pointer<Cell>, integer) => void;
+  query readCell: (Pointer<Cell>) => integer;
+  mutation freeCell: (Pointer<Cell>) => void;
+  query noCell: () => Option<Pointer<Cell>>;
+}
+
+// only a name for what the pointer points at
+type Cell = Cell;
+type Counter = Held(Pointer<Cell>);
+
+newCounter: (integer) => Counter
+newCounter = (start) => Held(Cells.makeCell(start));
+
+add: (Counter, integer) => void
+add = (counter, n) => match counter {
+  Held(cell) then Cells.addCell(cell, n)
+};
+
+total: (Counter) => integer
+total = (counter) => match counter {
+  Held(cell) then Cells.readCell(cell)
+};
+
+drop: (Counter) => void
+drop = (counter) => match counter {
+  Held(cell) then Cells.freeCell(cell)
+};
+
+missing: () => string
+missing = () => match Cells.noCell() {
+  Some(_) then "there"
+  None then "not there"
+};

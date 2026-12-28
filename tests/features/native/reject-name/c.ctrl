@@ -1,0 +1,5 @@
+trusted shell module c exports { C };
+
+external effect C {
+  query main: () => integer; // error: the runtime has main
+}

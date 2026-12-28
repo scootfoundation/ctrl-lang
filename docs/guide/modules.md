@@ -43,6 +43,8 @@ Every module has a role, which limits what it can import and export.
 | `state` | A program's states and the steps between them | `pure` and `state` modules |
 | `shell` | Anything that lets an effect out, including to the outside world | Any module |
 
+A role can have `trusted` in front, for a module that wraps [native code](native.md).
+
 A `pure` or `state` module may use effects that it handles itself, and may pass through the effects of a function given to it. It cannot export an effect, or anything whose type names one.
 
 The compiler rejects a module that goes past its role:

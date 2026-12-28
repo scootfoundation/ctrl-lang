@@ -1,0 +1,3 @@
+trusted shell module counter exports { Counter, Held };
+
+type Counter = Held(Pointer<integer>);

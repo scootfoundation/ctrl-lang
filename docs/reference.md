@@ -1827,8 +1827,10 @@ effect Heap<h> {
 
 ## Native code
 
+A module vouches for native code by putting `trusted` in front of its role. In a trusted module, a function that does not list a native effect in its `uses` calls the native code, and one that does list it leaves that to its caller, which is how a test stands in. The compiler builds this for [functions written in C](guide/native.md), and not yet `native/memory`.
+
 ```typescript
-shell module native/memory exports { Raw };
+trusted shell module native/memory exports { Raw };
 
 // implemented in C or LLVM, so there are no bodies
 external effect Raw {

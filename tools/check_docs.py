@@ -3,8 +3,8 @@
 
 Each ```typescript block is a module. Blocks gather until the `main` module,
 which makes a program. A ```text block after it is what the program prints,
-and a `// error: message` comment says it must not compile. A program for a web
-page is only compiled.
+and a `// error: message` comment says it must not compile. A ```c block before
+`main` is the program's native code. A program for a web page is only compiled.
 
 """
 
@@ -15,13 +15,15 @@ import sys
 import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-FENCE = re.compile(r"^```(typescript|text)\n(.*?)^```$", re.M | re.S)
+FENCE = re.compile(r"^```(typescript|text|c)\n(.*?)^```$", re.M | re.S)
 
 
-def run(modules, output):
+def run(modules, output, native):
     with tempfile.TemporaryDirectory() as folder:
         for name, source in modules.items():
             pathlib.Path(folder, name + ".ctrl").write_text(source)
+        for at, source in enumerate(native):
+            pathlib.Path(folder, f"native{at}.c").write_text(source)
         program = str(pathlib.Path(folder, "program"))
         built = subprocess.run([ROOT / "ctrl", folder, program], capture_output=True, text=True)
         wanted = re.search(r"// error: (.*)", "".join(modules.values()))
@@ -42,11 +44,13 @@ def main():
     count, problems = 0, []
     for page in sorted((ROOT / "docs/guide").glob("*.md")):
         blocks = FENCE.findall(page.read_text())
-        modules = {}
+        modules, native = {}, []
         for at, (kind, body) in enumerate(blocks):
+            if kind == "c":
+                native.append(body)
             if kind != "typescript":
                 continue
-            found = re.match(r"(?:pure|state|shell) module (\w+)", body)
+            found = re.match(r"(?:trusted )?(?:pure|state|shell) module (\w+)", body)
             if not found:
                 problems.append(f"{page.name}: a block does not start with a module line")
                 continue
@@ -54,11 +58,11 @@ def main():
             if found[1] == "main":
                 following = blocks[at + 1] if at + 1 < len(blocks) else None
                 output = following[1] if following and following[0] == "text" else None
-                problem = run(modules, output)
+                problem = run(modules, output, native)
                 count += 1
                 if problem:
                     problems.append(f"{page.name}, example {count}: {problem}")
-                modules = {}
+                modules, native = {}, []
         if modules:
             problems.append(f"{page.name}: modules with no main after them")
     # the programs in examples/, some of which the site publishes

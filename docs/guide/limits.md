@@ -4,10 +4,11 @@ The compiler accepts a [subset](https://github.com/scootfoundation/ctrl-lang/blo
 
 ## Not built yet
 
-- `Pointer` and `Reference`
-- `trusted` and `onRelease`
+- `Reference`, and the `native/memory` module
+- `onRelease`
 - `decode` and `encode` of unions, maps and `Option`
-- `check` and model modules, and native code
+- `check` and model modules
+- [Native code](native.md) takes and gives only numbers, booleans, strings and pointers, and a web page cannot have any
 
 ## Differences from the reference
 

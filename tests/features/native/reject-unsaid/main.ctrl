@@ -1,0 +1,10 @@
+shell module main exports { main };
+
+import { Math } from shell module libm;
+import { toString } from pure module standard/number;
+import { Process } from shell module standard/system;
+
+main: () => void uses Process
+main = () => {
+  Process.print(toString(Math.sqrt(2.0))); // error: a module that is not trusted says what it uses
+};

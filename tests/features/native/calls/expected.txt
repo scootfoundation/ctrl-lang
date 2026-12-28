@@ -1,0 +1,11 @@
+5
+3
+4
+6
+19
+no number 7 yes
+yes number 14 no
+no ? no
+yes
+1
+5

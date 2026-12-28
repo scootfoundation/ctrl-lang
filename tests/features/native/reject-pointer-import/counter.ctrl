@@ -1,0 +1,8 @@
+trusted shell module counter exports { raw };
+
+external effect Cells {
+  mutation makeCell: () => Pointer<integer>;
+}
+
+raw: () => Pointer<integer>
+raw = () => Cells.makeCell();

@@ -58,6 +58,12 @@ The runtime's `_owned` functions and `ctrl_string_append` change a part of a lis
 
 For `[first, ...rest]` the arm takes the subject over once `first` is bound, and `rest` is the same list with its start moved on if nothing else held it (`ctrl_list_tail_owned`).
 
+## Native code
+
+An operation of an external effect outside `standard/` is the C function of its name. `lower.ctrl` writes a function around each which converts the words ctrl passes to the C types and back, and releases the arguments. A `trusted` module's functions start with the handler of every such effect, so a call that no `uses` or `try` accounts for reaches C. The checker lets exactly those go unsaid.
+
+`./ctrl` compiles the `.c` files on their own, so that the runtime is only joined to the ctrl program.
+
 ## Building from the seed
 
 `seed/ctrlc.ll` is the compiler as LLVM IR. `./ctrl` links it with the runtime, uses it to compile `compiler/`, and keeps the result as `build/ctrlc`.

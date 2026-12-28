@@ -1,4 +1,4 @@
-shell module roles exports { checkImports, checkExports, ExportedType };
+shell module roles exports { checkImports, checkExports, ExportedType, showsPointer };
 
 // What the role on a module's first line allows. A pure module imports only
 // pure modules, and a state module imports pure and state ones. Neither may
@@ -19,18 +19,19 @@ type ExportedType: { name: string, line: integer, found: Type };
 
 // `roles` has the role of every module checked so far, which includes all that
 // this one imports
-checkImports: (string, string, List<Import>, Map<string, string>) => void uses Abort
-checkImports = (path, role, imports, roles) => match imports {
+checkImports: (string, string, List<Import>, Map<string, string>, boolean) => void uses Abort
+checkImports = (path, role, imports, roles, isTrusted) => match imports {
   [] then {}
   [first, ...rest] then {
     match first {
       Import(line, _, origin, written) then {
         other = roleOf(roles, origin);
         checkWritten(path, line, origin, written, other);
-        checkImport(path, role, line, origin, other);
+        // a trusted module promises to keep what it takes to itself
+        if (!isTrusted) { checkImport(path, role, line, origin, other); }
       }
     };
-    checkImports(path, role, rest, roles);
+    checkImports(path, role, rest, roles, isTrusted);
   }
 };
 
@@ -249,3 +250,25 @@ firstDotted = (names) => match names {
 pick: (boolean, string, List<string>) => Option<string>
 pick = (found, first, rest) => if (found) then Some(first) else firstDotted(rest);
 
+
+// whether a `Pointer` can be had from one of these, without opening a union
+showsPointer: (List<Type>) => boolean uses Types
+showsPointer = (types) => match types {
+  [] then false
+  [first, ...rest] then pointerIn(first) || showsPointer(rest)
+};
+
+pointerIn: (Type) => boolean uses Types
+pointerIn = (found) => match prune(found) {
+  TFun(params, result, _) then showsPointer([...params, result])
+  TCon(name, args) then name == "Pointer" || showsPointer(fold(args, [], argumentTypes))
+  TRecord(fields) then showsPointer(map(fields, fieldType))
+  TVar(_)   then false
+  TRigid(_) then false
+};
+
+argumentTypes: (List<Type>, Argument) => List<Type>
+argumentTypes = (found, argument) => match argument {
+  ArgumentType(one) then [...found, one]
+  ArgumentEffects(_) then found
+};

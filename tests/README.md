@@ -31,7 +31,7 @@ The plan and reference do not say these, so the tests settle them. Each can stil
 6. A case with values can be passed as a function, as in `map(list, Box)`.
 7. `sum` works on a list of `integer` or of `number`.
 8. A handler may cover an `external` effect.
-9. An `external effect` that the runtime does not supply is an error.
+9. An `external effect` that the runtime does not supply is declared in a `trusted` module, and its operations are the C functions of the same names. A test's `.c` files are compiled and linked with it.
 
 ## Checking the tests themselves
 
