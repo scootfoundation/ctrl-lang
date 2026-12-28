@@ -104,7 +104,7 @@ scanName = (source, state) => {
   }
   reserved = ["module", "exports", "import", "from", "type", "external", "effect", "query",
     "mutation", "pause", "once", "where", "is", "final", "uses", "try", "handle", "resume", "mutable", "on", "do", "if",
-    "else", "match", "then", "for", "while", "return", "true", "false"];
+    "else", "match", "then", "return", "true", "false"];
   if (contains(reserved, text)) { return push(source, state, "word", text, end); }
   return push(source, state, "lower", text, end);
 };

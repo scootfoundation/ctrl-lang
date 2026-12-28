@@ -30,7 +30,7 @@ import {
   TResume, TResumeValue, TIs, TDecode, TEncode, JsonType, JInteger, JNumber, JBoolean, JString, JRange, JWhere,
   JList, JRecord, JsonField, TBuiltin, TDirect, TClosureCall, TPerform, TField, TIndex, TRecordValue, TListValue,
   TLambda, TMatch, TBinary, TNot, TChoose, TNegate, TLiteral, TConstructValue, TNullary, TConstruct,
-  TFieldValue, TItem, TStmt, TLet, TReturn, TIf, TExprStmt, TWhile, TFor, TTry, TBlock, TElse, TNoElse, TElseIf,
+  TFieldValue, TItem, TStmt, TLet, TReturn, TIf, TExprStmt, TTry, TBlock, TElse, TNoElse, TElseIf,
   TElseBlock, TClause, TArm, TPattern, TPAny, TPName, TPNil, TPCons, TPCase, TBody, TExprBody,
   TBlockBody, typeOf
 } from module typed;
@@ -960,8 +960,6 @@ freeStatement = (one, found) => match one {
   TReturn(_, written) then freeOption(written, found)
   TIf(_, condition, yes, otherwise) then freeElse(otherwise, freeBlock(yes, freeExpr(condition, found)))
   TExprStmt(_, written) then freeExpr(written, found)
-  TWhile(_, condition, body) then freeBlock(body, freeExpr(condition, found))
-  TFor(_, _, _, items, body) then freeBlock(body, freeExpr(items, found))
   TTry(_, tried, clauses, _) then freeClauses(clauses, freeBlock(tried, noted(found, "try")))
 };
 
@@ -1246,8 +1244,6 @@ statementCode = (context, node, tail) => match node {
   TReturn(_, written) then returnCode(context, written)
   TIf(_, condition, yes, otherwise) then ifStatement(context, condition, yes, otherwise, tail)
   TExprStmt(_, written) then expressionStatement(context, written, tail)
-  TWhile(_, condition, body) then whileStatement(context, condition, body)
-  TFor(_, name, item, items, body) then forStatement(context, name, item, items, body)
   TTry(_, tried, clauses, handled) then tryStatement(context, tried, clauses, handled)
 };
 
@@ -1452,51 +1448,6 @@ sideCode = (context, written, spot, done, tail) => {
   depth = depthNow();
   result = expression(context, written, tail);
   return finishArm(result, spot, done, tail, depth);
-};
-
-whileStatement: (Context, TExpr, TBlock) => Context uses {Code, Out, Types, Abort}
-whileStatement = (context, condition, body) => {
-  made = labels(["loop", "body", "looped"]);
-  jump(made[0]);
-  Code.enter(made[0]);
-  tested = expression(context, condition, false);
-  isTrue = truth(tested);
-  branch(isTrue, made[1], made[2]);
-  Code.enter(made[1]);
-  blockCode(context, body, false);
-  jump(made[0]);
-  Code.enter(made[2]);
-  return context;
-};
-
-forStatement: (Context, string, Type, TExpr, TBlock) => Context uses {Code, Out, Types, Abort}
-forStatement = (context, name, item, items, body) => {
-  depth = depthNow();
-  list = kept(context, items);
-  count = runtime("ctrl_list_length", [list]);
-  spot = resultSlot();
-  Code.emit("store i64 0, ptr " + spot);
-  made = labels(["loop", "body", "looped"]);
-  jump(made[0]);
-  Code.enter(made[0]);
-  at = value("load i64, ptr " + spot);
-  more = value("icmp slt i64 " + at + ", " + count);
-  branch(more, made[1], made[2]);
-  Code.enter(made[1]);
-  inner = depthNow();
-  part = runtime("ctrl_list_get", [list, at]);
-  isHeld = boxed(context.rigid, item);
-  ownIf(isHeld, part);
-  blockCode(named(context, name, Binding(Value, part, isHeld)), body, false);
-  endScope(inner);
-  if (Code.open()) {
-    next = value("add i64 " + at + ", 1");
-    Code.emit("store i64 " + next + ", ptr " + spot);
-    jump(made[0]);
-  }
-  Code.enter(made[2]);
-  dropAndForget(depth);
-  return context;
 };
 
 clauseFor: (List<TClause>, string, integer) => List<TClause>

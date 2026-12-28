@@ -60,7 +60,7 @@ Hello Ada, you have 2 new messages.
 
 ## Functions
 
-Every top-level function has a type line followed by its definition. A body is one expression or a block. A block gives its value with `return`. Calls in tail position do not grow the stack, so a function can repeat by calling itself. There are also [loops](#loops).
+Every top-level function has a type line followed by its definition. A body is one expression or a block. A block gives its value with `return`. Calls in tail position do not grow the stack, which is how ctrl repeats: there are no loop statements.
 
 ```typescript
 shell module main exports { main };
@@ -114,41 +114,6 @@ main = () => Process.print(join(map([-2, 0, 2], sign), " ") + "\n");
 
 ```text
 minus zero plus
-```
-
-## Loops
-
-`for (name in list)` goes through a list, and `while (condition)` repeats for as long as the condition holds. A loop gives no value: it builds one in `mutable` names declared before it. `return` inside a loop returns from the function. There is no `break` or `continue`.
-
-```typescript
-shell module main exports { main };
-
-import { Process } from module system;
-
-total: (List<integer>) => integer
-total = (numbers) => {
-  mutable sum = 0;
-  for (n in numbers) { sum = sum + n; }
-  return sum;
-};
-
-halvings: (integer) => integer
-halvings = (start) => {
-  mutable left = start;
-  mutable count = 0;
-  while (left > 1) {
-    left = left / 2;
-    count = count + 1;
-  }
-  return count;
-};
-
-main: () => void uses Process
-main = () => Process.print(toString(total([3, 4, 5])) + " " + toString(halvings(1000)) + "\n");
-```
-
-```text
-12 9
 ```
 
 ## Any number of arguments

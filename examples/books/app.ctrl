@@ -13,7 +13,7 @@ loop: (State) => void uses Page
 loop = (state) => {
   show(view(state));
   done = update(state, next());
-  for (request in done.requests) { perform(request); }
+  map(done.requests, (request) => perform(request));
   return loop(done.state);
 };
 

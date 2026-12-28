@@ -58,15 +58,12 @@ shell module main exports { main };
 import { Process } from module system;
 
 total: (string) => integer
-total = (line) => {
-  mutable sum = 0;
-  for (part in split(line, ",")) {
-    match parseInteger(trim(part)) {
-      Some(n) then { sum = sum + n; }
-      None then {}
-    };
-  }
-  return sum;
+total = (line) => fold(split(line, ","), 0, add);
+
+add: (integer, string) => integer
+add = (sum, part) => match parseInteger(trim(part)) {
+  Some(n) then sum + n
+  None then sum
 };
 
 main: () => void uses Process

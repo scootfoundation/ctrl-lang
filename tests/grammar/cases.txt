@@ -60,11 +60,7 @@ Declaration | effect Log { mutation log: (string) => void; }
 Declaration ! effect Log { mutation log: (string) => void }
 Declaration ! f: (number) => number; f = (n) => n;
 
-# Loops and choices
-Statement | for (x in items) { sum = sum + x; }
-Statement | while (n > 0) { n = n - 1; }
-Statement ! for (x of items) {}
-Statement ! while n > 0 {}
+# Choices
 Expression | if (a) then 1 else 2
 Expression ! if (a) then 1
 

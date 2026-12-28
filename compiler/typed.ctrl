@@ -3,7 +3,7 @@ pure module typed exports {
   TResume, TResumeValue, TIs, TDecode, TEncode, JsonType, JInteger, JNumber, JBoolean, JString, JRange, JWhere,
   JList, JRecord, JsonField, TBuiltin, TDirect, TClosureCall, TPerform, TField, TIndex, TRecordValue, TListValue,
   TLambda, TMatch, TBinary, TNot, TChoose, TNegate, TLiteral, TConstructValue, TNullary, TConstruct,
-  TFieldValue, TItem, TStmt, TLet, TReturn, TIf, TExprStmt, TWhile, TFor, TTry, TBlock, TElse, TNoElse, TElseIf,
+  TFieldValue, TItem, TStmt, TLet, TReturn, TIf, TExprStmt, TTry, TBlock, TElse, TNoElse, TElseIf,
   TElseBlock, TClause, TArm, TPattern, TPAny, TPName, TPNil, TPCons, TPCase, TBody, TExprBody,
   TBlockBody, lineOf, typeOf
 };
@@ -68,8 +68,6 @@ type TStmt = TLet(integer, string, TExpr, boolean, boolean)
   | TReturn(integer, Option<TExpr>)
   | TIf(integer, TExpr, TBlock, TElse)
   | TExprStmt(integer, TExpr)
-  | TWhile(integer, TExpr, TBlock)
-  | TFor(integer, string, Type, TExpr, TBlock)
   | TTry(integer, TBlock, List<TClause>, List<string>);
 // line, statements, whether every path returns
 type TBlock = TBlock(integer, List<TStmt>, boolean);
