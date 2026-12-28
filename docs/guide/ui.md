@@ -15,7 +15,7 @@ The library is young. It changes the page by position, not by key.
 ```typescript
 pure module todo exports Todos, Msg, Drafted, Added, Removed, start, update, view;
 
-import Html, main, input, button, ul, li, text, value, placeholder, onInput, onClick from pure module web/html;
+import Html, html from pure module web/html;
 import map, filter from pure module standard/list;
 
 type Todo: { number: integer, title: string };
@@ -32,13 +32,6 @@ update = (state, message) => match message {
   Removed(number) then { ...state, todos: filter(state.todos, (todo) => todo.number != number) }
 };
 
-view: (Todos) => Html<Msg>
-view = (state) => main([], [
-  input([placeholder("What needs doing?"), value(state.draft), onInput((words) => Drafted(words))]),
-  button([onClick(Added)], [text("Add")]),
-  ul([], map(state.todos, row))
-]);
-
 added: (Todos) => Todos
 added = (state) => {
   if (state.draft == "") { return state; }
@@ -46,11 +39,16 @@ added = (state) => {
   return { draft: "", next: state.next + 1, todos: [...state.todos, todo] };
 };
 
+view: (Todos) => Html<Msg>
+view = (state) => html`
+  <main>
+    <input placeholder="What needs doing?" value={state.draft} onInput={(words) => Drafted(words)} />
+    <button onClick={Added}>Add</button>
+    <ul>{...map(state.todos, row)}</ul>
+  </main>`;
+
 row: (Todo) => Html<Msg>
-row = (todo) => li([], [
-  text(todo.title + " "),
-  button([onClick(Removed(todo.number))], [text("Remove")])
-]);
+row = (todo) => html`<li>${todo.title} <button onClick={Removed(todo.number)}>Remove</button></li>`;
 ```
 
 ```typescript
@@ -89,6 +87,8 @@ Found(asked, reply) then if (asked != state.waiting) then ... // an old reply
 
 ## Elements and attributes
 
+The page is written in [html blocks](basics.md#html-blocks), which call the functions below. They can be called directly too: `<p class="note">Hi</p>` is `p([class("note")], [text("Hi")])`.
+
 There is a function for each element, so a misspelled tag does not compile. Each takes its attributes and then its children: `main`, `section`, `header`, `footer`, `nav`, `div`, `p`, `h1`, `h2`, `h3`, `ul`, `ol`, `li`, `span`, `button` and `a`. `input` takes only attributes. `text(words)` shows words, escaped.
 
 | Attribute | What it does |
@@ -108,9 +108,8 @@ A component is a state type, a message type, and the functions that change and s
 ```
 type Msg = Counted(CounterMsg) | ...
 
-view = (state) => main([], [
-  wrap(counterView(state.counter), (message) => Counted(message))
-]);
+view = (state) => html`
+  <main>{wrap(counterView(state.counter), (message) => Counted(message))}</main>`;
 
 update = (state, message) => match message {
   Counted(inner) then { ...state, counter: counterUpdate(state.counter, inner) }

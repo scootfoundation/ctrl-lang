@@ -2,41 +2,38 @@ pure module view exports view;
 
 import State, Search, Blank, Waiting, Shown, Broken, Msg, Typed, Saved, Removed from pure module search;
 import Book from pure module books;
-import Html, main, h1, h2, p, ul, li, input, button, text, typeAttribute, placeholder, onInput, onClick
-  from pure module web/html;
+import Html, html from pure module web/html;
 import length, map from pure module standard/list;
 
 view: (State) => Html<Msg>
-view = (state) => main([], [
-  h1([], [text("Books")]),
-  input([typeAttribute("search"), placeholder("Title or author"), onInput((term) => Typed(term))]),
-  results(state.search),
-  h2([], [text("Reading list")]),
-  readingList(state.saved)
-]);
+view = (state) => html`
+  <main>
+    <h1>Books</h1>
+    <input type="search" placeholder="Title or author" onInput={(term) => Typed(term)} />
+    {results(state.search)}
+    <h2>Reading list</h2>
+    {readingList(state.saved)}
+  </main>`;
 
 results: (Search) => Html<Msg>
 results = (search) => match search {
-  Blank then p([], [text("Type to search.")])
-  Waiting(term) then p([], [text("Searching…")])
+  Blank then html`<p>Type to search.</p>`
+  Waiting(term) then html`<p>Searching…</p>`
   Shown(term, books) then shown(term, books)
-  Broken(why) then p([], [text(why)])
-};
-
-readingList: (List<Book>) => Html<Msg>
-readingList = (books) => {
-  if (length(books) == 0) { return p([], [text("Nothing saved yet.")]); }
-  return ul([], map(books, (book) => row(book, Removed(book.id), "Remove")));
+  Broken(why) then html`<p>${why}</p>`
 };
 
 shown: (string, List<Book>) => Html<Msg>
 shown = (term, books) => {
-  if (length(books) == 0) { return p([], [text(`Nothing matches ${term}.`)]); }
-  return ul([], map(books, (book) => row(book, Saved(book), "Save")));
+  if (length(books) == 0) { return html`<p>Nothing matches ${term}.</p>`; }
+  return html`<ul>{...map(books, (book) => row(book, Saved(book), "Save"))}</ul>`;
+};
+
+readingList: (List<Book>) => Html<Msg>
+readingList = (books) => {
+  if (length(books) == 0) { return html`<p>Nothing saved yet.</p>`; }
+  return html`<ul>{...map(books, (book) => row(book, Removed(book.id), "Remove"))}</ul>`;
 };
 
 row: (Book, Msg, string) => Html<Msg>
-row = (book, message, label) => li([], [
-  text(`${book.title}, ${book.author} `),
-  button([onClick(message)], [text(label)])
-]);
+row = (book, message, label) => html`<li>${book.title}, ${book.author} <button onClick={message}>${label}</button></li>`;
