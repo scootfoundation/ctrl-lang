@@ -735,10 +735,10 @@ tailExpr = (context, clauseLine, value) => match value {
     TStr(_) then { mustStop(context, line, found); }
     TBool(_) then { mustStop(context, line, found); }
     TLocal(_) then { mustStop(context, line, found); }
-    TFunctionRef(_) then { mustStop(context, line, found); }
+    TFunctionRef(_, _) then { mustStop(context, line, found); }
     TConstantRef(_) then { mustStop(context, line, found); }
     TBuiltin(_, _, _) then { mustStop(context, line, found); }
-    TDirect(_, _, _, _) then { mustStop(context, line, found); }
+    TDirect(_, _, _, _, _) then { mustStop(context, line, found); }
     TClosureCall(_, _, _, _) then { mustStop(context, line, found); }
     TPerform(_, _, _, _) then { mustStop(context, line, found); }
     TField(_, _) then { mustStop(context, line, found); }
@@ -842,11 +842,11 @@ tailValue = (context, clauseLine, statements, at, value, isTail) => match value 
     TStr(_) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
     TBool(_) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
     TLocal(_) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
-    TFunctionRef(_) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
+    TFunctionRef(_, _) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
     TConstantRef(_) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
     TResume(_) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
     TBuiltin(_, _, _) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
-    TDirect(_, _, _, _) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
+    TDirect(_, _, _, _, _) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
     TClosureCall(_, _, _, _) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
     TPerform(_, _, _, _) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
     TField(_, _) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
@@ -941,7 +941,7 @@ resumes = (value) => match value {
   TExpr(_, _, _, node) then match node {
     TResume(_) then true
     TBuiltin(_, args, _)      then anyResumes(args)
-    TDirect(_, args, _, _)    then anyResumes(args)
+    TDirect(_, _, args, _, _) then anyResumes(args)
     TClosureCall(function, args, _, _) then resumes(function) || anyResumes(args)
     TPerform(_, _, _, args)   then anyResumes(args)
     TField(record, _)         then resumes(record)
@@ -959,7 +959,7 @@ resumes = (value) => match value {
     TStr(_) then false
     TBool(_) then false
     TLocal(_) then false
-    TFunctionRef(_) then false
+    TFunctionRef(_, _) then false
     TConstantRef(_) then false
     TLambda(_, _, _) then false
     TConstructValue(_, _) then false
@@ -1194,12 +1194,13 @@ globalRef = (context, line, name) => match get(scopeOf(context.world, context.ho
 knownRef: (Context, integer, ValueInfo) => Checked uses {Types, Abort, Store}
 knownRef = (context, line, info) => {
   found = valueType(context, line, info);
-  return made(line, instantiate(info, found), reference(info));
+  instance = instantiate(info, found);
+  return made(line, instance.found, reference(info, instance.typeArgs));
 };
 
-reference: (ValueInfo) => TNode
-reference = (info) => {
-  if (info.isFunction) { return TFunctionRef(info.id); }
+reference: (ValueInfo, List<Type>) => TNode
+reference = (info, typeArgs) => {
+  if (info.isFunction) { return TFunctionRef(info.id, typeArgs); }
   return TConstantRef(info.id);
 };
 
@@ -1225,12 +1226,18 @@ valueType = (context, line, info) => {
   };
 };
 
-instantiate: (ValueInfo, Type) => Type uses Types
+// a type for one use of a value, and what stands for each type parameter in it
+type Instance: { found: Type, typeArgs: List<Type> };
+
+instantiate: (ValueInfo, Type) => Instance uses Types
 instantiate = (info, found) => {
-  if (length(info.typeParams) == 0 && length(info.effectParams) == 0) { return found; }
+  if (length(info.typeParams) == 0 && length(info.effectParams) == 0) {
+    return { found: found, typeArgs: [] };
+  }
   types = fold(info.typeParams, emptyMap(), (sofar, name) => set(sofar, name, anyVar()));
   effects = fold(info.effectParams, emptyMap(), (sofar, name) => set(sofar, name, onlyMeta(Types.newMeta())));
-  return substitute(found, types, effects);
+  typeArgs = map(info.typeParams, (name) => typeAt(get(types, name)));
+  return { found: substitute(found, types, effects), typeArgs: typeArgs };
 };
 
 // ---- calls
@@ -1304,7 +1311,7 @@ describe = (name) => {
 callNode: (TExpr, List<TExpr>, List<string>, Effects) => TNode
 callNode = (target, args, passed, effects) => match target {
   TExpr(_, _, _, node) then match node {
-    TFunctionRef(id) then TDirect(id, args, passed, effects)
+    TFunctionRef(id, typeArgs) then TDirect(id, typeArgs, args, passed, effects)
     TInt(_) then TClosureCall(target, args, passed, effects)
     TNum(_) then TClosureCall(target, args, passed, effects)
     TStr(_) then TClosureCall(target, args, passed, effects)
@@ -1313,7 +1320,7 @@ callNode = (target, args, passed, effects) => match target {
     TConstantRef(_) then TClosureCall(target, args, passed, effects)
     TResume(_) then TClosureCall(target, args, passed, effects)
     TBuiltin(_, _, _) then TClosureCall(target, args, passed, effects)
-    TDirect(_, _, _, _) then TClosureCall(target, args, passed, effects)
+    TDirect(_, _, _, _, _) then TClosureCall(target, args, passed, effects)
     TClosureCall(_, _, _, _) then TClosureCall(target, args, passed, effects)
     TPerform(_, _, _, _) then TClosureCall(target, args, passed, effects)
     TField(_, _) then TClosureCall(target, args, passed, effects)
@@ -2256,7 +2263,7 @@ pattern = (context, node, found) => match node {
 namePattern: (Context, integer, string, Type) => PatternResult uses Abort
 namePattern = (context, line, name, found) => {
   next = bind(context, line, name, found, false);
-  return { context: next, shape: AnyShape, tree: TPName(name) };
+  return { context: next, shape: AnyShape, tree: TPName(name, found) };
 };
 
 listItemType: (Context, integer, Type) => Type uses {Types, Abort}
@@ -2282,7 +2289,7 @@ consPattern = (context, line, found, head, tail) => {
   return {
     context: second.context,
     shape: CaseShape("::", [first.shape, second.shape], listSiblings),
-    tree: TPCons(first.tree, second.tree)
+    tree: TPCons(item, first.tree, second.tree)
   };
 };
 

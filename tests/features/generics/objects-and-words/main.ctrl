@@ -1,0 +1,46 @@
+// The same generic code with values that are objects and values that are not.
+shell module main exports { main };
+
+import { Process } from module system;
+
+type Box<T> = Box(T) | Empty;
+
+twice<T>: (T) => List<T>
+twice = (item) => [item, item];
+
+wrap<T>: (List<T>) => List<Box<T>>
+wrap = (items) => map(items, Box);
+
+unwrap<T>: (Box<T>, T) => T
+unwrap = (box, other) => match box {
+  Box(item) then item
+  Empty     then other
+};
+
+type Maker<T> = Maker(() => T);
+
+keep<T>: (T) => Maker<T>
+keep = (item) => Maker(() => item);
+
+apply<T>: (Maker<T>) => T
+apply = (maker) => match maker {
+  Maker(make) then make()
+};
+
+main: () => void uses Process
+main = () => {
+  numbers = twice(7);
+  texts = twice("ab" + "c");
+  records = twice({ name: "n" + "1", count: 2 });
+  Process.print(toString(sum(numbers)) + join(texts, ",") + "\n");
+  changed = { ...records[0], count: 5 };
+  Process.print(changed.name + toString(changed.count + records[1].count) + "\n");
+  boxes = wrap(texts);
+  Process.print(unwrap(boxes[1], "no") + unwrap(Empty, "yes") + "\n");
+  Process.print(toString(unwrap(wrap([3])[0], 0)) + "\n");
+  get5 = keep(5);
+  getText = keep("kept" + "!");
+  Process.print(toString(apply(get5)) + apply(getText) + apply(getText) + "\n");
+  makers = map(["one", "two"], keep);
+  Process.print(join(map(makers, apply), " ") + "\n");
+};

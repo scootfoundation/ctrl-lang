@@ -3,7 +3,9 @@
 
 Usage: python3 tools/run_tests.py [name ...]    a name is part of feature/test
 
-With no names it also checks that the compiler rebuilds itself identically.
+Each program runs with a runtime that stops if a released object is touched, and
+fails if anything is left unreleased when it ends. With no names it also checks
+that the compiler rebuilds itself identically.
 """
 import os
 import re
@@ -64,11 +66,16 @@ def run_test(test, runtime, scratch):
     status = test / "status.txt"
     status = int(status.read_text()) if status.exists() else 0
     try:
-        ran = subprocess.run([program, *arguments], cwd=folder, capture_output=True, timeout=30)
+        ran = subprocess.run(
+            [program, *arguments], cwd=folder, capture_output=True, timeout=30,
+            env={**os.environ, "CTRL_CHECK_MEMORY": "1"},
+        )
     except subprocess.TimeoutExpired:
         return "timed out"
     if ran.returncode != status:
         return f"status {ran.returncode}, not {status}: {ran.stderr.decode(errors='replace')[:500]}"
+    if b"leaked " in ran.stderr:
+        return ran.stderr.decode(errors="replace").strip()
     if ran.stdout != expected.read_bytes():
         return f"printed {ran.stdout.decode(errors='replace')[:500]!r}"
     return None
@@ -94,10 +101,12 @@ def main():
     with tempfile.TemporaryDirectory() as folder:
         scratch = Path(folder)
         runtime = scratch / "runtime.o"
-        subprocess.run([*CLANG, "-c", RUNTIME, "-o", runtime], check=True)
+        subprocess.run([*CLANG, "-DCTRL_CHECK_RELEASED", "-c", RUNTIME, "-o", runtime], check=True)
+        plain = scratch / "plain.o"
+        subprocess.run([*CLANG, "-c", RUNTIME, "-o", plain], check=True)
         with ThreadPoolExecutor(os.cpu_count()) as pool:
             results = list(pool.map(lambda test: run_test(test, runtime, scratch), tests))
-        fixed = bool(wanted) or rebuilds_itself(runtime, scratch)
+        fixed = bool(wanted) or rebuilds_itself(plain, scratch)
     failures = [(test, result) for test, result in zip(tests, results) if result]
     for test, result in failures:
         print(f"{test.parent.name}/{test.name}: {result}")

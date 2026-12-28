@@ -21,6 +21,22 @@ The type variables are an effect, `Types`, with one handler around both checking
 
 [Where ctrl made this awkward](findings.md).
 
+## Memory
+
+Memory is reference counted. Every object has a 16-byte header: the number of holders, its size, its kind and which of its words are objects. The compiler adds the calls that take and release references, following one rule: every name in scope and every result is an owner.
+
+- Reading a name takes a new reference. Passing a value on hands the reference over, so a called function owns its arguments, its handlers and its own function value.
+- The built-in operations only borrow what they are given.
+- What a function still owns is released before it returns, before a tail call, and on the way out past a `final` operation. A value is therefore released when its scope ends, not straight after its last use.
+- A generic function is built once for each way of filling its type parameters with objects and plain words (numbers and booleans), so the compiler always knows which values are counted.
+- Freed objects of up to 512 bytes are reused for new ones.
+
+A reference cycle is never freed. Only a `mutable` that a handler clause shares could form one, by holding a function that leads back to it. `CTRL_CHECK_MEMORY` reports what was left.
+
+Run a program with `CTRL_CHECK_MEMORY=1` to have it report how many objects were left when it ended. Compile the runtime with `-DCTRL_CHECK_RELEASED` to stop the program if a released object is touched. `tools/run_tests.py` does both.
+
+Not done yet: handing a reference over at a name's last use, which would remove many pairs of take and release, and updating a list or map in place when it has one holder.
+
 ## Building from the seed
 
 `seed/ctrlc.ll` is the compiler as LLVM IR. `./ctrl` links it with the runtime, uses it to compile `compiler/`, and keeps the result as `build/ctrlc`.
@@ -32,7 +48,7 @@ The seed may be older than the sources. It only has to be able to compile them, 
 
 `tools/update_seed.sh` saves a new seed only if the compiler rebuilds itself identically, and `tools/run_tests.py` checks the same.
 
-A first Python compiler built the first seed. It is in the git history, up to [PR 5](https://github.com/scootfoundation/ctrl-lang/pull/5). Compiling its own source (about 7,000 lines) took 0.6 seconds and 584 MB of memory on the development machine, which was x86-64 Linux. The seed has not been tried on another system.
+A first Python compiler built the first seed. It is in the git history, up to [PR 5](https://github.com/scootfoundation/ctrl-lang/pull/5). Compiling its own source (about 7,500 lines) took 1.3 seconds and 24 MB of memory on the development machine, which was x86-64 Linux. Before memory was freed it took 0.6 seconds and 584 MB. The seed has not been tried on another system.
 
 ## How effects are compiled
 
@@ -49,5 +65,4 @@ A handler is a block of one function per operation. A tail-resuming clause is an
 
 - A function value is only adapted at the top. A `List` of pure functions cannot be passed where a list of functions that use `Ask` is wanted.
 - A `final` operation performed after its `try` has ended, through a function value that escaped it, stops the program.
-- Nothing is freed.
 - A list is a balanced tree, so reading by position takes logarithmic time.

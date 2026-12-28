@@ -24,11 +24,11 @@ type TNode = TInt(string)
   | TStr(string)
   | TBool(boolean)
   | TLocal(string)
-  | TFunctionRef(string)
+  | TFunctionRef(string, List<Type>)
   | TConstantRef(string)
   | TResume(Option<TExpr>)
   | TBuiltin(string, List<TExpr>, Type)
-  | TDirect(string, List<TExpr>, List<string>, Effects)
+  | TDirect(string, List<Type>, List<TExpr>, List<string>, Effects)
   | TClosureCall(TExpr, List<TExpr>, List<string>, Effects)
   | TPerform(string, integer, boolean, List<TExpr>)
   | TField(TExpr, integer)
@@ -61,9 +61,9 @@ type TElse = TNoElse | TElseIf(TStmt) | TElseBlock(TBlock);
 type TClause = TClause(integer, string, integer, boolean, List<string>, TBody);
 type TArm = TArm(integer, TPattern, TBody);
 type TPattern = TPAny
-  | TPName(string)
+  | TPName(string, Type)
   | TPNil
-  | TPCons(TPattern, TPattern)
+  | TPCons(Type, TPattern, TPattern)
   | TPCase(integer, integer, List<TPattern>);
 
 lineOf: (TExpr) => integer
