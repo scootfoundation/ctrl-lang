@@ -1,0 +1,11 @@
+shell module main exports { main };
+
+type Pair = Both(integer, integer);
+
+main: () => void
+main = () => { first(Both(1)); };   // error: Both takes 2 values
+
+first: (Pair) => integer
+first = (pair) => match pair {
+  Both(a, _) then a
+};

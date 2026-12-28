@@ -1,0 +1,20 @@
+shell module main exports { main };
+
+import { Process } from module system;
+
+// arguments are evaluated from left to right
+main: () => void uses Process
+main = () => {
+  three(noisy(1), noisy(2), noisy(3));
+  toString(noisy(4) - noisy(5));
+  Process.print("\n");
+};
+
+three: (integer, integer, integer) => integer
+three = (a, b, c) => a + b + c;
+
+noisy: (integer) => integer uses Process
+noisy = (n) => {
+  Process.print(toString(n));
+  return n;
+};

@@ -1,0 +1,7 @@
+shell module main exports { main };
+
+type File = File(integer)
+  onRelease = (file) => {};   // error: onRelease is not supported yet
+
+main: () => void
+main = () => {};

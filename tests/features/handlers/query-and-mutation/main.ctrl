@@ -1,0 +1,57 @@
+shell module main exports { main };
+
+import { Process } from module system;
+
+effect State {
+  query get: () => integer;
+  mutation put: (integer) => void;
+}
+
+main: () => void uses Process
+main = () => {
+  Process.print(toString(stateful(5, () => countTo(100000))) + "\n");
+  Process.print(audited() + "\n");
+};
+
+stateful<A>: (integer, () => A uses State) => A
+stateful = (initial, action) => {
+  mutable current = initial;
+  try {
+    return action();
+  } handle {
+    on State.get do () => resume(current);
+    on State.put do (next) => {
+      current = next;
+      return resume();
+    };
+  }
+};
+
+// a loop inside a handler, long enough to notice a growing stack
+countTo: (integer) => integer uses State
+countTo = (limit) => {
+  if (State.get() == limit) { return State.get(); }
+  State.put(State.get() + 1);
+  return countTo(limit);
+};
+
+// the try block sees what the clauses assigned
+audited: () => string
+audited = () => {
+  mutable entries = 0;
+  try {
+    State.put(7);
+    State.put(8);
+    return toString(entries) + " entries, " + toString(State.get());
+  } handle {
+    on State.put do (n) => {
+      if (n > 7) {
+        entries = entries + 10;
+        return resume();
+      }
+      entries = entries + 1;
+      return resume();
+    };
+    on State.get do () => resume(entries * 2);
+  }
+};

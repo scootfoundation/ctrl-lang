@@ -1,0 +1,36 @@
+shell module main exports { main };
+
+import { Process } from module system;
+
+effect Ask { query ask: () => string; }
+
+main: () => void uses Process
+main = () => {
+  try {
+    Process.print(Ask.ask() + "\n");
+    Process.print(inner() + "\n");
+    Process.print(between(() => Ask.ask()) + "\n");
+  } handle {
+    on Ask.ask do () => resume("outer");
+  }
+};
+
+// a clause's own operations go to the handler outside it
+inner: () => string uses Ask
+inner = () => {
+  try {
+    return Ask.ask();
+  } handle {
+    on Ask.ask do () => resume("inner of " + Ask.ask());
+  }
+};
+
+// action was written under main's handler, so that is the one that answers it
+between<E>: (() => string uses E) => string uses E
+between = (action) => {
+  try {
+    return action() + " " + Ask.ask();
+  } handle {
+    on Ask.ask do () => resume("between");
+  }
+};

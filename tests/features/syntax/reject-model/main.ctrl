@@ -1,0 +1,4 @@
+model module main exports { main };   // error: model is not supported yet
+
+main: () => void
+main = () => {};

@@ -1,0 +1,7 @@
+shell module main exports { main };
+
+main: () => void
+main = () => { call(() => 1); };
+
+call<A, E>: (() => A uses E) => A
+call = (f) => f();   // error: call does not say it uses E

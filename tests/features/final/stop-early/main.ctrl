@@ -1,0 +1,78 @@
+shell module main exports { main };
+
+import { Process } from module system;
+
+type Result<T> = Ok(T) | Err(string);
+
+effect Fail { final fail: (string) => never; }
+effect Stop { final stop: (integer) => never; }
+
+main: () => void uses Process
+main = () => {
+  Process.print(show(attempt(() => half(8))) + "\n");
+  Process.print(show(attempt(() => half(-8))) + "\n");
+  Process.print(show(attempt(() => sum(map([2, 4, -6, 8], half)))) + "\n");
+  Process.print(toString(outer()) + "\n");
+  Process.print(toString(counted()) + "\n");
+};
+
+attempt<A>: (() => A uses Fail) => Result<A>
+attempt = (action) => {
+  try {
+    return Ok(action());
+  } handle {
+    on Fail.fail do (message) => Err(message);
+  }
+};
+
+half: (integer) => integer uses Fail
+half = (n) => {
+  if (n < 0) { return Fail.fail("negative " + toString(n)); }
+  return n / 2;
+};
+
+// stops past the inner handler, which is for another effect
+outer: () => integer
+outer = () => {
+  try {
+    return inner() + 1000;
+  } handle {
+    on Stop.stop do (n) => n;
+  }
+};
+
+inner: () => integer uses Stop
+inner = () => {
+  try {
+    return deep(50);
+  } handle {
+    on Fail.fail do (message) => 1;
+  }
+};
+
+deep: (integer) => integer uses {Stop, Fail}
+deep = (n) => {
+  if (n == 0) { return Stop.stop(42); }
+  return 1 + deep(n - 1);
+};
+
+// what the try block assigned is still there in the clause
+counted: () => integer
+counted = () => {
+  mutable count = 0;
+  try {
+    count = count + 1;
+    count = count + 1;
+    half(-1);
+    count = count + 100;
+    return count;
+  } handle {
+    on Fail.fail do (message) => count;
+  }
+};
+
+show: (Result<integer>) => string
+show = (result) => match result {
+  Ok(n)    then "ok " + toString(n)
+  Err(why) then "error " + why
+};

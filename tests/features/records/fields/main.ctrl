@@ -1,0 +1,26 @@
+shell module main exports { main };
+
+import { Process } from module system;
+
+type Point: { x: integer, y: integer };
+type Line: { from1: Point, to1: Point, name: string };
+
+main: () => void uses Process
+main = () => {
+  start = { y: 5, x: 0 };   // field order does not matter
+  moved = shift(start);
+  line = { from1: start, to1: moved, name: "edge" };
+  renamed = { ...line, name: "side", to1: { ...line.to1, y: 9 } };
+  Process.print(show(start) + show(moved) + "\n");
+  Process.print(line.name + show(line.to1) + "\n");
+  Process.print(renamed.name + show(renamed.from1) + show(renamed.to1) + "\n");
+};
+
+// the name and the shape are interchangeable
+shift: ({ x: integer, y: integer }) => Point
+shift = (point) => {
+  return { ...point, x: point.x + 1 };
+};
+
+show: (Point) => string
+show = (point) => "(" + toString(point.x) + "," + toString(point.y) + ")";

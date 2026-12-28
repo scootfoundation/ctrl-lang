@@ -1,0 +1,4 @@
+shell module main exports { main };
+
+main: () => void
+main = () => { x = "a\qb"; };   // error: unknown escape

@@ -1,0 +1,7 @@
+shell module main exports { main };
+
+main: () => void
+main = () => {
+  five = 5;
+  five(1);   // error: five is not a function
+};

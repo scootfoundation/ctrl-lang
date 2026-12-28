@@ -1,0 +1,4 @@
+shell module main exports { start };   // error: main is not defined
+
+start: () => void
+start = () => {};

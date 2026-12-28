@@ -28,7 +28,7 @@ A ctrl compiler written in ctrl. A throwaway Python compiler gets it started. Bo
 
 These were filled in to unblock the work. Change them if they cause trouble, and tell the owner.
 
-**Numbers.** `integer` is 64-bit signed. A literal without a decimal point takes `integer` or `number` from what is expected, and is `integer` otherwise. The two never mix without `toNumber` or `truncate`. `/` on integers truncates toward zero. `%` is added. Overflow and division by zero stop the program.
+**Numbers.** `integer` is 64-bit signed. A literal without a decimal point takes `integer` or `number` from what is expected, including from how the value is used later in the same function, and is `integer` otherwise. A constant outside a function needs a type line to be a `number`. The two never mix without `toNumber` or `truncate`. `/` on integers truncates toward zero. `%` is added. Overflow and division by zero stop the program.
 
 **Strings.** Immutable bytes, UTF-8. `length(s)`, `byteAt(s, i)`, `slice(s, from, to)` (`to` excluded), `join(list, separator)`, `+` to concatenate, `toString(x)` for integers and numbers, `==`, `!=`. Parsing numbers is written in ctrl. No templates.
 

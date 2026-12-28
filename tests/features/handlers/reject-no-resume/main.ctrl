@@ -1,0 +1,18 @@
+shell module main exports { main };
+
+effect Ask { query ask: (integer) => integer; }
+
+main: () => void
+main = () => { f(); };
+
+f: () => integer
+f = () => {
+  try {
+    return Ask.ask(1);
+  } handle {
+    on Ask.ask do (n) => {
+      if (n > 0) { return resume(n); }
+      return 0;   // error: must end by calling resume
+    };
+  }
+};

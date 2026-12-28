@@ -1,0 +1,4 @@
+trusted module main exports { main };   // error: trusted is not supported yet
+
+main: () => void
+main = () => {};

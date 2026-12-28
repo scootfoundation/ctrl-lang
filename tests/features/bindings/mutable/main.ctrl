@@ -1,0 +1,18 @@
+shell module main exports { main };
+
+import { Process } from module system;
+
+main: () => void uses Process
+main = () => {
+  mutable total = 1;
+  before = total;
+  if (before == 1) {
+    inner = 10;
+    total = total + inner;
+  } else {
+    inner = 20;
+    total = total + inner;
+  }
+  total = total * 2;
+  Process.print(toString(before) + " " + toString(total) + "\n");
+};

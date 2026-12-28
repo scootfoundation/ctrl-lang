@@ -1,0 +1,9 @@
+shell module main exports { main };
+
+main: () => void
+main = () => { f(1); };
+
+f: (integer) => integer
+f = (n) => {   // error: does not return on every path
+  if (n > 0) { return n; }
+};

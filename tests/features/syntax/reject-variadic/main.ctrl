@@ -1,0 +1,7 @@
+shell module main exports { main };
+
+main: () => void
+main = () => {};
+
+total: (...integer) => integer   // error: unexpected ...
+total = (values) => sum(values);

@@ -1,0 +1,9 @@
+shell module main exports { main };
+
+type Box<T> = Box(T);
+
+main: () => void
+main = () => {};
+
+open: (Box) => void   // error: Box takes 1 type
+open = (box) => {};

@@ -1,0 +1,7 @@
+shell module main exports { main };
+
+main: () => void
+main = () => { f([1], 0.5); };
+
+f: (List<integer>, number) => integer
+f = (list, index) => list[index];   // error: expected integer

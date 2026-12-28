@@ -1,0 +1,7 @@
+shell module main exports { main };
+
+main: () => void
+main = () => {
+  x = 1
+  toString(x);   // error: unexpected toString
+};

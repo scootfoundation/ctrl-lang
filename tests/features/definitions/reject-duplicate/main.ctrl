@@ -1,0 +1,10 @@
+shell module main exports { main };
+
+main: () => void
+main = () => { one(); };
+
+one: () => integer
+one = () => 1;
+
+one: () => integer   // error: one is already defined
+one = () => 2;

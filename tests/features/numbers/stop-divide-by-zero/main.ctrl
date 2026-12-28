@@ -1,0 +1,12 @@
+shell module main exports { main };
+
+import { Process } from module system;
+
+main: () => void uses Process
+main = () => {
+  Process.print("before\n");
+  Process.print(toString(divide(1, 0)));
+};
+
+divide: (integer, integer) => integer
+divide = (a, b) => a / b;

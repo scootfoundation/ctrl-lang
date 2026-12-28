@@ -1,0 +1,5 @@
+ok 4
+error negative -8
+error negative -6
+42
+2

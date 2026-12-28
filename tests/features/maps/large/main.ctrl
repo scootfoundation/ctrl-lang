@@ -1,0 +1,19 @@
+shell module main exports { main };
+
+import { Process } from module system;
+
+main: () => void uses Process
+main = () => {
+  squares = fill(emptyMap(), 0);
+  Process.print(toString(length(keys(squares))) + "\n");
+  match get(squares, 299) {
+    Some(value) then Process.print(toString(value) + "\n")
+    None        then Process.print("missing\n")
+  };
+};
+
+fill: (Map<integer, integer>, integer) => Map<integer, integer>
+fill = (squares, n) => {
+  if (n == 100000) { return squares; }
+  return fill(set(squares, n, n * n), n + 1);
+};

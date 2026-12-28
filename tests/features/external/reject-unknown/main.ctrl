@@ -1,0 +1,8 @@
+shell module main exports { main };
+
+external effect Clock {   // error: the runtime does not supply Clock
+  query now: () => integer;
+}
+
+main: () => void uses Clock
+main = () => { toString(Clock.now()); };

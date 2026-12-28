@@ -1,0 +1,60 @@
+shell module main exports { main };
+
+import { Process } from module system;
+
+type Step = Up(integer) | Down(integer);
+
+main: () => void uses Process
+main = () => {
+  Process.print(toString(countDown(3000000, 0)) + "\n");
+  Process.print(toString(even(3000000, 0)) + "\n");
+  Process.print(toString(walk(Up(3000000), 0)) + "\n");
+  Process.print(toString(bounce(3000000, (n) => n + 1)) + "\n");
+  ticks(3000000);
+};
+
+countDown: (integer, integer) => integer
+countDown = (n, total) => {
+  if (n == 0) { return total; }
+  return countDown(n - 1, total + n);
+};
+
+// two functions with different numbers of parameters
+even: (integer, integer) => integer
+even = (n, seen) => {
+  if (n == 0) { return seen; }
+  return odd(n - 1, seen, 1, 0, 0, 0, 0, 0, 0);
+};
+
+odd: (integer, integer, integer, integer, integer, integer, integer, integer, integer) => integer
+odd = (n, seen, step, a, b, c, d, e, f) => {
+  if (n == 0) { return -1; }
+  return even(n - 1, seen + step + a + b + c + d + e + f);
+};
+
+walk: (Step, integer) => integer
+walk = (step, turns) => match step {
+  Up(n) then walk(Down(n - 1), turns + 1)
+  Down(n) then {
+    if (n < 1) { return turns; }
+    return walk(Up(n), turns);
+  }
+};
+
+// through a function value
+bounce: (integer, (integer) => integer) => integer
+bounce = (n, f) => {
+  if (n == 0) { return f(41); }
+  next = bounce;
+  return next(n - 1, f);
+};
+
+// the last call of a void function counts too
+ticks: (integer) => void uses Process
+ticks = (n) => {
+  if (n == 0) {
+    Process.print("done\n");
+    return;
+  }
+  ticks(n - 1);
+};

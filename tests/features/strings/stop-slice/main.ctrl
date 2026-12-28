@@ -1,0 +1,6 @@
+shell module main exports { main };
+
+import { Process } from module system;
+
+main: () => void uses Process
+main = () => Process.print(slice("abc", 1, 4));

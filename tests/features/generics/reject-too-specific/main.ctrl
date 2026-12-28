@@ -1,0 +1,7 @@
+shell module main exports { main };
+
+main: () => void
+main = () => { f("a"); };
+
+f<T>: (T) => T
+f = (value) => 1;   // error: expected T

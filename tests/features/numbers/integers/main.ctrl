@@ -1,0 +1,19 @@
+shell module main exports { main };
+
+import { Process } from module system;
+
+main: () => void uses Process
+main = () => {
+  show(7 / 2);
+  show(-7 / 2);
+  show(7 % 3);
+  show(-7 % 3);
+  show(2 + 3 * 4 - 1);
+  show(-9223372036854775808);
+  show(9223372036854775807);
+  show(truncate(2.7));
+  show(truncate(-2.7));
+};
+
+show: (integer) => void uses Process
+show = (n) => Process.print(toString(n) + "\n");

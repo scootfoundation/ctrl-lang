@@ -1,0 +1,7 @@
+shell module main exports { main };
+
+main: () => void
+main = () => { f(true); };
+
+f: (boolean) => boolean
+f = (b) => b < true;   // error: < needs integer or number

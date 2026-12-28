@@ -1,0 +1,6 @@
+shell module main exports { main };
+
+import { ping } from module ping;
+
+main: () => void
+main = () => { ping(1); };

@@ -1,0 +1,37 @@
+shell module main exports { main };
+
+import { Process } from module system;
+
+type Pair<A, B> = Pair(A, B);
+type Colour = Red | Green | Blue;
+
+main: () => void uses Process
+main = () => {
+  Process.print(both(Pair(Some(1), Some(2))) + "\n");
+  Process.print(both(Pair(None, Some(2))) + "\n");
+  Process.print(both(Pair(Some(1), None)) + "\n");
+  Process.print(both(Pair(None, None)) + "\n");
+  Process.print(mix(Red, Blue) + mix(Green, Red) + mix(Blue, Blue) + "\n");
+};
+
+both: (Pair<Option<integer>, Option<integer>>) => string
+both = (pair) => match pair {
+  Pair(Some(a), Some(b)) then toString(a + b)
+  Pair(Some(a), None)    then "only " + toString(a)
+  Pair(_, _)             then "no first"
+};
+
+// arms are tried from the top
+mix: (Colour, Colour) => string
+mix = (a, b) => match Pair(a, b) {
+  Pair(Red, other)  then "r" + name(other)
+  Pair(other, Red)  then name(other) + "r"
+  Pair(_, _)        then "-"
+};
+
+name: (Colour) => string
+name = (colour) => match colour {
+  Red   then "r"
+  Green then "g"
+  Blue  then "b"
+};

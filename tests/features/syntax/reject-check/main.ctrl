@@ -1,0 +1,7 @@
+shell module main exports { main };
+
+main: () => void
+main = () => {};
+
+check same: (integer) => boolean   // error: check is not supported yet
+same = (n) => n == n;

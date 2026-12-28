@@ -1,0 +1,7 @@
+shell module main exports { main };
+
+main: () => void
+main = () => {
+  if (true) { inner = 1; }
+  toString(inner);   // error: inner is not defined
+};

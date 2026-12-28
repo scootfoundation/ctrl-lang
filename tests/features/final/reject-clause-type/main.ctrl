@@ -1,0 +1,15 @@
+shell module main exports { main };
+
+effect Fail { final fail: () => never; }
+
+main: () => void
+main = () => { f(); };
+
+f: () => integer
+f = () => {
+  try {
+    return Fail.fail();
+  } handle {
+    on Fail.fail do () => "failed";   // error: expected integer
+  }
+};

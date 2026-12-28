@@ -1,0 +1,7 @@
+shell module main exports { main };
+
+main: () => void
+main = () => { f(1); };
+
+f: (integer) => boolean
+f = (n) => n && true;   // error: expected boolean

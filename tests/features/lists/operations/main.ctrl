@@ -1,0 +1,27 @@
+shell module main exports { main };
+
+import { Process } from module system;
+
+main: () => void uses Process
+main = () => {
+  scores = [3, 5, 8];
+  raised = set(scores, 0, 4);
+  show(raised);
+  show(scores);
+  show([1, ...scores, 9, ...raised]);
+  Process.print(toString(raised[2]) + toString(length(scores)) + "\n");
+  show(map(scores, (n) => n * 10));
+  show(filter(scores, (n) => n > 3));
+  Process.print(fold(scores, "", (text, n) => text + toString(n)) + "\n");
+  Process.print(toString(sum(scores)) + toString(sum([])) + "\n");
+  if (contains(scores, 5) && !contains(scores, 6)) { Process.print("contains\n"); }
+  if (all(scores, (n) => n > 2) && !all(scores, (n) => n > 3) && all([], isNever)) {
+    Process.print("all\n");
+  }
+};
+
+isNever: (integer) => boolean
+isNever = (n) => false;
+
+show: (List<integer>) => void uses Process
+show = (list) => Process.print("[" + join(map(list, (n) => toString(n)), " ") + "]\n");

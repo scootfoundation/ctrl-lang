@@ -1,0 +1,6 @@
+shell module main exports { main };
+
+main: () => void
+main = () => {
+  using x = 1;   // error: using is not supported yet
+};

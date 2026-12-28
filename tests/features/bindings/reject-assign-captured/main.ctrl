@@ -1,0 +1,8 @@
+shell module main exports { main };
+
+main: () => void
+main = () => {
+  mutable x = 1;
+  change = () => { x = 2; };   // error: x can only be assigned by the function that declares it
+  change();
+};

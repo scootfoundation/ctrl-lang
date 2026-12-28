@@ -1,0 +1,34 @@
+shell module main exports { main };
+
+import { Process } from module system;
+
+type Pair<A, B> = Both(A, B);
+type Named<T>: { name: string, value: T };
+
+main: () => void uses Process
+main = () => {
+  Process.print(show(swap(Both(1, "one"))) + "\n");
+  named = { name: "n", value: [1, 2] };
+  Process.print(toString(length(valueOf(named))) + "\n");
+  if (has([1, 2, 3], 2, (a, b) => a == b)) { Process.print("found\n"); }
+};
+
+swap<A, B>: (Pair<A, B>) => Pair<B, A>
+swap = (pair) => match pair {
+  Both(first, second) then Both(second, first)
+};
+
+show: (Pair<string, integer>) => string
+show = (pair) => match pair {
+  Both(text, n) then text + toString(n)
+};
+
+valueOf<T>: (Named<T>) => T
+valueOf = (named) => named.value;
+
+// generic code is given its equality
+has<T>: (List<T>, T, (T, T) => boolean) => boolean
+has = (list, wanted, same) => match list {
+  []              then false
+  [head, ...tail] then same(head, wanted) || has(tail, wanted, same)
+};

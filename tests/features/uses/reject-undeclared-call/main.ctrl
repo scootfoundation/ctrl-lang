@@ -1,0 +1,14 @@
+shell module main exports { main };
+
+import { Process } from module system;
+
+main: () => void uses Process
+main = () => { outer(); };
+
+outer: () => void
+outer = () => {
+  inner();   // error: outer does not say it uses Process
+};
+
+inner: () => void uses Process
+inner = () => Process.print("x");

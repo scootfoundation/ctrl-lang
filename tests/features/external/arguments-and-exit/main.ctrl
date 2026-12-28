@@ -1,0 +1,10 @@
+shell module main exports { main };
+
+import { Process } from module system;
+
+main: () => void uses Process
+main = () => {
+  Process.print(join(Process.arguments(), "|") + "\n");
+  Process.exit(3);
+  Process.print("never printed\n");
+};

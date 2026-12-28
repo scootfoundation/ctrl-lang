@@ -1,0 +1,6 @@
+shell module main exports { main };
+
+import { hidden } from module other;   // error: does not export hidden
+
+main: () => void
+main = () => {};

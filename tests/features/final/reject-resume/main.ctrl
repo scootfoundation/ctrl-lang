@@ -1,0 +1,12 @@
+shell module main exports { main };
+
+effect Fail { final fail: () => never; }
+
+main: () => void
+main = () => {
+  try {
+    Fail.fail();
+  } handle {
+    on Fail.fail do () => resume();   // error: a final operation has no resume
+  }
+};

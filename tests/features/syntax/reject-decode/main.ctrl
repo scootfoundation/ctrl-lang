@@ -1,0 +1,4 @@
+shell module main exports { main };
+
+main: () => void
+main = () => { x = decode<integer>("1"); };   // error: decode is not supported yet

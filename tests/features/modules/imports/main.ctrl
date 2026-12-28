@@ -1,0 +1,15 @@
+shell module main exports { main };
+
+import { Process } from module system;
+import { Shape, Circle, Square } from module shapes/shape;
+import { area } from module shapes/area;
+
+main: () => void uses Process
+main = () => {
+  Process.print(describe(Square(3)) + "\n");
+  Process.print(describe(Circle(2)) + "\n");
+};
+
+// module shapes/area has a private helper with this name too
+describe: (Shape) => string
+describe = (shape) => toString(area(shape));

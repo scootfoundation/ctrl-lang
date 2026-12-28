@@ -1,0 +1,6 @@
+shell module main exports { main };
+
+main: () => void
+main = () => {
+  contains([{ x: 1 }], { x: 1 });   // error: contains needs integer, number, boolean or string
+};

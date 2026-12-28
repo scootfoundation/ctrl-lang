@@ -1,0 +1,14 @@
+shell module main exports { main };
+
+import { Process } from module system;
+
+main: () => void uses Process
+main = () => {
+  word = "hello" + " " + "world";
+  Process.print(slice(word, 0, 5) + "|" + slice(word, 6, 11) + "|" + slice(word, 3, 3) + "|\n");
+  Process.print(toString(length(word)) + " " + toString(byteAt(word, 0)) + "\n");
+  Process.print(toString(length("é")) + "\n");   // two bytes
+  Process.print(join(["a", "b", "c"], ", ") + "|" + join([], ", ") + "\n");
+  if (slice(word, 0, 5) == "hello" && word != "hello") { Process.print("equal\n"); }
+  Process.print("tab\tquote\" slash\\\n");
+};

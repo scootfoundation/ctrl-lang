@@ -1,0 +1,10 @@
+shell module main exports { main };
+
+main: () => void
+main = () => { f(None); };
+
+f: (Option<integer>) => integer
+f = (option) => match option {
+  Some(n) then n
+  None    then "none"   // error: expected integer
+};

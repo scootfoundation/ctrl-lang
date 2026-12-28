@@ -1,0 +1,7 @@
+shell module main exports { main };
+
+main: () => void
+main = () => { "one" |> double; };   // error: expected integer
+
+double: (integer) => integer
+double = (n) => n * 2;

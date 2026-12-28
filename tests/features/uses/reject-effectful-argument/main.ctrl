@@ -1,0 +1,11 @@
+shell module main exports { main };
+
+import { Process } from module system;
+
+main: () => void uses Process
+main = () => {
+  call(() => Process.print("x"));   // error: expected a function that uses nothing
+};
+
+call: (() => void) => void
+call = (f) => f();

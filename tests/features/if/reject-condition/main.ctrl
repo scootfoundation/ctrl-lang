@@ -1,0 +1,6 @@
+shell module main exports { main };
+
+main: () => void
+main = () => {
+  if (1) { return; }   // error: expected boolean
+};
