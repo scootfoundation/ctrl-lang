@@ -1,0 +1,55 @@
+shell module main exports { main };
+
+import { Process } from module system;
+
+effect Tick { mutation tick: () => integer; }
+
+halvings: (integer) => integer
+halvings = (start) => {
+  mutable n = start;
+  mutable count = 0;
+  while (n > 1) {
+    n = n / 2;
+    count = count + 1;
+  }
+  return count;
+};
+
+search: (string) => integer
+search = (text) => {
+  mutable at = 0;
+  while (true) {
+    if (at >= length(text)) { return -1; }
+    if (slice(text, at, at + 1) == "x") { return at; }
+    at = at + 1;
+  }
+  return -1;
+};
+
+drain: () => integer uses Tick
+drain = () => {
+  mutable sum = 0;
+  mutable next = Tick.tick();
+  while (next > 0) {
+    sum = sum + next;
+    next = Tick.tick();
+  }
+  return sum;
+};
+
+main: () => void uses Process
+main = () => {
+  mutable left = 3;
+  Process.print(toString(halvings(1000000)) + " " + toString(search("abxd")) + " " + toString(search("")) + "\n");
+  mutable words = "";
+  while (length(words) < 100000) { words = words + "ab"; }
+  Process.print(toString(length(words)) + "\n");
+  try {
+    Process.print(toString(drain()) + "\n");
+  } handle {
+    on Tick.tick do () => {
+      left = left - 1;
+      return resume(left);
+    };
+  }
+};

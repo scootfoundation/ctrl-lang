@@ -11,8 +11,8 @@ import { World, Abort, CaseInfo, casesOf, valueInfo } from module world;
 import {
   TExpr, TNode, TInt, TNum, TStr, TBool, TLocal, TFunctionRef, TConstantRef, TResume,
   TResumeValue, TIs, TDecode, TBuiltin, TDirect, TClosureCall, TPerform, TField, TIndex, TRecordValue,
-  TListValue, TLambda, TMatch, TBinary, TNot, TNegate, TLiteral, TConstructValue, TNullary,
-  TConstruct, TFieldValue, TItem, TStmt, TLet, TReturn, TIf, TExprStmt, TTry, TBlock, TElse,
+  TListValue, TLambda, TMatch, TBinary, TNot, TChoose, TNegate, TLiteral, TConstructValue, TNullary,
+  TConstruct, TFieldValue, TItem, TStmt, TLet, TReturn, TIf, TExprStmt, TWhile, TFor, TTry, TBlock, TElse,
   TNoElse, TElseIf, TElseBlock, TClause, TArm, TPattern, TPAny, TPName, TPNil, TPCons, TPCase,
   TBody, TExprBody, TBlockBody, typeOf
 } from module typed;
@@ -268,6 +268,10 @@ expr = (walk, value) => match value {
       expr(walk, right);
     }
     TNot(operand) then { expr(walk, operand); }
+    TChoose(condition, yes, no) then {
+      expr(walk, condition);
+      either(walk, yes, no);
+    }
     TIs(subject, _, _) then { expr(walk, subject); }
     TDecode(subject, _) then { expr(walk, subject); }
     TNegate(operand) then { expr(walk, operand); }
@@ -362,6 +366,28 @@ bindPatterns = (parts, at) => {
   bindPatterns(parts, at + 1);
 };
 
+either: (Walk, TExpr, TExpr) => void uses {Types, Abort, Flow}
+either = (walk, yes, no) => {
+  before = Flow.names();
+  expr(walk, yes);
+  first = Flow.names().spent;
+  Flow.setNames(before);
+  expr(walk, no);
+  Flow.setNames({ ...before, spent: both(first, Flow.names().spent) });
+};
+
+// a loop runs any number of times, so it cannot use up what was bound before it
+repeated: (Walk, integer, Names) => void uses {Abort, Flow}
+repeated = (walk, line, before) => {
+  after = Flow.names();
+  taken = filter(keys(after.spent), (name) =>
+    marked(get(before.bound, name)) && !marked(get(before.spent, name)));
+  if (length(taken) > 0) {
+    Abort.abort(walk.path, line, taken[0] + " runs once, so a loop cannot use it");
+  }
+  Flow.setNames(before);
+};
+
 // ---- statements
 
 block: (Walk, TBlock) => void uses {Types, Abort, Flow}
@@ -391,6 +417,19 @@ statement = (walk, one) => match one {
     conditional(walk, yes, otherwise);
   }
   TExprStmt(_, value) then { expr(walk, value); }
+  TWhile(line, condition, body) then {
+    before = Flow.names();
+    expr(walk, condition);
+    block(walk, body);
+    repeated(walk, line, before);
+  }
+  TFor(line, name, _, items, body) then {
+    expr(walk, items);
+    before = Flow.names();
+    bind(name);
+    block(walk, body);
+    repeated(walk, line, before);
+  }
   TTry(_, tried, clauses, _) then {
     block(walk, tried);
     handlers(walk, clauses, 0);
@@ -432,6 +471,8 @@ ifReturns = (one) => match one {
   TReturn(_, _) then true
   TExprStmt(_, _) then false
   TTry(_, _, _, _) then true
+  TWhile(_, _, _) then false
+  TFor(_, _, _, _, _) then false
 };
 
 // a clause may run any number of times, so it holds nothing from outside

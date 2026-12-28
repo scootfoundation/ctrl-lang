@@ -19,7 +19,7 @@ OUTSIDE = ROOT / "tests/grammar/outside.txt"
 
 RESERVED = set(
     "module exports import from type external effect query mutation pause once where is final uses try handle "
-    "resume mutable on do if else match then return true false "
+    "resume mutable on do if else match then for while return true false "
     "using trusted".split()
 )
 TERMINALS = {"lowerName", "upperName", "integerLiteral", "numberLiteral", "stringLiteral", "indexOpen"}

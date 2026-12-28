@@ -39,7 +39,7 @@ Names are letters and digits, with no underscores. Comments run from `//` to the
 
 ## Functions
 
-Every top-level function has a type line followed by its definition. A body is one expression or a block. A block gives its value with `return`. Calls in tail position do not grow the stack, which is how ctrl repeats: there are no loop statements.
+Every top-level function has a type line followed by its definition. A body is one expression or a block. A block gives its value with `return`. Calls in tail position do not grow the stack, so a function can repeat by calling itself. There are also [loops](#loops).
 
 ```typescript
 shell module main exports { main };
@@ -74,6 +74,61 @@ main = () => {
 ```
 
 `x |> f(a)` means `f(x, a)`. A function of one argument can be written `x => x * 2`.
+
+## Choosing a value
+
+`if (condition) then a else b` is an expression. Both sides have the same type, and it always has an `else`.
+
+```typescript
+shell module main exports { main };
+
+import { Process } from module system;
+
+sign: (integer) => string
+sign = (n) => if (n < 0) then "minus" else if (n == 0) then "zero" else "plus";
+
+main: () => void uses Process
+main = () => Process.print(join(map([-2, 0, 2], sign), " ") + "\n");
+```
+
+```text
+minus zero plus
+```
+
+## Loops
+
+`for (name in list)` goes through a list, and `while (condition)` repeats for as long as the condition holds. A loop gives no value: it builds one in `mutable` names declared before it. `return` inside a loop returns from the function. There is no `break` or `continue`.
+
+```typescript
+shell module main exports { main };
+
+import { Process } from module system;
+
+total: (List<integer>) => integer
+total = (numbers) => {
+  mutable sum = 0;
+  for (n in numbers) { sum = sum + n; }
+  return sum;
+};
+
+halvings: (integer) => integer
+halvings = (start) => {
+  mutable left = start;
+  mutable count = 0;
+  while (left > 1) {
+    left = left / 2;
+    count = count + 1;
+  }
+  return count;
+};
+
+main: () => void uses Process
+main = () => Process.print(toString(total([3, 4, 5])) + " " + toString(halvings(1000)) + "\n");
+```
+
+```text
+12 9
+```
 
 ## Any number of arguments
 

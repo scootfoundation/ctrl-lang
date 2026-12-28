@@ -16,7 +16,7 @@ Notation: `"x"` is a literal token, `[ x ]` is optional, `{ x }` is zero or more
 
 These words are reserved and cannot be names:
 
-`module` `exports` `import` `from` `type` `external` `effect` `query` `mutation` `pause` `once` `where` `is` `final` `uses` `try` `handle` `resume` `mutable` `on` `do` `if` `else` `match` `then` `return` `true` `false`
+`module` `exports` `import` `from` `type` `external` `effect` `query` `mutation` `pause` `once` `where` `is` `final` `uses` `try` `handle` `resume` `mutable` `on` `do` `if` `else` `match` `then` `for` `while` `return` `true` `false`
 
 These are reserved too, but belong to parts of the language outside the subset. The compiler reports "not supported yet" and the word:
 
@@ -72,10 +72,12 @@ A function that returns a function needs brackets round the result, as in `(numb
 ```ebnf
 FunctionBody = "{" { Statement } [ Try ] "}" ;
 Block        = "{" { Statement } "}" ;
-Statement    = Binding | Return | If | Expression ";" ;
+Statement    = Binding | Return | If | While | For | Expression ";" ;
 Binding      = [ "mutable" ] lowerName "=" Expression ";" ;
 Return       = "return" [ Expression ] ";" ;
 If           = "if" "(" Expression ")" Block [ "else" ( Block | If ) ] ;
+While        = "while" "(" Expression ")" Block ;
+For          = "for" "(" lowerName "in" Expression ")" Block ;
 
 Try          = "try" Block "handle" "{" Clause { Clause } "}" ;
 Clause       = "on" upperName "." lowerName "do" Lambda ";" ;
@@ -86,12 +88,13 @@ A `Try` can only be the last thing in a function's body. Its result, from the bl
 ## Expressions
 
 ```ebnf
-Expression   = Lambda | Match | Pipe ;
+Expression   = Lambda | Match | Choice | Pipe ;
 Lambda       = LambdaParams "=>" ( FunctionBody | Expression ) ;
 LambdaParams = lowerName | "(" [ ParamName { "," ParamName } ] ")" ;
 ParamName    = [ "..." ] lowerName ;
 Match        = "match" Pipe "{" Arm { Arm } "}" ;
 Arm          = ArmPattern "then" ( Block | Expression ) ;
+Choice       = "if" "(" Expression ")" "then" Expression "else" Expression ;
 
 Pipe         = Or { "|>" PipeTarget } ;
 PipeTarget   = ( upperName | [ upperName "." ] lowerName { "." lowerName } ) [ Arguments ] ;
@@ -130,7 +133,7 @@ From loosest to tightest:
 | `!` and `-` in front | right |
 | call, `.field`, `[index]` | left |
 
-A lambda or a `match` used as an operand needs brackets.
+A lambda, a `match` or an `if` used as an operand needs brackets. A statement that starts with `if` is the `If` above, and the sides of a `Choice` are expressions, never blocks.
 
 ## Patterns
 
@@ -145,7 +148,7 @@ An arm that is `_` catches whatever the arms above it leave. It has to leave som
 
 ## Where `;` goes
 
-A `;` ends the module line, imports, `type` lines, operations, definitions, handler clauses and every statement except `if` and `try`. There is none after a type line above a definition, an `effect` block, an `if`, a `try` or a `match` arm. A definition or statement that happens to end in `}` still takes its `;`.
+A `;` ends the module line, imports, `type` lines, operations, definitions, handler clauses and every statement except `if`, `while`, `for` and `try`. There is none after a type line above a definition, an `effect` block, an `if`, a `try` or a `match` arm. A definition or statement that happens to end in `}` still takes its `;`.
 
 There are no trailing commas.
 

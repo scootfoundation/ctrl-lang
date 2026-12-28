@@ -133,6 +133,7 @@ isLambda = (expr) => match expr {
     ListExpr(_) then false
     MatchExpr(_, _) then false
     BinaryExpr(_, _, _) then false
+    ChooseExpr(_, _, _) then false
     UnaryExpr(_, _) then false
   }
 };

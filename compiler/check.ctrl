@@ -9,7 +9,7 @@ import {
 } from module types;
 import {
   Name, Expr, Node, IntLit, NumLit, StrLit, BoolLit, VarRef, ResumeRef, SpreadArg, IsExpr, DecodeExpr, Construct, Perform,
-  CallExpr, FieldExpr, IndexExpr, RecordExpr, ListExpr, LambdaExpr, MatchExpr, BinaryExpr,
+  CallExpr, FieldExpr, IndexExpr, RecordExpr, ListExpr, LambdaExpr, MatchExpr, BinaryExpr, ChooseExpr,
   UnaryExpr, FieldValue, Item, Body, Block, Arm, Stmt, Else, Clause, Pattern, PatternKind, Module, TypeExpr
 } from module syntax;
 import {
@@ -334,6 +334,7 @@ defineBody = (context, info, value, params, result, effects) => match value {
     ListExpr(_) then Abort.abort(context.path, line, "not a function")
     MatchExpr(_, _) then Abort.abort(context.path, line, "not a function")
     BinaryExpr(_, _, _) then Abort.abort(context.path, line, "not a function")
+    ChooseExpr(_, _, _) then Abort.abort(context.path, line, "not a function")
     UnaryExpr(_, _) then Abort.abort(context.path, line, "not a function")
   }
 };
@@ -557,6 +558,8 @@ statement = (context, node) => match node {
   ReturnStmt(line, value) then returnStatement(context, line, value)
   IfStmt(line, condition, yes, otherwise) then ifStatement(context, line, condition, yes, otherwise)
   ExprStmt(line, value) then expressionStatement(context, line, value)
+  WhileStmt(line, condition, body) then whileStatement(context, line, condition, body)
+  ForStmt(line, name, items, body) then forStatement(context, line, name, items, body)
   TryStmt(line, tried, clauses, handleLine) then tryStatement(context, line, tried, clauses, handleLine)
 };
 
@@ -616,6 +619,7 @@ narrowed = (context, condition, tree) => match condition {
     MatchExpr(_, _) then context
     LambdaExpr(_, _) then context
     BinaryExpr(_, _, _) then context
+    ChooseExpr(_, _, _) then context
     UnaryExpr(_, _) then context
   }
 };
@@ -642,6 +646,7 @@ variableName = (value) => match value {
     MatchExpr(_, _) then ""
     LambdaExpr(_, _) then ""
     BinaryExpr(_, _, _) then ""
+    ChooseExpr(_, _, _) then ""
     UnaryExpr(_, _) then ""
   }
 };
@@ -672,6 +677,7 @@ testedType = (tree) => match tree {
     TMatch(_, _) then None
     TBinary(_, _, _, _) then None
     TNot(_) then None
+    TChoose(_, _, _) then None
     TNegate(_) then None
     TLiteral(_) then None
     TConstructValue(_, _) then None
@@ -693,6 +699,17 @@ withType: (Context, string, Local, Type) => Context
 withType = (context, name, local, wanted) => {
   if (local.isMutable) { return context; }
   return { ...context, locals: set(context.locals, name, { ...local, found: wanted }) };
+};
+
+// `if (condition) then a else b`, whose two sides have one type
+choice: (Context, integer, Expr, Expr, Expr, Option<Type>) => Checked uses {Types, Abort, Store}
+choice = (context, line, condition, yes, no, expected) => {
+  tested = expression(context, condition, Some(booleanType));
+  result = matchResult(expected, false);
+  first = expression(narrowed(context, condition, tested.tree), yes, result);
+  second = expression(context, no, result);
+  produced = matchType(isNever(first.found) && isNever(second.found), result);
+  return made(line, produced, TChoose(tested.tree, first.tree, second.tree));
 };
 
 // `value is T` asks a checked type's check
@@ -825,6 +842,25 @@ elseBlock = (context, line, tested, first, second) => {
   };
 };
 
+// a loop may run no times, so it never counts as returning
+whileStatement: (Context, integer, Expr, Block) => StmtResult uses {Types, Abort, Store}
+whileStatement = (context, line, condition, body) => {
+  tested = expression(context, condition, Some(booleanType));
+  inside = block(narrowed(context, condition, tested.tree), body);
+  return { context: context, done: false, tree: TWhile(line, tested.tree, inside.tree) };
+};
+
+forStatement: (Context, integer, string, Expr, Block) => StmtResult uses {Types, Abort, Store}
+forStatement = (context, line, name, items, body) => {
+  checked = expression(context, items, None);
+  item = anyVar();
+  if (!unify(widen(checked.found), TCon("List", [ArgumentType(item)]))) {
+    Abort.abort(context.path, line, "for goes through a list");
+  }
+  inside = block(bind(context, line, name, item, false), body);
+  return { context: context, done: false, tree: TFor(line, name, item, checked.tree, inside.tree) };
+};
+
 expressionStatement: (Context, integer, Expr) => StmtResult uses {Types, Abort, Store}
 expressionStatement = (context, line, value) => {
   checked = statementValue(context, value);
@@ -853,6 +889,7 @@ statementValue = (context, value) => match value {
     ListExpr(_) then expression(context, value, None)
     LambdaExpr(_, _) then expression(context, value, None)
     BinaryExpr(_, _, _) then expression(context, value, None)
+    ChooseExpr(_, _, _) then expression(context, value, None)
     UnaryExpr(_, _) then expression(context, value, None)
   }
 };
@@ -1019,6 +1056,7 @@ checkClause = (context, info, chosen, result, used) => match info.value {
     ListExpr(_) then Abort.abort(context.path, line, "not a clause")
     MatchExpr(_, _) then Abort.abort(context.path, line, "not a clause")
     BinaryExpr(_, _, _) then Abort.abort(context.path, line, "not a clause")
+    ChooseExpr(_, _, _) then Abort.abort(context.path, line, "not a clause")
     UnaryExpr(_, _) then Abort.abort(context.path, line, "not a clause")
   }
 };
@@ -1176,6 +1214,8 @@ statementAnswer = (one) => match one {
     conditional(resumes(condition), blockAnswer(yes), elseAnswer(otherwise))
   TExprStmt(_, value)     then exprAnswer(value)
   TTry(_, tried, _, _)    then blockAnswer(tried)
+  TWhile(_, _, _)         then Pending
+  TFor(_, _, _, _, _)     then Pending
 };
 
 returned: (boolean) => Answer
@@ -1224,6 +1264,8 @@ exprAnswer = (value) => match value {
     TLambda(_, _, _) then answeredIf(resumes(value) || isNever(found))
     TBinary(_, _, _, _) then answeredIf(resumes(value) || isNever(found))
     TNot(_) then answeredIf(resumes(value) || isNever(found))
+    TChoose(condition, yes, no) then
+      conditional(resumes(condition), exprAnswer(yes), exprAnswer(no))
     TNegate(_) then answeredIf(resumes(value) || isNever(found))
     TLiteral(_) then answeredIf(resumes(value) || isNever(found))
     TConstructValue(_, _) then answeredIf(resumes(value) || isNever(found))
@@ -1292,6 +1334,11 @@ tailExpr = (context, clauseLine, value) => match value {
     TLambda(_, _, _) then { mustStop(context, line, found); }
     TBinary(_, _, _, _) then { mustStop(context, line, found); }
     TNot(_) then { mustStop(context, line, found); }
+    TChoose(condition, yes, no) then {
+      if (resumes(condition)) { Abort.abort(context.path, line, afterResume); }
+      tailExpr(context, clauseLine, yes);
+      tailExpr(context, clauseLine, no);
+    }
     TNegate(_) then { mustStop(context, line, found); }
     TLiteral(_) then { mustStop(context, line, found); }
     TConstructValue(_, _) then { mustStop(context, line, found); }
@@ -1348,6 +1395,8 @@ endsWell = (context, clauseLine, statements) => {
     TLet(_, _, _, _, _) then { Abort.abort(context.path, clauseLine, notLast); }
     TReturn(_, _) then { Abort.abort(context.path, clauseLine, notLast); }
     TTry(_, _, _, _) then { Abort.abort(context.path, clauseLine, notLast); }
+    TWhile(_, _, _) then { Abort.abort(context.path, clauseLine, notLast); }
+    TFor(_, _, _, _, _) then { Abort.abort(context.path, clauseLine, notLast); }
   };
 };
 
@@ -1374,6 +1423,8 @@ tailStatement = (context, clauseLine, statements, at, isTail) => {
     TExprStmt(_, value) then { tailValue(context, clauseLine, statements, at, value, isTail && isLast); }
     TLet(_, _, _, _, _) then { noResume(context, statements, at); }
     TTry(_, _, _, _) then { noResume(context, statements, at); }
+    TWhile(_, _, _) then { noResume(context, statements, at); }
+    TFor(_, _, _, _, _) then { noResume(context, statements, at); }
   };
 };
 
@@ -1403,6 +1454,7 @@ tailValue = (context, clauseLine, statements, at, value, isTail) => match value 
     TLambda(_, _, _) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
     TBinary(_, _, _, _) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
     TNot(_) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
+    TChoose(_, _, _) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
     TNegate(_) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
     TLiteral(_) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
     TConstructValue(_, _) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
@@ -1456,6 +1508,8 @@ statementLine = (one) => match one {
   TIf(line, _, _, _)     then line
   TExprStmt(line, _)     then line
   TTry(line, _, _, _)    then line
+  TWhile(line, _, _)     then line
+  TFor(line, _, _, _, _) then line
 };
 
 noResume: (Context, List<TStmt>, integer) => void uses Abort
@@ -1480,6 +1534,8 @@ tailConditional = (context, clauseLine, one, isTail) => match one {
   TReturn(_, _) then {}
   TExprStmt(_, _) then {}
   TTry(_, _, _, _) then {}
+  TWhile(_, _, _) then {}
+  TFor(_, _, _, _, _) then {}
 };
 
 // does this expression call `resume`, outside any lambda?
@@ -1501,6 +1557,7 @@ resumes = (value) => match value {
     TMatch(subject, arms)     then resumes(subject) || armsResume(arms)
     TBinary(_, left, right, _) then resumes(left) || resumes(right)
     TNot(operand)             then resumes(operand)
+    TChoose(condition, yes, no) then resumes(condition) || resumes(yes) || resumes(no)
     TNegate(operand)          then resumes(operand)
     TLiteral(operand)         then resumes(operand)
     TConstruct(_, args)       then anyResumes(args)
@@ -1572,6 +1629,8 @@ statementResumes = (one) => match one {
     resumes(condition) || blockResumes(yes) || elseResumes(otherwise)
   TExprStmt(_, value)     then resumes(value)
   TTry(_, tried, clauses, _) then blockResumes(tried)
+  TWhile(_, condition, body)  then resumes(condition) || blockResumes(body)
+  TFor(_, _, _, items, body)  then resumes(items) || blockResumes(body)
 };
 
 elseResumes: (TElse) => boolean
@@ -1755,6 +1814,7 @@ spanOf = (tree) => match tree {
       TLambda(_, _, _) then None
       TMatch(_, _) then None
       TNot(_) then None
+      TChoose(_, _, _) then None
       TConstructValue(_, _) then None
       TNullary(_) then None
       TConstruct(_, _) then None
@@ -1879,7 +1939,7 @@ dispatch = (context, line, node, expected) => match node {
   ResumeRef then storedResume(context, line)
   SpreadArg(_) then Abort.abort(context.path, line, "... here is only for a variadic function")
   IsExpr(subject, written) then adapted(context, isTest(context, line, subject, written), expected)
-    DecodeExpr(written, text) then adapted(context, decodeText(context, line, written, text), expected)
+  DecodeExpr(written, text) then adapted(context, decodeText(context, line, written, text), expected)
   Construct(name, args) then adapted(context, construction(context, line, name, args, expected), expected)
   Perform(effectName, opName, args) then adapted(context, performance(context, line, effectName, opName, args), expected)
   CallExpr(function, args) then adapted(context, call(context, line, function, args, expected), expected)
@@ -1890,6 +1950,7 @@ dispatch = (context, line, node, expected) => match node {
   LambdaExpr(names, code) then adapted(context, lambda(context, line, names, code, expected), expected)
   MatchExpr(subject, arms) then adapted(context, matchExpression(context, line, subject, arms, expected, false), expected)
   BinaryExpr(operator, left, right) then adapted(context, binary(context, line, operator, left, right), expected)
+  ChooseExpr(condition, yes, no) then choice(context, line, condition, yes, no, expected)
   UnaryExpr(operator, operand) then adapted(context, unary(context, line, operator, operand), expected)
 };
 
@@ -2023,6 +2084,7 @@ call = (context, line, function, args, expected) => match function {
     LambdaExpr(_, _) then valueCall(context, line, function, "this", args)
     MatchExpr(_, _) then valueCall(context, line, function, "this", args)
     BinaryExpr(_, _, _) then valueCall(context, line, function, "this", args)
+    ChooseExpr(_, _, _) then valueCall(context, line, function, "this", args)
     UnaryExpr(_, _) then valueCall(context, line, function, "this", args)
   }
 };
@@ -2123,6 +2185,7 @@ restArgument = (arg) => match arg {
     MatchExpr(_, _) then Item(false, arg)
     LambdaExpr(_, _) then Item(false, arg)
     BinaryExpr(_, _, _) then Item(false, arg)
+    ChooseExpr(_, _, _) then Item(false, arg)
     UnaryExpr(_, _) then Item(false, arg)
   }
 };
@@ -2181,6 +2244,7 @@ callNode = (target, args, passed, effects) => match target {
     TMatch(_, _) then TClosureCall(target, args, passed, effects)
     TBinary(_, _, _, _) then TClosureCall(target, args, passed, effects)
     TNot(_) then TClosureCall(target, args, passed, effects)
+    TChoose(_, _, _) then TClosureCall(target, args, passed, effects)
     TNegate(_) then TClosureCall(target, args, passed, effects)
     TLiteral(_) then TClosureCall(target, args, passed, effects)
     TConstructValue(_, _) then TClosureCall(target, args, passed, effects)
@@ -3007,6 +3071,7 @@ unary = (context, line, operator, operand) => {
       LambdaExpr(_, _) then negation(context, line, operand)
       MatchExpr(_, _) then negation(context, line, operand)
       BinaryExpr(_, _, _) then negation(context, line, operand)
+      ChooseExpr(_, _, _) then negation(context, line, operand)
       UnaryExpr(_, _) then negation(context, line, operand)
     }
   };
