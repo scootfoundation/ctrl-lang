@@ -232,7 +232,7 @@ pre.walk-output { margin: 0.4rem 0 0; min-height: 3rem; border-left: 4px solid v
 
 /* ---- code is always a dark window, in both themes */
 
-div.language-typescript, div.language-text, div.language-plaintext, .code-editor, .walk-code, pre.walk-output, pre.ctrl-output, .hero-code {
+div.language-typescript, div.language-text, div.language-plaintext, .code-editor, .demo-code, .walk-code, pre.walk-output, pre.ctrl-output, .hero-code {
   --panel: #101116; --page: #101116; --line: #2e313b; --text: #e4e3de; --faint: #989ca8; --accent: #a59cff;
   --good: #6fd3a2; --keyword: #d2a2ff; --string: #8fd9ae; --number: #f0ab6b; --type: #7cccea; --comment: #878c99;
   color: var(--text);
@@ -245,6 +245,13 @@ div.language-typescript[data-file] { margin: 1rem 0; }
 div.language-typescript[data-file] pre { margin: 0; border: 0; }
 [data-file]::before { content: "● ● ●   " attr(data-file); display: block; position: sticky; left: 0; white-space: pre;
   padding: 0.35rem 1rem; font: 0.75rem var(--mono); color: var(--faint); border-bottom: 1px solid var(--line); }
+
+/* ---- a program running beside its source */
+
+.demo { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(19rem, 100%), 1fr)); gap: 0.75rem; margin: 1rem 0 2rem; }
+.demo-code { height: 29rem; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+.demo-code pre { margin: 0; border: 0; overflow: visible; width: max-content; font-size: 12.5px; }
+.demo iframe { width: 100%; height: 29rem; border: 1px solid #2e313b; border-radius: 10px; background: #101116; }
 
 /* ---- headings read like the language */
 

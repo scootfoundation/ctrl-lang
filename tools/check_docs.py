@@ -85,6 +85,12 @@ def main():
                 modules = {}
         if modules:
             problems.append(f"{page.name}: modules with no main after them")
+    # the programs in examples/, some of which the site publishes
+    for folder in sorted((ROOT / "examples").iterdir()):
+        with tempfile.TemporaryDirectory() as out:
+            built = subprocess.run([ROOT / "ctrl", folder, pathlib.Path(out, "program")], capture_output=True, text=True)
+        if built.returncode:
+            problems.append(f"examples/{folder.name}: {built.stdout}{built.stderr}")
     print("\n".join(problems + [f"{count} examples, {len(problems)} problems"]))
     return 1 if problems else 0
 
