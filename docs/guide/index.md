@@ -188,7 +188,7 @@ double = (n) => {
 ```
 
 ### Handlers {#effect-handlers}
-An effect declares operations without saying what they do. The nearest `try` that handles the effect decides, and it must cover every operation. `resume` returns a value to where the operation was called. It can only be called once. A test can handle an effect with its own answers, and so produce any failure it needs.
+An effect declares operations without saying what they do. The nearest `try` that handles the effect decides, and it must cover every operation. `resume` returns a value to where the operation was called. A test can handle an effect with its own answers, and so produce any failure it needs.
 
 <figure class="drawing" data-drawing="run"></figure>
 
@@ -354,7 +354,7 @@ main = () => {};
 ```
 
 ## 5. Tasks {#tasks}
-`spawn` runs a call on another core and `await` collects the result. A task’s effects are performed where it is awaited, so their order does not depend on timing. [Tasks](concurrency.html)
+`spawn` runs a call on another core and `await` collects the result. A task’s effects are performed where it is awaited, so their order does not depend on timing. Values never change, so tasks cannot interfere through shared data, and `parallelMap` shares a whole list out among the cores. [Tasks](concurrency.html)
 
 <figure class="drawing" data-drawing="tasks"></figure>
 
@@ -415,42 +415,73 @@ a done
 2 lines
 ```
 
-## 6. Sharing out a list {#sharing-out-a-list}
-`parallelMap` applies a function to each item of a list using every core, and keeps the order. `race` returns whichever task finishes first. That depends on timing, so it is an effect.
+## 6. Mutability and ownership {#ownership}
+Values never change: changing a list or a record makes a new one. `mutable` lets a name be given a new value, and only the function that declares it can do that. The compiler counts references and frees memory, so no code does. [Basics](basics.html#values-and-names)
 
-<!-- note: «parallelMap([» Like map, spread across cores. -->
+<!-- note: «demo()» demo is pure, although it assigns a name. -->
 
 ```typescript
 shell module main exports main;
 
 import Process from shell module standard/system;
-import steps from pure module collatz;
-import parallelMap from pure module standard/task;
-import sum from pure module standard/list;
-import toString from pure module standard/number;
+import demo from pure module shelf;
 
 main: () => void uses Process
-main = () => Process.print(toString(sum(parallelMap([6, 7, 27, 97], steps))) + "\n");
+main = () => Process.print(demo() + "\n");
 ```
 
+<!-- note: «mutable count» This name can be assigned again. -->
+<!-- note: «() => count» A function takes a copy of the value as it is here. -->
+<!-- note: «added(few)» Passing a list only lends it, so few is unchanged. -->
 
 ```typescript
-pure module collatz exports steps;
+pure module shelf exports demo;
 
-steps: (integer) => integer
-steps = (n) => count(n, 0);
+import length, sum from pure module standard/list;
+import toString from pure module standard/number;
 
-count: (integer, integer) => integer
-count = (n, taken) => {
-  if (n == 1) { return taken; }
-  if (n % 2 == 0) { return count(n / 2, taken + 1); }
-  return count(3 * n + 1, taken + 1);
+demo: () => string
+demo = () => {
+  mutable count = 2;
+  before = () => count;
+  count = count + 1;
+
+  few = [2, 3];
+  more = added(few);
+  return `${before()} then ${count}, ${length(few)} then ${length(more)}`;
 };
+
+added: (List<integer>) => List<integer>
+added = (list) => [1, ...list];
 ```
 
-
 ```text
-253
+2 then 3, 2 then 3
+```
+
+### Used once
+Some values can be used only once. `resume` is one, because running the rest of a function twice would repeat its effects. A value that holds one, such as a list of paused tasks, is also used once. [Running once](effects.html#running-once)
+
+<!-- note: «resume(2)» A second use of the same resume. -->
+
+```typescript
+shell module main exports main;
+
+import toString from pure module standard/number;
+
+effect Ask { query ask: () => integer; }
+
+main: () => void
+main = () => {
+  try {
+    toString(Ask.ask());
+  } handle {
+    on Ask.ask do () => {
+      resume(1);
+      resume(2);   // error: resume is already used
+    };
+  }
+};
 ```
 
 ## 7. A worked example {#a-worked-example}
