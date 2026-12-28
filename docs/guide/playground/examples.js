@@ -17,10 +17,44 @@ function element(tag, properties, ...children) {
 
 const button = (label, onclick) => element('button', { type: 'button', textContent: label, onclick });
 
+// `<!-- vary: Counter.add(«3|1|8») -->` before a block makes that 3 a button
+// which steps through the values. The first is the one in the source.
+const comments = block => {
+  const found = [];
+  for (let node = block.previousSibling; node && (node.nodeType === 8 || !node.textContent.trim()); node = node.previousSibling) {
+    if (node.nodeType === 8) found.unshift(node.data);
+  }
+  return found;
+};
+
+// The source as coloured HTML, with a button for each value that can be changed.
+function colour(block, source) {
+  const knobs = [];
+  for (const comment of comments(block)) {
+    const [, before, choices, after] = comment.match(/^\s*vary: (.*?)«(.*)»(.*?)\s*$/) ?? [];
+    if (choices === undefined) continue;
+    const values = choices.split('|');
+    const at = source.indexOf(before + values[0] + after);
+    if (at >= 0) knobs.push({ at: at + before.length, values });
+  }
+  let html = '', done = 0;
+  for (const { at, values } of knobs.sort((a, b) => a.at - b.at)) {
+    const knob = element('button', { type: 'button', className: 'knob', textContent: values[0] });
+    knob.dataset.values = JSON.stringify(values);
+    // an empty choice has nothing to click, so the style sheet shows what it adds
+    knob.dataset.add = '+ ' + values.find(value => value).trim();
+    knob.setAttribute('aria-label', 'Change ' + (values[0] || knob.dataset.add));
+    html += highlight(source.slice(done, at)) + knob.outerHTML;
+    done = at + values[0].length;
+  }
+  return html + highlight(source.slice(done));
+}
+
 function addControls(modules) {
   const last = modules[modules.length - 1].block;
-  const originals = Object.fromEntries(modules.map(({ name, block }) => [name + '.trl', block.textContent]));
-  const reason = whyNot(originals);
+  // the source on the page, with whatever has been changed by its buttons
+  const shown = () => Object.fromEntries(modules.map(({ name, block }) => [name + '.trl', block.textContent]));
+  const reason = whyNot(shown());
   if (reason) {
     last.after(element('p', { className: 'trellis-note', textContent: reason }));
     return;
@@ -29,22 +63,45 @@ function addControls(modules) {
   let editors;   // one for each module, while editing
   const files = () => editors
     ? Object.fromEntries(modules.map(({ name }, at) => [name + '.trl', editors[at].value]))
-    : originals;
+    : shown();
 
   const output = element('pre', { className: 'trellis-output', hidden: true });
   const status = element('span', { className: 'trellis-status' });
   status.setAttribute('role', 'status');
 
+  // the output the page was written with, which is wrong once a value changes
+  const written = last.nextElementSibling?.matches('div.language-text') ? last.nextElementSibling : null;
+  let again = false;   // a value changed while a program was running
+
   const start = () => {
     output.textContent = '';
     output.hidden = true;
+    output.classList.remove('failed');
     stopButton.hidden = false;
     run(files(), {
       status: text => { status.textContent = text; },
       output: text => { output.hidden = false; output.append(text); },
-      done: text => { status.textContent = text; stopButton.hidden = true; },
+      done: text => {
+        status.textContent = text;
+        stopButton.hidden = true;
+        output.classList.toggle('failed', text === 'Failed');
+        // after the runner has finished telling everyone that it is free
+        if (again) { again = false; queueMicrotask(start); }
+      },
     });
   };
+
+  const knobs = modules.flatMap(({ block }) => [...block.querySelectorAll('.knob')]);
+  for (const knob of knobs) {
+    knob.onclick = () => {
+      const values = JSON.parse(knob.dataset.values);
+      knob.textContent = values[(values.indexOf(knob.textContent) + 1) % values.length];
+      if (written) written.hidden = true;
+      if (stopButton.hidden && runButton.disabled) status.textContent = 'Another example is running.';
+      else if (runButton.disabled) again = true;
+      else start();
+    };
+  }
   const runButton = button('Run', start);
   runButton.className = 'primary';
   runButtons.push(runButton);
@@ -52,8 +109,9 @@ function addControls(modules) {
   stopButton.hidden = true;
 
   const editButton = button('Edit', () => {
+    const sources = shown();
     editors = modules.map(({ name, block }) => {
-      const source = originals[name + '.trl'].replace(/\n$/, '');
+      const source = sources[name + '.trl'].replace(/\n$/, '');
       const made = editor(source, name + '.trl', () => { if (!runButton.disabled) start(); });
       made.element.dataset.file = name + '.trl';
       block.hidden = true;
@@ -65,15 +123,21 @@ function addControls(modules) {
     editors[editors.length - 1].focus({ preventScroll: true });
   });
   const resetButton = button('Reset', () => {
-    for (const made of editors) made.element.remove();
+    for (const made of editors ?? []) made.element.remove();
     editors = undefined;
     for (const { block } of modules) block.hidden = false;
+    for (const knob of knobs) knob.textContent = JSON.parse(knob.dataset.values)[0];
+    if (written) written.hidden = false;
     output.hidden = true;
     status.textContent = '';
     editButton.hidden = false;
     resetButton.hidden = true;
   });
   resetButton.hidden = true;
+  if (knobs.length) {
+    for (const knob of knobs) knob.addEventListener('click', () => { resetButton.hidden = false; });
+    status.textContent = 'Click a boxed value to change it.';
+  }
 
   const bar = element('div', { className: 'trellis-bar' }, runButton, stopButton, editButton, resetButton, status);
   // after the last block, and so after its editor too
@@ -82,7 +146,7 @@ function addControls(modules) {
 
 // the theme's highlighter does not know Trellis
 for (const code of document.querySelectorAll('div.language-typescript code')) {
-  code.innerHTML = highlight(code.textContent);
+  code.innerHTML = colour(code.closest('div.language-typescript'), code.textContent);
   const name = code.textContent.match(/^(?:trusted )?(?:pure|state|shell) module (\w+)/)?.[1];
   if (name) code.closest('div.language-typescript').dataset.file = `${name}.trl`;
 }

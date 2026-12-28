@@ -198,6 +198,8 @@ a line of width 9
 
 `Integer<low, high>` is a whole number within bounds. The compiler works out what `+`, `-` and `*` on such numbers can give, and accepts a result that always fits. A `where` type is an existing type plus a check it has passed. Either way, `is` runs the check, and inside `if (name is T)` the name has that type.
 
+<!-- vary: total(«20|7|21», 5) -->
+<!-- vary: describe("«abc123|cd34»") -->
 ```typescript
 shell module main exports { main };
 
@@ -240,6 +242,7 @@ ab12! too long
 
 A checked value works wherever its base type does, and arithmetic or joining gives the base type again. A constant out of bounds does not compile:
 
+<!-- vary: start = «101|100»; -->
 ```typescript
 shell module main exports { main };
 
