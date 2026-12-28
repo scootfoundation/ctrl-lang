@@ -17,9 +17,7 @@ A `try` must be the last thing in a function body, and it must have a clause for
 
 `resume(value)` gives the operation its answer. A clause can change a `mutable` around the `try`, which is how state is kept.
 
-Below, `counted` answers `work` three times. It has no clause for `Fail`, so that goes further down, to `main`. Change a boxed value in the code and the drawing follows.
-
-<figure class="drawing" data-drawing="run"></figure>
+Below, `counted` answers `work` three times. It has no clause for `Fail`, so that goes further down, to `main`. Change a boxed value to see what happens.
 
 <!-- vary: Counter.add(«3|1|8»); -->
 <!-- vary: Counter.add(«4|1|6»); -->
@@ -167,9 +165,7 @@ A `pause` clause that drops `resume` without calling it ends the paused code, an
 
 ## Running once
 
-Calling `resume` uses up the paused code, so its type is `once`: a function that may be called at most one time. The compiler rejects a second use, as a blossom sets only one fruit.
-
-<figure class="drawing" data-drawing="once"></figure>
+Calling `resume` uses up the paused code, so its type is `once`: a function that may be called at most one time. The compiler rejects a second use.
 
 <!-- vary: «resume(2);|// resume(2);»   // error: -->
 ```typescript

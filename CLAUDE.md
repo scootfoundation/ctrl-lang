@@ -1,6 +1,7 @@
 # Working on Trellis
 
 - `docs/guide/` is the public site, published by `.github/workflows/pages.yml`. It describes the language as it works today. Any change to what the compiler accepts or does must update it in the same pull request, including `limits.md`.
+- `docs/guide/tour.md` is the guided tour, where the drawings and the showing off go. The other pages are reference: plain, and complete.
 - `python3 tools/check_docs.py` compiles and runs every example on the site. Run it with `tools/run_tests.py`, `tools/check_grammar.py` and `tools/check_tests.py`.
 - `<!-- vary: add(«3|1|8») -->` before an example makes that value a button on the site; the first choice is the one in the source.
 - The site looks engraved: ink on pale paper, pear yellow for what is live, red only for what does not compile. `assets/engraving.js` draws the plants and says what each part means; keep to that in new drawings.
