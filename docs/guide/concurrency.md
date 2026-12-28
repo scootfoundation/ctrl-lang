@@ -81,6 +81,10 @@ A `spawn` whose task nothing keeps, written as a statement of its own, does not 
 
 A task can perform effects. When the handler is outside the task, **whoever awaits the task performs the operation for it**, at the `await`. So a handler runs on one thread, one operation at a time, and can change a `mutable` as usual.
 
+<figure class="drawing" data-drawing="tasks"></figure>
+
+<!-- vary: return «await(b) + await(a)|await(a) + await(b)»; -->
+
 ```typescript
 shell module main exports { main };
 
@@ -100,8 +104,7 @@ both: () => integer uses Log
 both = () => {
   a = spawn work("a");
   b = spawn work("b");
-  second = await(b);
-  return await(a) + second;
+  return await(b) + await(a);
 };
 
 main: () => void uses Process
@@ -127,7 +130,7 @@ a done
 2 lines
 ```
 
-`b` is awaited first, so its line comes first. Printing is an effect too, so what a task prints appears when it is awaited.
+`b` is awaited first, so its line comes first. Click the boxed code to swap them. Printing is an effect too, so what a task prints appears when it is awaited.
 
 A task that performs something waits for the answer. Tasks that only compute run at the same time, and tasks that perform often mostly take turns.
 

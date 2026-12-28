@@ -196,7 +196,36 @@ a line of width 9
 
 ## Checked types
 
-`Integer<low, high>` is a whole number within bounds. The compiler works out what `+`, `-` and `*` on such numbers can give, and accepts a result that always fits. A `where` type is an existing type plus a check it has passed. Either way, `is` runs the check, and inside `if (name is T)` the name has that type.
+`Integer<low, high>` is a whole number within bounds. The compiler works out what `+`, `-` and `*` on such numbers can give, and accepts a result that always fits.
+
+Here the largest total is the largest price times the largest quantity. Raise a bound until it passes 100, the top of `Money`, and `total` no longer compiles.
+
+<figure class="drawing" data-drawing="checked"></figure>
+
+<!-- vary: type Price: Integer<0, «20|30|10»>; -->
+<!-- vary: type Quantity: Integer<0, «5|3»>; -->
+```typescript
+shell module main exports { main };
+
+import { Process } from shell module standard/system;
+import { toString } from pure module standard/number;
+
+type Price: Integer<0, 20>;
+type Quantity: Integer<0, 5>;
+type Money: Integer<0, 100>;
+
+total: (Price, Quantity) => Money
+total = (price, quantity) => price * quantity;
+
+main: () => void uses Process
+main = () => Process.print(toString(total(9, 3)) + "\n");
+```
+
+```text
+27
+```
+
+A `where` type is an existing type plus a check it has passed. For both kinds, `is` runs the check, and inside `if (name is T)` the name has that type.
 
 <!-- vary: total(«20|7|21», 5) -->
 <!-- vary: describe("«abc123|cd34»") -->

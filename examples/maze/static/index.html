@@ -4,19 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Trellis maze</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair:ital@0;1&display=swap">
 <style>
-  :root { color-scheme: dark; --page: #181b21; --muted: #232830; --line: #282d36; --text: #e8eaee; --wall: #4a5261; }
-  body { font: 15px/1.4 system-ui, sans-serif; margin: 0; padding: 1rem; text-align: center; color: var(--text); background: var(--page); }
-  .grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; max-width: 17rem; margin: 0 auto; }
-  .grid div { aspect-ratio: 1; display: grid; place-items: center; border-radius: 6px; font-size: 1.3rem; }
-  .floor, .player, .star { background: var(--muted); }
-  .wall { background: var(--wall); }
-  p { min-height: 1.4em; margin: 0.75rem 0; }
+  :root { color-scheme: light; --paper: #f1f4ee; --ink: #18261d; --hair: #b4c0b5; --pear: #ecd976; }
+  body { font: 17px/1.4 Playfair, Georgia, serif; margin: 0; padding: 1rem; text-align: center; color: var(--ink); background: var(--paper); }
+  .grid { display: grid; grid-template-columns: repeat(6, 1fr); max-width: 17rem; margin: 0 auto; border: 1px solid var(--ink); }
+  .grid div { aspect-ratio: 1; display: grid; place-items: center; font-size: 1.3rem; }
+  /* walls are hatched, as an engraver would shade them */
+  .wall { background: repeating-linear-gradient(135deg, var(--ink) 0 1.6px, transparent 1.6px 4px); }
+  .star { background: var(--pear); }
+  p { min-height: 1.4em; margin: 0.75rem 0; font-style: italic; }
   .keys { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.4rem; }
-  button { font: inherit; min-width: 2.75rem; padding: 0.35rem 0.7rem; color: inherit; background: var(--page);
-    border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
-  button:hover { background: var(--muted); }
-  #problem { color: #dc2626; white-space: pre-wrap; }
+  button { font: inherit; min-width: 2.75rem; padding: 0.3rem 0.7rem; color: inherit; background: none;
+    border: 1px solid var(--ink); cursor: pointer; }
+  button:hover { background: #efe3a0; }
+  #problem { color: #b92a19; white-space: pre-wrap; }
 </style>
 </head>
 <body>

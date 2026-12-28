@@ -3,6 +3,8 @@
 - `docs/guide/` is the public site, published by `.github/workflows/pages.yml`. It describes the language as it works today. Any change to what the compiler accepts or does must update it in the same pull request, including `limits.md`.
 - `python3 tools/check_docs.py` compiles and runs every example on the site. Run it with `tools/run_tests.py`, `tools/check_grammar.py` and `tools/check_tests.py`.
 - `<!-- vary: add(«3|1|8») -->` before an example makes that value a button on the site; the first choice is the one in the source.
+- The site looks engraved: ink on pale paper, pear yellow for what is live, red only for what does not compile. `assets/engraving.js` draws the plants and says what each part means; keep to that in new drawings.
+- `<figure class="drawing" data-drawing="run"></figure>` puts a drawing from `assets/drawings.js` on a page. It reads its values from the next example in that section and follows its buttons, so change them together.
 - `docs/guide/playground/highlight.js` colours the code on the site; its keywords are those of `docs/grammar.md`.
 - `docs/guide/playground.html` runs Trellis in the browser. `tools/playground/build.mjs` builds what it loads and runs the site's examples that way; The examples on the other pages run through the same worker (`playground/examples.js`), except those `playground/runnable.js` rules out. `playground/wasmify.js` depends on the form of the IR the compiler writes.
 - `./trellis --web` builds a program for a web page: `library/standard/browser.trl`, the `Page` section of the runtime and `web/loader.js` have to agree. No test runs them in a browser, so try `examples/counter` in one after changing them.

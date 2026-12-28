@@ -72,6 +72,8 @@ function addControls(modules) {
   // the output the page was written with, which is wrong once a value changes
   const written = last.nextElementSibling?.matches('div.language-text') ? last.nextElementSibling : null;
   let again = false;   // a value changed while a program was running
+  // tells a drawing of this example that its source is different
+  const changed = () => { for (const { block } of modules) block.dispatchEvent(new CustomEvent('trellis:change')); };
 
   const start = () => {
     output.textContent = '';
@@ -96,6 +98,7 @@ function addControls(modules) {
     knob.onclick = () => {
       const values = JSON.parse(knob.dataset.values);
       knob.textContent = values[(values.indexOf(knob.textContent) + 1) % values.length];
+      changed();
       if (written) written.hidden = true;
       if (stopButton.hidden && runButton.disabled) status.textContent = 'Another example is running.';
       else if (runButton.disabled) again = true;
@@ -127,6 +130,7 @@ function addControls(modules) {
     editors = undefined;
     for (const { block } of modules) block.hidden = false;
     for (const knob of knobs) knob.textContent = JSON.parse(knob.dataset.values)[0];
+    changed();
     if (written) written.hidden = false;
     output.hidden = true;
     status.textContent = '';
