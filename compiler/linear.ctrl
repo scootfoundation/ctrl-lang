@@ -246,7 +246,7 @@ expr = (walk, value) => match value {
       exprs(walk, args, 0);
     }
     TBuiltin(_, args, _) then { exprs(walk, args, 0); }
-    TPerform(_, _, _, args) then { exprs(walk, args, 0); }
+    TPerform(_, _, _, args, _) then { exprs(walk, args, 0); }
     TConstruct(_, args) then { exprs(walk, args, 0); }
     TField(record, _) then { expr(walk, record); }
     TIndex(items, index) then {
@@ -439,7 +439,7 @@ handlers: (Walk, List<TClause>, integer) => void uses {Types, Abort, Flow}
 handlers = (walk, clauses, at) => {
   if (at >= length(clauses)) { return; }
   match clauses[at] {
-    TClause(_, _, _, kind, _, params, body) then { handler(walk, kind, params, body); }
+    TClause(_, _, _, kind, _, params, body, _, _) then { handler(walk, kind, params, body); }
   };
   handlers(walk, clauses, at + 1);
 };

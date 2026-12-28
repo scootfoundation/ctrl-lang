@@ -1,0 +1,9 @@
+shell module main exports { main };
+
+effect Cell<S> { query get: () => S; }
+
+main: () => void
+main = () => {};
+
+read: () => integer uses Cell   // error: Cell takes 1 type
+read = () => 1;

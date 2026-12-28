@@ -11,6 +11,9 @@ shell module types exports {
   onlyPassed,
   onlyHeld,
   onlyMeta,
+  passedWith,
+  argsOf,
+  argsFor,
   freshVar,
   anyVar,
   prune,
@@ -44,7 +47,7 @@ shell module types exports {
 
 // Types, effect sets and unification.
 
-import { Type, Argument, Effects, Field, VarState } from module shapes;
+import { Type, Argument, Effects, EffectArgs, Field, VarState } from module shapes;
 import { union, without, shortName, sortedNames, within, both } from module util;
 
 // the store of type variables and effect unknowns
@@ -123,16 +126,37 @@ listOf: (Type) => Type
 listOf = (item) => TCon("List", [ArgumentType(item)]);
 
 noEffects: Effects
-noEffects = Effects([], [], []);
+noEffects = Effects([], [], [], []);
 
 onlyPassed: (List<string>) => Effects
-onlyPassed = (names) => Effects(names, [], []);
+onlyPassed = (names) => Effects(names, [], [], []);
 
 onlyHeld: (List<string>) => Effects
-onlyHeld = (names) => Effects([], names, []);
+onlyHeld = (names) => Effects([], names, [], []);
 
 onlyMeta: (integer) => Effects
-onlyMeta = (meta) => Effects([], [], [meta]);
+onlyMeta = (meta) => Effects([], [], [meta], []);
+
+// one effect whose handler is passed, with the types given to it
+passedWith: (string, List<Type>) => Effects
+passedWith = (id, args) => Effects([id], [], [], [EffectArgs(id, args)]);
+
+argsOf: (Effects) => List<EffectArgs>
+argsOf = (effects) => match effects {
+  Effects(_, _, _, args) then args
+};
+
+argsFor: (List<EffectArgs>, string) => Option<List<Type>>
+argsFor = (given, wanted) => match given {
+  [] then None
+  [EffectArgs(id, args), ...rest] then argsUnless(id == wanted, args, rest, wanted)
+};
+
+argsUnless: (boolean, List<Type>, List<EffectArgs>, string) => Option<List<Type>>
+argsUnless = (found, args, rest, wanted) => {
+  if (found) { return Some(args); }
+  return argsFor(rest, wanted);
+};
 
 numericNames: List<string>
 numericNames = ["integer", "number"];
@@ -306,7 +330,7 @@ isNever = (kind) => isNamed(kind, "never");
 
 allEffects: (Effects) => List<string> uses Types
 allEffects = (effects) => match effects {
-  Effects(passed, held, metas) then
+  Effects(passed, held, metas, _) then
     fold(metas, union(passed, held), (found, id) => union(found, Types.meta(id)))
 };
 
@@ -315,8 +339,15 @@ occurs = (id, kind) => match prune(kind) {
   TVar(other)   then other == id
   TCon(_, args) then occursInArguments(id, args)
   TRigid(_)     then false
-  TFun(params, result, _) then occursInAny(id, params) || occurs(id, result)
+  TFun(params, result, effects) then
+    occursInAny(id, params) || occurs(id, result) || occursInEffects(id, argsOf(effects))
   TRecord(fields) then occursInFields(id, fields)
+};
+
+occursInEffects: (integer, List<EffectArgs>) => boolean uses Types
+occursInEffects = (id, given) => match given {
+  [] then false
+  [EffectArgs(_, args), ...rest] then occursInAny(id, args) || occursInEffects(id, rest)
 };
 
 occursInAny: (integer, List<Type>) => boolean uses Types
@@ -346,7 +377,21 @@ occursInFields = (id, fields) => match fields {
 // make the effects in `source` part of `target`; false if it cannot take them
 absorb: (Effects, Effects) => boolean uses Types
 absorb = (source, target) => match target {
-  Effects(passed, held, metas) then absorbInto(without(without(allEffects(source), passed), held), metas)
+  Effects(passed, held, metas, args) then
+    sameArgs(argsOf(source), args) && absorbInto(without(without(allEffects(source), passed), held), metas)
+};
+
+// an effect named in both has to be given the same types
+sameArgs: (List<EffectArgs>, List<EffectArgs>) => boolean uses Types
+sameArgs = (first, second) => match first {
+  [] then true
+  [EffectArgs(id, args), ...rest] then sameAsGiven(args, argsFor(second, id)) && sameArgs(rest, second)
+};
+
+sameAsGiven: (List<Type>, Option<List<Type>>) => boolean uses Types
+sameAsGiven = (args, other) => match other {
+  Some(found) then unifyAll(args, found)
+  None then true
 };
 
 absorbInto: (List<string>, List<integer>) => boolean uses Types
@@ -488,8 +533,8 @@ unifyFun = (a, params, result, effects) => match a {
 
 samePassed: (Effects, Effects) => boolean
 samePassed = (a, b) => match a {
-  Effects(first, _, _) then match b {
-    Effects(second, _, _) then join(first, ",") == join(second, ",")
+  Effects(first, _, _, _) then match b {
+    Effects(second, _, _, _) then join(first, ",") == join(second, ",")
   }
 };
 
@@ -514,7 +559,7 @@ substitute = (kind, types, effects) => {
     TFun(params, result, used) then TFun(
       map(params, (param) => substitute(param, types, effects)),
       substitute(result, types, effects),
-      substituteEffects(used, effects))
+      substituteEffects(used, types, effects))
   };
 };
 
@@ -527,7 +572,7 @@ replaced = (kind, other) => match other {
 substituteArgument: (Argument, Map<string, Type>, Map<string, Effects>) => Argument uses Types
 substituteArgument = (arg, types, effects) => match arg {
   ArgumentType(kind)    then ArgumentType(substitute(kind, types, effects))
-  ArgumentEffects(given) then ArgumentEffects(substituteEffects(given, effects))
+  ArgumentEffects(given) then ArgumentEffects(substituteEffects(given, types, effects))
 };
 
 substituteField: (Field, Map<string, Type>, Map<string, Effects>) => Field uses Types
@@ -535,9 +580,15 @@ substituteField = (field, types, effects) => match field {
   Field(name, kind) then Field(name, substitute(kind, types, effects))
 };
 
-substituteEffects: (Effects, Map<string, Effects>) => Effects
-substituteEffects = (given, effects) => match given {
-  Effects(passed, held, metas) then substituteHeld(held, effects, Effects(passed, [], metas))
+substituteEffects: (Effects, Map<string, Type>, Map<string, Effects>) => Effects uses Types
+substituteEffects = (given, types, effects) => match given {
+  Effects(passed, held, metas, args) then
+    substituteHeld(held, effects, Effects(passed, [], metas, map(args, (one) => substituteGiven(one, types, effects))))
+};
+
+substituteGiven: (EffectArgs, Map<string, Type>, Map<string, Effects>) => EffectArgs uses Types
+substituteGiven = (one, types, effects) => match one {
+  EffectArgs(id, args) then EffectArgs(id, map(args, (arg) => substitute(arg, types, effects)))
 };
 
 substituteHeld: (List<string>, Map<string, Effects>, Effects) => Effects
@@ -548,12 +599,12 @@ substituteHeld = (items, effects, done) => match items {
 
 addEffect: (Effects, string, Option<Effects>) => Effects
 addEffect = (done, item, meaning) => match done {
-  Effects(passed, held, metas) then match meaning {
+  Effects(passed, held, metas, args) then match meaning {
     Some(given) then match given {
-      Effects(theirPassed, theirHeld, theirMetas) then
-        Effects(passed, union(held, union(theirHeld, theirPassed)), [...metas, ...theirMetas])
+      Effects(theirPassed, theirHeld, theirMetas, _) then
+        Effects(passed, union(held, union(theirHeld, theirPassed)), [...metas, ...theirMetas], args)
     }
-    None then Effects(passed, union(held, [item]), metas)
+    None then Effects(passed, union(held, [item]), metas, args)
   }
 };
 
@@ -568,7 +619,7 @@ show = (kind) => {
     TCon(name, args) then showNamed(name, args)
     TRecord(fields) then "{ " + join(map(fields, showField), ", ") + " }"
     TFun(params, result, effects) then
-      "(" + join(map(params, show), ", ") + ") => " + show(result) + showUses(allEffects(effects))
+      "(" + join(map(params, show), ", ") + ") => " + show(result) + showUses(allEffects(effects), argsOf(effects))
   };
 };
 
@@ -609,8 +660,15 @@ showField = (field) => match field {
   Field(name, kind) then name + ": " + show(kind)
 };
 
-showUses: (List<string>) => string
-showUses = (effects) => {
+showUses: (List<string>, List<EffectArgs>) => string uses Types
+showUses = (effects, given) => {
   if (length(effects) == 0) { return ""; }
-  return " uses {" + join(sortedNames(map(effects, shortName)), ", ") + "}";
+  written = map(effects, (id) => shortName(id) + showGiven(argsFor(given, id)));
+  return " uses {" + join(sortedNames(written), ", ") + "}";
+};
+
+showGiven: (Option<List<Type>>) => string uses Types
+showGiven = (args) => match args {
+  Some(found) then showArguments(found)
+  None then ""
 };

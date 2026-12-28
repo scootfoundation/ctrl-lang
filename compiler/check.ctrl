@@ -3,9 +3,9 @@ shell module check exports { checkProgram, Pair, Program, Definition, FunctionDe
 // Type, effect and exhaustiveness checking.
 
 import { sortedNames, union, without, shortName, plural, number } from module util;
-import { Type, Effects, Field, Argument } from module shapes;
+import { Type, Effects, EffectArgs, Field, Argument } from module shapes;
 import {
-  Types, integerType, numberType, booleanType, stringType, voidType, neverType, listOf, noEffects, onlyPassed, onlyHeld, onlyMeta, freshVar, anyVar, prune, typeName, isNever, isNamed, allEffects, absorb, unify, substitute, onceOf, restItem, isChecked, isRange, bounds, checkOf, widen, isOnce, isArrow, unonce, show, numericNames, addableNames, comparableNames, keyNames
+  Types, integerType, numberType, booleanType, stringType, voidType, neverType, listOf, noEffects, onlyPassed, onlyHeld, onlyMeta, argsOf, argsFor, freshVar, anyVar, prune, typeName, isNever, isNamed, allEffects, absorb, unify, substitute, onceOf, restItem, isChecked, isRange, bounds, checkOf, widen, isOnce, isArrow, unonce, show, numericNames, addableNames, comparableNames, keyNames
 } from module types;
 import {
   Name, Expr, Node, IntLit, NumLit, StrLit, BoolLit, VarRef, ResumeRef, SpreadArg, IsExpr, DecodeExpr, Construct, Perform,
@@ -45,7 +45,7 @@ type Resumption = NoResume | FinalResume | Resumption(Type, Type, List<string>);
 // what is true at one point in a declaration
 type Context: {
   world: World, path: string, home: string, name: string, locals: Map<string, Local>,
-  frames: List<Frame>, result: Type, resumption: Resumption, depth: integer
+  frames: List<Frame>, given: Map<string, List<Type>>, result: Type, resumption: Resumption, depth: integer
 };
 
 type Literal: { line: integer, digits: string, found: Type };
@@ -246,7 +246,7 @@ declaredType = (info) => match info.annotation {
 
 checkHandled: (World, Scope, ValueInfo, Effects) => void uses {Abort}
 checkHandled = (world, scope, info, effects) => match effects {
-  Effects(passed, _, _) then {
+  Effects(passed, _, _, _) then {
     left = filter(passed, (id) => !isExternal(world, id));
     if (length(left) > 0) {
       Abort.abort(scope.path, info.line, "nothing handles " + shortName(left[0]));
@@ -267,7 +267,7 @@ checkValue = (world, id) => {
     start = Types.variables();
     firstLiteral = length(Store.literals());
     context = { world: world, path: scope.path, home: info.home, name: info.name,
-      locals: emptyMap(), frames: [], result: voidType, resumption: NoResume, depth: 0 };
+      locals: emptyMap(), frames: [], given: emptyMap(), result: voidType, resumption: NoResume, depth: 0 };
     definition = defineValue(context, info);
     finish(context, start, firstLiteral);
     Store.define(id, definition);
@@ -309,7 +309,8 @@ defineBody = (context, info, value, params, result, effects) => match value {
       if (length(names) != length(params)) {
         Abort.abort(context.path, line, "the type line has " + number(length(params)) + " parameters");
       }
-      inside = { ...context, frames: [Fixed(allEffects(effects))], result: result };
+      inside = { ...context, frames: [Fixed(allEffects(effects))], given: withGiven(context.given, argsOf(effects)),
+        result: result };
       written = restBound(context, line, names, params, 0);
       bound = bindAll(inside, line, written.names, written.params, 0);
       body = functionBody(bound, code, result);
@@ -339,7 +340,49 @@ defineBody = (context, info, value, params, result, effects) => match value {
 
 passedOf: (Effects) => List<string>
 passedOf = (effects) => match effects {
-  Effects(passed, _, _) then passed
+  Effects(passed, _, _, _) then passed
+};
+
+// ---- the types given to effects that take parameters
+
+// what is given where `args` come into reach
+withGiven: (Map<string, List<Type>>, List<EffectArgs>) => Map<string, List<Type>>
+withGiven = (given, args) => match args {
+  [] then given
+  [EffectArgs(id, types), ...rest] then withGiven(set(given, id, types), rest)
+};
+
+// the types the handler in reach was given
+givenTo: (Context, integer, string) => List<Type> uses {Types, Abort}
+givenTo = (context, line, id) => match get(context.given, id) {
+  Some(types) then types
+  None then unknownGiven(context, line, effectInfo(context.world, id))
+};
+
+unknownGiven: (Context, integer, EffectInfo) => List<Type> uses Abort
+unknownGiven = (context, line, declared) => {
+  if (length(declared.params) == 0) { return []; }
+  return Abort.abort(context.path, line, "nothing here says which types " + declared.name + " has");
+};
+
+// a handler passed on has to be of the types wanted of it
+sameGiven: (Context, integer, List<EffectArgs>, List<string>) => void uses {Types, Abort}
+sameGiven = (context, line, wanted, passed) => match wanted {
+  [] then {}
+  [EffectArgs(id, types), ...rest] then {
+    if (contains(passed, id)) { sameTypes(context, line, shortName(id), types, givenTo(context, line, id), 0); }
+    sameGiven(context, line, rest, passed);
+  }
+};
+
+sameTypes: (Context, integer, string, List<Type>, List<Type>, integer) => void uses {Types, Abort}
+sameTypes = (context, line, name, wanted, found, at) => {
+  if (at >= length(wanted)) { return; }
+  if (!unify(wanted[at], found[at])) {
+    Abort.abort(context.path, line, name + "<" + show(wanted[at]) + "> is wanted, but here it is "
+      + name + "<" + show(found[at]) + ">");
+  }
+  sameTypes(context, line, name, wanted, found, at + 1);
 };
 
 bindAll: (Context, integer, List<string>, List<Type>, integer) => Context uses {Abort}
@@ -620,7 +663,7 @@ testedType = (tree) => match tree {
     TBuiltin(_, _, _) then None
     TDirect(_, _, _, _, _) then None
     TClosureCall(_, _, _, _) then None
-    TPerform(_, _, _, _) then None
+    TPerform(_, _, _, _, _) then None
     TField(_, _) then None
     TIndex(_, _) then None
     TRecordValue(_, _, _) then None
@@ -860,14 +903,30 @@ tryStatement = (context, line, tried, clauses, handleLine) => {
   checkCovered(context, handleLine, infos, handled);
   ids = sortedNames(handled);
   frame = Store.openFrame();
-  inside = { ...context, frames: [...context.frames, Open(frame), Fixed(ids)] };
+  chosen = chosenTypes(context, ids, 0, emptyMap());
+  inside = { ...context, frames: [...context.frames, Open(frame), Fixed(ids)],
+    given: fold(keys(chosen), context.given, (given, id) => set(given, id, typesIn(chosen, id))) };
   attempted = block(inside, tried);
   checkTried(context, tried, attempted.done);
   used = Store.performed(frame);
   captured(context, used, keys(used), []);
-  trees = map(infos, (info) => checkClause(context, info, context.result, keys(used)));
-  if (anyKeepsResume(trees)) { checkNoNewExits(context, infos, keys(used), trees); }
+  trees = map(infos, (info) => checkClause(context, info, typesIn(chosen, info.declared.id), context.result, keys(used)));
+  if (anyKeepsResume(trees)) { checkNoNewExits(context, infos, chosen, keys(used), trees); }
   return { context: context, done: true, tree: TTry(line, attempted.tree, trees, ids) };
+};
+
+// each effect this `try` handles gets types of its own, found from their use
+chosenTypes: (Context, List<string>, integer, Map<string, List<Type>>) => Map<string, List<Type>> uses {Types, Abort}
+chosenTypes = (context, ids, at, done) => {
+  if (at >= length(ids)) { return done; }
+  types = map(effectInfo(context.world, ids[at]).params, (name) => anyVar());
+  return chosenTypes(context, ids, at + 1, set(done, ids[at], types));
+};
+
+typesIn: (Map<string, List<Type>>, string) => List<Type>
+typesIn = (table, id) => match get(table, id) {
+  Some(found) then found
+  None then []
 };
 
 checkTried: (Context, Block, boolean) => void uses {Types, Abort}
@@ -938,10 +997,10 @@ covered = (context, handleLine, infos, owner, operation) => {
   return true;
 };
 
-checkClause: (Context, ClauseInfo, Type, List<string>) => TClause uses {Types, Abort, Store}
-checkClause = (context, info, result, used) => match info.value {
+checkClause: (Context, ClauseInfo, List<Type>, Type, List<string>) => TClause uses {Types, Abort, Store}
+checkClause = (context, info, chosen, result, used) => match info.value {
   Expr(line, node) then match node {
-    LambdaExpr(names, code) then clauseBody(context, info, result, used, line, names, code)
+    LambdaExpr(names, code) then clauseBody(context, info, chosen, result, used, line, names, code)
     IntLit(_) then Abort.abort(context.path, line, "not a clause")
     NumLit(_) then Abort.abort(context.path, line, "not a clause")
     StrLit(_) then Abort.abort(context.path, line, "not a clause")
@@ -964,24 +1023,41 @@ checkClause = (context, info, result, used) => match info.value {
   }
 };
 
-clauseBody: (Context, ClauseInfo, Type, List<string>, integer, List<string>, Body) => TClause uses {Types, Abort, Store}
-clauseBody = (context, info, result, used, line, names, code) => {
+// the types of an operation, with its effect's parameters filled in
+typedParams: (EffectInfo, List<Type>, Map<string, Type>, Type) => Type uses Types
+typedParams = (declared, chosen, own, written) =>
+  substitute(written, paired(declared.params, chosen, 0, own), emptyMap());
+
+paired: (List<string>, List<Type>, integer, Map<string, Type>) => Map<string, Type>
+paired = (names, types, at, done) => {
+  if (at >= length(names)) { return done; }
+  return paired(names, types, at + 1, set(done, names[at], types[at]));
+};
+
+clauseBody: (Context, ClauseInfo, List<Type>, Type, List<string>, integer, List<string>, Body) => TClause uses {Types, Abort, Store}
+clauseBody = (context, info, chosen, result, used, line, names, code) => {
   operation = info.operation;
   if (length(names) != length(operation.params)) {
     Abort.abort(context.path, info.line, info.effectName + "." + info.opName + " takes "
       + number(length(operation.params)) + " arguments");
   }
-  inside = { ...context, resumption: resumptionFor(operation.kind, operation.result, result, used) };
-  bound = bindAll(inside, line, names, operation.params, 0);
+  takes = map(operation.params, (one) => typedParams(info.declared, chosen, emptyMap(), one));
+  answer = typedParams(info.declared, chosen, emptyMap(), operation.result);
+  inside = { ...context, resumption: resumptionFor(operation.kind, answer, result, used) };
+  bound = bindAll(inside, line, names, takes, 0);
   body = functionBody(bound, code, result);
   isDirect = operation.kind != "final" && endsByResuming(bound, info.line, body);
+  if (length(operation.typeParams) > 0 && operation.kind != "final" && !isDirect) {
+    Abort.abort(context.path, info.line,
+      "a clause for an operation with type parameters has to end by resuming");
+  }
   if (!isDirect && (operation.kind == "query" || operation.kind == "mutation")) {
     if (!alwaysAnswers(body)) {
       Abort.abort(context.path, info.line,
         "a query or mutation clause must call or store resume on every path");
     }
   }
-  return TClause(info.line, info.declared.id, operation.index, operation.kind, isDirect, names, body);
+  return TClause(info.line, info.declared.id, operation.index, operation.kind, isDirect, names, body, takes, answer);
 };
 
 resumptionFor: (string, Type, Type, List<string>) => Resumption
@@ -1004,7 +1080,7 @@ endsByResuming = (context, clauseLine, code) => {
 
 keepsResume: (TClause) => boolean
 keepsResume = (clause) => match clause {
-  TClause(_, _, _, kind, isDirect, _, _) then kind != "final" && !isDirect
+  TClause(_, _, _, kind, isDirect, _, _, _, _) then kind != "final" && !isDirect
 };
 
 anyKeepsResume: (List<TClause>) => boolean
@@ -1015,11 +1091,11 @@ anyKeepsResume = (clauses) => match clauses {
 
 // carrying on may run a clause again; a `final` operation in one would leave
 // through `resume`, which only says what the block uses
-checkNoNewExits: (Context, List<ClauseInfo>, List<string>, List<TClause>) => void uses {Types, Abort, Store}
-checkNoNewExits = (context, infos, used, trees) => {
+checkNoNewExits: (Context, List<ClauseInfo>, Map<string, List<Type>>, List<string>, List<TClause>) => void uses {Types, Abort, Store}
+checkNoNewExits = (context, infos, chosen, used, trees) => {
   frame = Store.openFrame();
   inside = { ...context, frames: [...context.frames, Open(frame)] };
-  map(infos, (info) => checkClause(inside, info, context.result, used));
+  map(infos, (info) => checkClause(inside, info, typesIn(chosen, info.declared.id), context.result, used));
   performed = Store.performed(frame);
   map(keys(performed), (id) => checkExit(context, performed, used, id));
 };
@@ -1140,7 +1216,7 @@ exprAnswer = (value) => match value {
     TBuiltin(_, _, _) then answeredIf(resumes(value) || isNever(found))
     TDirect(_, _, _, _, _) then answeredIf(resumes(value) || isNever(found))
     TClosureCall(_, _, _, _) then answeredIf(resumes(value) || isNever(found))
-    TPerform(_, _, _, _) then answeredIf(resumes(value) || isNever(found))
+    TPerform(_, _, _, _, _) then answeredIf(resumes(value) || isNever(found))
     TField(_, _) then answeredIf(resumes(value) || isNever(found))
     TIndex(_, _) then answeredIf(resumes(value) || isNever(found))
     TRecordValue(_, _, _) then answeredIf(resumes(value) || isNever(found))
@@ -1208,7 +1284,7 @@ tailExpr = (context, clauseLine, value) => match value {
     TBuiltin(_, _, _) then { mustStop(context, line, found); }
     TDirect(_, _, _, _, _) then { mustStop(context, line, found); }
     TClosureCall(_, _, _, _) then { mustStop(context, line, found); }
-    TPerform(_, _, _, _) then { mustStop(context, line, found); }
+    TPerform(_, _, _, _, _) then { mustStop(context, line, found); }
     TField(_, _) then { mustStop(context, line, found); }
     TIndex(_, _) then { mustStop(context, line, found); }
     TRecordValue(_, _, _) then { mustStop(context, line, found); }
@@ -1319,7 +1395,7 @@ tailValue = (context, clauseLine, statements, at, value, isTail) => match value 
     TBuiltin(_, _, _) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
     TDirect(_, _, _, _, _) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
     TClosureCall(_, _, _, _) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
-    TPerform(_, _, _, _) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
+    TPerform(_, _, _, _, _) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
     TField(_, _) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
     TIndex(_, _) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
     TRecordValue(_, _, _) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
@@ -1417,7 +1493,7 @@ resumes = (value) => match value {
     TBuiltin(_, args, _)      then anyResumes(args)
     TDirect(_, _, args, _, _) then anyResumes(args)
     TClosureCall(function, args, _, _) then resumes(function) || anyResumes(args)
-    TPerform(_, _, _, args)   then anyResumes(args)
+    TPerform(_, _, _, args, _)   then anyResumes(args)
     TField(record, _)         then resumes(record)
     TIndex(items, index)      then resumes(items) || resumes(index)
     TRecordValue(spread, values, _) then optionResumes(spread) || valuesResume(values)
@@ -1671,7 +1747,7 @@ spanOf = (tree) => match tree {
       TBuiltin(_, _, _) then None
       TDirect(_, _, _, _, _) then None
       TClosureCall(_, _, _, _) then None
-      TPerform(_, _, _, _) then None
+      TPerform(_, _, _, _, _) then None
       TField(_, _) then None
       TIndex(_, _) then None
       TRecordValue(_, _, _) then None
@@ -1774,6 +1850,7 @@ unifyEach = (first, second) => match first {
 fitFunction: (Context, integer, Type, Type, Effects, Effects) => Option<Coercion> uses {Types, Abort}
 fitFunction = (context, line, have, want, effects, wanted) => {
   if (!absorb(effects, wanted)) { wantsFunction(context, line, wanted); }
+  sameGiven(context, line, argsOf(effects), without(passedOf(effects), passedOf(wanted)));
   if (join(passedOf(effects), ",") != join(passedOf(wanted), ",")) {
     return Some(Coercion(have, want));
   }
@@ -1985,6 +2062,7 @@ applyCall = (context, line, target, name, args, params, result, effects) => {
   given = gathered(context, line, describe(name), args, params);
   trees = arguments(context, line, describe(name), given.args, given.params);
   require(context, line, allEffects(effects));
+  sameGiven(context, line, argsOf(effects), passedOf(effects));
   return made(line, result, callNode(target.tree, trees, passedOf(effects), effects));
 };
 
@@ -2094,7 +2172,7 @@ callNode = (target, args, passed, effects) => match target {
     TBuiltin(_, _, _) then TClosureCall(target, args, passed, effects)
     TDirect(_, _, _, _, _) then TClosureCall(target, args, passed, effects)
     TClosureCall(_, _, _, _) then TClosureCall(target, args, passed, effects)
-    TPerform(_, _, _, _) then TClosureCall(target, args, passed, effects)
+    TPerform(_, _, _, _, _) then TClosureCall(target, args, passed, effects)
     TField(_, _) then TClosureCall(target, args, passed, effects)
     TIndex(_, _) then TClosureCall(target, args, passed, effects)
     TRecordValue(_, _, _) then TClosureCall(target, args, passed, effects)
@@ -2460,9 +2538,14 @@ performOperation = (context, line, effectName, opName, args, owner) => {
     Abort.abort(context.path, line, effectName + " has no operation " + opName);
   }
   operation = found[0];
-  trees = arguments(context, line, effectName + "." + opName, args, operation.params);
   require(context, line, [owner.id]);
-  return made(line, operation.result, TPerform(owner.id, operation.index, operation.kind == "final", trees));
+  chosen = givenTo(context, line, owner.id);
+  own = fold(operation.typeParams, emptyMap(), (sofar, name) => set(sofar, name, anyVar()));
+  takes = map(operation.params, (one) => typedParams(owner, chosen, own, one));
+  answer = typedParams(owner, chosen, own, operation.result);
+  trees = arguments(context, line, effectName + "." + opName, args, takes);
+  typeArgs = map(operation.typeParams, (name) => typeAt(get(own, name)));
+  return made(line, answer, TPerform(owner.id, operation.index, operation.kind == "final", trees, typeArgs));
 };
 
 fieldAccess: (Context, integer, Expr, string) => Checked uses {Types, Abort, Store}
@@ -2729,7 +2812,8 @@ lambda = (context, line, names, code, expected) => {
   params = lambdaParams(names, wanted);
   result = lambdaResult(wanted);
   frame = Store.openFrame();
-  inside = { ...context, frames: [...context.frames, Open(frame)], depth: context.depth + 1 };
+  inside = { ...context, frames: [...context.frames, Open(frame)], given: shapeGiven(context.given, wanted),
+    depth: context.depth + 1 };
   written = restBound(context, line, names, params, 0);
   bound = bindAll(inside, line, written.names, written.params, 0);
   body = functionBody(bound, code, result);
@@ -2762,15 +2846,21 @@ lambdaResult = (wanted) => match wanted {
   None then anyVar()
 };
 
+shapeGiven: (Map<string, List<Type>>, Option<FunctionShape>) => Map<string, List<Type>>
+shapeGiven = (given, wanted) => match wanted {
+  Some(shape) then withGiven(given, argsOf(shape.effects))
+  None then given
+};
+
 lambdaType: (Context, integer, Option<FunctionShape>, List<Type>, Type, List<string>) => Type uses {Types, Abort}
 lambdaType = (context, line, wanted, params, result, performed) => match wanted {
   Some(shape) then expectedType(context, line, shape, performed)
-  None then inferredType(params, result, performed)
+  None then inferredType(context, line, params, result, performed)
 };
 
 expectedType: (Context, integer, FunctionShape, List<string>) => Type uses {Types, Abort}
 expectedType = (context, line, shape, performed) => match shape.effects {
-  Effects(passed, held, _) then {
+  Effects(passed, held, _, _) then {
     extra = without(without(performed, passed), held);
     if (length(extra) > 0 && !absorb(onlyHeld(extra), shape.effects)) {
       wantsFunction(context, line, shape.effects);
@@ -2779,10 +2869,19 @@ expectedType = (context, line, shape, performed) => match shape.effects {
   }
 };
 
-inferredType: (List<Type>, Type, List<string>) => Type
-inferredType = (params, result, performed) => {
+inferredType: (Context, integer, List<Type>, Type, List<string>) => Type uses {Types, Abort}
+inferredType = (context, line, params, result, performed) => {
   ids = filter(performed, (name) => isEffectId(name));
-  return TFun(params, result, Effects(ids, without(performed, ids), []));
+  return TFun(params, result, Effects(ids, without(performed, ids), [], givenList(context, line, ids, 0)));
+};
+
+givenList: (Context, integer, List<string>, integer) => List<EffectArgs> uses {Types, Abort}
+givenList = (context, line, ids, at) => {
+  if (at >= length(ids)) { return []; }
+  types = givenTo(context, line, ids[at]);
+  rest = givenList(context, line, ids, at + 1);
+  if (length(types) == 0) { return rest; }
+  return [EffectArgs(ids[at], types), ...rest];
 };
 
 isEffectId: (string) => boolean

@@ -267,7 +267,7 @@ passedOf: (Option<Type>) => List<string>
 passedOf = (found) => match found {
   Some(kind) then match kind {
     TFun(_, _, effects) then match effects {
-      Effects(passed, _, _) then passed
+      Effects(passed, _, _, _) then passed
     }
     TVar(_) then []
     TCon(_, _) then []
@@ -895,7 +895,7 @@ freeNode = (node, found) => match node {
   TBuiltin(_, args, _) then freeList(args, found)
   TDirect(_, _, args, _, _) then freeList(args, found)
   TClosureCall(callee, args, _, _) then freeList(args, freeExpr(callee, found))
-  TPerform(_, _, _, args) then freeList(args, found)
+  TPerform(_, _, _, args, _) then freeList(args, found)
   TField(record, _)  then freeExpr(record, found)
   TIndex(items, index) then freeExpr(index, freeExpr(items, found))
   TRecordValue(spread, values, _) then freeFields(values, freeOption(spread, found))
@@ -977,7 +977,7 @@ freeElse = (otherwise, found) => match otherwise {
 freeClauses: (List<TClause>, Map<string, boolean>) => Map<string, boolean>
 freeClauses = (clauses, found) => match clauses {
   [] then found
-  [TClause(_, _, _, _, _, _, body), ...rest] then freeClauses(rest, freeBody(body, found))
+  [TClause(_, _, _, _, _, _, body, _, _), ...rest] then freeClauses(rest, freeBody(body, found))
 };
 
 // ---- closures
@@ -1271,7 +1271,7 @@ isResume = (expr) => match expr {
     TBuiltin(_, _, _) then false
     TDirect(_, _, _, _, _) then false
     TClosureCall(_, _, _, _) then false
-    TPerform(_, _, _, _) then false
+    TPerform(_, _, _, _, _) then false
     TField(_, _)      then false
     TIndex(_, _)      then false
     TRecordValue(_, _, _) then false
@@ -1306,7 +1306,7 @@ isMatch = (expr) => match expr {
     TBuiltin(_, _, _) then false
     TDirect(_, _, _, _, _) then false
     TClosureCall(_, _, _, _) then false
-    TPerform(_, _, _, _) then false
+    TPerform(_, _, _, _, _) then false
     TField(_, _)      then false
     TIndex(_, _)      then false
     TRecordValue(_, _, _) then false
@@ -1422,7 +1422,7 @@ clauseFor: (List<TClause>, string, integer) => List<TClause>
 clauseFor = (clauses, effectName, index) => match clauses {
   [] then []
   [first, ...rest] then match first {
-    TClause(_, owner, at, _, _, _, _) then
+    TClause(_, owner, at, _, _, _, _, _, _) then
       pickClause(owner == effectName && at == index, first, rest, effectName, index)
   }
 };
@@ -1435,7 +1435,7 @@ pickClause = (found, first, rest, effectName, index) => {
 
 isFinalClause: (TClause) => boolean
 isFinalClause = (clause) => match clause {
-  TClause(_, _, _, kind, _, _, _) then kind == "final"
+  TClause(_, _, _, kind, _, _, _, _, _) then kind == "final"
 };
 
 anyFinal: (List<TClause>) => boolean
@@ -1447,7 +1447,7 @@ anyFinal = (clauses) => match clauses {
 // a clause that needs the code that asked to be paused while it runs
 keepsResume: (TClause) => boolean
 keepsResume = (clause) => match clause {
-  TClause(_, _, _, kind, isDirect, _, _) then kind != "final" && !isDirect
+  TClause(_, _, _, kind, isDirect, _, _, _, _) then kind != "final" && !isDirect
 };
 
 anyKeepsResume: (List<TClause>) => boolean
@@ -1460,17 +1460,51 @@ clauseValues: (Context, List<TClause>, string, integer) => List<string> uses {Co
 clauseValues = (context, clauses, effectName, index) => match clauseFor(clauses, effectName, index) {
   [] then []
   [first, ..._] then {
-    made = clauseValue(context, first);
-    return [made, ...clauseValues(context, clauses, effectName, index + 1)];
+    made = variants(context, first, typeParamsOf(context, effectName, index), 0);
+    return [...made, ...clauseValues(context, clauses, effectName, index + 1)];
   }
 };
 
+// An operation with type parameters has its clause built once for each way of
+// filling them with objects and plain words, as a generic function is. Its
+// handler holds them all, the one for `flags` at the number they spell.
+typeParamsOf: (Context, string, integer) => List<string> uses Abort
+typeParamsOf = (context, effectName, index) => {
+  found = filter(effectInfo(context.world, effectName).operations, (one) => one.index == index);
+  return found[0].typeParams;
+};
+
+variants: (Context, TClause, List<string>, integer) => List<string> uses {Code, Out, Types, Abort}
+variants = (context, clause, params, mask) => {
+  if (mask >= powerOfTwo(length(params))) { return []; }
+  inside = { ...context, rigid: spelled(context.rigid, params, mask, 0) };
+  made = clauseValue(inside, clause);
+  return [made, ...variants(context, clause, params, mask + 1)];
+};
+
+powerOfTwo: (integer) => integer
+powerOfTwo = (count) => {
+  if (count == 0) { return 1; }
+  return 2 * powerOfTwo(count - 1);
+};
+
+spelled: (Map<string, boolean>, List<string>, integer, integer) => Map<string, boolean>
+spelled = (rigid, params, mask, at) => {
+  if (at >= length(params)) { return rigid; }
+  return spelled(marked(rigid, params[at], mask % 2 == 1), params, mask / 2, at + 1);
+};
+
+// where the clauses for an operation start in its handler, after those before it
+slotOf: (List<OperationInfo>, integer) => integer
+slotOf = (operations, index) => fold(operations, 0, (total, one) => {
+  if (one.index >= index) { return total; }
+  return total + powerOfTwo(length(one.typeParams));
+});
+
 clauseValue: (Context, TClause) => string uses {Code, Out, Types, Abort}
 clauseValue = (context, clause) => match clause {
-  TClause(_, owner, index, kind, isDirect, params, body) then {
-    declared = effectInfo(context.world, owner);
-    operations = filter(declared.operations, (one) => one.index == index);
-    flags = boxedAll(context.rigid, operations[0].params);
+  TClause(_, owner, index, kind, isDirect, params, body, takes, _) then {
+    flags = boxedAll(context.rigid, takes);
     mentioned = freeBody(body, emptyMap());
     if (kind != "final" && !isDirect) {
       // what resumes the paused code comes in as one more argument
@@ -1595,16 +1629,12 @@ keptClauses = (context, clauses) => fold(clauses, { values: [], answers: [], ari
 
 arityOf: (TClause) => integer
 arityOf = (clause) => match clause {
-  TClause(_, _, _, _, _, params, _) then length(params)
+  TClause(_, _, _, _, _, params, _, _, _) then length(params)
 };
 
 givesAnswer: (Context, TClause) => boolean uses {Types, Abort}
 givesAnswer = (context, clause) => match clause {
-  TClause(_, owner, index, _, _, _, _) then {
-    declared = effectInfo(context.world, owner);
-    operations = filter(declared.operations, (one) => one.index == index);
-    return typeName(operations[0].result) != "void";
-  }
+  TClause(_, _, _, _, _, _, _, _, answer) then typeName(answer) != "void"
 };
 
 // like `handlerBlocks`, with a stub for each operation that pauses; `at` counts
@@ -1634,9 +1664,9 @@ pausingValues = (context, id, clauses, effectName, index, at) =>
         more = pausingValues(context, id, clauses, effectName, index + 1, at + 1);
         return { operations: [made, ...more.operations], next: more.next };
       }
-      made = clauseValue(context, first);
+      made = variants(context, first, typeParamsOf(context, effectName, index), 0);
       more = pausingValues(context, id, clauses, effectName, index + 1, at);
-      return { operations: [made, ...more.operations], next: more.next };
+      return { operations: [...made, ...more.operations], next: more.next };
     }
   };
 
@@ -1645,7 +1675,7 @@ position: (List<TClause>, string, integer, integer) => integer
 position = (clauses, effectName, index, before) => match clauses {
   [] then before
   [first, ...rest] then match first {
-    TClause(_, owner, at, _, _, _, _) then {
+    TClause(_, owner, at, _, _, _, _, _, _) then {
       if (owner == effectName && at == index) { return before; }
       return position(rest, effectName, index, before + oneIf(keepsResume(first)));
     }
@@ -1660,7 +1690,7 @@ oneIf = (flag) => {
 
 stub: (Context, string, TClause, integer) => string uses {Code, Out, Types, Abort}
 stub = (context, id, clause, operation) => match clause {
-  TClause(_, _, _, _, _, params, _) then {
+  TClause(_, _, _, _, _, params, _, _, _) then {
     name = context.name + "$pause." + number(Out.fresh());
     args = argumentNames(0, length(params));
     emitDefinition(name, ["%env", ...args], [
@@ -1874,7 +1904,8 @@ nodeCode = (context, line, found, node, tail) => match node {
     directCall(context, id, typeArgs, args, passed, effects, tail)
   TClosureCall(callee, args, passed, effects) then
     closureCall(context, callee, args, passed, effects, tail)
-  TPerform(owner, index, isFinal, args) then perform(context, owner, index, isFinal, args, tail)
+  TPerform(owner, index, isFinal, args, typeArgs) then
+    perform(context, owner, index, isFinal, args, typeArgs, tail)
   TField(record, offset) then fieldCode(context, record, offset, found)
   TIndex(items, index) then indexCode(context, items, index)
   TRecordValue(spread, values, layout) then recordCode(context, spread, values, layout, found)
@@ -2030,11 +2061,12 @@ closureCall = (context, callee, args, passed, effects, tail) => {
   return callValue(target, [...evidence, ...operands], tail, effectful);
 };
 
-perform: (Context, string, integer, boolean, List<TExpr>, boolean) => string uses {Code, Out, Types, Abort}
-perform = (context, owner, index, isFinal, args, tail) => {
+perform: (Context, string, integer, boolean, List<TExpr>, List<Type>, boolean) => string uses {Code, Out, Types, Abort}
+perform = (context, owner, index, isFinal, args, typeArgs, tail) => {
   handler = lookup(context.evidence, owner);
   operands = handedOver(context, args);
-  operation = load(handler, 1 + index);
+  slot = slotOf(effectInfo(context.world, owner).operations, index);
+  operation = load(handler, 1 + slot + maskOf(boxedAll(context.rigid, typeArgs), 1, 0));
   dup(operation);
   if (!isFinal) { return callValue(operation, operands, tail, true); }
   result = callValue(operation, operands, false, true);

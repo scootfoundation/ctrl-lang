@@ -1,0 +1,12 @@
+shell module main exports { main };
+
+effect Cell<S> { query get: () => S; }
+
+main: () => void
+main = () => {};
+
+number: () => integer uses Cell<integer>
+number = () => length(text());   // error: Cell<string> is wanted, but here it is Cell<integer>
+
+text: () => string uses Cell<string>
+text = () => Cell.get();

@@ -5,7 +5,7 @@ pure module parser exports { parse };
 import { Problem, Result } from module errors;
 import { Token, tokenize } from module lexer;
 import {
-  Name, TypeExpr, TypeName, TypeFunction, TypeRecord, FieldType,
+  Name, TypeExpr, Use, TypeName, TypeFunction, TypeRecord, FieldType,
   Expr, Node, IntLit, NumLit, StrLit, BoolLit, VarRef, ResumeRef, SpreadArg, IsExpr, DecodeExpr, Construct, Perform,
   CallExpr, FieldExpr, IndexExpr, RecordExpr, ListExpr, LambdaExpr, MatchExpr, BinaryExpr,
   UnaryExpr, FieldValue, Item, Body, ExprBody, BlockBody, Block, Arm,
@@ -313,9 +313,10 @@ effectDeclaration = () => {
   isExternal = take("external");
   expect("effect");
   title = upper();
-  if (next("<")) { return failHere("effect type parameters are not supported yet"); }
+  params = typeParameters();
+  if (isExternal && length(params) > 0) { return failHere("an external effect takes no type parameters"); }
   expect("{");
-  return EffectDecl(line, title, operations([operation()]), isExternal);
+  return EffectDecl(line, title, params, operations([operation()]), isExternal);
 };
 
 operations: (List<Operation>) => List<Operation> uses {Cursor, Fail}
@@ -333,7 +334,7 @@ operation = () => {
   }
   kind = Cursor.advance().text;
   title = lower();
-  if (next("<")) { return failHere("operation type parameters are not supported yet"); }
+  params = typeParameters();
   expect(":");
   annotation = typeExpression();
   match annotation {
@@ -342,7 +343,7 @@ operation = () => {
     TypeRecord(_, _)         then { Fail.fail(line, "an operation needs a function type"); }
   };
   expect(";");
-  return Operation(line, kind, title, annotation);
+  return Operation(line, kind, title, params, annotation);
 };
 
 // ---- types
@@ -385,17 +386,19 @@ functionType = (line, params) => {
   return TypeFunction(line, params, result, usesList());
 };
 
-usesList: () => List<Name> uses {Cursor, Fail}
+usesList: () => List<Use> uses {Cursor, Fail}
 usesList = () => {
   if (!take("uses")) { return []; }
   if (take("{")) { return separated(effectName, "}"); }
   return [effectName()];
 };
 
-effectName: () => Name uses {Cursor, Fail}
+effectName: () => Use uses {Cursor, Fail}
 effectName = () => {
   line = current().line;
-  return Name(line, upper());
+  title = upper();
+  if (take("<")) { return Use(line, title, separated(typeExpression, ">")); }
+  return Use(line, title, []);
 };
 
 plainType: () => TypeExpr uses {Cursor, Fail}

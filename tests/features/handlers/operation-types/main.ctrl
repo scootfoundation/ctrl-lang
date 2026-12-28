@@ -1,0 +1,72 @@
+shell module main exports { main };
+
+import { Process } from module system;
+
+effect Pick {
+  query second<T>: (T, T) => T;
+  query head<T>: (List<T>) => T;
+  mutation seen<T>: (T) => void;
+  query both<A, B>: (A, B) => List<A>;
+  pause wait: () => void;
+}
+
+effect Stop<S> {
+  final halt<T>: (S, T) => never;
+}
+
+main: () => void uses Process
+main = () => {
+  mutable count = 0;
+  try {
+    run("ab");
+    Process.print(toString(count) + " seen\n");
+  } handle {
+    on Pick.second do (a, b) => resume(b);
+    on Pick.head do (items) => resume(items[0]);
+    on Pick.seen do (item) => {
+      kept = [item, item];
+      count = count + length(kept);
+      return resume();
+    };
+    on Pick.both do (a, b) => resume([a, a]);
+    on Pick.wait do () => { resume(); };
+  }
+};
+
+run: (string) => void uses {Pick, Process}
+run = (text) => {
+  Process.print(Pick.second("x", text + "c") + "\n");
+  Process.print(toString(Pick.second(1, 2)) + "\n");
+  Process.print(Pick.head([text + "!"]) + "\n");
+  Process.print(toString(Pick.head([7])) + "\n");
+  Pick.wait();
+  Pick.seen(text + "?");
+  Pick.seen(5);
+  Pick.seen([text]);
+  Process.print(toString(length(Pick.both(text + "1", 2))) + " " + toString(sum(Pick.both(3, text))) + "\n");
+  Process.print(join(through([text + "g"]), ",") + " " + toString(sum(through([4, 5]))) + "\n");
+  Process.print(stopped(3) + " " + stopped(0) + "\n");
+};
+
+// a generic function performing a generic operation
+through<T>: (T) => T uses Pick
+through = (value) => {
+  Pick.seen(value);
+  return Pick.second(value, value);
+};
+
+stopped: (integer) => string uses Pick
+stopped = (n) => {
+  try {
+    check(n);
+    return "fine";
+  } handle {
+    on Stop.halt do (why, detail) => { return why + "!"; };
+  }
+};
+
+check: (integer) => void uses {Stop<string>, Pick}
+check = (n) => {
+  if (n == 0) { Stop.halt("zero", [n]); }
+  if (Pick.second(n, 0) != 0) { return; }
+};

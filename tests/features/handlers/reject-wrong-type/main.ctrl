@@ -1,0 +1,15 @@
+shell module main exports { main };
+
+effect Cell<S> { query get: () => S; }
+
+main: () => void
+main = () => {
+  try {
+    x = read() + "!";
+  } handle {
+    on Cell.get do () => resume(1);   // error: expected string
+  }
+};
+
+read: () => string uses Cell<string>
+read = () => Cell.get();

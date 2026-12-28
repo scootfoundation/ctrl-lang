@@ -39,8 +39,8 @@ TypeDecl     = "type" upperName [ TypeParams ] ( "=" Case { "|" Case } | ":" Typ
 Case         = upperName [ "(" Type { "," Type } ")" ] ;
 TypeParams   = "<" upperName { "," upperName } ">" ;
 
-EffectDecl   = [ "external" ] "effect" upperName "{" Operation { Operation } "}" ;
-Operation    = ( "query" | "mutation" | "pause" | "final" ) lowerName ":" FunctionType ";" ;
+EffectDecl   = [ "external" ] "effect" upperName [ TypeParams ] "{" Operation { Operation } "}" ;
+Operation    = ( "query" | "mutation" | "pause" | "final" ) lowerName [ TypeParams ] ":" FunctionType ";" ;
 
 Function     = lowerName [ TypeParams ] ":" Type lowerName "=" Expression ";" ;
 Constant     = lowerName "=" Expression ";" ;
@@ -61,7 +61,8 @@ NamedType    = "number" | "integer" | "boolean" | "string" | "void" | "never"
 TypeArg      = Type | [ "-" ] integerLiteral ;
 RecordType   = "{" FieldType { "," FieldType } "}" ;
 FieldType    = lowerName ":" Type ;
-EffectSet    = upperName | "{" upperName { "," upperName } "}" ;
+EffectSet    = Effect | "{" Effect { "," Effect } "}" ;
+Effect       = upperName [ "<" TypeArg { "," TypeArg } ">" ] ;
 ```
 
 A function that returns a function needs brackets round the result, as in `(number) => (number => number)`. That leaves only one function for a `uses` to belong to.
@@ -158,7 +159,7 @@ A parser reading left to right needs more than the next token in three places:
 
 ## Outside the subset
 
-These fail to parse: `using`, `trusted`, `onRelease`, string templates, `check`, `model module`, type parameters on effects and operations, and definitions with no body.
+These fail to parse: `using`, `trusted`, `onRelease`, string templates, `check`, `model module`, and definitions with no body.
 
 These parse, and the checker has to reject them: `Reply`, `Ack`, `Pointer` and `Reference`; a `query` or `mutation` clause with a path that neither calls nor stores `resume`; and an imported or exported name that does not exist.
 

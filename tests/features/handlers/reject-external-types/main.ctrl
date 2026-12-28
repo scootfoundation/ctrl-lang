@@ -1,0 +1,6 @@
+shell module main exports { main };
+
+external effect Raw<T> { query make: () => T; }   // error: an external effect takes no type parameters
+
+main: () => void
+main = () => {};
