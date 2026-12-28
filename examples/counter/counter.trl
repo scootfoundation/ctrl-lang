@@ -1,0 +1,25 @@
+pure module counter exports { Counter, CounterMsg, Add, Reset, counterStart, counterUpdate, counterView };
+
+// A counter as a component: its state, its messages, how they change it and how it looks.
+
+import { Html, div, p, button, text, onClick } from pure module web/html;
+import { toString } from pure module standard/number;
+
+type Counter: { count: integer };
+type CounterMsg = Add | Reset;
+
+counterStart: Counter
+counterStart = { count: 0 };
+
+counterUpdate: (Counter, CounterMsg) => Counter
+counterUpdate = (counter, message) => match message {
+  Add then { count: counter.count + 1 }
+  Reset then counterStart
+};
+
+counterView: (Counter) => Html<CounterMsg>
+counterView = (counter) => div([], [
+  p([], [text(`Clicked ${counter.count} times`)]),
+  button([onClick(Add)], [text("Add one")]),
+  button([onClick(Reset)], [text("Reset")])
+]);

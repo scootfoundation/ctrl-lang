@@ -59,6 +59,11 @@ const store = 'trellis:' + location.pathname + ':';
 
 const page = {
   put(at, length) {
+    // a click or typing not asked for yet was made on the page being replaced,
+    // and what it names may stand for something else on the new one
+    for (let i = events.length - 1; i >= 0; i--) {
+      if (events[i][0] === 'click' || events[i][0] === 'input') events.splice(i, 1);
+    }
     const wanted = document.createElement('template');
     wanted.innerHTML = text(at, length);
     update(app, wanted.content);

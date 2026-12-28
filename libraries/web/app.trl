@@ -1,0 +1,37 @@
+shell module web/app exports { run };
+
+// The loop that keeps the page showing the state.
+
+import { Page, next, Clicked, Changed, Received } from shell module standard/browser;
+import { Html, Screen, screen } from pure module web/html;
+import { length } from pure module standard/list;
+import { join, parseInteger } from pure module standard/string;
+
+// Shows `view(state)`, waits for an event, and goes round again with what
+// `update` makes of the event's message.
+run<S, Msg>: (S, (S) => Html<Msg>, (S, Msg) => S) => void uses Page
+run = (state, view, update) => {
+  shown = screen(view(state));
+  Page.put(join(shown.html, ""));
+  return run(waited(state, shown, update), view, update);
+};
+
+waited<S, Msg>: (S, Screen<Msg>, (S, Msg) => S) => S uses Page
+waited = (state, shown, update) => match next() {
+  Clicked(number) then match place(number, length(shown.clicks)) {
+    Some(at) then update(state, shown.clicks[at])
+    None then state
+  }
+  Changed(number, words) then match place(number, length(shown.inputs)) {
+    Some(at) then { made = shown.inputs[at]; return update(state, made(words)); }
+    None then state
+  }
+  Received(tag, reply) then state
+};
+
+// the number the page gave back, if it is one the page was given
+place: (string, integer) => Option<integer>
+place = (number, count) => match parseInteger(number) {
+  Some(at) then if (at >= 0 && at < count) then Some(at) else None
+  None then None
+};
