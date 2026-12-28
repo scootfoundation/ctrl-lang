@@ -20,7 +20,7 @@ Make any desk full and book the trip. `trip` books a flight, a hotel and a car, 
 
 ## Pages
 
-Start with the [tour](tour.html): a walk through the language in nine stops. The reference pages are for looking things up.
+Start with the [tour](tour.html): a walk through the language in eleven stops, built around keeping pure code and side effects apart. The reference pages are for looking things up.
 
 - [Basics](basics.html): values, functions, control flow and types
 - [Effects](effects.html): effects and handlers

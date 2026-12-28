@@ -313,6 +313,36 @@ function gardeners(figure, example) {
   return grow;
 }
 
+// ---- every failure: a stem for each way the desks can be, cut where one is full
+
+function every(figure, example) {
+  const canvas = canvasIn(figure, 'Eight stems, one for each way the flight, hotel and car desks can be free or full. A stem is cut below the first full desk and cancels what it holds. One climbs past all three and sets a pear.', 350, 680);
+  const grow = growing(canvas, 1800, (c, wide, high, grown) => {
+    const forgets = /cancelled = \[\]/.test(example.textContent);
+    const DESKS = ['flight', 'hotel', 'car'], RAILS = [214, 148, 82], FOOT = 280, LEFT = 82;
+    DESKS.forEach((name, i) => {
+      wire(c, LEFT - 6, wide - 14, RAILS[i]);
+      label(c, name, LEFT - 18, RAILS[i], { name: true, align: 'right' });
+    });
+    for (const x of [LEFT, wide - 14]) post(c, x, 40, FOOT + 8);
+    for (let way = 0; way < 8; way++) {
+      const x = lerp(LEFT + 36, wide - 50, way / 7);
+      const full = DESKS.findIndex((_, i) => way & (4 >> i));   // the first full desk
+      const booked = full < 0 ? 3 : full;
+      const top = full < 0 ? 46 : RAILS[full] + 24;
+      vine([[x, FOOT], [x + 4, lerp(FOOT, top, 0.35)], [x - 4, lerp(FOOT, top, 0.7)], [x, top]],
+        { width: 5, taper: 0.2, size: 14, gap: 24, seed: 200 + way }).draw(c, part(0, 0.6, grown));
+      if (grown > 0.6 && full >= 0) cut(c, x, top);
+      // what it still holds when it ends
+      const held = full < 0 || forgets ? booked : 0;
+      for (let i = 0; i < held; i++) pear(c, x + 13, RAILS[i] + 3, 24 * ease(part(0.6, 0.85, grown)));
+      if (grown > 0.85) label(c, full < 0 ? 'booked' : `holds ${held}`, x, FOOT + 28, { align: 'center' });
+    }
+  });
+  again(figure, grow);
+  return grow;
+}
+
 // ---- checked integers: what a product can reach, against a ruler
 
 function checked(figure, example) {
@@ -454,7 +484,7 @@ function modules(figure) {
   update();
 }
 
-const DRAWINGS = { flow, match, gardeners, run, checked, once, tasks, modules };
+const DRAWINGS = { flow, match, gardeners, every, run, checked, once, tasks, modules };
 
 await fonts;
 for (const figure of document.querySelectorAll('figure.drawing')) {
