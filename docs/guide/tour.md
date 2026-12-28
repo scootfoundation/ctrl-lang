@@ -4,13 +4,13 @@ A program does two kinds of work. It decides things, and it touches the world: i
 
 Trellis is built on keeping the two apart, and it does that with types. A function's type says what it takes, what it gives and every effect it can let out. The compiler checks all three, so you can understand what a function does from its type, and decide what to do about each effect. Whatever answers an effect has to answer all of it. That makes it practical to try every way a program can go, and correct programs come from that.
 
-Eleven stops, each with a little program you can run and change. In the drawings, the trellis is the code you wrote and the plant is that code running: a blossom is an operation, a pear is its answer, and red is only for what does not compile.
+Eleven features and why each is there, each with a little program you can run and change. In the drawings, the trellis is the code you wrote and the plant is that code running: a blossom is an operation, a pear is its answer, and red is only for what does not compile.
 
 <p class="part">I. Code that touches nothing</p>
 
-## 1. Plant something {#plant-something}
+## 1. Pure functions {#pure-functions}
 
-Most of a program is deciding things, and deciding needs nothing from the outside world. Code like that is pure: give it the same values and it gives the same answer, today and in a test. `double` is pure, and its type shows it: `(integer) => integer` and nothing after. A program starts at `main`, values never change, and `|>` carries one through a row of functions. `uses Process` says that `main` reaches the outside world, here to print.
+Pure functions are here so that most of a program can be trusted and tested by calling it. Most of a program is deciding things, and deciding needs nothing from the outside world. Code like that is pure: give it the same values and it gives the same answer, today and in a test. `double` is pure, and its type shows it: `(integer) => integer` and nothing after. A program starts at `main`, values never change, and `|>` carries one through a row of functions. `uses Process` says that `main` reaches the outside world, here to print.
 
 Below, each number is a stem. `filter` stops some of them, `map` doubles the rest, and `sum` gathers them into one answer.
 
@@ -40,9 +40,9 @@ double = n => n * 2;
 
 More in [Basics](basics.html).
 
-## 2. Name every case {#name-every-case}
+## 2. Unions and exhaustive matching {#unions-and-exhaustive-matching}
 
-A pure function is only as good as the cases it remembers. A union is one of several cases, and `match` has to cover them all. Click the boxed `+ //` to comment out the last arm: the compiler will not let you forget a fruit.
+Forgotten cases are a common bug, so the compiler looks for them. A union is one of several cases, and `match` has to cover them all. Click the boxed `+ //` to comment out the last arm: the compiler will not let you forget a fruit.
 
 <figure class="drawing" data-drawing="match"></figure>
 
@@ -76,9 +76,9 @@ quince for jam
 
 More on [records and unions](basics.html#records-and-unions).
 
-## 3. Keep within bounds {#keep-within-bounds}
+## 3. Bounded integers {#bounded-integers}
 
-A type can say what a value may be, so that pure code is never handed nonsense. `Integer<low, high>` is a whole number within bounds, and the compiler works out what arithmetic on it can give. The largest total here is the largest price times the largest quantity. Raise a bound until that passes 100, the top of `Money`, and `total` no longer compiles.
+Bounds are part of a type so that a value out of range is a mistake you find when compiling, and pure code is never handed nonsense. `Integer<low, high>` is a whole number within bounds, and the compiler works out what arithmetic on it can give. The largest total here is the largest price times the largest quantity. Raise a bound until that passes 100, the top of `Money`, and `total` no longer compiles.
 
 <figure class="drawing" data-drawing="checked"></figure>
 
@@ -109,9 +109,9 @@ More on [checked types](basics.html#checked-types).
 
 <p class="part">II. Touching the world, on purpose</p>
 
-## 4. Say what you touch {#say-what-you-touch}
+## 4. Effects in types {#effects-in-types}
 
-Sooner or later a program has to print, save or send. Those are side effects, and in Trellis they are part of a function's type: whatever it can let out is listed after `uses`. A function that calls it lets the same things out, so it has to list them too. Click the boxed space to slip a `print` into `double`, whose type lists nothing.
+A hidden side effect is one nobody tests or plans for. Sooner or later a program has to print, save or send, and in Trellis those they are part of a function's type: whatever it can let out is listed after `uses`. A function that calls it lets the same things out, so it has to list them too. Click the boxed space to slip a `print` into `double`, whose type lists nothing.
 
 <!-- vary: «|Process.print("psst\\n"); »return n * 2; -->
 ```typescript
@@ -148,9 +148,9 @@ The one exception is a module marked `trusted`, which may [call C](native.html) 
 
 More on [effects](effects.html).
 
-## 5. Ask, and be answered {#ask-and-be-answered}
+## 5. Effect handlers {#effect-handlers}
 
-Asking is not doing. A function says what it needs, and the nearest `try` with a clause for it decides what happens. It has to have a clause for every operation of the effect, so no request goes unanswered. Handling an effect also takes it out of the type, so the types show how far up each request travels. `resume` hands back the answer and lets the function carry on.
+Handlers exist to keep asking for something apart from doing it, so one place decides what happens. A function says what it needs, and the nearest `try` with a clause for it decides what happens. It has to have a clause for every operation of the effect, so no request goes unanswered. Handling an effect also takes it out of the type, so the types show how far up each request travels. `resume` hands back the answer and lets the function carry on.
 
 Here `work` is typed `uses {Counter, Fail}`. `counted` answers `Counter` three times, so its own type says only `uses Fail`. `Fail` goes further down, to `main`, which handles it. Change a boxed value and the drawing follows.
 
@@ -211,9 +211,9 @@ too big
 
 More on [effects](effects.html).
 
-## 6. Same code, another gardener {#same-code-another-gardener}
+## 6. Swapping handlers {#swapping-handlers}
 
-`plan` asks how much rain there is, and cannot tell who is replying. A program can answer from a sensor, and a test can answer with whatever it wants to try. `plan` stays as it is, so what you test is what runs. `forecast` handles everything `plan` asks, so its type has no `uses` at all: to its callers it is pure.
+Because the handler is chosen by the caller, code can be tested without changing it or faking the world around it. `plan` asks how much rain there is, and cannot tell who is replying. A program can answer from a sensor, and a test can answer with whatever it wants to try. `plan` stays as it is, so what you test is what runs. `forecast` handles everything `plan` asks, so its type has no `uses` at all: to its callers it is pure.
 
 The two trellises below are the same code. Only the answer differs, and so does the pear.
 
@@ -250,9 +250,9 @@ prune the pear / stay in
 
 More on [answering](effects.html#answering).
 
-## 7. Rehearse every failure {#rehearse-every-failure}
+## 7. Testing every failure {#testing-every-failure}
 
-Since a handler decides what each request does, a test can play the outside world and be as unlucky as it likes. Three desks can each be free or full, which makes eight ways for a booking to go. `check` tries all of them, and counts the ways that leave something booked when the trip fails.
+The worst bugs live in the failure nobody tried. Since a handler decides what each request does, a test can play the outside world and be as unlucky as it likes. Three desks can each be free or full, which makes eight ways for a booking to go. `check` tries all of them, and counts the ways that leave something booked when the trip fails.
 
 Click the boxed `held` to forget to cancel, and see how many it catches.
 
@@ -326,9 +326,9 @@ reserve = (what) => {
 
 The types say this is safe to run: `leftOver` has no `uses`, so whatever `trip` asks for stays inside it. No desk was called and nothing was faked, because the test is one more handler.
 
-## 8. One blossom, one pear {#one-blossom-one-pear}
+## 8. Resuming only once {#resuming-only-once}
 
-`resume` is the rest of the paused function, and running it uses it up. The compiler rejects a second call, so a paused piece of work never runs twice by accident.
+Running the rest of a function twice could book or pay twice. `resume` is the rest of the paused function, and running it uses it up. The compiler rejects a second call, so a paused piece of work never runs twice by accident.
 
 <figure class="drawing" data-drawing="once"></figure>
 
@@ -355,9 +355,9 @@ main = () => {
 
 More on [running once](effects.html#running-once), and on [keeping `resume`](effects.html#keeping-resume) to run later.
 
-## 9. Grow side by side {#grow-side-by-side}
+## 9. Tasks {#tasks}
 
-Cores should not change what a program does. `spawn` starts a task on another core, and `await` waits for it. A task's effects don't disappear into another thread: they are performed by whoever awaits it, and show in that function's type. So a program does the same things in the same order however many cores there are.
+Tasks are for using several cores without the results changing from run to run. `spawn` starts a task on another core, and `await` waits for it. A task's effects don't disappear into another thread: they are performed by whoever awaits it, and show in that function's type. So a program does the same things in the same order however many cores there are.
 
 <figure class="drawing" data-drawing="tasks"></figure>
 
@@ -414,9 +414,9 @@ More on [tasks](concurrency.html).
 
 <p class="part">III. Keeping the two apart</p>
 
-## 10. Under glass {#under-glass}
+## 10. Module roles {#module-roles}
 
-Types manage effects one function at a time. Roles do it for whole files: the line between deciding and doing is written at the top of each one. A `pure` module is sheltered from the outside world, a `state` module holds a program's states and steps, and a `shell` module stands in the open. A module can import from its own shelter or a safer one.
+Roles let you see what a whole file may do before reading it. Types manage effects one function at a time, and roles do it for whole files: the line between deciding and doing is written at the top of each one. A `pure` module is sheltered from the outside world, a `state` module holds a program's states and steps, and a `shell` module stands in the open. A module can import from its own shelter or a safer one.
 
 <figure class="drawing" data-drawing="modules"></figure>
 
@@ -431,9 +431,9 @@ main = () => {};
 
 More on [modules](modules.html).
 
-## 11. Out in the open {#out-in-the-open}
+## 11. A whole program {#a-whole-program}
 
-Here it all is in one real program, written in Trellis and compiled to WebAssembly. The car desk is full: book the trip, and watch the handler cancel what it already holds. The decisions about what a trip needs are three lines in `trip`, what to do about each request is in a handler, and the page is drawn by a pure `view`. **Only plan it** runs the same `trip` with a handler that books nothing.
+These features are meant to be used together. Here they are in one real program, written in Trellis and compiled to WebAssembly. The car desk is full: book the trip, and watch the handler cancel what it already holds. The decisions about what a trip needs are three lines in `trip`, what to do about each request is in a handler, and the page is drawn by a pure `view`. **Only plan it** runs the same `trip` with a handler that books nothing.
 
 <div class="demo" data-app="booking"></div>
 
