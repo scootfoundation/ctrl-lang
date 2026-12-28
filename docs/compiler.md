@@ -78,7 +78,7 @@ The seed may be older than the sources. It only has to be able to compile them, 
 
 `tools/update_seed.sh` saves a new seed only if the compiler rebuilds itself identically, and `tools/run_tests.py` checks the same.
 
-A first Python compiler built the first seed. It is in the git history, up to [PR 5](https://github.com/scootfoundation/ctrl-lang/pull/5). Compiling its own source (about 7,500 lines) took 1.3 seconds and 24 MB of memory on the development machine, which was x86-64 Linux. Before memory was freed it took 0.6 seconds and 584 MB. The seed has not been tried on another system.
+A first Python compiler built the first seed. It is in the git history, up to [PR 5](https://github.com/scootfoundation/trellis-lang/pull/5). Compiling its own source (about 7,500 lines) took 1.3 seconds and 24 MB of memory on the development machine, which was x86-64 Linux. Before memory was freed it took 0.6 seconds and 584 MB. The seed has not been tried on another system.
 
 ## How effects are compiled
 
