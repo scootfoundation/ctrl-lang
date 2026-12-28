@@ -117,7 +117,7 @@ Cost on one thread: the extra test in counting and the per-thread flag made the 
 ## Limits
 
 - A `query` or `mutation` clause must call `resume` or keep it on every path, but what is kept may still be dropped without being called, which unwinds the paused code.
-- A paused block has 8 MB of stack, and going past it crashes the program.
+- A paused block has 8 MB of stack, and going past it stops the program.
 - A function value is only adapted at the top. A `List` of pure functions cannot be passed where a list of functions that use `Ask` is wanted.
 - A `final` operation performed after its `try` has ended, through a function value that escaped it, stops the program.
 - Reading by position takes constant time in a list that is one leaf, and logarithmic time in one that has become a tree.
