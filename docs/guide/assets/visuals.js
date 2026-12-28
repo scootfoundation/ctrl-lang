@@ -11,13 +11,13 @@ function element(tag, className, ...children) {
 
 // a program built with `./trellis --web`, beside the source it was built from
 async function demo(place) {
-  const app = place.dataset.app;
-  const response = await fetch(`${app}/main.trl`);
+  const app = place.dataset.app, file = place.dataset.file ?? 'main.trl';
+  const response = await fetch(`${app}/${file}`);
   if (!response.ok) return;
   const code = element('code');
   code.innerHTML = highlight(await response.text());
   const source = element('div', 'demo-code highlight', element('pre', '', code));
-  source.dataset.file = 'main.trl';
+  source.dataset.file = file;
   source.tabIndex = 0;
   const game = element('iframe');
   game.src = `${app}/index.html`;
