@@ -27,24 +27,10 @@ const comments = block => {
   return found;
 };
 
-// The source as coloured HTML, with a button for each value that can be changed
-// and a note above each line that a `<!-- note: «text on the line» words -->`
-// comment picks out. A note is drawn by the style sheet, so it is not part of the
-// code that runs.
+// The source as coloured HTML, with a button for each value that can be changed.
 function colour(block, source) {
   const marks = [];
   for (const comment of comments(block)) {
-    const [, on, note] = comment.match(/^\s*note: «(.*?)» (.*?)\s*$/) ?? [];
-    if (note !== undefined) {
-      const found = source.indexOf(on);
-      if (found < 0) continue;
-      const at = source.lastIndexOf('\n', found) + 1;
-      const made = element('span', { className: 'note' });
-      made.dataset.note = note;
-      made.style.marginLeft = `${source.slice(at).match(/^ */)[0].length}ch`;
-      marks.push({ at, length: 0, html: made.outerHTML });
-      continue;
-    }
     const [, before, choices, after] = comment.match(/^\s*vary: (.*?)«(.*)»(.*?)\s*$/) ?? [];
     if (choices === undefined) continue;
     const values = choices.split('|');
@@ -63,6 +49,56 @@ function colour(block, source) {
     done = mark.at + mark.length;
   }
   return html + highlight(source.slice(done));
+}
+
+// the place in an element's text that is `at` characters in
+function place(within, at) {
+  const texts = document.createTreeWalker(within, NodeFilter.SHOW_TEXT);
+  for (let node; (node = texts.nextNode()); at -= node.length) {
+    if (at <= node.length) return [node, at];
+  }
+}
+
+// one note at a time, over everything, as code blocks clip what is inside them
+const tip = element('div', { className: 'tip', id: 'tip', hidden: true });
+tip.setAttribute('role', 'tooltip');
+document.body.append(tip);
+let noted;
+function hide() {
+  noted?.removeAttribute('aria-describedby');
+  noted = undefined;
+  tip.hidden = true;
+}
+function show(on) {
+  hide();
+  noted = on;
+  on.setAttribute('aria-describedby', 'tip');
+  tip.textContent = on.dataset.note;
+  tip.hidden = false;
+  const at = on.getClientRects()[0], above = at.top - tip.offsetHeight - 8;
+  tip.style.left = `${Math.max(8, Math.min(at.left, document.documentElement.clientWidth - tip.offsetWidth - 8))}px`;
+  tip.style.top = `${above > 8 ? above : at.bottom + 8}px`;
+}
+addEventListener('scroll', hide, { capture: true, passive: true });
+addEventListener('keydown', event => { if (event.key === 'Escape') hide(); });
+
+// `<!-- note: «text on a line» words -->` before a block outlines that text and
+// shows the words when it is pointed at, focused or tapped.
+function annotate(block, code) {
+  for (const comment of comments(block)) {
+    const [, on, note] = comment.match(/^\s*note: «(.*?)» (.*?)\s*$/) ?? [];
+    const at = note === undefined ? -1 : code.textContent.indexOf(on);
+    if (at < 0) continue;
+    const range = document.createRange();
+    range.setStart(...place(code, at));
+    range.setEnd(...place(code, at + on.length));
+    const made = element('span', { className: 'noted', tabIndex: 0 });
+    made.dataset.note = note;
+    made.append(range.extractContents());
+    range.insertNode(made);
+    made.onpointerenter = made.onfocus = made.onclick = () => show(made);
+    made.onpointerleave = made.onblur = hide;
+  }
 }
 
 function addControls(modules) {
@@ -167,9 +203,11 @@ function addControls(modules) {
 
 // the theme's highlighter does not know Trellis
 for (const code of document.querySelectorAll('div.language-typescript code')) {
-  code.innerHTML = colour(code.closest('div.language-typescript'), code.textContent);
+  const block = code.closest('div.language-typescript');
+  code.innerHTML = colour(block, code.textContent);
+  annotate(block, code);
   const name = code.textContent.match(/^(?:trusted )?(?:pure|state|shell) module (\w+)/)?.[1];
-  if (name) code.closest('div.language-typescript').dataset.file = `${name}.trl`;
+  if (name) block.dataset.file = `${name}.trl`;
 }
 
 let modules = [];
