@@ -15,7 +15,7 @@ Notes from writing the compiler in ctrl, as the [build plan](build-plan.md) asks
 | No literal or boolean patterns | A condition cannot be matched on. | An `if` that gives a value |
 | Clauses with work after the answer are verbose | A read position takes a `mutable`, an effect and two clauses. It reads well after that. | None needed |
 
-The ban on underscores is a choice the bootstrap compiler made, not one in the reference.
+The ban on underscores is a choice the compiler made, not one in the reference.
 
 ## What worked well
 

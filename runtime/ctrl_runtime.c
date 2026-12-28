@@ -1,4 +1,4 @@
-// The runtime for programs built by the bootstrap compiler. Every ctrl value is
+// The runtime for ctrl programs. Every ctrl value is
 // one 64-bit word: an integer, the bits of a double, or a pointer. Nothing is
 // ever freed.
 #include <math.h>

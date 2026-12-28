@@ -2,18 +2,13 @@ shell module main exports { main };
 
 // The command line:
 //   ctrlc build <library folder> <source folder> <program.ll>
-//   ctrlc parse <file> ...        shows how each file parses
 
 import { Files, Process } from module system;
-import { Problem, Result, Ok, Err } from module errors;
-import { parse } from module parser;
-import { checkProgram } from module check;
 import { load } from module load;
 import { lower } from module lower;
+import { checkProgram } from module check;
 import { Abort } from module world;
 import { withTypes } from module types;
-import { dumpModule } from module dump;
-import { Module } from module syntax;
 
 main: () => void uses {Files, Process}
 main = () => match Process.arguments() {
@@ -23,16 +18,12 @@ main = () => match Process.arguments() {
 
 usage: () => void uses Process
 usage = () => {
-  Process.print("usage: ctrlc build <library> <source> <output> | parse <file> ...\n");
+  Process.print("usage: ctrlc build <library folder> <source folder> <program.ll>\n");
   Process.exit(2);
 };
 
 run: (string, List<string>) => void uses {Files, Process}
 run = (command, paths) => {
-  if (command == "parse") {
-    parseEach(paths);
-    return;
-  }
   if (command == "build" && length(paths) == 3) {
     buildProgram(paths[0], paths[1], paths[2]);
     return;
@@ -60,30 +51,4 @@ write = (output, text) => {
     Process.print("cannot write " + output + "\n");
     Process.exit(1);
   }
-};
-
-parseEach: (List<string>) => void uses {Files, Process}
-parseEach = (paths) => match paths {
-  [] then {}
-  [path, ...rest] then {
-    Process.print("=== " + path + "\n" + parsed(path) + "\n");
-    parseEach(rest);
-  }
-};
-
-parsed: (string) => string uses Files
-parsed = (path) => match Files.read(path) {
-  Some(source) then shown(parse(source))
-  None         then "cannot read the file"
-};
-
-shown: (Result<Module>) => string
-shown = (result) => match result {
-  Ok(tree) then dumpModule(tree)
-  Err(problem) then describe(problem)
-};
-
-describe: (Problem) => string
-describe = (problem) => match problem {
-  Problem(line, message) then "error " + toString(line) + ": " + message
 };

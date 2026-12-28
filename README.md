@@ -1,6 +1,6 @@
 # ctrl
 
-A small, strict, immutable functional language where control flow is programmed with effect handlers. There are two [compilers](docs/compiler.md) for the subset: one written in ctrl, and a throwaway one in Python that builds it. They give identical output.
+A small, strict, immutable functional language where control flow is programmed with effect handlers. The [compiler](docs/compiler.md) for the subset is written in ctrl and builds itself.
 
 - [Language reference](docs/reference.md), a draft of the whole language
 - [Build plan](docs/build-plan.md) for a compiler written in ctrl
@@ -8,5 +8,6 @@ A small, strict, immutable functional language where control flow is programmed 
 - [Test programs](tests/README.md) the compiler has to pass
 - [Findings](docs/findings.md) from writing the compiler in ctrl
 
-To build a program: `./ctrl <folder holding main.ctrl> <program>`. To run the tests: `python3 tools/run_tests.py`, or with `--ctrl` to compile them with the compiler written in ctrl. `python3 tools/compare_stages.py` compares the two compilers. Both need Python 3 and clang. `tools/check_grammar.py` and `tools/check_tests.py` check the grammar and the test programs.
+To build a program: `./ctrl <folder holding main.ctrl> <program>`. This needs only clang; the first run also builds the compiler.
 
+To run the tests: `python3 tools/run_tests.py`. `tools/check_grammar.py` and `tools/check_tests.py` check the grammar and the test programs. These tools need Python 3.

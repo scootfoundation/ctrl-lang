@@ -1,10 +1,33 @@
 #!/bin/sh
-# Build a ctrl program: ./ctrl <source folder> <program>
+# Build a ctrl program:  ./ctrl <source folder> <program>
+# Build the compiler:    ./ctrl --build
+#
+# Needs only clang. The compiler is built as build/ctrlc from the saved IR in
+# seed/ and the sources in compiler/, and rebuilt when either changes.
 set -e
-if [ $# -ne 2 ]; then
-    echo "usage: $0 <source folder> <program>" >&2
+if [ $# -ne 2 ] && [ "${1:-}" != "--build" ]; then
+    echo "usage: $0 <source folder> <program> | --build" >&2
     exit 2
 fi
 here=$(cd "$(dirname "$0")" && pwd)
-python3 "$here/bootstrap/ctrlc.py" "$1" -o "$2.ll"
-clang -O1 -Wno-override-module "$2.ll" "$here/runtime/ctrl_runtime.c" -o "$2" -lm -lpthread
+build=$here/build
+compiler=$build/ctrlc
+
+link() {
+    clang -O1 -Wno-override-module "$1" "$here/runtime/ctrl_runtime.c" -o "$2" -lm -lpthread
+}
+
+if [ ! -x "$compiler" ] || [ -n "$(find "$here/compiler" "$here/library" "$here/runtime" "$here/seed" -newer "$compiler")" ]; then
+    mkdir -p "$build"
+    work=$(mktemp -d "$build/work.XXXXXX")
+    trap 'rm -rf "$work"' EXIT
+    link "$here/seed/ctrlc.ll" "$work/seed"
+    "$work/seed" build "$here/library" "$here/compiler" "$work/ctrlc.ll" >&2
+    link "$work/ctrlc.ll" "$work/ctrlc"
+    mv "$work/ctrlc" "$compiler"
+fi
+
+if [ "$1" != "--build" ]; then
+    "$compiler" build "$here/library" "$1" "$2.ll" >&2
+    link "$2.ll" "$2"
+fi
