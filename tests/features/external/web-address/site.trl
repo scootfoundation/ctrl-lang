@@ -1,0 +1,19 @@
+pure module site exports Site, Msg, Opened, Surprise, start, update, view;
+
+import Html, html from pure module web/html;
+import Next, Go from pure module web/request;
+
+type Site: { at: string };
+type Msg = Opened(string) | Surprise;
+
+start: Next<Site, Msg>
+start = { state: { at: "" }, requests: [] };
+
+update: (Site, Msg) => Next<Site, Msg>
+update = (site, message) => match message {
+  Opened(address) then { state: { at: address }, requests: [] }
+  Surprise then { state: site, requests: [Go("emma")] }
+};
+
+view: (Site) => Html<Msg>
+view = (site) => html`<main><p>at ${site.at}</p><button onClick={Surprise}>surprise</button></main>`;

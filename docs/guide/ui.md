@@ -74,6 +74,7 @@ An app that fetches or keeps things uses `runWithRequests`. Its `update` gives a
 | --- | --- |
 | `Get(address, make)` | Fetches the address, and later sends `make(reply)`. The reply is `None` if it failed. |
 | `Keep(name, text)` | Keeps text in the browser. Read it back with `Page.kept(name)`. |
+| `Go(address)` | Changes the address, as following a link would |
 
 A reply can arrive after it has stopped mattering, so put into the message what it answers:
 
@@ -86,6 +87,62 @@ Found(asked, reply) then if (asked != state.waiting) then ... // an old reply
 ```
 
 [`examples/books`](https://github.com/scootfoundation/trellis-lang/tree/main/examples/books) is a whole app built this way.
+
+## Addresses
+
+An app whose pages can be linked to uses `runWithAddresses`. It is `runWithRequests` with one more argument, which makes a message from an address. The message is sent for the address the app opens at, and again each time it changes, whether by a link, the back button or `Go`.
+
+An address is what comes after the `#` in the browser's, so any server can serve every one of them. A link to one is an ordinary link:
+
+```typescript
+pure module site exports Page, Home, Book, NotFound, Msg, Opened, start, update, view;
+
+import Html, html from pure module web/html;
+import Next from pure module web/request;
+
+type Page = Home | Book(string) | NotFound;
+type Msg = Opened(string);
+
+start: Next<Page, Msg>
+start = { state: Home, requests: [] };
+
+update: (Page, Msg) => Next<Page, Msg>
+update = (page, message) => match message {
+  Opened(address) then { state: pageAt(address), requests: [] }
+};
+
+view: (Page) => Html<Msg>
+view = (page) => html`
+  <main>
+    <nav><a href="#">Home</a> <a href="#emma">Emma</a></nav>
+    ${title(page)}
+  </main>`;
+
+pageAt: (string) => Page
+pageAt = (address) => {
+  if (address == "") { return Home; }
+  if (address == "emma") { return Book("Emma"); }
+  return NotFound;
+};
+
+title: (Page) => string
+title = (page) => match page {
+  Home then "Choose a book"
+  Book(name) then name
+  NotFound then "Nothing here"
+};
+```
+
+```typescript
+shell module main exports main;
+
+import Page from shell module standard/browser;
+import runWithAddresses from shell module web/app;
+import start, update, view, Opened from pure module site;
+
+main: () => void uses Page
+main = () => { runWithAddresses(start, Opened, view, update); };
+```
 
 ## Elements and attributes
 

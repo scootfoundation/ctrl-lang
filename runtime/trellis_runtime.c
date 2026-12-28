@@ -2131,6 +2131,8 @@ FROM_PAGE("copy") void page_copy(int, char *);
 FROM_PAGE("fetch") void page_fetch(const char *, int, const char *, int);
 FROM_PAGE("keep") void page_keep(const char *, int, const char *, int);
 FROM_PAGE("kept") int page_kept(const char *, int);
+FROM_PAGE("address") void page_address(void);
+FROM_PAGE("go") void page_go(const char *, int);
 
 #define GIVEN(s) PTR(string, s)->bytes, (int)PTR(string, s)->length
 
@@ -2162,6 +2164,13 @@ value trellis_page_kept(value name) {
     if (!page_kept(GIVEN(name))) return NONE;
     return some_owned(page_part(0));
 }
+
+value trellis_page_address(void) {
+    page_address();
+    return page_part(0);
+}
+
+value trellis_page_go(value address) { page_go(GIVEN(address)); return 0; }
 #else
 static _Noreturn void no_page(void) { trellis_stop("Page works only in a program built with --web"); }
 value trellis_page_put(value html) { (void)html; no_page(); }
@@ -2169,6 +2178,8 @@ value trellis_page_wait(void) { no_page(); }
 value trellis_page_fetch(value tag, value url) { (void)tag; (void)url; no_page(); }
 value trellis_page_keep(value name, value text) { (void)name; (void)text; no_page(); }
 value trellis_page_kept(value name) { (void)name; no_page(); }
+value trellis_page_address(void) { no_page(); }
+value trellis_page_go(value address) { (void)address; no_page(); }
 #endif
 
 // ---- tasks

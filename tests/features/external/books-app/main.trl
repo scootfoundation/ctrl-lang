@@ -46,6 +46,8 @@ main = () => {
       Process.print("keep " + text + "\n");
       return resume();
     };
+    on Page.address do () => resume("");
+    on Page.go do (address) => resume();
     on Page.kept do (name) => resume(Some("[{\"id\": 1, \"title\": \"Emma\", \"author\": \"Jane Austen\"}]"));
   }
 };

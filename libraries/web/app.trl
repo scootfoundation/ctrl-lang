@@ -1,10 +1,10 @@
-shell module web/app exports run, runWithRequests;
+shell module web/app exports run, runWithRequests, runWithAddresses;
 
 // The loop that keeps the page showing the state.
 
-import Page, next, Event, Clicked, Changed, Received from shell module standard/browser;
+import Page, next, Event, Clicked, Changed, Received, Moved from shell module standard/browser;
 import Html, Screen, screen from pure module web/html;
-import Request, Get, Keep, Next from pure module web/request;
+import Request, Get, Keep, Go, Next from pure module web/request;
 import length, fold from pure module standard/list;
 import join, parseInteger from pure module standard/string;
 import toString from pure module standard/number;
@@ -25,9 +25,21 @@ run = (state, view, update) => {
 // `run` for an app that fetches or keeps things
 runWithRequests<S, Msg>: (Next<S, Msg>, (S) => Html<Msg>, (S, Msg) => Next<S, Msg>) => void uses Page
 runWithRequests = (first, view, update) => {
-  waiting = fold(first.requests, { next: 0, replies: emptyMap() }, perform);
-  loop(first.state, waiting, view, update);
+  waiting = fold(first.requests, nothingAsked(), perform);
+  loop(first.state, waiting, None, view, update);
 };
+
+// `runWithRequests` for an app with addresses. `moved` makes the message for an
+// address: the one the app opens at, and each it changes to.
+runWithAddresses<S, Msg>: (Next<S, Msg>, (string) => Msg, (S) => Html<Msg>, (S, Msg) => Next<S, Msg>) => void uses Page
+runWithAddresses = (first, moved, view, update) => {
+  waiting = fold(first.requests, nothingAsked(), perform);
+  opened = update(first.state, moved(Page.address()));
+  loop(opened.state, fold(opened.requests, waiting, perform), Some(moved), view, update);
+};
+
+nothingAsked<Msg>: () => Waiting<Msg>
+nothingAsked = () => { next: 0, replies: emptyMap() };
 
 perform<Msg>: (Waiting<Msg>, Request<Msg>) => Waiting<Msg> uses Page
 perform = (waiting, request) => match request {
@@ -40,26 +52,34 @@ perform = (waiting, request) => match request {
     Page.keep(name, words);
     return waiting;
   }
+  Go(address) then {
+    Page.go(address);
+    return waiting;
+  }
 };
 
-loop<S, Msg>: (S, Waiting<Msg>, (S) => Html<Msg>, (S, Msg) => Next<S, Msg>) => void uses Page
-loop = (state, waiting, view, update) => {
+loop<S, Msg>: (S, Waiting<Msg>, Option<(string) => Msg>, (S) => Html<Msg>, (S, Msg) => Next<S, Msg>) => void uses Page
+loop = (state, waiting, moved, view, update) => {
   shown = screen(view(state));
   Page.put(join(shown.html, ""));
   event = next();
-  return match message(event, shown, waiting) {
+  return match message(event, shown, waiting, moved) {
     Some(said) then {
       after = update(state, said);
       left = fold(after.requests, answered(waiting, event), perform);
-      return loop(after.state, left, view, update);
+      return loop(after.state, left, moved, view, update);
     }
-    None then loop(state, waiting, view, update)
+    None then loop(state, waiting, moved, view, update)
   };
 };
 
 // the message an event stands for, if it stands for one
-message<Msg>: (Event, Screen<Msg>, Waiting<Msg>) => Option<Msg>
-message = (event, shown, waiting) => match event {
+message<Msg>: (Event, Screen<Msg>, Waiting<Msg>, Option<(string) => Msg>) => Option<Msg>
+message = (event, shown, waiting, moved) => match event {
+  Moved(address) then match moved {
+    Some(made) then Some(made(address))
+    None then None
+  }
   Clicked(number) then match place(number, length(shown.clicks)) {
     Some(at) then Some(shown.clicks[at])
     None then None

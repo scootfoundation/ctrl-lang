@@ -1,14 +1,16 @@
-shell module standard/browser exports Page, Event, Clicked, Changed, Received, show, next;
+shell module standard/browser exports Page, Event, Clicked, Changed, Received, Moved, show, next;
 
 // A program that runs on a web page. Build it with `./trellis --web`.
 
 import Html, render from pure module standard/html;
 
 // A click or typing carries the name given in the view. A reply carries the tag
-// given to `Page.fetch`, and `None` if the request failed.
+// given to `Page.fetch`, and `None` if the request failed. `Moved` gives the new
+// address: what comes after the `#` in the browser's.
 type Event = Clicked(string)
   | Changed(string, string)
-  | Received(string, Option<string>);
+  | Received(string, Option<string>)
+  | Moved(string);
 
 // what the runtime supplies, so there are no bodies
 external effect Page {
@@ -17,6 +19,8 @@ external effect Page {
   mutation fetch: (string, string) => void;
   mutation keep: (string, string) => void;
   query kept: (string) => Option<string>;
+  query address: () => string;
+  mutation go: (string) => void;
 }
 
 show: (Html) => void uses Page
@@ -30,5 +34,6 @@ next = () => {
   if (kind == "click") { return Clicked(parts[1]); }
   if (kind == "input") { return Changed(parts[1], parts[2]); }
   if (kind == "reply") { return Received(parts[1], Some(parts[2])); }
+  if (kind == "moved") { return Moved(parts[1]); }
   return Received(parts[1], None);
 };

@@ -1,10 +1,11 @@
-pure module web/request exports Request, Get, Keep, Next;
+pure module web/request exports Request, Get, Keep, Go, Next;
 
 // What an `update` asks of the outside, as plain data. `web/app` does it.
 
 // `Get` fetches an address, and later sends the message made from the reply,
 // which is `None` if it failed. `Keep` keeps text in the browser under a name.
-type Request<Msg> = Get(string, (Option<string>) => Msg) | Keep(string, string);
+// `Go` changes the address, as following a link to `#` and it would.
+type Request<Msg> = Get(string, (Option<string>) => Msg) | Keep(string, string) | Go(string);
 
 // the state after a message, and what to do about it
 type Next<State, Msg>: { state: State, requests: List<Request<Msg>> };
