@@ -26,8 +26,8 @@ load = (library, root) => {
 fileIn: (string, string) => string
 fileIn = (folder, name) => {
   trimmed = withoutSlash(folder);
-  if (trimmed == "." || trimmed == "") { return name + ".ctrl"; }
-  return trimmed + "/" + name + ".ctrl";
+  if (trimmed == "." || trimmed == "") { return `${name}.ctrl`; }
+  return `${trimmed}/${name}.ctrl`;
 };
 
 withoutSlash: (string) => string
@@ -46,12 +46,12 @@ isLoaded = (found, name) => match get(found.done, name) {
 visit: (Folders, string, string, integer, List<string>, Found) => Found uses {Files, Abort}
 visit = (folders, name, path, line, loading, found) => {
   if (contains(loading, name)) {
-    Abort.abort(path, line, "import cycle: " + join([...loading, name], " -> "));
+    Abort.abort(path, line, `import cycle: ${join([...loading, name], " -> ")}`);
   }
   if (isLoaded(found, name)) { return found; }
   source = fileIn(base(folders, name), name);
   return match Files.read(source) {
-    None then Abort.abort(path, line, "no module " + name)
+    None then Abort.abort(path, line, `no module ${name}`)
     Some(text) then enter(folders, name, source, parse(checked(source, text)), loading, found)
   };
 };
@@ -106,10 +106,9 @@ continues = (text, at, end) => {
 };
 
 base: (Folders, string) => string
-base = (folders, name) => {
-  if (contains(["prelude", "system", "html", "browser"], name)) { return folders.library; }
-  return folders.root;
-};
+base = (folders, name) =>
+  if (contains(["prelude", "system", "html", "browser"], name)) then folders.library
+  else folders.root;
 
 enter: (Folders, string, string, Result<Module>, List<string>, Found) => Found uses {Files, Abort}
 enter = (folders, name, source, result, loading, found) => match result {
@@ -118,7 +117,7 @@ enter = (folders, name, source, result, loading, found) => match result {
   }
   Ok(tree) then match tree {
     Module(line, _, written, _, imports, _) then {
-      if (written != name) { Abort.abort(source, line, "this module should be named " + name); }
+      if (written != name) { Abort.abort(source, line, `this module should be named ${name}`); }
       inside = visitAll(folders, imports, source, [...loading, name], found);
       return {
         done: set(inside.done, name, true),

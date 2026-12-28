@@ -78,25 +78,25 @@ emptyWorld = {
 scopeOf: (World, string) => Scope uses Abort
 scopeOf = (world, name) => match get(world.scopes, name) {
   Some(scope) then scope
-  None        then Abort.abort(name, 1, "no scope for " + name)
+  None        then Abort.abort(name, 1, `no scope for ${name}`)
 };
 
 valueInfo: (World, string) => ValueInfo uses Abort
 valueInfo = (world, id) => match get(world.values, id) {
   Some(info) then info
-  None       then Abort.abort(id, 1, "no value " + id)
+  None       then Abort.abort(id, 1, `no value ${id}`)
 };
 
 typeInfo: (World, string) => TypeInfo uses Abort
 typeInfo = (world, id) => match get(world.types, id) {
   Some(info) then info
-  None       then Abort.abort(id, 1, "no type " + id)
+  None       then Abort.abort(id, 1, `no type ${id}`)
 };
 
 effectInfo: (World, string) => EffectInfo uses Abort
 effectInfo = (world, id) => match get(world.effects, id) {
   Some(info) then info
-  None       then Abort.abort(id, 1, "no effect " + id)
+  None       then Abort.abort(id, 1, `no effect ${id}`)
 };
 
 casesOf: (World, string) => List<CaseInfo>
@@ -108,7 +108,7 @@ casesOf = (world, unionName) => match get(world.cases, unionName) {
 caseInfo: (World, CaseRef) => CaseInfo uses Abort
 caseInfo = (world, ref) => {
   found = filter(casesOf(world, ref.union), (one) => one.name == ref.name);
-  if (length(found) == 0) { return Abort.abort(ref.union, 1, "no case " + ref.name); }
+  if (length(found) == 0) { return Abort.abort(ref.union, 1, `no case ${ref.name}`); }
   return found[0];
 };
 
@@ -116,26 +116,7 @@ isLambda: (Expr) => boolean
 isLambda = (expr) => match expr {
   Expr(_, node) then match node {
     LambdaExpr(_, _)  then true
-    IntLit(_) then false
-    NumLit(_) then false
-    StrLit(_) then false
-    BoolLit(_) then false
-    VarRef(_) then false
-    ResumeRef then false
-    SpreadArg(_) then false
-    IsExpr(_, _) then false
-    DecodeExpr(_, _) then false
-    Construct(_, _) then false
-    Perform(_, _, _) then false
-    CallExpr(_, _) then false
-    FieldExpr(_, _) then false
-    IndexExpr(_, _) then false
-    RecordExpr(_, _) then false
-    ListExpr(_) then false
-    MatchExpr(_, _) then false
-    BinaryExpr(_, _, _) then false
-    ChooseExpr(_, _, _) then false
-    UnaryExpr(_, _) then false
+    _ then false
   }
 };
 
@@ -152,9 +133,9 @@ lookupType = (world, scope, line, name) => match get(scope.visible.types, name) 
   None then {
     if (name == "Option" || name == "Decoded") { return name; }
     if (contains(["Reply", "Ack", "Pointer", "Reference"], name)) {
-      return Abort.abort(scope.path, line, name + " is not supported yet");
+      return Abort.abort(scope.path, line, `${name} is not supported yet`);
     }
-    return Abort.abort(scope.path, line, name + " is not defined");
+    return Abort.abort(scope.path, line, `${name} is not defined`);
   }
 };
 
@@ -163,10 +144,7 @@ isBuiltinUnion = (id) => id == "Option" || id == "Decoded";
 
 // the parameters of a type, and whether each stands for effects
 paramsOf: (World, string) => List<string> uses Abort
-paramsOf = (world, id) => {
-  if (isBuiltinUnion(id)) { return ["T"]; }
-  return typeInfo(world, id).params;
-};
+paramsOf = (world, id) => if (isBuiltinUnion(id)) then ["T"] else typeInfo(world, id).params;
 
 // whether each parameter of a type stands for effects; worked out once, by
 // `withKinds`, when the module that declares the type is declared
@@ -289,7 +267,7 @@ typeAt = (found, name) => match get(found, name) {
 givenOnce: (Scope, integer, List<string>, string) => boolean uses Abort
 givenOnce = (scope, line, names, name) => {
   if (length(filter(names, (other) => other == name)) > 1) {
-    return Abort.abort(scope.path, line, name + " is given twice");
+    return Abort.abort(scope.path, line, `${name} is given twice`);
   }
   return true;
 };
@@ -321,7 +299,7 @@ resolveUses = (world, scope, used, params, busy, done) => match used {
   [] then done
   [Use(line, name, args), ...rest] then {
     one = resolveUse(world, scope, line, name, args, params, busy);
-    if (namedTwice(done, one)) { Abort.abort(scope.path, line, name + " is listed twice"); }
+    if (namedTwice(done, one)) { Abort.abort(scope.path, line, `${name} is listed twice`); }
     return resolveUses(world, scope, rest, params, busy, joinEffects(done, one));
   }
 };
@@ -344,7 +322,7 @@ resolveUse = (world, scope, line, name, args, params, busy) => {
   match get(params, name) {
     Some(found) then match found {
       EffectParameter(given) then {
-        if (length(args) > 0) { Abort.abort(scope.path, line, name + " takes no types"); }
+        if (length(args) > 0) { Abort.abort(scope.path, line, `${name} takes no types`); }
         return given;
       }
       RigidParameter then {}
@@ -353,7 +331,7 @@ resolveUse = (world, scope, line, name, args, params, busy) => {
   };
   return match get(scope.visible.effects, name) {
     Some(id) then usedEffect(world, scope, line, effectInfo(world, id), args, params, busy)
-    None     then Abort.abort(scope.path, line, name + " is not defined")
+    None     then Abort.abort(scope.path, line, `${name} is not defined`)
   };
 };
 
@@ -361,7 +339,7 @@ usedEffect: (World, Scope, integer, EffectInfo, List<TypeExpr>, Map<string, Para
 usedEffect = (world, scope, line, declared, args, params, busy) => {
   count = length(declared.params);
   if (length(args) != count) {
-    Abort.abort(scope.path, line, declared.name + " takes " + number(count) + " type" + plural(count));
+    Abort.abort(scope.path, line, `${declared.name} takes ${count} type${plural(count)}`);
   }
   if (count == 0) { return onlyPassed([declared.id]); }
   return passedWith(declared.id, map(args, (one) => resolve(world, scope, one, params, busy)));
@@ -396,7 +374,7 @@ resolveName = (world, scope, line, name, args, params, busy) => {
   }
   match get(params, name) {
     Some(parameter) then {
-      if (length(args) > 0) { Abort.abort(scope.path, line, name + " takes no types"); }
+      if (length(args) > 0) { Abort.abort(scope.path, line, `${name} takes no types`); }
       return parameterType(scope, line, name, parameter);
     }
     None then {}
@@ -407,7 +385,7 @@ resolveName = (world, scope, line, name, args, params, busy) => {
   id = lookupType(world, scope, line, name);
   count = length(paramsOf(world, id));
   if (length(args) != count) {
-    Abort.abort(scope.path, line, name + " takes " + number(count) + " type" + plural(count));
+    Abort.abort(scope.path, line, `${name} takes ${count} type${plural(count)}`);
   }
   kinds = kindsOf(world, id);
   resolved = resolveArguments(world, scope, args, kinds, params, busy, 0);
@@ -423,14 +401,14 @@ resolveName = (world, scope, line, name, args, params, busy) => {
 parameterType: (Scope, integer, string, Parameter) => Type uses Abort
 parameterType = (scope, line, name, parameter) => match parameter {
   RigidParameter then TRigid(name)
-  EffectParameter(_) then Abort.abort(scope.path, line, name + " stands for effects, not a type")
+  EffectParameter(_) then Abort.abort(scope.path, line, `${name} stands for effects, not a type`)
 };
 
 resolveBuiltin: (World, Scope, integer, string, List<TypeExpr>, Map<string, Parameter>, List<string>) => Type uses {Types, Abort}
 resolveBuiltin = (world, scope, line, name, args, params, busy) => {
   count = builtinCount(name);
   if (length(args) != count) {
-    Abort.abort(scope.path, line, name + " takes " + number(count) + " type" + plural(count));
+    Abort.abort(scope.path, line, `${name} takes ${count} type${plural(count)}`);
   }
   resolved = map(args, (one) => resolve(world, scope, one, params, busy));
   if (name == "Map" && !contains(keyNames, typeName(resolved[0]))) {
@@ -440,10 +418,7 @@ resolveBuiltin = (world, scope, line, name, args, params, busy) => {
 };
 
 builtinCount: (string) => integer
-builtinCount = (name) => {
-  if (name == "List") { return 1; }
-  return 2;
-};
+builtinCount = (name) => if (name == "List") then 1 else 2;
 
 resolveArguments: (World, Scope, List<TypeExpr>, List<boolean>, Map<string, Parameter>, List<string>, integer) => List<Argument> uses {Types, Abort}
 resolveArguments = (world, scope, args, kinds, params, busy, at) => {
@@ -453,10 +428,9 @@ resolveArguments = (world, scope, args, kinds, params, busy, at) => {
 };
 
 resolveArgument: (World, Scope, TypeExpr, boolean, Map<string, Parameter>, List<string>) => Argument uses {Types, Abort}
-resolveArgument = (world, scope, written, isEffects, params, busy) => {
-  if (isEffects) { return ArgumentEffects(resolveEffects(world, scope, written, params)); }
-  return ArgumentType(resolve(world, scope, written, params, busy));
-};
+resolveArgument = (world, scope, written, isEffects, params, busy) =>
+  if (isEffects) then ArgumentEffects(resolveEffects(world, scope, written, params))
+  else ArgumentType(resolve(world, scope, written, params, busy));
 
 resolveEffects: (World, Scope, TypeExpr, Map<string, Parameter>) => Effects uses Abort
 resolveEffects = (world, scope, written, params) => match written {
@@ -497,18 +471,15 @@ parametersFrom = (names, kinds, at, done) => {
 };
 
 parameterFor: (string, boolean) => Parameter
-parameterFor = (name, isEffects) => {
-  if (isEffects) { return EffectParameter(onlyHeld([name])); }
-  return RigidParameter;
-};
+parameterFor = (name, isEffects) => if (isEffects) then EffectParameter(onlyHeld([name])) else RigidParameter;
 
 aliasOf: (World, TypeInfo, List<boolean>, List<string>) => Type uses {Types, Abort}
 aliasOf = (world, info, kinds, busy) => {
   scope = scopeOf(world, info.home);
-  if (contains(busy, info.id)) { Abort.abort(scope.path, info.line, info.name + " refers to itself"); }
+  if (contains(busy, info.id)) { Abort.abort(scope.path, info.line, `${info.name} refers to itself`); }
   return match info.body {
     Alias(written) then resolve(world, scope, written, parameters(info.params, kinds), [...busy, info.id])
-    Cases(_) then Abort.abort(scope.path, info.line, info.name + " is not an alias")
+    Cases(_) then Abort.abort(scope.path, info.line, `${info.name} is not an alias`)
     Refined(written, check) then
       refinement(world, scope, info, written, check, [...busy, info.id])
   };
@@ -522,7 +493,7 @@ refinement = (world, scope, info, written, check, busy) => {
   base = resolve(world, scope, written, emptyMap(), busy);
   // the check is looked up where it is used, as values are declared after types
   return match check {
-    Name(_, name) then refinedType(info.home + ":" + name, info.name, base)
+    Name(_, name) then refinedType(`${info.home}:${name}`, info.name, base)
   };
 };
 
@@ -630,7 +601,7 @@ importName = (world, scope, origin, source, imported) => match imported {
     // A union brings the cases its module exports.
     brought = broughtCases(world, origin, name, cases);
     if (!found || source == "prelude") {
-      Abort.abort(scope.path, line, "module " + source + " does not export " + name);
+      Abort.abort(scope.path, line, `module ${source} does not export ${name}`);
     }
     visible = { values: values, types: types, cases: brought, effects: effects };
     return { ...scope, visible: visible };
@@ -672,7 +643,7 @@ broughtCases = (world, origin, name, cases) => match get(origin.types, name) {
 taken: (Building, boolean, boolean, integer, string) => boolean uses Abort
 taken = (building, ownHasIt, visibleHasIt, line, name) => {
   if (ownHasIt || visibleHasIt) {
-    return Abort.abort(building.scope.path, line, name + " is already defined");
+    return Abort.abort(building.scope.path, line, `${name} is already defined`);
   }
   return false;
 };
@@ -688,9 +659,9 @@ addType: (Building, integer, string, List<string>, TypeBody) => Building uses Ab
 addType = (building, line, name, params, body) => {
   scope = building.scope;
   if (contains(["List", "Map", "Option", "Reply", "Ack", "Decoded", "Pointer", "Reference"], name)) {
-    Abort.abort(scope.path, line, name + " is already defined");
+    Abort.abort(scope.path, line, `${name} is already defined`);
   }
-  id = scope.home + "." + name;
+  id = `${scope.home}.${name}`;
   info = { id: id, home: scope.home, line: line, name: name, params: params, body: body };
   taken(building, present(scope.own.types, name), present(scope.visible.types, name), line, name);
   visible = { ...scope.visible, types: set(scope.visible.types, name, id) };
@@ -715,7 +686,7 @@ addCases = (building, id, cases, index) => {
 addCase: (Building, string, integer, string, integer) => Building uses Abort
 addCase = (building, id, line, name, index) => {
   scope = building.scope;
-  if (name == "Unknown") { Abort.abort(scope.path, line, name + " is reserved"); }
+  if (name == "Unknown") { Abort.abort(scope.path, line, `${name} is reserved`); }
   builtin = contains(["Some", "None", "Valid", "Invalid"], name);
   taken(building, presentCase(scope.own.cases, name), presentCase(scope.visible.cases, name) || builtin, line, name);
   ref = { union: id, name: name };
@@ -736,9 +707,9 @@ declareEffect = (building, decl) => match decl {
 addEffect: (Building, integer, string, List<string>, boolean) => Building uses Abort
 addEffect = (building, line, name, params, outside) => {
   scope = building.scope;
-  id = scope.home + "." + name;
+  id = `${scope.home}.${name}`;
   if (outside && scope.home != "system" && scope.home != "browser") {
-    Abort.abort(scope.path, line, "the runtime does not supply " + name);
+    Abort.abort(scope.path, line, `the runtime does not supply ${name}`);
   }
   taken(building, present(scope.own.effects, name), present(scope.visible.effects, name), line, name);
   info = { id: id, name: name, params: params, isExternal: outside, operations: [] };
@@ -778,7 +749,7 @@ withFields = (world, scope, params, decl, info) => match decl {
 
 completeEffect: (World, Scope, Decl) => World uses {Types, Abort}
 completeEffect = (world, scope, decl) => match decl {
-  EffectDecl(_, name, _, operations, _) then completeOperations(world, scope, scope.home + "." + name, operations)
+  EffectDecl(_, name, _, operations, _) then completeOperations(world, scope, `${scope.home}.${name}`, operations)
   TypeDecl(_, _, _, _)        then world
   ValueDecl(_, _, _, _, _, _) then world
 };
@@ -794,27 +765,24 @@ completeOperation: (World, Scope, EffectInfo, List<OperationInfo>, Operation) =>
 completeOperation = (world, scope, owner, sofar, one) => match one {
   Operation(line, kind, name, typeParams, written) then {
     if (any(map(sofar, (other) => other.name), name)) {
-      Abort.abort(scope.path, line, name + " is already defined");
+      Abort.abort(scope.path, line, `${name} is already defined`);
     }
     map(typeParams, (param) => freshParameter(scope, line, owner, param));
     if (length(typeParams) > 0 && (owner.isExternal || kind == "pause")) {
-      Abort.abort(scope.path, line, "a " + kind + " operation here takes no type parameters");
+      Abort.abort(scope.path, line, `a ${kind} operation here takes no type parameters`);
     }
     all = [...owner.params, ...typeParams];
     signature = resolve(world, scope, written, parameters(all, map(all, (param) => false)), []);
     // inside clauses the operation's own parameters are written `T'`, so that
     // they are not taken for those of the function the `try` is in
-    renamed = map(typeParams, (param) => param + "'");
-    own = fold(typeParams, emptyMap(), (table, param) => set(table, param, TRigid(param + "'")));
+    renamed = map(typeParams, (param) => `${param}'`);
+    own = fold(typeParams, emptyMap(), (table, param) => set(table, param, TRigid(`${param}'`)));
     return match signature {
       TFun(takes, result, effects) then
         [...sofar, checkedOperation(scope, line, kind, name, renamed,
           map(takes, (taken) => substitute(taken, own, emptyMap())), substitute(result, own, emptyMap()),
           effects, length(sofar))]
-      TVar(_) then sofar
-      TCon(_, _) then sofar
-      TRigid(_) then sofar
-      TRecord(_) then sofar
+      _ then sofar
     };
   }
 };
@@ -822,7 +790,7 @@ completeOperation = (world, scope, owner, sofar, one) => match one {
 freshParameter: (Scope, integer, EffectInfo, string) => boolean uses Abort
 freshParameter = (scope, line, owner, param) => {
   if (contains(owner.params, param)) {
-    return Abort.abort(scope.path, line, param + " is already a parameter of " + owner.name);
+    return Abort.abort(scope.path, line, `${param} is already a parameter of ${owner.name}`);
   }
   return true;
 };
@@ -837,7 +805,7 @@ checkedOperation = (scope, line, kind, name, typeParams, takes, result, effects,
   }
   if (kind == "final" && !isNever(result)) { Abort.abort(scope.path, line, "a final operation gives never"); }
   if (kind != "final" && isNever(result)) {
-    Abort.abort(scope.path, line, "a " + kind + " operation gives an answer");
+    Abort.abort(scope.path, line, `a ${kind} operation gives an answer`);
   }
   return { name: name, index: index, kind: kind, typeParams: typeParams, params: takes, result: result };
 };
@@ -853,7 +821,7 @@ declareValue = (building, decl) => match decl {
 addValue: (Building, integer, string, List<string>, Option<TypeExpr>, Expr, integer) => Building uses {Types, Abort}
 addValue = (building, line, name, params, annotation, value, valueLine) => {
   scope = building.scope;
-  id = scope.home + "." + name;
+  id = `${scope.home}.${name}`;
   fromPrelude = startsWithPrelude(scope.visible.values, name);
   taken(building, present(scope.own.values, name), present(scope.visible.values, name) && !fromPrelude, line, name);
   visible = { ...scope.visible, values: set(scope.visible.values, name, id) };
@@ -870,14 +838,14 @@ addValue = (building, line, name, params, annotation, value, valueLine) => {
 
 startsWithPrelude: (Map<string, string>, string) => boolean
 startsWithPrelude = (table, name) => match get(table, name) {
-  Some(id) then length(id) > 8 && slice(id, 0, 8) == "prelude."
+  Some(id) then startsWith(id, "prelude.")
   None     then false
 };
 
 withoutTypeLine: (World, Scope, ValueInfo) => Building uses Abort
 withoutTypeLine = (world, scope, info) => {
   if (isLambda(info.value)) {
-    Abort.abort(scope.path, info.valueLine, info.name + " needs a type line");
+    Abort.abort(scope.path, info.valueLine, `${info.name} needs a type line`);
   }
   return { world: { ...world, values: set(world.values, info.id, info) }, scope: scope };
 };
@@ -898,10 +866,7 @@ withTypeLine = (world, scope, info, params, written) => {
 isFunctionType: (Type) => boolean
 isFunctionType = (one) => match one {
   TFun(_, _, _) then true
-  TVar(_) then false
-  TCon(_, _) then false
-  TRigid(_) then false
-  TRecord(_) then false
+  _ then false
 };
 
 exportNames: (Scope, List<Name>) => Scope uses Abort
@@ -921,7 +886,7 @@ exportCheck = (scope, one) => match one {
   Name(_, name) then {
     if (!(present(scope.own.values, name) || present(scope.own.types, name)
         || presentCase(scope.own.cases, name) || present(scope.own.effects, name))) {
-      Abort.abort(scope.path, scope.line, name + " is not defined");
+      Abort.abort(scope.path, scope.line, `${name} is not defined`);
     }
     return true;
   }

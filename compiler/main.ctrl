@@ -41,7 +41,7 @@ buildProgram = (library, source, output) => {
     write(output, text);
   } handle {
     on Abort.abort do (path, line, message) => {
-      Process.print(path + ":" + toString(line) + ": " + message + "\n");
+      Process.print(`${path}:${line}: ${message}\n`);
       Process.exit(1);
     };
   }
@@ -50,7 +50,7 @@ buildProgram = (library, source, output) => {
 write: (string, string) => void uses {Files, Process}
 write = (output, text) => {
   if (!Files.write(output, text)) {
-    Process.print("cannot write " + output + "\n");
+    Process.print(`cannot write ${output}\n`);
     Process.exit(1);
   }
 };

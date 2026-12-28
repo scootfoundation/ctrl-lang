@@ -19,10 +19,7 @@ useful = (rows, vector) => match vector {
 };
 
 emptyWhenNoRows: (integer) => Option<List<Shape>>
-emptyWhenNoRows = (rows) => {
-  if (rows > 0) { return None; }
-  return Some([]);
-};
+emptyWhenNoRows = (rows) => if (rows > 0) then None else Some([]);
 
 rebuild: (Option<List<Shape>>, string, integer, List<Sibling>) => Option<List<Shape>>
 rebuild = (found, name, arity, siblings) => match found {
@@ -32,16 +29,12 @@ rebuild = (found, name, arity, siblings) => match found {
 };
 
 take: (List<Shape>, integer, integer) => List<Shape>
-take = (values, at, count) => {
-  if (at >= count) { return []; }
-  return [values[at], ...take(values, at + 1, count)];
-};
+take = (values, at, count) => if (at >= count) then [] else [values[at], ...take(values, at + 1, count)];
 
 drop: (List<Shape>, integer) => List<Shape>
-drop = (values, count) => {
-  if (count >= length(values)) { return []; }
-  return [values[count], ...drop(values, count + 1)];
-};
+drop = (values, count) =>
+  if (count >= length(values)) then []
+  else [values[count], ...drop(values, count + 1)];
 
 usefulAny: (List<List<Shape>>, List<Shape>) => Option<List<Shape>>
 usefulAny = (rows, rest) => {
@@ -117,10 +110,7 @@ firstMissing = (seen, rest, siblings) => match rest {
 };
 
 anything: (integer) => List<Shape>
-anything = (count) => {
-  if (count == 0) { return []; }
-  return [AnyShape, ...anything(count - 1)];
-};
+anything = (count) => if (count == 0) then [] else [AnyShape, ...anything(count - 1)];
 
 specialise: (List<List<Shape>>, string, integer) => List<List<Shape>>
 specialise = (rows, name, arity) => match rows {
@@ -136,10 +126,7 @@ specialise = (rows, name, arity) => match rows {
 };
 
 matching: (boolean, List<Shape>, List<List<Shape>>) => List<List<Shape>>
-matching = (same, row, others) => {
-  if (same) { return [row, ...others]; }
-  return others;
-};
+matching = (same, row, others) => if (same) then [row, ...others] else others;
 
 render: (Shape) => string
 render = (shape) => match shape {
@@ -149,7 +136,7 @@ render = (shape) => match shape {
 
 renderCase: (string, List<Shape>) => string
 renderCase = (name, args) => {
-  if (name == "::") { return "[" + render(args[0]) + ", ..." + render(args[1]) + "]"; }
+  if (name == "::") { return `[${render(args[0])}, ...${render(args[1])}]`; }
   if (length(args) == 0) { return name; }
-  return name + "(" + join(map(args, render), ", ") + ")";
+  return `${name}(${join(map(args, render), ", ")})`;
 };

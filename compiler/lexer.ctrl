@@ -100,7 +100,7 @@ scanName = (source, state) => {
   text = slice(source, state.at, end);
   if (isUpper(byteAt(source, state.at))) { return push(source, state, "upper", text, end); }
   if (contains(["using", "trusted"], text)) {
-    return Fail.fail(state.line, text + " is not supported yet");
+    return Fail.fail(state.line, `${text} is not supported yet`);
   }
   reserved = ["module", "exports", "import", "from", "type", "external", "effect", "query",
     "mutation", "pause", "once", "where", "is", "final", "uses", "try", "handle", "resume", "mutable", "on", "do", "if",
@@ -147,7 +147,7 @@ escaped = (escape, line, template) => {
   if (escape == "r") { return "\r"; }
   if (escape == "t") { return "\t"; }
   if (escape == "\"" || escape == "\\") { return escape; }
-  return Fail.fail(line, "unknown escape \\" + escape);
+  return Fail.fail(line, `unknown escape \\${escape}`);
 };
 
 scanSymbol: (string, Scan) => List<Token> uses Fail
@@ -163,7 +163,7 @@ scanSymbol = (source, state) => {
   if (one == "{" || one == "}") { return scanBrace(source, state, one); }
   singles = ["(", ")", "[", "]", "<", ">", ",", ";", ":", ".", "=", "|", "+", "-",
     "*", "/", "%", "!", "_"];
-  if (!contains(singles, one)) { return Fail.fail(state.line, "unexpected character " + one); }
+  if (!contains(singles, one)) { return Fail.fail(state.line, `unexpected character ${one}`); }
   if (one == "[" && state.touching && readsElement(state.tokens)) {
     return push(source, state, "index", one, state.at + 1);
   }
@@ -195,16 +195,10 @@ readsElement = (tokens) => {
 };
 
 byteOr: (string, integer) => integer
-byteOr = (source, at) => {
-  if (at >= length(source)) { return 0; }
-  return byteAt(source, at);
-};
+byteOr = (source, at) => if (at >= length(source)) then 0 else byteAt(source, at);
 
 sliceOr: (string, integer, integer) => string
-sliceOr = (source, at, count) => {
-  if (at + count > length(source)) { return ""; }
-  return slice(source, at, at + count);
-};
+sliceOr = (source, at, count) => if (at + count > length(source)) then "" else slice(source, at, at + count);
 
 isDigit: (integer) => boolean
 isDigit = (c) => c >= 48 && c <= 57;
@@ -223,10 +217,7 @@ endOfLine = (source, at) => {
 };
 
 endOfDigits: (string, integer) => integer
-endOfDigits = (source, at) => {
-  if (isDigit(byteOr(source, at))) { return endOfDigits(source, at + 1); }
-  return at;
-};
+endOfDigits = (source, at) => if (isDigit(byteOr(source, at))) then endOfDigits(source, at + 1) else at;
 
 endOfName: (string, integer) => integer
 endOfName = (source, at) => {

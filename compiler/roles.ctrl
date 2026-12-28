@@ -10,7 +10,7 @@ import { Type, Effects, Argument, Field } from module shapes;
 import { Types, prune } from module types;
 import { Name, Import, TypeExpr, Use, FieldType, TypeBody } from module syntax;
 import { Abort, World, Scope, TypeInfo, CaseInfo, casesOf } from module world;
-import { shortName } from module util;
+import { hasDot, shortName } from module util;
 
 // the type of an exported value, and the line it is declared on
 type ExportedType: { name: string, line: integer, found: Type };
@@ -38,7 +38,7 @@ checkImport: (string, string, integer, string, string) => void uses Abort
 checkImport = (path, role, line, origin, other) => {
   isAllowed = role == "shell" || other == "pure" || (role == "state" && other == "state");
   if (!isAllowed) {
-    Abort.abort(path, line, "a " + role + " module cannot import " + origin + ", a " + other + " module");
+    Abort.abort(path, line, `a ${role} module cannot import ${origin}, a ${other} module`);
   }
 };
 
@@ -65,7 +65,7 @@ checkName: (World, Scope, string, integer, string) => void uses {Types, Abort}
 checkName = (world, scope, role, line, name) => {
   match get(scope.own.effects, name) {
     Some(_) then {
-      Abort.abort(scope.path, line, name + " is an effect, so only a shell module can export it");
+      Abort.abort(scope.path, line, `${name} is an effect, so only a shell module can export it`);
     }
     None then {}
   };
@@ -138,10 +138,9 @@ namedUse = (used, params, inside) => match used {
 };
 
 otherName: (boolean, string, List<Use>, List<string>, List<TypeExpr>) => Option<string>
-otherName = (isParameter, name, rest, params, inside) => {
-  if (isParameter) { return namedUse(rest, params, inside); }
-  return Some(name);
-};
+otherName = (isParameter, name, rest, params, inside) =>
+  if (isParameter) then namedUse(rest, params, inside)
+  else Some(name);
 
 unionLine: (World, string) => integer
 unionLine = (world, id) => match get(world.types, id) {
@@ -163,8 +162,8 @@ checkValues = (world, scope, role, values) => match values {
 
 refuse: (Scope, string, integer, string, string) => void uses Abort
 refuse = (scope, role, line, name, effectName) => {
-  Abort.abort(scope.path, line, name + " lets out the effect " + shortName(effectName)
-    + ", so it belongs in a shell module, not a " + role + " one");
+  Abort.abort(scope.path, line, `${name} lets out the effect ${shortName(effectName)}`
+    + `, so it belongs in a shell module, not a ${role} one`);
 };
 
 fieldsOf: (List<CaseInfo>) => List<Type>
@@ -230,17 +229,9 @@ named = (effects) => match effects {
 firstDotted: (List<string>) => Option<string>
 firstDotted = (names) => match names {
   [] then None
-  [first, ...rest] then pick(hasDot(first, 0), first, rest)
+  [first, ...rest] then pick(hasDot(first), first, rest)
 };
 
 pick: (boolean, string, List<string>) => Option<string>
-pick = (found, first, rest) => {
-  if (found) { return Some(first); }
-  return firstDotted(rest);
-};
+pick = (found, first, rest) => if (found) then Some(first) else firstDotted(rest);
 
-hasDot: (string, integer) => boolean
-hasDot = (name, at) => {
-  if (at >= length(name)) { return false; }
-  return byteAt(name, at) == 46 || hasDot(name, at + 1);
-};

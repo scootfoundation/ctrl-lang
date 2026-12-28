@@ -153,10 +153,7 @@ argsFor = (given, wanted) => match given {
 };
 
 argsUnless: (boolean, List<Type>, List<EffectArgs>, string) => Option<List<Type>>
-argsUnless = (found, args, rest, wanted) => {
-  if (found) { return Some(args); }
-  return argsFor(rest, wanted);
-};
+argsUnless = (found, args, rest, wanted) => if (found) then Some(args) else argsFor(rest, wanted);
 
 numericNames: List<string>
 numericNames = ["integer", "number"];
@@ -176,10 +173,7 @@ anyVar = () => freshVar([]);
 prune: (Type) => Type uses Types
 prune = (kind) => match kind {
   TVar(id) then followed(kind, Types.variable(id).bound)
-  TCon(_, _) then kind
-  TRigid(_) then kind
-  TFun(_, _, _) then kind
-  TRecord(_) then kind
+  _ then kind
 };
 
 followed: (Type, Option<Type>) => Type uses Types
@@ -192,10 +186,7 @@ followed = (kind, bound) => match bound {
 typeName: (Type) => string uses Types
 typeName = (kind) => match widen(kind) {
   TCon(name, _) then name
-  TVar(_) then ""
-  TRigid(_) then ""
-  TFun(_, _, _) then ""
-  TRecord(_) then ""
+  _ then ""
 };
 
 isNamed: (Type, string) => boolean uses Types
@@ -211,19 +202,16 @@ onceOf = (function) => TCon("once", [ArgumentType(function)]);
 // "where:check:Name". Each carries its base type.
 
 rangeType: (string, string) => Type
-rangeType = (low, high) => TCon("range:" + low + ":" + high, [ArgumentType(TCon("integer", []))]);
+rangeType = (low, high) => TCon(`range:${low}:${high}`, [ArgumentType(TCon("integer", []))]);
 
 refinedType: (string, string, Type) => Type
-refinedType = (check, name, base) => TCon("where:" + check + ":" + name, [ArgumentType(base)]);
+refinedType = (check, name, base) => TCon(`where:${check}:${name}`, [ArgumentType(base)]);
 
 // the name of a type as it is, checked or not
 ownName: (Type) => string uses Types
 ownName = (kind) => match prune(kind) {
   TCon(name, _) then name
-  TVar(_) then ""
-  TRigid(_) then ""
-  TFun(_, _, _) then ""
-  TRecord(_) then ""
+  _ then ""
 };
 
 isRange: (Type) => boolean uses Types
@@ -232,24 +220,17 @@ isRange = (kind) => startsWith(ownName(kind), "range:");
 isChecked: (Type) => boolean uses Types
 isChecked = (kind) => isRange(kind) || startsWith(ownName(kind), "where:");
 
-startsWith: (string, string) => boolean
-startsWith = (text, start) => length(text) >= length(start) && slice(text, 0, length(start)) == start;
+// what follows `range:` or `where:` in the name of a checked type
+partsOf: (string) => List<string>
+partsOf = (name) => split(slice(name, 6, length(name)), ":");
 
 // the two bounds of a range, as written
 bounds: (Type) => List<string> uses Types
-bounds = (kind) => split(ownName(kind), 6, 6, []);
+bounds = (kind) => partsOf(ownName(kind));
 
 // the home module and name of the check of a `where` type, and the type's name
 checkOf: (Type) => List<string> uses Types
-checkOf = (kind) => split(ownName(kind), 6, 6, []);
-
-// the parts of a name between its colons, from `at`
-split: (string, integer, integer, List<string>) => List<string>
-split = (text, start, at, done) => {
-  if (at >= length(text)) { return [...done, slice(text, start, at)]; }
-  if (byteAt(text, at) == 58) { return split(text, at + 1, at + 1, [...done, slice(text, start, at)]); }
-  return split(text, start, at + 1, done);
-};
+checkOf = (kind) => partsOf(ownName(kind));
 
 // the base of a checked type; any other type as it is
 widen: (Type) => Type uses Types
@@ -261,10 +242,7 @@ widen = (kind) => {
       ArgumentType(base) then widen(base)
       ArgumentEffects(_) then found
     }
-    TVar(_) then found
-    TRigid(_) then found
-    TFun(_, _, _) then found
-    TRecord(_) then found
+    _ then found
   };
 };
 
@@ -276,10 +254,7 @@ restOf = (item) => TCon("...", [ArgumentType(item)]);
 restItem: (Type) => Option<Type> uses Types
 restItem = (kind) => match prune(kind) {
   TCon(name, args) then firstType(name == "...", args)
-  TVar(_) then None
-  TRigid(_) then None
-  TFun(_, _, _) then None
-  TRecord(_) then None
+  _ then None
 };
 
 firstType: (boolean, List<Argument>) => Option<Type>
@@ -297,10 +272,7 @@ isOnce = (kind) => isNamed(kind, "once");
 isArrow: (Type) => boolean uses Types
 isArrow = (kind) => match prune(kind) {
   TFun(_, _, _) then true
-  TVar(_) then false
-  TCon(_, _) then false
-  TRigid(_) then false
-  TRecord(_) then false
+  _ then false
 };
 
 // the function type inside `once`; any other type as it is
@@ -309,10 +281,7 @@ unonce = (kind) => {
   found = prune(kind);
   return match found {
     TCon(name, args) then inside(found, name, args)
-    TVar(_) then found
-    TRigid(_) then found
-    TFun(_, _, _) then found
-    TRecord(_) then found
+    _ then found
   };
 };
 
@@ -409,10 +378,7 @@ unify = (first, second) => {
   b = prune(second);
   return match a {
     TVar(id) then unifyVar(id, b)
-    TCon(_, _) then unifyOther(a, b)
-    TRigid(_) then unifyOther(a, b)
-    TFun(_, _, _) then unifyOther(a, b)
-    TRecord(_) then unifyOther(a, b)
+    _ then unifyOther(a, b)
   };
 };
 
@@ -428,10 +394,7 @@ unifyOther = (a, b) => match b {
 isRigid: (Type, string) => boolean
 isRigid = (kind, wanted) => match kind {
   TRigid(name)  then name == wanted
-  TVar(_) then false
-  TCon(_, _) then false
-  TFun(_, _, _) then false
-  TRecord(_) then false
+  _ then false
 };
 
 unifyVar: (integer, Type) => boolean uses Types
@@ -458,10 +421,7 @@ unifyVars = (first, second) => {
 };
 
 allowedBoth: (List<string>, List<string>) => List<string>
-allowedBoth = (mine, theirs) => {
-  if (length(theirs) == 0) { return mine; }
-  return both(mine, theirs);
-};
+allowedBoth = (mine, theirs) => if (length(theirs) == 0) then mine else both(mine, theirs);
 
 bindVar: (integer, Type, string) => boolean uses Types
 bindVar = (id, other, name) => {
@@ -475,10 +435,7 @@ bindVar = (id, other, name) => {
 unifyCon: (Type, string, List<Argument>) => boolean uses Types
 unifyCon = (a, name, args) => match a {
   TCon(mine, myArgs) then mine == name && length(myArgs) == length(args) && unifyArguments(myArgs, args)
-  TVar(_) then false
-  TRigid(_) then false
-  TFun(_, _, _) then false
-  TRecord(_) then false
+  _ then false
 };
 
 unifyArguments: (List<Argument>, List<Argument>) => boolean uses Types
@@ -505,10 +462,7 @@ unifyArgument = (x, y) => match x {
 unifyRecord: (Type, List<Field>) => boolean uses Types
 unifyRecord = (a, fields) => match a {
   TRecord(mine) then length(mine) == length(fields) && unifyFields(mine, fields)
-  TVar(_) then false
-  TCon(_, _) then false
-  TRigid(_) then false
-  TFun(_, _, _) then false
+  _ then false
 };
 
 unifyFields: (List<Field>, List<Field>) => boolean uses Types
@@ -525,10 +479,7 @@ unifyFun = (a, params, result, effects) => match a {
   TFun(mine, myResult, myEffects) then
     length(mine) == length(params) && samePassed(myEffects, effects) && unifyAll(mine, params)
       && unify(myResult, result) && absorb(myEffects, effects) && absorb(effects, myEffects)
-  TVar(_) then false
-  TCon(_, _) then false
-  TRigid(_) then false
-  TRecord(_) then false
+  _ then false
 };
 
 samePassed: (Effects, Effects) => boolean
@@ -617,21 +568,21 @@ show = (kind) => {
     TVar(id) then showAllowed(Types.variable(id).allowed)
     TRigid(name) then name
     TCon(name, args) then showNamed(name, args)
-    TRecord(fields) then "{ " + join(map(fields, showField), ", ") + " }"
+    TRecord(fields) then `{ ${join(map(fields, showField), ", ")} }`
     TFun(params, result, effects) then
-      "(" + join(map(params, show), ", ") + ") => " + show(result) + showUses(allEffects(effects), argsOf(effects))
+      `(${join(map(params, show), ", ")}) => ${show(result)}${showUses(allEffects(effects), argsOf(effects))}`
   };
 };
 
 showNamed: (string, List<Argument>) => string uses Types
 showNamed = (name, args) => {
   if (startsWith(name, "range:")) {
-    ends = split(name, 6, 6, []);
-    return "Integer<" + ends[0] + ", " + ends[1] + ">";
+    ends = partsOf(name);
+    return `Integer<${ends[0]}, ${ends[1]}>`;
   }
-  if (startsWith(name, "where:")) { return split(name, 6, 6, [])[2]; }
-  if (name == "...") { return "..." + join(map(typeArguments(args, []), show), ""); }
-  if (name == "once") { return "once " + join(map(typeArguments(args, []), show), ""); }
+  if (startsWith(name, "where:")) { return partsOf(name)[2]; }
+  if (name == "...") { return `...${join(map(typeArguments(args, []), show), "")}`; }
+  if (name == "once") { return `once ${join(map(typeArguments(args, []), show), "")}`; }
   return shortName(name) + showArguments(typeArguments(args, []));
 };
 
@@ -650,21 +601,18 @@ typeArguments = (args, done) => match args {
 };
 
 showArguments: (List<Type>) => string uses Types
-showArguments = (args) => {
-  if (length(args) == 0) { return ""; }
-  return "<" + join(map(args, show), ", ") + ">";
-};
+showArguments = (args) => if (length(args) == 0) then "" else `<${join(map(args, show), ", ")}>`;
 
 showField: (Field) => string uses Types
 showField = (field) => match field {
-  Field(name, kind) then name + ": " + show(kind)
+  Field(name, kind) then `${name}: ${show(kind)}`
 };
 
 showUses: (List<string>, List<EffectArgs>) => string uses Types
 showUses = (effects, given) => {
   if (length(effects) == 0) { return ""; }
   written = map(effects, (id) => shortName(id) + showGiven(argsFor(given, id)));
-  return " uses {" + join(sortedNames(written), ", ") + "}";
+  return ` uses {${join(sortedNames(written), ", ")}}`;
 };
 
 showGiven: (Option<List<Type>>) => string uses Types

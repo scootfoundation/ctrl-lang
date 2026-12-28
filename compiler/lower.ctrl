@@ -16,7 +16,7 @@ shell module lower exports { lower };
 // built once for each way of filling its type parameters with objects and plain
 // words, so that it is always known which values are counted.
 
-import { sortedNames, number, without } from module util;
+import { sortedNames, number, without, hasDot, shortName } from module util;
 import { Type, Effects, Field, Argument } from module shapes;
 import {
   Types, prune, typeName, allEffects, widen, isRange, bounds
@@ -85,17 +85,17 @@ type Context: {
 };
 
 symbol: (string) => string
-symbol = (name) => "@\"" + name + "\"";
+symbol = (name) => `@"${name}"`;
 
 codeAddress: (string) => string
-codeAddress = (name) => "ptrtoint (ptr " + symbol(name) + " to i64)";
+codeAddress = (name) => `ptrtoint (ptr ${symbol(name)} to i64)`;
 
 // a constant object starts after its header of two words
 dataAddress: (string) => string
-dataAddress = (name) => "ptrtoint (ptr getelementptr (i64, ptr " + symbol(name) + ", i64 2) to i64)";
+dataAddress = (name) => `ptrtoint (ptr getelementptr (i64, ptr ${symbol(name)}, i64 2) to i64)`;
 
 typed: (string) => string
-typed = (name) => "i64 " + name;
+typed = (name) => `i64 ${name}`;
 
 parameters: (List<string>) => string
 parameters = (names) => join(map(names, typed), ", ");
@@ -150,10 +150,7 @@ lower = (program) => {
 };
 
 jobAt: (List<Job>, integer) => Option<Job>
-jobAt = (jobs, index) => {
-  if (index < length(jobs)) { return Some(jobs[index]); }
-  return None;
-};
+jobAt = (jobs, index) => if (index < length(jobs)) then Some(jobs[index]) else None;
 
 present: (Option<boolean>) => boolean
 present = (found) => match found {
@@ -182,18 +179,15 @@ declarationOf: (string) => string
 declarationOf = (written) => {
   end = length(written) - 2;
   count = byteAt(written, end + 1) - 48;
-  return "declare i64 @" + slice(written, 0, end) + "(" + join(words(count), ", ") + ")";
+  return `declare i64 @${slice(written, 0, end)}(${join(words(count), ", ")})`;
 };
 
 words: (integer) => List<string>
-words = (count) => {
-  if (count == 0) { return []; }
-  return ["i64", ...words(count - 1)];
-};
+words = (count) => if (count == 0) then [] else ["i64", ...words(count - 1)];
 
 overflowDeclaration: (string) => string
 overflowDeclaration = (operation) =>
-  "declare { i64, i1 } @llvm." + operation + ".with.overflow.i64(i64, i64)";
+  `declare { i64, i1 } @llvm.${operation}.with.overflow.i64(i64, i64)`;
 
 declarations: () => List<string>
 declarations = () => [
@@ -219,7 +213,7 @@ emitProgram = (program) => {
   info = valueInfo(world, id);
   passed = sortedNames(passedOf(annotationOf(info)));
   args = map(passed, (effectName) => externalEvidence(effectInfo(world, effectName)));
-  return "define void @ctrl_entry() {\n  %r = call tailcc i64 " + symbol(id) + "(" + parameters(args) + ")\n  ret void\n}\n";
+  return `define void @ctrl_entry() {\n  %r = call tailcc i64 ${symbol(id)}(${parameters(args)})\n  ret void\n}\n`;
 };
 
 // how the runtime runs the block of a paused `try` on its new stack
@@ -273,10 +267,7 @@ passedOf = (found) => match found {
     TFun(_, _, effects) then match effects {
       Effects(passed, _, _, _) then passed
     }
-    TVar(_) then []
-    TCon(_, _) then []
-    TRigid(_) then []
-    TRecord(_) then []
+    _ then []
   }
   None then []
 };
@@ -285,10 +276,7 @@ paramsOf: (Option<Type>) => List<Type>
 paramsOf = (found) => match found {
   Some(kind) then match kind {
     TFun(params, _, _) then params
-    TVar(_)    then []
-    TCon(_, _) then []
-    TRigid(_)  then []
-    TRecord(_) then []
+    _ then []
   }
   None then []
 };
@@ -321,19 +309,13 @@ rigidOf = (names, flags, at, done) => {
 };
 
 marked: (Map<string, boolean>, string, boolean) => Map<string, boolean>
-marked = (table, name, flag) => {
-  if (flag) { return set(table, name, true); }
-  return table;
-};
+marked = (table, name, flag) => if (flag) then set(table, name, true) else table;
 
 flagLetters: (List<boolean>) => string
 flagLetters = (flags) => join(map(flags, flagLetter), "");
 
 flagLetter: (boolean) => string
-flagLetter = (flag) => {
-  if (flag) { return "o"; }
-  return "w";
-};
+flagLetter = (flag) => if (flag) then "o" else "w";
 
 // the bit for each object, counting from the word `at`
 maskOf: (List<boolean>, integer, integer) => integer
@@ -404,10 +386,9 @@ temps = (prefix, items) => match items {
 };
 
 pairUp: (Map<string, string>, List<string>, List<string>, integer) => Map<string, string>
-pairUp = (table, names, values, at) => {
-  if (at >= length(names)) { return table; }
-  return pairUp(set(table, names[at], values[at]), names, values, at + 1);
-};
+pairUp = (table, names, values, at) =>
+  if (at >= length(names)) then table
+  else pairUp(set(table, names[at], values[at]), names, values, at + 1);
 
 // name the parameters of a function, which owns those that are objects
 nameValues: (Map<string, Binding>, List<string>, List<string>, List<boolean>, integer) => Map<string, Binding> uses Code
@@ -474,10 +455,7 @@ liveOf = (known, label) => match get(known, label) {
 };
 
 with: (List<string>, string) => List<string>
-with = (slots, spot) => {
-  if (contains(slots, spot)) { return slots; }
-  return [...slots, spot];
-};
+with = (slots, spot) => if (contains(slots, spot)) then slots else [...slots, spot];
 
 withAll: (List<string>, List<string>) => List<string>
 withAll = (slots, more) => fold(more, slots, with);
@@ -521,10 +499,9 @@ rewriteBlock = (lines, steps, at, live) => {
 };
 
 lastOrCopy: (boolean, string, string) => string
-lastOrCopy = (readAgain, spot, operand) => {
-  if (readAgain) { return "  call void @ctrl_dup(i64 " + operand + ")"; }
-  return "  store i64 0, ptr " + spot;
-};
+lastOrCopy = (readAgain, spot, operand) =>
+  if (readAgain) then `  call void @ctrl_dup(i64 ${operand})`
+  else `  store i64 0, ptr ${spot}`;
 
 // build one LLVM function; `action` fills it in and gives its parameters
 build<E>: (string, () => List<string> uses {Code, E}) => void uses {Out, E}
@@ -551,12 +528,12 @@ build = (name, action) => {
       return resume();
     };
     on Code.emit do (text) => {
-      lines = [...lines, "  " + text];
+      lines = [...lines, `  ${text}`];
       return resume();
     };
     on Code.enter do (text) => {
       steps = [...steps, Enter(text)];
-      lines = [...lines, text + ":"];
+      lines = [...lines, `${text}:`];
       isOpen = true;
       return resume();
     };
@@ -586,21 +563,20 @@ build = (name, action) => {
 };
 
 firstOwned: (List<Owned>, integer, integer) => List<Owned>
-firstOwned = (items, count, at) => {
-  if (at >= count || at >= length(items)) { return []; }
-  return [items[at], ...firstOwned(items, count, at + 1)];
-};
+firstOwned = (items, count, at) =>
+  if (at >= count || at >= length(items)) then []
+  else [items[at], ...firstOwned(items, count, at + 1)];
 
 // ---- ownership
 
 dup: (string) => void uses Code
 dup = (operand) => {
-  if (operand != "0") { Code.emit("call void @ctrl_dup(i64 " + operand + ")"); }
+  if (operand != "0") { Code.emit(`call void @ctrl_dup(i64 ${operand})`); }
 };
 
 drop: (string) => void uses Code
 drop = (operand) => {
-  if (operand != "0") { Code.emit("call void @ctrl_drop(i64 " + operand + ")"); }
+  if (operand != "0") { Code.emit(`call void @ctrl_drop(i64 ${operand})`); }
 };
 
 dupIf: (boolean, string) => void uses Code
@@ -632,7 +608,7 @@ depthNow = () => length(Code.owned());
 release: (Owned) => void uses Code
 release = (one) => match one {
   Held(operand) then { drop(operand); }
-  InSlot(spot) then { drop(value("load i64, ptr " + spot)); }
+  InSlot(spot) then { drop(value(`load i64, ptr ${spot}`)); }
 };
 
 // release what was taken on after `depth`, newest first, without forgetting it
@@ -668,52 +644,44 @@ finished = (slots, lines, isOpen, unwinding) => {
 };
 
 ending: (boolean) => List<string>
-ending = (isOpen) => {
-  if (isOpen) { return ["  unreachable"]; }
-  return [];
-};
+ending = (isOpen) => if (isOpen) then ["  unreachable"] else [];
 
 unwindBlock: (boolean) => List<string>
-unwindBlock = (unwinding) => {
-  if (unwinding) { return ["unwind:", "  ret i64 0"]; }
-  return [];
-};
+unwindBlock = (unwinding) => if (unwinding) then ["unwind:", "  ret i64 0"] else [];
 
 emitDefinition: (string, List<string>, List<string>) => void uses Out
 emitDefinition = (name, params, body) => {
-  Out.define("define internal tailcc i64 " + symbol(name) + "(" + parameters(params)
-    + ") {\nentry:\n" + join(body, "\n") + "\n}\n");
+  Out.define(`define internal tailcc i64 ${symbol(name)}(${parameters(params)}`
+    + `) {\nentry:\n${join(body, "\n")}\n}\n`);
 };
 
 // ---- constants
 
 intern: (string) => string uses Out
 intern = (text) => match Out.interned(text) {
-  Some(index) then dataAddress("str." + number(index))
+  Some(index) then dataAddress(`str.${index}`)
   None        then newString(text)
 };
 
 newString: (string) => string uses Out
 newString = (text) => {
-  name = "str." + number(Out.intern(text));
+  name = `str.${Out.intern(text)}`;
   size = number(length(text) + 1);
-  Out.global(symbol(name) + " = private constant { i64, i64, i64, [" + size
-    + " x i8] } { i64 -1, i64 0, i64 " + number(length(text)) + ", [" + size + " x i8] c\""
-    + join(escaped(text, 0, []), "") + "\\00\" }");
+  Out.global(`${symbol(name)} = private constant { i64, i64, i64, [${size}`
+    + ` x i8] } { i64 -1, i64 0, i64 ${length(text)}, [${size} x i8] c"`
+    + `${join(escaped(text, 0, []), "")}\\00" }`);
   return dataAddress(name);
 };
 
 escaped: (string, integer, List<string>) => List<string>
-escaped = (text, at, done) => {
-  if (at >= length(text)) { return done; }
-  return escaped(text, at + 1, [...done, escapedByte(text, at, byteAt(text, at))]);
-};
+escaped = (text, at, done) =>
+  if (at >= length(text)) then done
+  else escaped(text, at + 1, [...done, escapedByte(text, at, byteAt(text, at))]);
 
 escapedByte: (string, integer, integer) => string
-escapedByte = (text, at, byte) => {
-  if (byte >= 32 && byte < 127 && byte != 34 && byte != 92) { return slice(text, at, at + 1); }
-  return "\\" + hexDigit(byte / 16) + hexDigit(byte % 16);
-};
+escapedByte = (text, at, byte) =>
+  if (byte >= 32 && byte < 127 && byte != 34 && byte != 92) then slice(text, at, at + 1)
+  else `\\${hexDigit(byte / 16)}${hexDigit(byte % 16)}`;
 
 hexDigit: (integer) => string
 hexDigit = (value) => slice("0123456789ABCDEF", value, value + 1);
@@ -723,38 +691,37 @@ cell: (string, List<string>) => string uses Out
 cell = (name, items) => {
   if (!Out.made(name)) {
     Out.mark(name);
-    Out.global(symbol(name) + " = private constant [" + number(length(items) + 2) + " x i64] ["
-      + parameters(["-1", "0", ...items]) + "]");
+    Out.global(`${symbol(name)} = private constant [${length(items) + 2} x i64] [`
+      + `${parameters(["-1", "0", ...items])}]`);
   }
   return dataAddress(name);
 };
 
 argumentNames: (integer, integer) => List<string>
-argumentNames = (at, count) => {
-  if (at >= count) { return []; }
-  return ["%a" + number(at), ...argumentNames(at + 1, count)];
-};
+argumentNames = (at, count) =>
+  if (at >= count) then []
+  else [`%a${at}`, ...argumentNames(at + 1, count)];
 
 // a top-level function used as a value: it ignores its block
 functionValue: (ValueInfo, string) => string uses Out
 functionValue = (info, target) => {
-  name = target + "$value";
+  name = `${target}$value`;
   if (!Out.made(name)) {
     args = argumentNames(0, length(passedOf(info.annotation)) + length(paramsOf(info.annotation)));
     emitDefinition(name, ["%env", ...args], [
-      "  %r = musttail call tailcc i64 " + symbol(target) + "(" + parameters(args) + ")",
+      `  %r = musttail call tailcc i64 ${symbol(target)}(${parameters(args)})`,
       "  ret i64 %r"
     ]);
     Out.mark(name);
   }
-  return cell(target + "$cell", [codeAddress(name)]);
+  return cell(`${target}$cell`, [codeAddress(name)]);
 };
 
 // the name of a function for one choice of what is an object
 specialized: (World, string, List<boolean>) => string uses {Out, Abort}
 specialized = (world, id, flags) => {
   if (length(valueInfo(world, id).typeParams) == 0) { return id; }
-  name = id + "$" + flagLetters(flags);
+  name = `${id}$${flagLetters(flags)}`;
   Out.request({ name: name, id: id, flags: flags });
   return name;
 };
@@ -762,10 +729,10 @@ specialized = (world, id, flags) => {
 fieldStores: (List<string>, integer) => List<string>
 fieldStores = (args, at) => {
   if (at >= length(args)) { return []; }
-  field = "%f" + number(at);
+  field = `%f${at}`;
   return [
-    "  " + field + " = getelementptr i64, ptr %p, i64 " + number(at + 1),
-    "  store i64 " + args[at] + ", ptr " + field,
+    `  ${field} = getelementptr i64, ptr %p, i64 ${at + 1}`,
+    `  store i64 ${args[at]}, ptr ${field}`,
     ...fieldStores(args, at + 1)
   ];
 };
@@ -773,34 +740,34 @@ fieldStores = (args, at) => {
 caseValue: (integer, List<boolean>) => string uses Out
 caseValue = (tag, flags) => {
   arity = length(flags);
-  stem = "case" + number(tag) + "of" + flagLetters(flags);
-  name = stem + "$value";
+  stem = `case${tag}of${flagLetters(flags)}`;
+  name = `${stem}$value`;
   if (!Out.made(name)) {
     Out.mark(name);
     args = argumentNames(0, arity);
     emitDefinition(name, ["%env", ...args], [
-      "  %v = call i64 @ctrl_object(i64 " + number(8 * (arity + 1)) + ", i64 " + number(maskOf(flags, 2, 0)) + ")",
+      `  %v = call i64 @ctrl_object(i64 ${8 * (arity + 1)}, i64 ${maskOf(flags, 2, 0)})`,
       "  %p = inttoptr i64 %v to ptr",
-      "  store i64 " + number(tag) + ", ptr %p",
+      `  store i64 ${tag}, ptr %p`,
       ...fieldStores(args, 0),
       "  ret i64 %v"
     ]);
   }
-  return cell(stem + "$cell", [codeAddress(name)]);
+  return cell(`${stem}$cell`, [codeAddress(name)]);
 };
 
 externalName: (string, string) => string
 externalName = (effectName, operation) => {
-  if (effectName == "system.Files") { return "ctrl_files_" + operation; }
-  if (effectName == "browser.Page") { return "ctrl_page_" + operation; }
-  return "ctrl_process_" + operation;
+  if (effectName == "system.Files") { return `ctrl_files_${operation}`; }
+  if (effectName == "browser.Page") { return `ctrl_page_${operation}`; }
+  return `ctrl_process_${operation}`;
 };
 
 // the handler the runtime gives `main` for an external effect
 externalEvidence: (EffectInfo) => string uses {Out, Types}
 externalEvidence = (declared) => {
   handlers = externalOperations(declared, 0);
-  return cell(declared.id + "$handler", ["0", ...handlers]);
+  return cell(`${declared.id}$handler`, ["0", ...handlers]);
 };
 
 externalOperations: (EffectInfo, integer) => List<string> uses {Out, Types}
@@ -814,34 +781,34 @@ externalOperations = (declared, index) => {
 // the runtime only borrows the arguments, so they are released here
 externalOperation: (string, OperationInfo) => string uses {Out, Types}
 externalOperation = (effectName, operation) => {
-  name = effectName + "." + operation.name + "$external";
+  name = `${effectName}.${operation.name}$external`;
   args = argumentNames(0, length(operation.params));
   flags = boxedAll(emptyMap(), operation.params);
   emitDefinition(name, ["%env", ...args], [
-    "  %r = call i64 @" + externalName(effectName, operation.name) + "(" + parameters(args) + ")",
+    `  %r = call i64 @${externalName(effectName, operation.name)}(${parameters(args)})`,
     ...releases(args, flags, 0),
     "  ret i64 %r"
   ]);
-  return cell(name + "$cell", [codeAddress(name)]);
+  return cell(`${name}$cell`, [codeAddress(name)]);
 };
 
 releases: (List<string>, List<boolean>, integer) => List<string>
 releases = (args, flags, at) => {
   if (at >= length(args)) { return []; }
   rest = releases(args, flags, at + 1);
-  if (flags[at]) { return ["  call void @ctrl_drop(i64 " + args[at] + ")", ...rest]; }
+  if (flags[at]) { return [`  call void @ctrl_drop(i64 ${args[at]})`, ...rest]; }
   return rest;
 };
 
 // ---- instructions
 
 temp: (string) => string uses Code
-temp = (prefix) => "%" + prefix + number(Code.count());
+temp = (prefix) => `%${prefix}${Code.count()}`;
 
 value: (string) => string uses Code
 value = (text) => {
   name = temp("t");
-  Code.emit(name + " = " + text);
+  Code.emit(`${name} = ${text}`);
   return name;
 };
 
@@ -854,7 +821,7 @@ labels = (prefixes) => {
 jump: (string) => void uses Code
 jump = (target) => {
   if (Code.open()) {
-    Code.emit("br label %" + target);
+    Code.emit(`br label %${target}`);
     Code.flow(Goes([target]));
     Code.close();
   }
@@ -862,7 +829,7 @@ jump = (target) => {
 
 branch: (string, string, string) => void uses Code
 branch = (condition, yes, no) => {
-  Code.emit("br i1 " + condition + ", label %" + yes + ", label %" + no);
+  Code.emit(`br i1 ${condition}, label %${yes}, label %${no}`);
   Code.flow(Goes([yes, no]));
   Code.close();
 };
@@ -871,7 +838,7 @@ ret: (string) => void uses Code
 ret = (operand) => {
   if (Code.open()) {
     dropFrom(0);
-    Code.emit("ret i64 " + operand);
+    Code.emit(`ret i64 ${operand}`);
     Code.close();
   }
 };
@@ -892,27 +859,27 @@ resumeDead = () => {
 };
 
 runtime: (string, List<string>) => string uses Code
-runtime = (name, args) => value("call i64 @" + name + "(" + parameters(args) + ")");
+runtime = (name, args) => value(`call i64 @${name}(${parameters(args)})`);
 
 pointer: (string) => string uses Code
-pointer = (operand) => value("inttoptr i64 " + operand + " to ptr");
+pointer = (operand) => value(`inttoptr i64 ${operand} to ptr`);
 
 fieldAddress: (string, integer) => string uses Code
 fieldAddress = (base, index) => {
   target = pointer(base);
-  return value("getelementptr i64, ptr " + target + ", i64 " + number(index));
+  return value(`getelementptr i64, ptr ${target}, i64 ${index}`);
 };
 
 load: (string, integer) => string uses Code
 load = (base, index) => {
   source = fieldAddress(base, index);
-  return value("load i64, ptr " + source);
+  return value(`load i64, ptr ${source}`);
 };
 
 store: (string, integer, string) => void uses Code
 store = (base, index, operand) => {
   into = fieldAddress(base, index);
-  Code.emit("store i64 " + operand + ", ptr " + into);
+  Code.emit(`store i64 ${operand}, ptr ${into}`);
 };
 
 storeAll: (string, List<string>, integer) => void uses Code
@@ -934,14 +901,14 @@ blockOf = (items, flags) => {
 resultSlot: () => string uses Code
 resultSlot = () => {
   name = temp("slot");
-  Code.slot("  " + name + " = alloca i64");
+  Code.slot(`  ${name} = alloca i64`);
   return name;
 };
 
 checkUnwinding: () => void uses Code
 checkUnwinding = () => {
   flag = value("load i64, ptr @ctrl_unwinding");
-  isSet = value("icmp ne i64 " + flag + ", 0");
+  isSet = value(`icmp ne i64 ${flag}, 0`);
   names = labels(["carry", "leave"]);
   Code.unwinds();
   if (depthNow() == 0) {
@@ -969,12 +936,12 @@ callCode: (string, List<string>, boolean, boolean) => string uses Code
 callCode = (target, args, tail, effectful) => {
   if (tail) {
     dropFrom(0);
-    result = value("musttail call tailcc i64 " + target + "(" + parameters(args) + ")");
-    Code.emit("ret i64 " + result);
+    result = value(`musttail call tailcc i64 ${target}(${parameters(args)})`);
+    Code.emit(`ret i64 ${result}`);
     Code.close();
     return "0";
   }
-  result = value("call tailcc i64 " + target + "(" + parameters(args) + ")");
+  result = value(`call tailcc i64 ${target}(${parameters(args)})`);
   if (effectful) { checkUnwinding(); }
   return result;
 };
@@ -1078,10 +1045,7 @@ freeStatement = (one, found) => match one {
 };
 
 assigned: (Map<string, boolean>, string, boolean) => Map<string, boolean>
-assigned = (found, name, assigns) => {
-  if (assigns) { return noted(found, name); }
-  return found;
-};
+assigned = (found, name, assigns) => if (assigns) then noted(found, name) else found;
 
 freeElse: (TElse, Map<string, boolean>) => Map<string, boolean>
 freeElse = (otherwise, found) => match otherwise {
@@ -1110,7 +1074,7 @@ peek = (found) => match found {
   Binding(kind, operand, _) then match kind {
     Value then operand
     Box   then load(operand, 0)
-    Slot  then value("load i64, ptr " + operand)
+    Slot  then value(`load i64, ptr ${operand}`)
   }
 };
 
@@ -1154,14 +1118,11 @@ holding = (operand) => {
 };
 
 holdingIf: (boolean, string) => Binding uses Code
-holdingIf = (isObject, operand) => {
-  if (isObject) { return holding(operand); }
-  return Binding(Value, operand, false);
-};
+holdingIf = (isObject, operand) => if (isObject) then holding(operand) else Binding(Value, operand, false);
 
 store1: (string, string) => void uses Code
 store1 = (spot, operand) => {
-  Code.emit("store i64 " + operand + ", ptr " + spot);
+  Code.emit(`store i64 ${operand}, ptr ${spot}`);
   Code.flow(Def(spot));
 };
 
@@ -1264,7 +1225,7 @@ closure: (
   (Context) => void uses {Code, Out, Types, Abort}
 ) => string uses {Code, Out, Types, Abort}
 closure = (context, prefix, params, flags, passed, mentioned, share, action) => {
-  name = context.name + "$" + prefix + "." + number(Out.fresh());
+  name = `${context.name}$${prefix}.${Out.fresh()}`;
   names = filter(keys(context.names), (one) => present(get(mentioned, one)));
   found = captureAll(context, names, share);
   outer = filter(keys(context.evidence), (one) => !contains(passed, one));
@@ -1272,7 +1233,7 @@ closure = (context, prefix, params, flags, passed, mentioned, share, action) => 
   dupAll(outerOperands, 0);
   build(name, () => closureCode(context, name, params, flags, passed, names, found, outer, action));
   items = [codeAddress(name), ...map(found, operandOf), ...outerOperands];
-  if (length(items) == 1) { return cell(name + "$cell", items); }
+  if (length(items) == 1) { return cell(`${name}$cell`, items); }
   return blockOf(items, [false, ...map(found, keptObject), ...trues(outer)]);
 };
 
@@ -1306,7 +1267,7 @@ adapt = (context, operand, have, want, line) => {
   wanted = sortedNames(passedOf(Some(want)));
   captured = filter(given, (one) => !contains(wanted, one));
   checkHandledHere(context, captured, line);
-  name = "adapt." + number(Out.fresh());
+  name = `adapt.${Out.fresh()}`;
   flags = boxedAll(context.rigid, paramsOf(Some(have)));
   build(name, () => adaptCode(given, wanted, captured, flags));
   operands = map(captured, (one) => lookup(context.evidence, one));
@@ -1320,23 +1281,10 @@ checkHandledHere = (context, effects, line) => match effects {
   [first, ...rest] then {
     match get(context.evidence, first) {
       Some(_) then {}
-      None then { Abort.abort(context.path, line, shortNameOf(first, first) + " is not handled here"); }
+      None then { Abort.abort(context.path, line, `${shortName(first)} is not handled here`); }
     };
     checkHandledHere(context, rest, line);
   }
-};
-
-shortNameOf: (string, string) => string
-shortNameOf = (whole, rest) => match dotAt(rest, 0) {
-  Some(at) then shortNameOf(whole, slice(rest, at + 1, length(rest)))
-  None     then rest
-};
-
-dotAt: (string, integer) => Option<integer>
-dotAt = (text, at) => {
-  if (at >= length(text)) { return None; }
-  if (byteAt(text, at) == 46) { return Some(at); }
-  return dotAt(text, at + 1);
 };
 
 counted: (List<boolean>) => List<string>
@@ -1418,35 +1366,7 @@ isResume: (TExpr) => boolean
 isResume = (expr) => match expr {
   TExpr(_, _, _, node) then match node {
     TResume(_)        then true
-    TResumeValue then false
-    TIs(_, _, _) then false
-    TDecode(_, _) then false
-    TEncode(_, _) then false
-    TInt(_)           then false
-    TNum(_)           then false
-    TStr(_)           then false
-    TBool(_)          then false
-    TLocal(_)         then false
-    TFunctionRef(_, _) then false
-    TConstantRef(_)   then false
-    TBuiltin(_, _, _) then false
-    TDirect(_, _, _, _, _) then false
-    TClosureCall(_, _, _, _) then false
-    TPerform(_, _, _, _, _) then false
-    TField(_, _)      then false
-    TIndex(_, _)      then false
-    TRecordValue(_, _, _) then false
-    TListValue(_)     then false
-    TLambda(_, _, _)  then false
-    TMatch(_, _)      then false
-    TBinary(_, _, _, _) then false
-    TNot(_)           then false
-    TChoose(_, _, _)   then false
-    TNegate(_)        then false
-    TLiteral(_)       then false
-    TConstructValue(_, _) then false
-    TNullary(_)       then false
-    TConstruct(_, _)  then false
+    _ then false
   }
 };
 
@@ -1454,35 +1374,7 @@ isMatch: (TExpr) => boolean
 isMatch = (expr) => match expr {
   TExpr(_, _, _, node) then match node {
     TMatch(_, _)      then true
-    TResume(_)        then false
-    TResumeValue then false
-    TIs(_, _, _) then false
-    TDecode(_, _) then false
-    TEncode(_, _) then false
-    TInt(_)           then false
-    TNum(_)           then false
-    TStr(_)           then false
-    TBool(_)          then false
-    TLocal(_)         then false
-    TFunctionRef(_, _) then false
-    TConstantRef(_)   then false
-    TBuiltin(_, _, _) then false
-    TDirect(_, _, _, _, _) then false
-    TClosureCall(_, _, _, _) then false
-    TPerform(_, _, _, _, _) then false
-    TField(_, _)      then false
-    TIndex(_, _)      then false
-    TRecordValue(_, _, _) then false
-    TListValue(_)     then false
-    TLambda(_, _, _)  then false
-    TBinary(_, _, _, _) then false
-    TNot(_)           then false
-    TChoose(_, _, _)   then false
-    TNegate(_)        then false
-    TLiteral(_)       then false
-    TConstructValue(_, _) then false
-    TNullary(_)       then false
-    TConstruct(_, _)  then false
+    _ then false
   }
 };
 
@@ -1560,34 +1452,7 @@ updates = (written, name) => match written {
     TBuiltin(operation, args, _) then
       operation == "set" && isName(args[0], name) && allPlain(args, 1, name)
     TListValue(items) then spreadsName(items, name)
-    TInt(_) then false
-    TNum(_) then false
-    TStr(_) then false
-    TBool(_) then false
-    TLocal(_) then false
-    TFunctionRef(_, _) then false
-    TConstantRef(_) then false
-    TResume(_) then false
-    TResumeValue then false
-    TIs(_, _, _) then false
-    TDecode(_, _) then false
-    TEncode(_, _) then false
-    TDirect(_, _, _, _, _) then false
-    TClosureCall(_, _, _, _) then false
-    TPerform(_, _, _, _, _) then false
-    TField(_, _) then false
-    TIndex(_, _) then false
-    TRecordValue(_, _, _) then false
-    TLambda(_, _, _) then false
-    TMatch(_, _) then false
-    TBinary(_, _, _, _) then false
-    TNot(_) then false
-    TChoose(_, _, _) then false
-    TNegate(_) then false
-    TLiteral(_) then false
-    TConstructValue(_, _) then false
-    TNullary(_) then false
-    TConstruct(_, _) then false
+    _ then false
   }
 };
 
@@ -1601,35 +1466,7 @@ localName: (TExpr) => Option<string>
 localName = (written) => match written {
   TExpr(_, _, coercion, node) then match node {
     TLocal(name) then Some(name)
-    TInt(_) then None
-    TNum(_) then None
-    TStr(_) then None
-    TBool(_) then None
-    TFunctionRef(_, _) then None
-    TConstantRef(_) then None
-    TResume(_) then None
-    TResumeValue then None
-    TIs(_, _, _) then None
-    TDecode(_, _) then None
-    TEncode(_, _) then None
-    TBuiltin(_, _, _) then None
-    TDirect(_, _, _, _, _) then None
-    TClosureCall(_, _, _, _) then None
-    TPerform(_, _, _, _, _) then None
-    TField(_, _) then None
-    TIndex(_, _) then None
-    TRecordValue(_, _, _) then None
-    TListValue(_) then None
-    TLambda(_, _, _) then None
-    TMatch(_, _) then None
-    TBinary(_, _, _, _) then None
-    TNot(_) then None
-    TChoose(_, _, _) then None
-    TNegate(_) then None
-    TLiteral(_) then None
-    TConstructValue(_, _) then None
-    TNullary(_) then None
-    TConstruct(_, _) then None
+    _ then None
   }
 };
 
@@ -1646,33 +1483,7 @@ isLiteral = (written) => match written {
     TInt(_) then true
     TStr(_) then true
     TBool(_) then true
-    TNum(_) then false
-    TLocal(_) then false
-    TFunctionRef(_, _) then false
-    TConstantRef(_) then false
-    TResume(_) then false
-    TResumeValue then false
-    TIs(_, _, _) then false
-    TDecode(_, _) then false
-    TEncode(_, _) then false
-    TBuiltin(_, _, _) then false
-    TDirect(_, _, _, _, _) then false
-    TClosureCall(_, _, _, _) then false
-    TPerform(_, _, _, _, _) then false
-    TField(_, _) then false
-    TIndex(_, _) then false
-    TRecordValue(_, _, _) then false
-    TListValue(_) then false
-    TLambda(_, _, _) then false
-    TMatch(_, _) then false
-    TBinary(_, _, _, _) then false
-    TNot(_) then false
-    TChoose(_, _, _) then false
-    TNegate(_) then false
-    TLiteral(_) then false
-    TConstructValue(_, _) then false
-    TNullary(_) then false
-    TConstruct(_, _) then false
+    _ then false
   }
 };
 
@@ -1700,20 +1511,17 @@ assignCode = (found, operand) => match found {
     match kind {
       Box   then { store(target, 0, operand); }
       Slot  then { store1(target, operand); }
-      Value then { Code.emit("store i64 " + operand + ", ptr " + target); }
+      Value then { Code.emit(`store i64 ${operand}, ptr ${target}`); }
     };
     dropIf(holdsObject, old);
   }
 };
 
 previous: (Binding, boolean) => string uses Code
-previous = (found, isHeld) => {
-  if (isHeld) { return peek(found); }
-  return "0";
-};
+previous = (found, isHeld) => if (isHeld) then peek(found) else "0";
 
 truth: (string) => string uses Code
-truth = (operand) => value("icmp ne i64 " + operand + ", 0");
+truth = (operand) => value(`icmp ne i64 ${operand}, 0`);
 
 ifStatement: (Context, TExpr, TBlock, TElse, boolean) => Context uses {Code, Out, Types, Abort}
 ifStatement = (context, condition, yes, otherwise, tail) => {
@@ -1759,7 +1567,7 @@ chooseCode = (context, condition, yes, no, tail) => {
     return "0";
   }
   Code.enter(made[2]);
-  return value("load i64, ptr " + spot);
+  return value(`load i64, ptr ${spot}`);
 };
 
 sideCode: (Context, TExpr, string, string, boolean) => boolean uses {Code, Out, Types, Abort}
@@ -1779,10 +1587,9 @@ clauseFor = (clauses, effectName, index) => match clauses {
 };
 
 pickClause: (boolean, TClause, List<TClause>, string, integer) => List<TClause>
-pickClause = (found, first, rest, effectName, index) => {
-  if (found) { return [first]; }
-  return clauseFor(rest, effectName, index);
-};
+pickClause = (found, first, rest, effectName, index) =>
+  if (found) then [first]
+  else clauseFor(rest, effectName, index);
 
 isFinalClause: (TClause) => boolean
 isFinalClause = (clause) => match clause {
@@ -1834,16 +1641,12 @@ variants = (context, clause, params, mask) => {
 };
 
 powerOfTwo: (integer) => integer
-powerOfTwo = (count) => {
-  if (count == 0) { return 1; }
-  return 2 * powerOfTwo(count - 1);
-};
+powerOfTwo = (count) => if (count == 0) then 1 else 2 * powerOfTwo(count - 1);
 
 spelled: (Map<string, boolean>, List<string>, integer, integer) => Map<string, boolean>
-spelled = (rigid, params, mask, at) => {
-  if (at >= length(params)) { return rigid; }
-  return spelled(marked(rigid, params[at], mask % 2 == 1), params, mask / 2, at + 1);
-};
+spelled = (rigid, params, mask, at) =>
+  if (at >= length(params)) then rigid
+  else spelled(marked(rigid, params[at], mask % 2 == 1), params, mask / 2, at + 1);
 
 // where the clauses for an operation start in its handler, after those before it
 slotOf: (List<OperationInfo>, integer) => integer
@@ -1913,13 +1716,13 @@ guarded = (context, token, tried) => {
     (inner) => returning(inner, tried));
   result = callValue(made, [], false, false);
   flag = value("load i64, ptr @ctrl_unwinding");
-  isSet = value("icmp ne i64 " + flag + ", 0");
+  isSet = value(`icmp ne i64 ${flag}, 0`);
   names = labels(["stopped", "normal", "caught", "onward"]);
   branch(isSet, names[0], names[1]);
   Code.enter(names[1]);
   ret(result);
   Code.enter(names[0]);
-  mine = value("icmp eq i64 " + flag + ", " + token);
+  mine = value(`icmp eq i64 ${flag}, ${token}`);
   branch(mine, names[2], names[3]);
   Code.enter(names[3]);
   unwindNow();
@@ -1954,13 +1757,13 @@ pausable = (context, token, tried, clauses, handled) => {
   body = closure(inside, "try", [], [], [], freeBlock(tried, emptyMap()), true,
     (inner) => returning(inner, tried));
   runtime("ctrl_fiber_load", [fiber, body]);
-  name = context.name + "$drive." + number(Out.fresh());
-  build(name + ".answer", () => driver(name, paused, true));
-  build(name + ".none", () => driver(name, paused, false));
+  name = `${context.name}$drive.${Out.fresh()}`;
+  build(`${name}.answer`, () => driver(name, paused, true));
+  build(`${name}.none`, () => driver(name, paused, false));
   dup(fiber);
   dup(token);
   dupAll(paused.values, 0);
-  env = blockOf([codeAddress(name + ".none"), fiber, token, "0", ...paused.values],
+  env = blockOf([codeAddress(`${name}.none`), fiber, token, "0", ...paused.values],
     [false, true, true, false, ...trues(paused.values)]);
   callValue(env, [], true, false);
 };
@@ -2034,15 +1837,12 @@ position = (clauses, effectName, index, before) => match clauses {
 };
 
 oneIf: (boolean) => integer
-oneIf = (flag) => {
-  if (flag) { return 1; }
-  return 0;
-};
+oneIf = (flag) => if (flag) then 1 else 0;
 
 stub: (Context, string, TClause, integer) => string uses {Code, Out, Types, Abort}
 stub = (context, id, clause, operation) => match clause {
   TClause(_, _, _, _, _, params, _, _, _) then {
-    name = context.name + "$pause." + number(Out.fresh());
+    name = `${context.name}$pause.${Out.fresh()}`;
     args = argumentNames(0, length(params));
     emitDefinition(name, ["%env", ...args], [
       "  %block = inttoptr i64 %env to ptr",
@@ -2050,7 +1850,7 @@ stub = (context, id, clause, operation) => match clause {
       "  %id = load i64, ptr %field",
       ...passing(args, 0),
       "  call void @ctrl_drop(i64 %env)",
-      "  %answer = call i64 @ctrl_fiber_suspend(i64 %id, i64 " + number(operation) + ")",
+      `  %answer = call i64 @ctrl_fiber_suspend(i64 %id, i64 ${operation})`,
       "  ret i64 %answer"
     ]);
     return blockOf([codeAddress(name), id], [false, false]);
@@ -2060,7 +1860,7 @@ stub = (context, id, clause, operation) => match clause {
 passing: (List<string>, integer) => List<string>
 passing = (args, at) => {
   if (at >= length(args)) { return []; }
-  line = "  call i64 @ctrl_fiber_arg(i64 " + number(at) + ", i64 " + args[at] + ")";
+  line = `  call i64 @ctrl_fiber_arg(i64 ${at}, i64 ${args[at]})`;
   return [line, ...passing(args, at + 1)];
 };
 
@@ -2074,7 +1874,7 @@ driver = (name, paused, answered) => {
   token = load(env, 2);
   suspension = load(env, 3);
   ended = runtime("ctrl_fiber_switch", [fiber, suspension, input]);
-  isEnded = value("icmp ne i64 " + ended + ", 0");
+  isEnded = value(`icmp ne i64 ${ended}, 0`);
   names = labels(["ended", "paused"]);
   branch(isEnded, names[0], names[1]);
   Code.enter(names[0]);
@@ -2087,23 +1887,20 @@ driver = (name, paused, answered) => {
 };
 
 argument: (boolean) => string uses Code
-argument = (answered) => {
-  if (answered) { return temp("answer"); }
-  return "0";
-};
+argument = (answered) => if (answered) then temp("answer") else "0";
 
 // the block has ended: with its result, or past a `final` operation
 blockEnded: (string, string) => void uses Code
 blockEnded = (token, fiber) => {
   flag = value("load i64, ptr @ctrl_unwinding");
-  isSet = value("icmp ne i64 " + flag + ", 0");
+  isSet = value(`icmp ne i64 ${flag}, 0`);
   names = labels(["stopped", "normal", "caught", "onward"]);
   branch(isSet, names[0], names[1]);
   Code.enter(names[1]);
   result = runtime("ctrl_fiber_result", [fiber]);
   ret(result);
   Code.enter(names[0]);
-  mine = value("icmp eq i64 " + flag + ", " + token);
+  mine = value(`icmp eq i64 ${flag}, ${token}`);
   branch(mine, names[2], names[3]);
   Code.enter(names[3]);
   unwindNow();
@@ -2119,7 +1916,7 @@ dispatch = (name, paused, env, fiber, token, operation, at) => {
     stopWith("unreachable");
     return;
   }
-  isThis = value("icmp eq i64 " + operation + ", " + number(at));
+  isThis = value(`icmp eq i64 ${operation}, ${at}`);
   names = labels(["clause", "other"]);
   branch(isThis, names[0], names[1]);
   Code.enter(names[0]);
@@ -2145,10 +1942,7 @@ callClause = (name, paused, env, fiber, token, at) => {
 };
 
 suffix: (boolean) => string
-suffix = (answered) => {
-  if (answered) { return ".answer"; }
-  return ".none";
-};
+suffix = (answered) => if (answered) then ".answer" else ".none";
 
 loadClauses: (string, integer, integer) => List<string> uses Code
 loadClauses = (env, at, count) => {
@@ -2218,16 +2012,10 @@ numberLiteral = (text) => {
 };
 
 integerOrNumber: (string, Type) => string uses {Code, Out, Types}
-integerOrNumber = (digits, found) => {
-  if (typeName(found) == "number") { return numberLiteral(digits); }
-  return digits;
-};
+integerOrNumber = (digits, found) => if (typeName(found) == "number") then numberLiteral(digits) else digits;
 
 flagText: (boolean) => string
-flagText = (flag) => {
-  if (flag) { return "1"; }
-  return "0";
-};
+flagText = (flag) => if (flag) then "1" else "0";
 
 // new references to the handlers a call is given
 evidenceFor: (Context, List<string>) => List<string> uses Code
@@ -2245,7 +2033,7 @@ nodeCode = (context, line, found, node, tail) => match node {
   TBool(flag) then flagText(flag)
   TLocal(name) then read(context, name)
   TFunctionRef(id, typeArgs) then functionRef(context, id, typeArgs)
-  TConstantRef(id) then value("call tailcc i64 " + symbol(id) + "()")
+  TConstantRef(id) then value(`call tailcc i64 ${symbol(id)}()`)
   TResume(argument) then resumeCode(context, argument, tail)
   TResumeValue then read(context, "resume")
   TIs(subject, target, check) then isCode(context, subject, target, check)
@@ -2270,7 +2058,7 @@ nodeCode = (context, line, found, node, tail) => match node {
   TNegate(operand) then negate(context, operand, found)
   TLiteral(operand) then expression(context, operand, false)
   TConstructValue(tag, _) then caseValue(tag, boxedAll(context.rigid, paramsOf(Some(found))))
-  TNullary(tag) then cell("case." + number(tag), [number(tag)])
+  TNullary(tag) then cell(`case.${tag}`, [number(tag)])
   TConstruct(tag, args) then construct(context, tag, args)
 };
 
@@ -2299,10 +2087,10 @@ isCode = (context, subject, target, check) => {
     return callCode(symbol(check), [operand], false, false);
   }
   ends = bounds(target);
-  above = value("icmp sge i64 " + operand + ", " + ends[0]);
-  below = value("icmp sle i64 " + operand + ", " + ends[1]);
-  both = value("and i1 " + above + ", " + below);
-  return value("zext i1 " + both + " to i64");
+  above = value(`icmp sge i64 ${operand}, ${ends[0]}`);
+  below = value(`icmp sle i64 ${operand}, ${ends[1]}`);
+  both = value(`and i1 ${above}, ${below}`);
+  return value(`zext i1 ${both} to i64`);
 };
 
 // `decode` is done by the runtime, from a description of the type
@@ -2338,7 +2126,7 @@ shapeData = (wanted) => match wanted {
 };
 
 shapeCell: (List<string>) => string uses Out
-shapeCell = (items) => cell("shape." + number(Out.fresh()), items);
+shapeCell = (items) => cell(`shape.${Out.fresh()}`, items);
 
 fieldShapes: (List<JsonField>, integer) => List<string> uses Out
 fieldShapes = (fields, at) => {
@@ -2355,22 +2143,19 @@ fieldShapes = (fields, at) => {
 // the runtime cannot make a `tailcc` call, so a check is called through this
 whereShape: (string, string, JsonType) => string uses Out
 whereShape = (id, name, base) => {
-  caller = id + "$decode" + flagText(isHeldShape(base));
+  caller = `${id}$decode${flagText(isHeldShape(base))}`;
   if (!Out.made(caller)) {
     Out.mark(caller);
     held = heldLines(isHeldShape(base));
-    Out.define(join(["define i64 " + symbol(caller) + "(i64 %x) {", ...held,
-      "  %r = call tailcc i64 " + symbol(id) + "(i64 %x)", "  ret i64 %r", "}", ""], "\n"));
+    Out.define(join([`define i64 ${symbol(caller)}(i64 %x) {`, ...held,
+      `  %r = call tailcc i64 ${symbol(id)}(i64 %x)`, "  ret i64 %r", "}", ""], "\n"));
   }
   return shapeCell(["5", codeAddress(caller), intern(name), shapeData(base)]);
 };
 
 // the check takes over what it is given, and the value is still needed
 heldLines: (boolean) => List<string>
-heldLines = (isHeld) => {
-  if (isHeld) { return ["  call void @ctrl_dup(i64 %x)"]; }
-  return [];
-};
+heldLines = (isHeld) => if (isHeld) then ["  call void @ctrl_dup(i64 %x)"] else [];
 
 isHeldShape: (JsonType) => boolean
 isHeldShape = (wanted) => match wanted {
@@ -2433,8 +2218,8 @@ perform = (context, owner, index, isFinal, args, typeArgs, tail) => {
   if (!isFinal) { return callValue(operation, operands, tail, true); }
   result = callValue(operation, operands, false, true);
   token = load(handler, 0);
-  Code.emit("store i64 " + token + ", ptr @ctrl_unwinding");
-  Code.emit("store i64 " + result + ", ptr @ctrl_value");
+  Code.emit(`store i64 ${token}, ptr @ctrl_unwinding`);
+  Code.emit(`store i64 ${result}, ptr @ctrl_value`);
   unwindNow();
   resumeDead();
   return "0";
@@ -2472,10 +2257,7 @@ updateCode = (context, args, about) => {
 
 // the list or map, if this is when to work it out, and "" if not
 tableOperand: (Context, TExpr, boolean) => string uses {Code, Out, Types, Abort}
-tableOperand = (context, written, now) => {
-  if (!now) { return ""; }
-  return expression(context, written, false);
-};
+tableOperand = (context, written, now) => if (!now) then "" else expression(context, written, false);
 
 // whether working these out can do nothing but read names
 allPlainOrField: (List<TExpr>, integer) => boolean
@@ -2497,17 +2279,17 @@ builtinValue = (context, name, operands, about) => {
   if (name == "slice") { return runtime("ctrl_string_slice", operands); }
   if (name == "join") { return runtime("ctrl_string_join", operands); }
   if (name == "truncate") { return runtime("ctrl_truncate", operands); }
-  if (name == "length") { return runtime("ctrl_" + sequence(typeName(about)) + "_length", operands); }
-  if (name == "toString") { return runtime("ctrl_" + typeName(about) + "_to_string", operands); }
+  if (name == "length") { return runtime(`ctrl_${sequence(typeName(about))}_length`, operands); }
+  if (name == "toString") { return runtime(`ctrl_${typeName(about)}_to_string`, operands); }
   if (name == "toNumber") {
-    converted = value("sitofp i64 " + operands[0] + " to double");
-    return value("bitcast double " + converted + " to i64");
+    converted = value(`sitofp i64 ${operands[0]} to double`);
+    return value(`bitcast double ${converted} to i64`);
   }
   if (name == "emptyMap") { return "0"; }
-  if (name == "sum") { return runtime("ctrl_list_sum_" + typeName(about), operands); }
+  if (name == "sum") { return runtime(`ctrl_list_sum_${typeName(about)}`, operands); }
   if (name == "contains") { return runtime("ctrl_list_contains", [...operands, equalityKind(about)]); }
   if (name == "keys") { return runtime("ctrl_map_keys", operands); }
-  return runtime("ctrl_map_" + name, [...operands, keyKind(about)]);
+  return runtime(`ctrl_map_${name}`, [...operands, keyKind(about)]);
 };
 
 typeArgument: (Type, integer) => Type uses Types
@@ -2516,10 +2298,7 @@ typeArgument = (found, at) => match prune(found) {
     ArgumentType(inner) then inner
     ArgumentEffects(_) then TCon("void", [])
   }
-  TVar(_)       then TCon("void", [])
-  TRigid(_)     then TCon("void", [])
-  TFun(_, _, _) then TCon("void", [])
-  TRecord(_)    then TCon("void", [])
+  _ then TCon("void", [])
 };
 
 itemObject: (Context, Type) => boolean uses Types
@@ -2534,10 +2313,7 @@ tableObjects = (context, table) => {
 };
 
 sequence: (string) => string
-sequence = (kind) => {
-  if (kind == "string") { return "string"; }
-  return "list";
-};
+sequence = (kind) => if (kind == "string") then "string" else "list";
 
 equalityKind: (Type) => string uses Types
 equalityKind = (found) => {
@@ -2582,10 +2358,7 @@ givenValues = (context, values, done) => match values {
 recordTypes: (Type) => Map<string, Type> uses Types
 recordTypes = (found) => match prune(found) {
   TRecord(fields) then fold(fields, emptyMap(), (table, field) => fieldEntry(table, field))
-  TVar(_)       then emptyMap()
-  TCon(_, _)    then emptyMap()
-  TRigid(_)     then emptyMap()
-  TFun(_, _, _) then emptyMap()
+  _ then emptyMap()
 };
 
 fieldEntry: (Map<string, Type>, Field) => Map<string, Type>
@@ -2672,10 +2445,9 @@ listCode = (context, items, sofar, isHeld) => match items {
 };
 
 listStep: (boolean, string, string, boolean) => string uses Code
-listStep = (spread, sofar, operand, isHeld) => {
-  if (spread) { return runtime("ctrl_list_concat_owned", [sofar, operand]); }
-  return runtime("ctrl_list_push_owned", [sofar, operand, flagText(isHeld)]);
-};
+listStep = (spread, sofar, operand, isHeld) =>
+  if (spread) then runtime("ctrl_list_concat_owned", [sofar, operand])
+  else runtime("ctrl_list_push_owned", [sofar, operand, flagText(isHeld)]);
 
 construct: (Context, integer, List<TExpr>) => string uses {Code, Out, Types, Abort}
 construct = (context, tag, args) => {
@@ -2696,7 +2468,7 @@ objectsOf = (context, items) => match items {
 notCode: (Context, TExpr) => string uses {Code, Out, Types, Abort}
 notCode = (context, operand) => {
   found = expression(context, operand, false);
-  return value("xor i64 " + found + ", 1");
+  return value(`xor i64 ${found}, 1`);
 };
 
 negate: (Context, TExpr, Type) => string uses {Code, Out, Types, Abort}
@@ -2704,20 +2476,20 @@ negate = (context, operand, found) => {
   first = expression(context, operand, false);
   if (typeName(found) == "number") {
     float = asDouble(first);
-    negated = value("fneg double " + float);
-    return value("bitcast double " + negated + " to i64");
+    negated = value(`fneg double ${float}`);
+    return value(`bitcast double ${negated} to i64`);
   }
   return checked("ssub", "0", first);
 };
 
 asDouble: (string) => string uses Code
-asDouble = (operand) => value("bitcast i64 " + operand + " to double");
+asDouble = (operand) => value(`bitcast i64 ${operand} to double`);
 
 checked: (string, string, string) => string uses Code
 checked = (operation, left, right) => {
-  pair = value("call { i64, i1 } @llvm." + operation + ".with.overflow.i64(i64 " + left + ", i64 " + right + ")");
-  result = value("extractvalue { i64, i1 } " + pair + ", 0");
-  bad = value("extractvalue { i64, i1 } " + pair + ", 1");
+  pair = value(`call { i64, i1 } @llvm.${operation}.with.overflow.i64(i64 ${left}, i64 ${right})`);
+  result = value(`extractvalue { i64, i1 } ${pair}, 0`);
+  bad = value(`extractvalue { i64, i1 } ${pair}, 1`);
   stopIf(bad, "ctrl_overflow");
   return result;
 };
@@ -2727,7 +2499,7 @@ stopIf = (condition, callee) => {
   names = labels(["stop", "carry"]);
   branch(condition, names[0], names[1]);
   Code.enter(names[0]);
-  Code.emit("call void @" + callee + "()");
+  Code.emit(`call void @${callee}()`);
   stopWith("unreachable");
   Code.enter(names[1]);
 };
@@ -2758,7 +2530,7 @@ appendCode = (context, left, right) => {
 
 operate: (string, string, string, string) => string uses Code
 operate = (operator, kind, first, second) => {
-  if (isDeclared(kind, 0)) {
+  if (hasDot(kind)) {
     // a union without fields: the tags say which case
     firstTag = load(first, 0);
     secondTag = load(second, 0);
@@ -2769,26 +2541,20 @@ operate = (operator, kind, first, second) => {
   return integerOperator(operator, first, second);
 };
 
-isDeclared: (string, integer) => boolean
-isDeclared = (name, at) => {
-  if (at >= length(name)) { return false; }
-  return byteAt(name, at) == 46 || isDeclared(name, at + 1);
-};
-
 logical: (Context, string, TExpr, TExpr) => string uses {Code, Out, Types, Abort}
 logical = (context, operator, left, right) => {
   spot = resultSlot();
   first = expression(context, left, false);
-  Code.emit("store i64 " + first + ", ptr " + spot);
+  Code.emit(`store i64 ${first}, ptr ${spot}`);
   names = labels(["more", "done"]);
   condition = truth(first);
   shortCircuit(operator, condition, names[0], names[1]);
   Code.enter(names[0]);
   second = expression(context, right, false);
-  Code.emit("store i64 " + second + ", ptr " + spot);
+  Code.emit(`store i64 ${second}, ptr ${spot}`);
   jump(names[1]);
   Code.enter(names[1]);
-  return value("load i64, ptr " + spot);
+  return value(`load i64, ptr ${spot}`);
 };
 
 shortCircuit: (string, string, string, string) => void uses Code
@@ -2804,7 +2570,7 @@ stringOperator: (string, string, string) => string uses Code
 stringOperator = (operator, left, right) => {
   same = runtime("ctrl_string_equal", [left, right]);
   if (operator == "==") { return same; }
-  return value("xor i64 " + same + ", 1");
+  return value(`xor i64 ${same}, 1`);
 };
 
 numberCompare: (string) => string
@@ -2832,11 +2598,11 @@ numberOperator = (operator, left, right) => {
   second = asDouble(right);
   comparison = numberCompare(operator);
   if (comparison != "") {
-    bit = value("fcmp " + comparison + " double " + first + ", " + second);
-    return value("zext i1 " + bit + " to i64");
+    bit = value(`fcmp ${comparison} double ${first}, ${second}`);
+    return value(`zext i1 ${bit} to i64`);
   }
-  result = value(numberInstruction(operator) + " double " + first + ", " + second);
-  return value("bitcast double " + result + " to i64");
+  result = value(`${numberInstruction(operator)} double ${first}, ${second}`);
+  return value(`bitcast double ${result} to i64`);
 };
 
 integerCompare: (string) => string
@@ -2862,23 +2628,23 @@ integerOperator: (string, string, string) => string uses Code
 integerOperator = (operator, left, right) => {
   comparison = integerCompare(operator);
   if (comparison != "") {
-    bit = value("icmp " + comparison + " i64 " + left + ", " + right);
-    return value("zext i1 " + bit + " to i64");
+    bit = value(`icmp ${comparison} i64 ${left}, ${right}`);
+    return value(`zext i1 ${bit} to i64`);
   }
   operation = overflowing(operator);
   if (operation != "") { return checked(operation, left, right); }
-  isZero = value("icmp eq i64 " + right + ", 0");
+  isZero = value(`icmp eq i64 ${right}, 0`);
   stopIf(isZero, "ctrl_divide_by_zero");
-  minusOne = value("icmp eq i64 " + right + ", -1");
+  minusOne = value(`icmp eq i64 ${right}, -1`);
   if (operator == "/") {
-    smallest = value("icmp eq i64 " + left + ", -9223372036854775808");
-    overflows = value("and i1 " + minusOne + ", " + smallest);
+    smallest = value(`icmp eq i64 ${left}, -9223372036854775808`);
+    overflows = value(`and i1 ${minusOne}, ${smallest}`);
     stopIf(overflows, "ctrl_overflow");
-    return value("sdiv i64 " + left + ", " + right);
+    return value(`sdiv i64 ${left}, ${right}`);
   }
   // x % -1 is 0, and LLVM leaves the smallest integer % -1 undefined
-  divisor = value("select i1 " + minusOne + ", i64 1, i64 " + right);
-  return value("srem i64 " + left + ", " + divisor);
+  divisor = value(`select i1 ${minusOne}, i64 1, i64 ${right}`);
+  return value(`srem i64 ${left}, ${divisor}`);
 };
 
 // ---- match
@@ -2898,16 +2664,13 @@ matchCode = (context, subject, arms, tail, isResult) => {
     return "0";
   }
   Code.enter(done[0]);
-  result = value("load i64, ptr " + spot);
+  result = value(`load i64, ptr ${spot}`);
   dropAndForget(depth);
   return result;
 };
 
 matchSlot: (boolean) => string uses Code
-matchSlot = (tail) => {
-  if (tail) { return ""; }
-  return resultSlot();
-};
+matchSlot = (tail) => if (tail) then "" else resultSlot();
 
 armsCode: (Context, string, Type, string, string, List<TArm>, boolean, boolean, boolean) => boolean uses {Code, Out, Types, Abort}
 armsCode = (context, subject, kind, spot, done, arms, tail, isResult, reached) => match arms {
@@ -2963,7 +2726,7 @@ storeArm = (result, spot, done, tail, depth) => {
     ret(result);
     return false;
   }
-  Code.emit("store i64 " + result + ", ptr " + spot);
+  Code.emit(`store i64 ${result}, ptr ${spot}`);
   dropFrom(depth);
   jump(done);
   return true;
@@ -3003,7 +2766,7 @@ bound = (context, name, kind, operand) => {
 
 matchNil: (Context, string, string, integer) => Context uses Code
 matchNil = (context, operand, otherwise, depth) => {
-  empty = value("icmp eq i64 " + operand + ", 0");
+  empty = value(`icmp eq i64 ${operand}, 0`);
   unless(empty, otherwise, depth);
   return context;
 };
@@ -3036,17 +2799,14 @@ matchTail = (context, node, operand, otherwise, depth) => {
 isWild: (TPattern) => boolean
 isWild = (node) => match node {
   TPAny then true
-  TPName(_, _) then false
-  TPNil then false
-  TPCons(_, _, _) then false
-  TPCase(_, _, _) then false
+  _ then false
 };
 
 matchCase: (Context, integer, integer, List<TPattern>, string, string, integer) => Context uses {Code, Types}
 matchCase = (context, tag, siblings, args, operand, otherwise, depth) => {
   if (siblings > 1) {
     found = load(operand, 0);
-    same = value("icmp eq i64 " + found + ", " + number(tag));
+    same = value(`icmp eq i64 ${found}, ${tag}`);
     unless(same, otherwise, depth);
   }
   return matchFields(context, args, operand, otherwise, depth, 0);

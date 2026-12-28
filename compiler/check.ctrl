@@ -2,7 +2,7 @@ shell module check exports { checkProgram, Pair, Program, Definition, FunctionDe
 
 // Type, effect and exhaustiveness checking.
 
-import { sortedNames, union, without, shortName, plural, number } from module util;
+import { sortedNames, union, without, hasDot, shortName, plural, number } from module util;
 import { Type, Effects, EffectArgs, Field, Argument } from module shapes;
 import {
   Types, integerType, numberType, booleanType, stringType, voidType, neverType, listOf, noEffects, onlyPassed, onlyHeld, onlyMeta, argsOf, argsFor, freshVar, anyVar, prune, typeName, isNever, isNamed, allEffects, absorb, unify, substitute, onceOf, restItem, isChecked, isRange, bounds, checkOf, widen, isOnce, isArrow, unonce, show, numericNames, addableNames, comparableNames, keyNames
@@ -228,10 +228,7 @@ checkMainValue = (world, scope, id) => {
           }
           checkHandled(world, scope, info, effects);
         }
-        TVar(_) then { Abort.abort(scope.path, info.line, "main has the type () => void"); }
-        TCon(_, _) then { Abort.abort(scope.path, info.line, "main has the type () => void"); }
-        TRigid(_) then { Abort.abort(scope.path, info.line, "main has the type () => void"); }
-        TRecord(_) then { Abort.abort(scope.path, info.line, "main has the type () => void"); }
+        _ then { Abort.abort(scope.path, info.line, "main has the type () => void"); }
       };
     }
     None then { Abort.abort(scope.path, info.line, "main has the type () => void"); }
@@ -249,7 +246,7 @@ checkHandled = (world, scope, info, effects) => match effects {
   Effects(passed, _, _, _) then {
     left = filter(passed, (id) => !isExternal(world, id));
     if (length(left) > 0) {
-      Abort.abort(scope.path, info.line, "nothing handles " + shortName(left[0]));
+      Abort.abort(scope.path, info.line, `nothing handles ${shortName(left[0])}`);
     }
   }
 };
@@ -278,7 +275,7 @@ defineValue: (Context, ValueInfo) => Definition uses {Types, Abort, Store}
 defineValue = (context, info) => {
   if (info.isFunction) { return defineFunction(context, info, info.annotation); }
   if (Store.busy(info.id)) {
-    Abort.abort(context.path, info.line, info.name + " is defined by itself");
+    Abort.abort(context.path, info.line, `${info.name} is defined by itself`);
   }
   Store.setBusy(info.id);
   inside = { ...context, frames: [Fixed([])] };
@@ -294,10 +291,7 @@ defineFunction: (Context, ValueInfo, Option<Type>) => Definition uses {Types, Ab
 defineFunction = (context, info, annotation) => match annotation {
   Some(signature) then match signature {
     TFun(params, result, effects) then defineBody(context, info, info.value, params, result, effects)
-    TVar(_) then Abort.abort(context.path, info.line, "not a function")
-    TCon(_, _) then Abort.abort(context.path, info.line, "not a function")
-    TRigid(_) then Abort.abort(context.path, info.line, "not a function")
-    TRecord(_) then Abort.abort(context.path, info.line, "not a function")
+    _ then Abort.abort(context.path, info.line, "not a function")
   }
   None then Abort.abort(context.path, info.line, "not a function")
 };
@@ -307,7 +301,7 @@ defineBody = (context, info, value, params, result, effects) => match value {
   Expr(line, node) then match node {
     LambdaExpr(names, code) then {
       if (length(names) != length(params)) {
-        Abort.abort(context.path, line, "the type line has " + number(length(params)) + " parameters");
+        Abort.abort(context.path, line, `the type line has ${length(params)} parameters`);
       }
       inside = { ...context, frames: [Fixed(allEffects(effects))], given: withGiven(context.given, argsOf(effects)),
         result: result };
@@ -316,26 +310,7 @@ defineBody = (context, info, value, params, result, effects) => match value {
       body = functionBody(bound, code, result);
       return FunctionDefinition(written.names, passedOf(effects), body);
     }
-    IntLit(_) then Abort.abort(context.path, line, "not a function")
-    NumLit(_) then Abort.abort(context.path, line, "not a function")
-    StrLit(_) then Abort.abort(context.path, line, "not a function")
-    BoolLit(_) then Abort.abort(context.path, line, "not a function")
-    VarRef(_) then Abort.abort(context.path, line, "not a function")
-    ResumeRef then Abort.abort(context.path, line, "not a function")
-    SpreadArg(_) then Abort.abort(context.path, line, "not a function")
-    IsExpr(_, _) then Abort.abort(context.path, line, "not a function")
-    DecodeExpr(_, _) then Abort.abort(context.path, line, "not a function")
-    Construct(_, _) then Abort.abort(context.path, line, "not a function")
-    Perform(_, _, _) then Abort.abort(context.path, line, "not a function")
-    CallExpr(_, _) then Abort.abort(context.path, line, "not a function")
-    FieldExpr(_, _) then Abort.abort(context.path, line, "not a function")
-    IndexExpr(_, _) then Abort.abort(context.path, line, "not a function")
-    RecordExpr(_, _) then Abort.abort(context.path, line, "not a function")
-    ListExpr(_) then Abort.abort(context.path, line, "not a function")
-    MatchExpr(_, _) then Abort.abort(context.path, line, "not a function")
-    BinaryExpr(_, _, _) then Abort.abort(context.path, line, "not a function")
-    ChooseExpr(_, _, _) then Abort.abort(context.path, line, "not a function")
-    UnaryExpr(_, _) then Abort.abort(context.path, line, "not a function")
+    _ then Abort.abort(context.path, line, "not a function")
   }
 };
 
@@ -361,10 +336,9 @@ givenTo = (context, line, id) => match get(context.given, id) {
 };
 
 unknownGiven: (Context, integer, EffectInfo) => List<Type> uses Abort
-unknownGiven = (context, line, declared) => {
-  if (length(declared.params) == 0) { return []; }
-  return Abort.abort(context.path, line, "nothing here says which types " + declared.name + " has");
-};
+unknownGiven = (context, line, declared) =>
+  if (length(declared.params) == 0) then []
+  else Abort.abort(context.path, line, `nothing here says which types ${declared.name} has`);
 
 // a handler passed on has to be of the types wanted of it
 sameGiven: (Context, integer, List<EffectArgs>, List<string>) => void uses {Types, Abort}
@@ -380,8 +354,8 @@ sameTypes: (Context, integer, string, List<Type>, List<Type>, integer) => void u
 sameTypes = (context, line, name, wanted, found, at) => {
   if (at >= length(wanted)) { return; }
   if (!unify(wanted[at], found[at])) {
-    Abort.abort(context.path, line, name + "<" + show(wanted[at]) + "> is wanted, but here it is "
-      + name + "<" + show(found[at]) + ">");
+    Abort.abort(context.path, line, `${name}<${show(wanted[at])}> is wanted, but here it is `
+      + `${name}<${show(found[at])}>`);
   }
   sameTypes(context, line, name, wanted, found, at + 1);
 };
@@ -424,7 +398,7 @@ checkLiterals = (context, literals, at) => {
   if (at < length(literals)) {
     one = literals[at];
     if (typeName(one.found) == "integer" && !fitsInteger(one.digits)) {
-      Abort.abort(context.path, one.line, one.digits + " does not fit in an integer");
+      Abort.abort(context.path, one.line, `${one.digits} does not fit in an integer`);
     }
     checkLiterals(context, literals, at + 1);
   }
@@ -439,10 +413,9 @@ fitsInteger = (digits) => {
 };
 
 notAbove: (string, string) => boolean
-notAbove = (digits, limit) => {
-  if (length(digits) != length(limit)) { return length(digits) < length(limit); }
-  return digitsNotAbove(digits, limit, 0);
-};
+notAbove = (digits, limit) =>
+  if (length(digits) != length(limit)) then length(digits) < length(limit)
+  else digitsNotAbove(digits, limit, 0);
 
 digitsNotAbove: (string, string, integer) => boolean
 digitsNotAbove = (digits, limit, at) => {
@@ -452,16 +425,12 @@ digitsNotAbove = (digits, limit, at) => {
 };
 
 withoutZeros: (string) => string
-withoutZeros = (text) => {
-  if (length(text) > 1 && byteAt(text, 0) == 48) { return withoutZeros(slice(text, 1, length(text))); }
-  return text;
-};
+withoutZeros = (text) =>
+  if (length(text) > 1 && byteAt(text, 0) == 48) then withoutZeros(slice(text, 1, length(text)))
+  else text;
 
 negated: (string) => string
-negated = (text) => {
-  if (text == "0") { return text; }
-  return "-" + text;
-};
+negated = (text) => if (text == "0") then text else `-${text}`;
 
 // ---- names and effects
 
@@ -476,7 +445,7 @@ isLocal = (context, name) => match find(context, name) {
 
 bind: (Context, integer, string, Type, boolean) => Context uses Abort
 bind = (context, line, name, found, isMutable) => {
-  if (isLocal(context, name)) { Abort.abort(context.path, line, name + " is already bound"); }
+  if (isLocal(context, name)) { Abort.abort(context.path, line, `${name} is already bound`); }
   local = { found: found, isMutable: isMutable, depth: context.depth };
   return { ...context, locals: set(context.locals, name, local) };
 };
@@ -493,7 +462,7 @@ require = (context, line, effects) => match effects {
 requireOne: (Context, integer, string, integer) => void uses {Abort, Store}
 requireOne = (context, line, effectName, at) => {
   if (at < 0) {
-    Abort.abort(context.path, line, context.name + " does not say it uses " + shortName(effectName));
+    Abort.abort(context.path, line, `${context.name} does not say it uses ${shortName(effectName)}`);
   }
   match context.frames[at] {
     Open(id) then { Store.note(id, effectName, line); }
@@ -534,10 +503,7 @@ blockLine = (code) => match code {
 isUnconstrained: (Type) => boolean uses Types
 isUnconstrained = (one) => match prune(one) {
   TVar(id) then length(Types.variable(id).allowed) == 0
-  TCon(_, _) then false
-  TRigid(_) then false
-  TFun(_, _, _) then false
-  TRecord(_) then false
+  _ then false
 };
 
 block: (Context, Block) => BlockResult uses {Types, Abort, Store}
@@ -565,7 +531,7 @@ returnStatement: (Context, integer, Option<Expr>) => StmtResult uses {Types, Abo
 returnStatement = (context, line, value) => match value {
   None then {
     if (!unify(context.result, voidType)) {
-      Abort.abort(context.path, line, "expected " + show(context.result));
+      Abort.abort(context.path, line, `expected ${show(context.result)}`);
     }
     return { context: context, done: true, tree: TReturn(line, None) };
   }
@@ -599,26 +565,7 @@ narrowed: (Context, Expr, TExpr) => Context
 narrowed = (context, condition, tree) => match condition {
   Expr(_, node) then match node {
     IsExpr(subject, _) then narrow(context, variableName(subject), testedType(tree))
-    DecodeExpr(_, _) then context
-    IntLit(_) then context
-    NumLit(_) then context
-    StrLit(_) then context
-    BoolLit(_) then context
-    VarRef(_) then context
-    ResumeRef then context
-    SpreadArg(_) then context
-    Construct(_, _) then context
-    Perform(_, _, _) then context
-    CallExpr(_, _) then context
-    FieldExpr(_, _) then context
-    IndexExpr(_, _) then context
-    RecordExpr(_, _) then context
-    ListExpr(_) then context
-    MatchExpr(_, _) then context
-    LambdaExpr(_, _) then context
-    BinaryExpr(_, _, _) then context
-    ChooseExpr(_, _, _) then context
-    UnaryExpr(_, _) then context
+    _ then context
   }
 };
 
@@ -626,26 +573,7 @@ variableName: (Expr) => string
 variableName = (value) => match value {
   Expr(_, node) then match node {
     VarRef(name) then name
-    IsExpr(_, _) then ""
-    DecodeExpr(_, _) then ""
-    IntLit(_) then ""
-    NumLit(_) then ""
-    StrLit(_) then ""
-    BoolLit(_) then ""
-    ResumeRef then ""
-    SpreadArg(_) then ""
-    Construct(_, _) then ""
-    Perform(_, _, _) then ""
-    CallExpr(_, _) then ""
-    FieldExpr(_, _) then ""
-    IndexExpr(_, _) then ""
-    RecordExpr(_, _) then ""
-    ListExpr(_) then ""
-    MatchExpr(_, _) then ""
-    LambdaExpr(_, _) then ""
-    BinaryExpr(_, _, _) then ""
-    ChooseExpr(_, _, _) then ""
-    UnaryExpr(_, _) then ""
+    _ then ""
   }
 };
 
@@ -653,35 +581,7 @@ testedType: (TExpr) => Option<Type>
 testedType = (tree) => match tree {
   TExpr(_, _, _, node) then match node {
     TIs(_, target, _) then Some(target)
-    TDecode(_, _) then None
-    TEncode(_, _) then None
-    TInt(_) then None
-    TNum(_) then None
-    TStr(_) then None
-    TBool(_) then None
-    TLocal(_) then None
-    TFunctionRef(_, _) then None
-    TConstantRef(_) then None
-    TResume(_) then None
-    TResumeValue then None
-    TBuiltin(_, _, _) then None
-    TDirect(_, _, _, _, _) then None
-    TClosureCall(_, _, _, _) then None
-    TPerform(_, _, _, _, _) then None
-    TField(_, _) then None
-    TIndex(_, _) then None
-    TRecordValue(_, _, _) then None
-    TListValue(_) then None
-    TLambda(_, _, _) then None
-    TMatch(_, _) then None
-    TBinary(_, _, _, _) then None
-    TNot(_) then None
-    TChoose(_, _, _) then None
-    TNegate(_) then None
-    TLiteral(_) then None
-    TConstructValue(_, _) then None
-    TNullary(_) then None
-    TConstruct(_, _) then None
+    _ then None
   }
 };
 
@@ -695,10 +595,9 @@ narrow = (context, name, target) => match find(context, name) {
 };
 
 withType: (Context, string, Local, Type) => Context
-withType = (context, name, local, wanted) => {
-  if (local.isMutable) { return context; }
-  return { ...context, locals: set(context.locals, name, { ...local, found: wanted }) };
-};
+withType = (context, name, local, wanted) =>
+  if (local.isMutable) then context
+  else { ...context, locals: set(context.locals, name, { ...local, found: wanted }) };
 
 // `if (condition) then a else b`, whose two sides have one type
 choice: (Context, integer, Expr, Expr, Expr, Option<Type>) => Checked uses {Types, Abort, Store}
@@ -718,7 +617,7 @@ isTest = (context, line, subject, written) => {
   if (!isChecked(target)) { Abort.abort(context.path, line, "is needs a type with a check"); }
   checked = expression(context, subject, None);
   if (!unify(widen(checked.found), widen(target))) {
-    Abort.abort(context.path, line, "expected " + show(widen(target)));
+    Abort.abort(context.path, line, `expected ${show(widen(target))}`);
   }
   if (isRange(target)) { return made(line, booleanType, TIs(checked.tree, target, "")); }
   id = checkId(context, line, checkOf(target));
@@ -740,7 +639,7 @@ decodeText = (context, line, written, text) => {
 
 cannotDecode: (Context, integer, Type) => JsonType uses {Types, Abort}
 cannotDecode = (context, line, found) => {
-  return Abort.abort(context.path, line, "JSON cannot hold " + show(found) + " yet");
+  return Abort.abort(context.path, line, `JSON cannot hold ${show(found)} yet`);
 };
 
 shapeOf: (Context, integer, Type) => JsonType uses {Types, Abort}
@@ -757,10 +656,9 @@ shapeOf = (context, line, wanted) => {
 
 // only `encode` meets a type still open, such as that of a plain number
 openShape: (Context, integer, Type) => JsonType uses {Types, Abort}
-openShape = (context, line, found) => {
-  if (unify(found, integerType)) { return JInteger; }
-  return cannotDecode(context, line, found);
-};
+openShape = (context, line, found) =>
+  if (unify(found, integerType)) then JInteger
+  else cannotDecode(context, line, found);
 
 namedShape: (Context, integer, Type, string, List<Argument>) => JsonType uses {Types, Abort}
 namedShape = (context, line, found, name, args) => {
@@ -811,7 +709,7 @@ checkId = (context, line, written) => {
   home = scopeOf(context.world, written[0]);
   return match get(home.visible.values, written[1]) {
     Some(id) then id
-    None then Abort.abort(context.path, line, "the check " + written[1] + " is not defined")
+    None then Abort.abort(context.path, line, `the check ${written[1]} is not defined`)
   };
 };
 
@@ -819,7 +717,7 @@ checkId = (context, line, written) => {
 checkCheck: (Context, integer, string, Type) => void uses {Types, Abort}
 checkCheck = (context, line, id, base) => {
   info = valueInfo(context.world, id);
-  wrong = "the check " + shortName(id) + " has to be a (" + show(base) + ") => boolean";
+  wrong = `the check ${shortName(id)} has to be a (${show(base)}) => boolean`;
   match info.annotation {
     Some(found) then {
       if (length(info.typeParams) > 0 || length(info.effectParams) > 0
@@ -858,26 +756,7 @@ statementValue: (Context, Expr) => Checked uses {Types, Abort, Store}
 statementValue = (context, value) => match value {
   Expr(line, node) then match node {
     MatchExpr(subject, arms) then matchExpression(context, line, subject, arms, None, true)
-    IntLit(_) then expression(context, value, None)
-    NumLit(_) then expression(context, value, None)
-    StrLit(_) then expression(context, value, None)
-    BoolLit(_) then expression(context, value, None)
-    VarRef(_) then expression(context, value, None)
-    ResumeRef then expression(context, value, None)
-    SpreadArg(_) then expression(context, value, None)
-    IsExpr(_, _) then expression(context, value, None)
-    DecodeExpr(_, _) then expression(context, value, None)
-    Construct(_, _) then expression(context, value, None)
-    Perform(_, _, _) then expression(context, value, None)
-    CallExpr(_, _) then expression(context, value, None)
-    FieldExpr(_, _) then expression(context, value, None)
-    IndexExpr(_, _) then expression(context, value, None)
-    RecordExpr(_, _) then expression(context, value, None)
-    ListExpr(_) then expression(context, value, None)
-    LambdaExpr(_, _) then expression(context, value, None)
-    BinaryExpr(_, _, _) then expression(context, value, None)
-    ChooseExpr(_, _, _) then expression(context, value, None)
-    UnaryExpr(_, _) then expression(context, value, None)
+    _ then expression(context, value, None)
   }
 };
 
@@ -890,10 +769,10 @@ letStatement = (context, line, name, value, isMutable) => match find(context, na
 assignment: (Context, integer, string, Expr, boolean, Local) => StmtResult uses {Types, Abort, Store}
 assignment = (context, line, name, value, isMutable, existing) => {
   if (isMutable || !existing.isMutable) {
-    Abort.abort(context.path, line, name + " is already bound");
+    Abort.abort(context.path, line, `${name} is already bound`);
   }
   if (existing.depth != context.depth) {
-    Abort.abort(context.path, line, name + " can only be assigned by the function that declares it");
+    Abort.abort(context.path, line, `${name} can only be assigned by the function that declares it`);
   }
   checked = expression(context, value, Some(existing.found));
   return { context: context, done: false, tree: TLet(line, name, checked.tree, false, true) };
@@ -907,10 +786,7 @@ binding = (context, line, name, value, isMutable) => {
 };
 
 bindable: (Type) => Type uses Types
-bindable = (found) => {
-  if (isNever(found)) { return anyVar(); }
-  return found;
-};
+bindable = (found) => if (isNever(found)) then anyVar() else found;
 
 // ---- handlers
 
@@ -974,7 +850,7 @@ clauseInfos = (context, scope, clauses, at, done) => {
 clauseInfo: (Context, Scope, Clause, List<ClauseInfo>) => ClauseInfo uses Abort
 clauseInfo = (context, scope, clause, earlier) => match clause {
   Clause(line, effectName, opName, value) then match get(scope.visible.effects, effectName) {
-    None then Abort.abort(context.path, line, effectName + " is not defined")
+    None then Abort.abort(context.path, line, `${effectName} is not defined`)
     Some(id) then findClause(context, line, effectName, opName, effectInfo(context.world, id), value, earlier)
   }
 };
@@ -983,11 +859,11 @@ findClause: (Context, integer, string, string, EffectInfo, Expr, List<ClauseInfo
 findClause = (context, line, effectName, opName, owner, value, earlier) => {
   found = filter(owner.operations, (one) => one.name == opName);
   if (length(found) == 0) {
-    Abort.abort(context.path, line, effectName + " has no operation " + opName);
+    Abort.abort(context.path, line, `${effectName} has no operation ${opName}`);
   }
   again = filter(earlier, (one) => one.declared.id == owner.id && one.operation.name == opName);
   if (length(again) > 0) {
-    Abort.abort(context.path, line, effectName + "." + opName + " already has a clause");
+    Abort.abort(context.path, line, `${effectName}.${opName} already has a clause`);
   }
   return { line: line, effectName: effectName, opName: opName, declared: owner, operation: found[0],
     value: value };
@@ -1016,7 +892,7 @@ covered: (Context, integer, List<ClauseInfo>, EffectInfo, OperationInfo) => bool
 covered = (context, handleLine, infos, owner, operation) => {
   found = filter(infos, (one) => one.declared.id == owner.id && one.operation.name == operation.name);
   if (length(found) == 0) {
-    Abort.abort(context.path, handleLine, "no clause for " + owner.name + "." + operation.name);
+    Abort.abort(context.path, handleLine, `no clause for ${owner.name}.${operation.name}`);
   }
   return true;
 };
@@ -1025,26 +901,7 @@ checkClause: (Context, ClauseInfo, List<Type>, Type, List<string>) => TClause us
 checkClause = (context, info, chosen, result, used) => match info.value {
   Expr(line, node) then match node {
     LambdaExpr(names, code) then clauseBody(context, info, chosen, result, used, line, names, code)
-    IntLit(_) then Abort.abort(context.path, line, "not a clause")
-    NumLit(_) then Abort.abort(context.path, line, "not a clause")
-    StrLit(_) then Abort.abort(context.path, line, "not a clause")
-    BoolLit(_) then Abort.abort(context.path, line, "not a clause")
-    VarRef(_) then Abort.abort(context.path, line, "not a clause")
-    ResumeRef then Abort.abort(context.path, line, "not a clause")
-    SpreadArg(_) then Abort.abort(context.path, line, "not a clause")
-    IsExpr(_, _) then Abort.abort(context.path, line, "not a clause")
-    DecodeExpr(_, _) then Abort.abort(context.path, line, "not a clause")
-    Construct(_, _) then Abort.abort(context.path, line, "not a clause")
-    Perform(_, _, _) then Abort.abort(context.path, line, "not a clause")
-    CallExpr(_, _) then Abort.abort(context.path, line, "not a clause")
-    FieldExpr(_, _) then Abort.abort(context.path, line, "not a clause")
-    IndexExpr(_, _) then Abort.abort(context.path, line, "not a clause")
-    RecordExpr(_, _) then Abort.abort(context.path, line, "not a clause")
-    ListExpr(_) then Abort.abort(context.path, line, "not a clause")
-    MatchExpr(_, _) then Abort.abort(context.path, line, "not a clause")
-    BinaryExpr(_, _, _) then Abort.abort(context.path, line, "not a clause")
-    ChooseExpr(_, _, _) then Abort.abort(context.path, line, "not a clause")
-    UnaryExpr(_, _) then Abort.abort(context.path, line, "not a clause")
+    _ then Abort.abort(context.path, line, "not a clause")
   }
 };
 
@@ -1054,17 +911,16 @@ typedParams = (declared, chosen, own, written) =>
   substitute(written, paired(declared.params, chosen, 0, own), emptyMap());
 
 paired: (List<string>, List<Type>, integer, Map<string, Type>) => Map<string, Type>
-paired = (names, types, at, done) => {
-  if (at >= length(names)) { return done; }
-  return paired(names, types, at + 1, set(done, names[at], types[at]));
-};
+paired = (names, types, at, done) =>
+  if (at >= length(names)) then done
+  else paired(names, types, at + 1, set(done, names[at], types[at]));
 
 clauseBody: (Context, ClauseInfo, List<Type>, Type, List<string>, integer, List<string>, Body) => TClause uses {Types, Abort, Store}
 clauseBody = (context, info, chosen, result, used, line, names, code) => {
   operation = info.operation;
   if (length(names) != length(operation.params)) {
-    Abort.abort(context.path, info.line, info.effectName + "." + info.opName + " takes "
-      + number(length(operation.params)) + " arguments");
+    Abort.abort(context.path, info.line, `${info.effectName}.${info.opName} takes `
+      + `${length(operation.params)} arguments`);
   }
   takes = map(operation.params, (one) => typedParams(info.declared, chosen, emptyMap(), one));
   answer = typedParams(info.declared, chosen, emptyMap(), operation.result);
@@ -1086,10 +942,9 @@ clauseBody = (context, info, chosen, result, used, line, names, code) => {
 };
 
 resumptionFor: (string, Type, Type, List<string>) => Resumption
-resumptionFor = (kind, answer, result, used) => {
-  if (kind == "final") { return FinalResume; }
-  return Resumption(answer, result, used);
-};
+resumptionFor = (kind, answer, result, used) =>
+  if (kind == "final") then FinalResume
+  else Resumption(answer, result, used);
 
 // a clause that calls `resume` last on every path, and nowhere else, needs
 // nothing kept: it is an ordinary call from the code that asked
@@ -1130,17 +985,16 @@ checkExit = (context, performed, used, id) => {
   line = lineAt(get(performed, id));
   require(context, line, [id]);
   if (!contains(used, id) && hasFinal(context.world, id)) {
-    Abort.abort(context.path, line, "a clause that keeps resume cannot use " + shortName(id)
+    Abort.abort(context.path, line, `a clause that keeps resume cannot use ${shortName(id)}`
       + " unless the try block does");
   }
   return true;
 };
 
 hasFinal: (World, string) => boolean uses Abort
-hasFinal = (world, id) => {
-  if (!hasDot(id, 0)) { return false; }
-  return length(filter(effectInfo(world, id).operations, (one) => one.kind == "final")) > 0;
-};
+hasFinal = (world, id) =>
+  if (!hasDot(id)) then false
+  else length(filter(effectInfo(world, id).operations, (one) => one.kind == "final")) > 0;
 
 // ---- every path of a query or mutation clause calls or stores `resume`
 
@@ -1165,10 +1019,7 @@ together = (first, second) => {
 };
 
 answeredIf: (boolean) => Answer
-answeredIf = (flag) => {
-  if (flag) { return Answered; }
-  return Pending;
-};
+answeredIf = (flag) => if (flag) then Answered else Pending;
 
 bodyAnswer: (TBody) => Answer uses Types
 bodyAnswer = (body) => match body {
@@ -1188,10 +1039,7 @@ sequenceAnswer = (statements) => match statements {
 };
 
 after: (Answer, List<TStmt>) => Answer uses Types
-after = (first, rest) => {
-  if (first == Pending) { return sequenceAnswer(rest); }
-  return first;
-};
+after = (first, rest) => if (first == Pending) then sequenceAnswer(rest) else first;
 
 statementAnswer: (TStmt) => Answer uses Types
 statementAnswer = (one) => match one {
@@ -1204,16 +1052,10 @@ statementAnswer = (one) => match one {
 };
 
 returned: (boolean) => Answer
-returned = (flag) => {
-  if (flag) { return Answered; }
-  return Missed;
-};
+returned = (flag) => if (flag) then Answered else Missed;
 
 conditional: (boolean, Answer, Answer) => Answer
-conditional = (first, yes, no) => {
-  if (first) { return Answered; }
-  return together(yes, no);
-};
+conditional = (first, yes, no) => if (first) then Answered else together(yes, no);
 
 elseAnswer: (TElse) => Answer uses Types
 elseAnswer = (otherwise) => match otherwise {
@@ -1227,44 +1069,14 @@ exprAnswer: (TExpr) => Answer uses Types
 exprAnswer = (value) => match value {
   TExpr(_, found, _, node) then match node {
     TMatch(subject, arms) then matchAnswer(resumes(subject), arms)
-    TInt(_) then answeredIf(resumes(value) || isNever(found))
-    TNum(_) then answeredIf(resumes(value) || isNever(found))
-    TStr(_) then answeredIf(resumes(value) || isNever(found))
-    TBool(_) then answeredIf(resumes(value) || isNever(found))
-    TLocal(_) then answeredIf(resumes(value) || isNever(found))
-    TFunctionRef(_, _) then answeredIf(resumes(value) || isNever(found))
-    TConstantRef(_) then answeredIf(resumes(value) || isNever(found))
-    TResume(_) then answeredIf(resumes(value) || isNever(found))
-    TResumeValue then answeredIf(resumes(value) || isNever(found))
-    TIs(_, _, _) then answeredIf(resumes(value) || isNever(found))
-    TDecode(_, _) then answeredIf(resumes(value) || isNever(found))
-    TEncode(_, _) then answeredIf(resumes(value) || isNever(found))
-    TBuiltin(_, _, _) then answeredIf(resumes(value) || isNever(found))
-    TDirect(_, _, _, _, _) then answeredIf(resumes(value) || isNever(found))
-    TClosureCall(_, _, _, _) then answeredIf(resumes(value) || isNever(found))
-    TPerform(_, _, _, _, _) then answeredIf(resumes(value) || isNever(found))
-    TField(_, _) then answeredIf(resumes(value) || isNever(found))
-    TIndex(_, _) then answeredIf(resumes(value) || isNever(found))
-    TRecordValue(_, _, _) then answeredIf(resumes(value) || isNever(found))
-    TListValue(_) then answeredIf(resumes(value) || isNever(found))
-    TLambda(_, _, _) then answeredIf(resumes(value) || isNever(found))
-    TBinary(_, _, _, _) then answeredIf(resumes(value) || isNever(found))
-    TNot(_) then answeredIf(resumes(value) || isNever(found))
     TChoose(condition, yes, no) then
       conditional(resumes(condition), exprAnswer(yes), exprAnswer(no))
-    TNegate(_) then answeredIf(resumes(value) || isNever(found))
-    TLiteral(_) then answeredIf(resumes(value) || isNever(found))
-    TConstructValue(_, _) then answeredIf(resumes(value) || isNever(found))
-    TNullary(_) then answeredIf(resumes(value) || isNever(found))
-    TConstruct(_, _) then answeredIf(resumes(value) || isNever(found))
+    _ then answeredIf(resumes(value) || isNever(found))
   }
 };
 
 matchAnswer: (boolean, List<TArm>) => Answer uses Types
-matchAnswer = (first, arms) => {
-  if (first) { return Answered; }
-  return armsAnswer(arms);
-};
+matchAnswer = (first, arms) => if (first) then Answered else armsAnswer(arms);
 
 armsAnswer: (List<TArm>) => Answer uses Types
 armsAnswer = (arms) => match arms {
@@ -1295,42 +1107,16 @@ tailExpr: (Context, integer, TExpr) => void uses {Types, Abort}
 tailExpr = (context, clauseLine, value) => match value {
   TExpr(line, found, _, node) then match node {
     TResume(argument) then { checkArgument(context, argument); }
-    TResumeValue then { mustStop(context, line, found); }
-    TIs(_, _, _) then { mustStop(context, line, found); }
-    TDecode(_, _) then { mustStop(context, line, found); }
-    TEncode(_, _) then { mustStop(context, line, found); }
     TMatch(subject, arms) then {
       if (resumes(subject)) { Abort.abort(context.path, line, afterResume); }
       tailArms(context, clauseLine, arms);
     }
-    TInt(_) then { mustStop(context, line, found); }
-    TNum(_) then { mustStop(context, line, found); }
-    TStr(_) then { mustStop(context, line, found); }
-    TBool(_) then { mustStop(context, line, found); }
-    TLocal(_) then { mustStop(context, line, found); }
-    TFunctionRef(_, _) then { mustStop(context, line, found); }
-    TConstantRef(_) then { mustStop(context, line, found); }
-    TBuiltin(_, _, _) then { mustStop(context, line, found); }
-    TDirect(_, _, _, _, _) then { mustStop(context, line, found); }
-    TClosureCall(_, _, _, _) then { mustStop(context, line, found); }
-    TPerform(_, _, _, _, _) then { mustStop(context, line, found); }
-    TField(_, _) then { mustStop(context, line, found); }
-    TIndex(_, _) then { mustStop(context, line, found); }
-    TRecordValue(_, _, _) then { mustStop(context, line, found); }
-    TListValue(_) then { mustStop(context, line, found); }
-    TLambda(_, _, _) then { mustStop(context, line, found); }
-    TBinary(_, _, _, _) then { mustStop(context, line, found); }
-    TNot(_) then { mustStop(context, line, found); }
     TChoose(condition, yes, no) then {
       if (resumes(condition)) { Abort.abort(context.path, line, afterResume); }
       tailExpr(context, clauseLine, yes);
       tailExpr(context, clauseLine, no);
     }
-    TNegate(_) then { mustStop(context, line, found); }
-    TLiteral(_) then { mustStop(context, line, found); }
-    TConstructValue(_, _) then { mustStop(context, line, found); }
-    TNullary(_) then { mustStop(context, line, found); }
-    TConstruct(_, _) then { mustStop(context, line, found); }
+    _ then { mustStop(context, line, found); }
   }
 };
 
@@ -1415,35 +1201,7 @@ tailValue: (Context, integer, List<TStmt>, integer, TExpr, boolean) => void uses
 tailValue = (context, clauseLine, statements, at, value, isTail) => match value {
   TExpr(_, _, _, node) then match node {
     TMatch(_, arms) then { statementArms(context, clauseLine, statements, at, arms, isTail); }
-    TInt(_) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
-    TNum(_) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
-    TStr(_) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
-    TBool(_) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
-    TLocal(_) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
-    TFunctionRef(_, _) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
-    TConstantRef(_) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
-    TResume(_) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
-    TResumeValue then { plainStatement(context, clauseLine, statements, at, value, isTail); }
-    TIs(_, _, _) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
-    TDecode(_, _) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
-    TEncode(_, _) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
-    TBuiltin(_, _, _) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
-    TDirect(_, _, _, _, _) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
-    TClosureCall(_, _, _, _) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
-    TPerform(_, _, _, _, _) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
-    TField(_, _) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
-    TIndex(_, _) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
-    TRecordValue(_, _, _) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
-    TListValue(_) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
-    TLambda(_, _, _) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
-    TBinary(_, _, _, _) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
-    TNot(_) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
-    TChoose(_, _, _) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
-    TNegate(_) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
-    TLiteral(_) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
-    TConstructValue(_, _) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
-    TNullary(_) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
-    TConstruct(_, _) then { plainStatement(context, clauseLine, statements, at, value, isTail); }
+    _ then { plainStatement(context, clauseLine, statements, at, value, isTail); }
   }
 };
 
@@ -1480,10 +1238,9 @@ statementArm = (context, clauseLine, statements, at, body, isTail) => match body
 };
 
 followingLine: (List<TStmt>, integer) => integer
-followingLine = (statements, at) => {
-  if (at + 1 < length(statements)) { return statementLine(statements[at + 1]); }
-  return statementLine(statements[at]);
-};
+followingLine = (statements, at) =>
+  if (at + 1 < length(statements)) then statementLine(statements[at + 1])
+  else statementLine(statements[at]);
 
 statementLine: (TStmt) => integer
 statementLine = (one) => match one {
@@ -1512,10 +1269,7 @@ tailConditional = (context, clauseLine, one, isTail) => match one {
       TNoElse then { if (isTail) { Abort.abort(context.path, line, notLast); } }
     };
   }
-  TLet(_, _, _, _, _) then {}
-  TReturn(_, _) then {}
-  TExprStmt(_, _) then {}
-  TTry(_, _, _, _) then {}
+  _ then {}
 };
 
 // does this expression call `resume`, outside any lambda?
@@ -1652,10 +1406,7 @@ adaptedTo = (context, checked, wanted) => match checked.tree {
 };
 
 resultType: (Type, Type) => Type uses Types
-resultType = (found, wanted) => {
-  if (isNever(found)) { return found; }
-  return wanted;
-};
+resultType = (found, wanted) => if (isNever(found)) then found else wanted;
 
 fit: (Context, integer, Type, Type) => Option<Coercion> uses {Types, Abort}
 fit = (context, line, found, expected) => {
@@ -1667,7 +1418,7 @@ fit = (context, line, found, expected) => {
     return fit(context, line, widen(have), want);
   }
   if (isChecked(want) && !isOpenType(have) && !unify(have, want)) {
-    Abort.abort(context.path, line, "expected " + show(want) + "; check the value with is");
+    Abort.abort(context.path, line, `expected ${show(want)}; check the value with is`);
   }
   // an ordinary function will do where one that runs once is wanted
   if (isOnce(want) && (isArrow(have) || isOnce(have))) {
@@ -1683,16 +1434,10 @@ fit = (context, line, found, expected) => {
           }
           return mismatch(context, line, expected);
         }
-        TVar(_) then {}
-        TCon(_, _) then {}
-        TRigid(_) then {}
-        TRecord(_) then {}
+        _ then {}
       };
     }
-    TVar(_) then {}
-    TCon(_, _) then {}
-    TRigid(_) then {}
-    TRecord(_) then {}
+    _ then {}
   };
   if (unify(found, expected)) { return None; }
   return mismatch(context, line, expected);
@@ -1711,10 +1456,7 @@ needsBase = (want) => match want {
 isOpenType: (Type) => boolean
 isOpenType = (kind) => match kind {
   TVar(_) then true
-  TCon(_, _) then false
-  TRigid(_) then false
-  TFun(_, _, _) then false
-  TRecord(_) then false
+  _ then false
 };
 
 // ---- what a whole number can be, when it can be told from how it is made
@@ -1849,10 +1591,7 @@ spanned = (operator, low, high, lo, hi) => {
 
 // keep spans small enough to work with
 small: (integer, integer) => Option<Span>
-small = (low, high) => {
-  if (low < -limit || high > limit) { return None; }
-  return Some(Span(low, high));
-};
+small = (low, high) => if (low < -limit || high > limit) then None else Some(Span(low, high));
 
 least: (List<integer>, integer, integer) => integer
 least = (items, at, done) => {
@@ -1875,7 +1614,7 @@ settleLiteral = (found) => {
 };
 
 mismatch<T>: (Context, integer, Type) => T uses {Types, Abort}
-mismatch = (context, line, expected) => Abort.abort(context.path, line, "expected " + show(expected));
+mismatch = (context, line, expected) => Abort.abort(context.path, line, `expected ${show(expected)}`);
 
 unifyEach: (List<Type>, List<Type>) => boolean uses Types
 unifyEach = (first, second) => match first {
@@ -1900,14 +1639,13 @@ fitFunction = (context, line, have, want, effects, wanted) => {
 wantsFunction: (Context, integer, Effects) => void uses {Types, Abort}
 wantsFunction = (context, line, wanted) => {
   effects = allEffects(wanted);
-  Abort.abort(context.path, line, "expected a function that uses " + onlyThese(effects));
+  Abort.abort(context.path, line, `expected a function that uses ${onlyThese(effects)}`);
 };
 
 onlyThese: (List<string>) => string
-onlyThese = (effects) => {
-  if (length(effects) == 0) { return "nothing"; }
-  return "only " + join(sortedNames(map(effects, shortName)), ", ");
-};
+onlyThese = (effects) =>
+  if (length(effects) == 0) then "nothing"
+  else `only ${join(sortedNames(map(effects, shortName)), ", ")}`;
 
 dispatch: (Context, integer, Node, Option<Type>) => Checked uses {Types, Abort, Store}
 dispatch = (context, line, node, expected) => match node {
@@ -1958,10 +1696,7 @@ resumeValue = (line, answer, result, effects) => {
 };
 
 answerParams: (Type) => List<Type> uses Types
-answerParams = (answer) => {
-  if (typeName(answer) == "void") { return []; }
-  return [answer];
-};
+answerParams = (answer) => if (typeName(answer) == "void") then [] else [answer];
 
 checkResumption: (Context, integer) => void uses Abort
 checkResumption = (context, line) => match context.resumption {
@@ -1986,8 +1721,8 @@ globalRef: (Context, integer, string) => Checked uses {Types, Abort, Store}
 globalRef = (context, line, name) => match get(scopeOf(context.world, context.home).visible.values, name) {
   Some(id) then knownRef(context, line, valueInfo(context.world, id))
   None then {
-    if (isBuiltin(name)) { return Abort.abort(context.path, line, name + " can only be called"); }
-    return Abort.abort(context.path, line, name + " is not defined");
+    if (isBuiltin(name)) { return Abort.abort(context.path, line, `${name} can only be called`); }
+    return Abort.abort(context.path, line, `${name} is not defined`);
   }
 };
 
@@ -1999,17 +1734,16 @@ knownRef = (context, line, info) => {
 };
 
 reference: (ValueInfo, List<Type>) => TNode
-reference = (info, typeArgs) => {
-  if (info.isFunction) { return TFunctionRef(info.id, typeArgs); }
-  return TConstantRef(info.id);
-};
+reference = (info, typeArgs) =>
+  if (info.isFunction) then TFunctionRef(info.id, typeArgs)
+  else TConstantRef(info.id);
 
 valueType: (Context, integer, ValueInfo) => Type uses {Types, Abort, Store}
 valueType = (context, line, info) => {
   match info.annotation {
     Some(found) then {
       if (!info.isFunction && Store.busy(info.id) && !Store.checked(info.id)) {
-        Abort.abort(context.path, line, info.name + " is defined by itself");
+        Abort.abort(context.path, line, `${info.name} is defined by itself`);
       }
       return found;
     }
@@ -2022,7 +1756,7 @@ valueType = (context, line, info) => {
   checkValue(context.world, info.id);
   return match Store.constantType(info.id) {
     Some(found) then found
-    None then Abort.abort(context.path, line, info.name + " is defined by itself")
+    None then Abort.abort(context.path, line, `${info.name} is defined by itself`)
   };
 };
 
@@ -2046,26 +1780,8 @@ call: (Context, integer, Expr, List<Expr>, Option<Type>) => Checked uses {Types,
 call = (context, line, function, args, expected) => match function {
   Expr(_, node) then match node {
     ResumeRef then resumeCall(context, line, args)
-    SpreadArg(_) then valueCall(context, line, function, "this", args)
-    IsExpr(_, _) then valueCall(context, line, function, "this", args)
-    DecodeExpr(_, _) then valueCall(context, line, function, "this", args)
     VarRef(name) then namedCall(context, line, function, name, args, expected)
-    IntLit(_) then valueCall(context, line, function, "this", args)
-    NumLit(_) then valueCall(context, line, function, "this", args)
-    StrLit(_) then valueCall(context, line, function, "this", args)
-    BoolLit(_) then valueCall(context, line, function, "this", args)
-    Construct(_, _) then valueCall(context, line, function, "this", args)
-    Perform(_, _, _) then valueCall(context, line, function, "this", args)
-    CallExpr(_, _) then valueCall(context, line, function, "this", args)
-    FieldExpr(_, _) then valueCall(context, line, function, "this", args)
-    IndexExpr(_, _) then valueCall(context, line, function, "this", args)
-    RecordExpr(_, _) then valueCall(context, line, function, "this", args)
-    ListExpr(_) then valueCall(context, line, function, "this", args)
-    LambdaExpr(_, _) then valueCall(context, line, function, "this", args)
-    MatchExpr(_, _) then valueCall(context, line, function, "this", args)
-    BinaryExpr(_, _, _) then valueCall(context, line, function, "this", args)
-    ChooseExpr(_, _, _) then valueCall(context, line, function, "this", args)
-    UnaryExpr(_, _) then valueCall(context, line, function, "this", args)
+    _ then valueCall(context, line, function, "this", args)
   }
 };
 
@@ -2094,10 +1810,9 @@ valueCall = (context, line, function, name, args) => {
 };
 
 notCallable: (Context, integer, string, boolean) => Checked uses Abort
-notCallable = (context, line, name, unknown) => {
-  if (unknown) { return Abort.abort(context.path, line, "cannot tell the type of this function here"); }
-  return Abort.abort(context.path, line, name + " is not a function");
-};
+notCallable = (context, line, name, unknown) =>
+  if (unknown) then Abort.abort(context.path, line, "cannot tell the type of this function here")
+  else Abort.abort(context.path, line, `${name} is not a function`);
 
 applyCall: (Context, integer, Checked, string, List<Expr>, List<Type>, Type, Effects) => Checked uses {Types, Abort, Store}
 applyCall = (context, line, target, name, args, params, result, effects) => {
@@ -2124,7 +1839,7 @@ gathered = (context, line, name, args, params) => {
 packed: (Context, integer, string, List<Expr>, List<Type>, integer, Type) => Packed uses Abort
 packed = (context, line, name, args, params, fixed, item) => {
   if (length(args) < fixed) {
-    Abort.abort(context.path, line, name + " takes at least " + number(fixed) + " argument" + plural(fixed));
+    Abort.abort(context.path, line, `${name} takes at least ${fixed} argument${plural(fixed)}`);
   }
   list = Expr(line, ListExpr(restItems(args, fixed, [])));
   return { args: [...leading(args, fixed, []), list],
@@ -2132,41 +1847,20 @@ packed = (context, line, name, args, params, fixed, item) => {
 };
 
 leading<T>: (List<T>, integer, List<T>) => List<T>
-leading = (items, count, done) => {
-  if (length(done) >= count) { return done; }
-  return leading(items, count, [...done, items[length(done)]]);
-};
+leading = (items, count, done) =>
+  if (length(done) >= count) then done
+  else leading(items, count, [...done, items[length(done)]]);
 
 restItems: (List<Expr>, integer, List<Item>) => List<Item>
-restItems = (args, at, done) => {
-  if (at >= length(args)) { return done; }
-  return restItems(args, at + 1, [...done, restArgument(args[at])]);
-};
+restItems = (args, at, done) =>
+  if (at >= length(args)) then done
+  else restItems(args, at + 1, [...done, restArgument(args[at])]);
 
 restArgument: (Expr) => Item
 restArgument = (arg) => match arg {
   Expr(_, node) then match node {
     SpreadArg(list) then Item(true, list)
-    IsExpr(_, _) then Item(false, arg)
-    DecodeExpr(_, _) then Item(false, arg)
-    IntLit(_) then Item(false, arg)
-    NumLit(_) then Item(false, arg)
-    StrLit(_) then Item(false, arg)
-    BoolLit(_) then Item(false, arg)
-    VarRef(_) then Item(false, arg)
-    ResumeRef then Item(false, arg)
-    Construct(_, _) then Item(false, arg)
-    Perform(_, _, _) then Item(false, arg)
-    CallExpr(_, _) then Item(false, arg)
-    FieldExpr(_, _) then Item(false, arg)
-    IndexExpr(_, _) then Item(false, arg)
-    RecordExpr(_, _) then Item(false, arg)
-    ListExpr(_) then Item(false, arg)
-    MatchExpr(_, _) then Item(false, arg)
-    LambdaExpr(_, _) then Item(false, arg)
-    BinaryExpr(_, _, _) then Item(false, arg)
-    ChooseExpr(_, _, _) then Item(false, arg)
-    UnaryExpr(_, _) then Item(false, arg)
+    _ then Item(false, arg)
   }
 };
 
@@ -2185,7 +1879,7 @@ restBound = (context, line, names, params, at) => {
       return { names: [names[at], ...rest.names], params: [params[at], ...rest.params] };
     }
     Some(item) then {
-      if (!dotted) { Abort.abort(context.path, line, "write ..." + names[at] + " to collect the values"); }
+      if (!dotted) { Abort.abort(context.path, line, `write ...${names[at]} to collect the values`); }
       return { names: [slice(names[at], 3, length(names[at])), ...rest.names],
         params: [listOf(item), ...rest.params] };
     }
@@ -2193,51 +1887,20 @@ restBound = (context, line, names, params, at) => {
 };
 
 describe: (string) => string
-describe = (name) => {
-  if (name == "this") { return "this function"; }
-  return name;
-};
+describe = (name) => if (name == "this") then "this function" else name;
 
 callNode: (TExpr, List<TExpr>, List<string>, Effects) => TNode
 callNode = (target, args, passed, effects) => match target {
   TExpr(_, _, _, node) then match node {
     TFunctionRef(id, typeArgs) then TDirect(id, typeArgs, args, passed, effects)
-    TInt(_) then TClosureCall(target, args, passed, effects)
-    TNum(_) then TClosureCall(target, args, passed, effects)
-    TStr(_) then TClosureCall(target, args, passed, effects)
-    TBool(_) then TClosureCall(target, args, passed, effects)
-    TLocal(_) then TClosureCall(target, args, passed, effects)
-    TConstantRef(_) then TClosureCall(target, args, passed, effects)
-    TResume(_) then TClosureCall(target, args, passed, effects)
-    TResumeValue then TClosureCall(target, args, passed, effects)
-    TIs(_, _, _) then TClosureCall(target, args, passed, effects)
-    TDecode(_, _) then TClosureCall(target, args, passed, effects)
-    TEncode(_, _) then TClosureCall(target, args, passed, effects)
-    TBuiltin(_, _, _) then TClosureCall(target, args, passed, effects)
-    TDirect(_, _, _, _, _) then TClosureCall(target, args, passed, effects)
-    TClosureCall(_, _, _, _) then TClosureCall(target, args, passed, effects)
-    TPerform(_, _, _, _, _) then TClosureCall(target, args, passed, effects)
-    TField(_, _) then TClosureCall(target, args, passed, effects)
-    TIndex(_, _) then TClosureCall(target, args, passed, effects)
-    TRecordValue(_, _, _) then TClosureCall(target, args, passed, effects)
-    TListValue(_) then TClosureCall(target, args, passed, effects)
-    TLambda(_, _, _) then TClosureCall(target, args, passed, effects)
-    TMatch(_, _) then TClosureCall(target, args, passed, effects)
-    TBinary(_, _, _, _) then TClosureCall(target, args, passed, effects)
-    TNot(_) then TClosureCall(target, args, passed, effects)
-    TChoose(_, _, _) then TClosureCall(target, args, passed, effects)
-    TNegate(_) then TClosureCall(target, args, passed, effects)
-    TLiteral(_) then TClosureCall(target, args, passed, effects)
-    TConstructValue(_, _) then TClosureCall(target, args, passed, effects)
-    TNullary(_) then TClosureCall(target, args, passed, effects)
-    TConstruct(_, _) then TClosureCall(target, args, passed, effects)
+    _ then TClosureCall(target, args, passed, effects)
   }
 };
 
 arguments: (Context, integer, string, List<Expr>, List<Type>) => List<TExpr> uses {Types, Abort, Store}
 arguments = (context, line, name, args, params) => {
   if (length(args) != length(params)) {
-    Abort.abort(context.path, line, name + " takes " + number(length(params)) + " argument" + plural(length(params)));
+    Abort.abort(context.path, line, `${name} takes ${length(params)} argument${plural(length(params))}`);
   }
   return argumentsFrom(context, args, params, 0, []);
 };
@@ -2265,7 +1928,7 @@ resumeWith = (context, line, args, answer, result, effects) => {
   require(context, line, effects);
   wants = wantsArguments(answer);
   if (length(args) != wants) {
-    Abort.abort(context.path, line, "resume takes " + number(wants) + " argument" + plural(wants));
+    Abort.abort(context.path, line, `resume takes ${wants} argument${plural(wants)}`);
   }
   if (wants == 0) { return made(line, result, TResume(None)); }
   checked = expression(context, args[0], Some(answer));
@@ -2273,10 +1936,7 @@ resumeWith = (context, line, args, answer, result, effects) => {
 };
 
 wantsArguments: (Type) => integer uses Types
-wantsArguments = (answer) => {
-  if (typeName(answer) == "void") { return 0; }
-  return 1;
-};
+wantsArguments = (answer) => if (typeName(answer) == "void") then 0 else 1;
 
 // ---- built-in operations
 
@@ -2292,7 +1952,7 @@ builtin: (Context, integer, string, List<Expr>, Option<Type>) => Checked uses {T
 builtin = (context, line, name, args, expected) => {
   count = builtinCount(name);
   if (length(args) != count) {
-    Abort.abort(context.path, line, name + " takes " + number(count) + " argument" + plural(count));
+    Abort.abort(context.path, line, `${name} takes ${count} argument${plural(count)}`);
   }
   if (name == "length") { return lengthOf(context, line, name, args); }
   if (name == "byteAt") {
@@ -2359,10 +2019,7 @@ setIn = (context, line, name, args, expected) => {
   found = prune(first.found);
   return match found {
     TCon(kind, typeArgs) then setInto(context, line, name, args, first, found, kind, typeArgs)
-    TVar(_) then Abort.abort(context.path, line, "cannot tell whether set is given a list or a map")
-    TRigid(_) then Abort.abort(context.path, line, "cannot tell whether set is given a list or a map")
-    TFun(_, _, _) then Abort.abort(context.path, line, "cannot tell whether set is given a list or a map")
-    TRecord(_) then Abort.abort(context.path, line, "cannot tell whether set is given a list or a map")
+    _ then Abort.abort(context.path, line, "cannot tell whether set is given a list or a map")
   };
 };
 
@@ -2398,17 +2055,16 @@ mapRead = (context, line, name, args) => {
 };
 
 mapResult: (string, Type, Type) => Type
-mapResult = (name, table, value) => {
-  if (name == "remove") { return table; }
-  return TCon("Option", [ArgumentType(value)]);
-};
+mapResult = (name, table, value) =>
+  if (name == "remove") then table
+  else TCon("Option", [ArgumentType(value)]);
 
 listScan: (Context, integer, string, List<Expr>) => Checked uses {Types, Abort, Store}
 listScan = (context, line, name, args) => {
   item = freshVar(scanned(name));
   first = expression(context, args[0], None);
   if (!unify(widen(first.found), listOf(item))) {
-    Abort.abort(context.path, line, name + " needs " + scannedNames(name) + " values in a list");
+    Abort.abort(context.path, line, `${name} needs ${scannedNames(name)} values in a list`);
   }
   if (name == "sum") { return made(line, item, TBuiltin(name, [first.tree], item)); }
   second = expression(context, args[1], Some(item));
@@ -2416,16 +2072,12 @@ listScan = (context, line, name, args) => {
 };
 
 scanned: (string) => List<string>
-scanned = (name) => {
-  if (name == "sum") { return numericNames; }
-  return comparableNames;
-};
+scanned = (name) => if (name == "sum") then numericNames else comparableNames;
 
 scannedNames: (string) => string
-scannedNames = (name) => {
-  if (name == "sum") { return "integer or number"; }
-  return "integer, number, boolean or string";
-};
+scannedNames = (name) =>
+  if (name == "sum") then "integer or number"
+  else "integer, number, boolean or string";
 
 // ---- constructors
 
@@ -2446,16 +2098,10 @@ caseType = (context, one) => {
 };
 
 optionFields: (CaseInfo, Type) => List<Type>
-optionFields = (one, item) => {
-  if (length(one.fields) == 0) { return []; }
-  return [item];
-};
+optionFields = (one, item) => if (length(one.fields) == 0) then [] else [item];
 
 decodedFields: (CaseInfo, Type) => List<Type>
-decodedFields = (one, item) => {
-  if (one.index == 0) { return [item]; }
-  return one.fields;
-};
+decodedFields = (one, item) => if (one.index == 0) then [item] else one.fields;
 
 declaredCaseType: (Context, CaseInfo) => CaseType uses {Types, Abort}
 declaredCaseType = (context, one) => {
@@ -2510,10 +2156,9 @@ slotArguments = (params, kinds, types, effects, at) => {
 };
 
 slotArgument: (string, boolean, Map<string, Type>, Map<string, Effects>) => Argument
-slotArgument = (name, isEffects, types, effects) => {
-  if (isEffects) { return ArgumentEffects(effectAt(get(effects, name))); }
-  return ArgumentType(typeAt(get(types, name)));
-};
+slotArgument = (name, isEffects, types, effects) =>
+  if (isEffects) then ArgumentEffects(effectAt(get(effects, name)))
+  else ArgumentType(typeAt(get(types, name)));
 
 effectAt: (Option<Effects>) => Effects
 effectAt = (found) => match found {
@@ -2539,9 +2184,9 @@ construction = (context, line, name, args, expected) => {
 unknownCase: (Context, integer, string) => Checked uses Abort
 unknownCase = (context, line, name) => {
   if (contains(["Answered", "Unknown", "Ack"], name)) {
-    return Abort.abort(context.path, line, name + " is not supported yet");
+    return Abort.abort(context.path, line, `${name} is not supported yet`);
   }
-  return Abort.abort(context.path, line, name + " is not defined");
+  return Abort.abort(context.path, line, `${name} is not defined`);
 };
 
 knownCase: (Context, integer, CaseInfo, Option<List<Expr>>, Option<Type>) => Checked uses {Types, Abort, Store}
@@ -2554,16 +2199,15 @@ knownCase = (context, line, one, args, expected) => {
 };
 
 bareCase: (integer, CaseInfo, CaseType) => Checked
-bareCase = (line, one, shape) => {
-  if (length(shape.fields) == 0) { return made(line, shape.union, TNullary(one.index)); }
-  return made(line, TFun(shape.fields, shape.union, noEffects), TConstructValue(one.index, length(one.fields)));
-};
+bareCase = (line, one, shape) =>
+  if (length(shape.fields) == 0) then made(line, shape.union, TNullary(one.index))
+  else made(line, TFun(shape.fields, shape.union, noEffects), TConstructValue(one.index, length(one.fields)));
 
 builtCase: (Context, integer, CaseInfo, CaseType, List<Expr>, Option<Type>) => Checked uses {Types, Abort, Store}
 builtCase = (context, line, one, shape, args, expected) => {
   count = length(shape.fields);
   if (length(args) != count || count == 0) {
-    Abort.abort(context.path, line, one.name + " takes " + number(count) + " value" + plural(count));
+    Abort.abort(context.path, line, `${one.name} takes ${count} value${plural(count)}`);
   }
   // fill in the union's parameters from what is wanted before looking inside
   match expected {
@@ -2580,7 +2224,7 @@ performance: (Context, integer, string, string, List<Expr>) => Checked uses {Typ
 performance = (context, line, effectName, opName, args) => {
   scope = scopeOf(context.world, context.home);
   return match get(scope.visible.effects, effectName) {
-    None then Abort.abort(context.path, line, effectName + " is not defined")
+    None then Abort.abort(context.path, line, `${effectName} is not defined`)
     Some(id) then performOperation(context, line, effectName, opName, args, effectInfo(context.world, id))
   };
 };
@@ -2589,7 +2233,7 @@ performOperation: (Context, integer, string, string, List<Expr>, EffectInfo) => 
 performOperation = (context, line, effectName, opName, args, owner) => {
   found = filter(owner.operations, (one) => one.name == opName);
   if (length(found) == 0) {
-    Abort.abort(context.path, line, effectName + " has no operation " + opName);
+    Abort.abort(context.path, line, `${effectName} has no operation ${opName}`);
   }
   operation = found[0];
   require(context, line, [owner.id]);
@@ -2597,7 +2241,7 @@ performOperation = (context, line, effectName, opName, args, owner) => {
   own = fold(operation.typeParams, emptyMap(), (sofar, name) => set(sofar, name, anyVar()));
   takes = map(operation.params, (one) => typedParams(owner, chosen, own, one));
   answer = typedParams(owner, chosen, own, operation.result);
-  trees = arguments(context, line, effectName + "." + opName, args, takes);
+  trees = arguments(context, line, `${effectName}.${opName}`, args, takes);
   typeArgs = map(operation.typeParams, (name) => typeAt(get(own, name)));
   return made(line, answer, TPerform(owner.id, operation.index, operation.kind == "final", trees, typeArgs));
 };
@@ -2615,14 +2259,13 @@ fieldAccess = (context, line, record, name) => {
 };
 
 unknownRecord: (Context, integer, string, boolean) => Checked uses Abort
-unknownRecord = (context, line, name, unknown) => {
-  if (unknown) { return Abort.abort(context.path, line, "cannot tell the type of this record here"); }
-  return Abort.abort(context.path, line, "no field " + name);
-};
+unknownRecord = (context, line, name, unknown) =>
+  if (unknown) then Abort.abort(context.path, line, "cannot tell the type of this record here")
+  else Abort.abort(context.path, line, `no field ${name}`);
 
 fieldOf: (Context, integer, Checked, List<Field>, string, integer) => Checked uses Abort
 fieldOf = (context, line, record, fields, name, at) => {
-  if (at >= length(fields)) { return Abort.abort(context.path, line, "no field " + name); }
+  if (at >= length(fields)) { return Abort.abort(context.path, line, `no field ${name}`); }
   return match fields[at] {
     Field(other, found) then
       chosen(context, line, record, fields, name, at, other == name, found)
@@ -2630,10 +2273,9 @@ fieldOf = (context, line, record, fields, name, at) => {
 };
 
 chosen: (Context, integer, Checked, List<Field>, string, integer, boolean, Type) => Checked uses Abort
-chosen = (context, line, record, fields, name, at, same, found) => {
-  if (same) { return made(line, found, TField(record.tree, at)); }
-  return fieldOf(context, line, record, fields, name, at + 1);
-};
+chosen = (context, line, record, fields, name, at, same, found) =>
+  if (same) then made(line, found, TField(record.tree, at))
+  else fieldOf(context, line, record, fields, name, at + 1);
 
 indexing: (Context, integer, Expr, Expr) => Checked uses {Types, Abort, Store}
 indexing = (context, line, items, index) => {
@@ -2658,7 +2300,7 @@ checkRepeats = (context, values, names) => match values {
   [] then {}
   [first, ...rest] then {
     if (length(filter(names, (other) => other == first.name)) > 1) {
-      Abort.abort(context.path, first.line, first.name + " is given twice");
+      Abort.abort(context.path, first.line, `${first.name} is given twice`);
     }
     checkRepeats(context, rest, names);
   }
@@ -2669,10 +2311,7 @@ recordFields = (expected) => match expected {
   None then None
   Some(found) then match prune(found) {
     TRecord(fields) then Some(fields)
-    TVar(_) then None
-    TCon(_, _) then None
-    TRigid(_) then None
-    TFun(_, _, _) then None
+    _ then None
   }
 };
 
@@ -2691,10 +2330,7 @@ typeOfField = (fields, name) => match fields {
 };
 
 sameField: (boolean, Type, List<Field>, string) => Option<Type>
-sameField = (same, found, rest, name) => {
-  if (same) { return Some(found); }
-  return typeOfField(rest, name);
-};
+sameField = (same, found, rest, name) => if (same) then Some(found) else typeOfField(rest, name);
 
 recordValue: (Context, integer, Option<Expr>, List<FieldValue>, Option<Type>) => Checked uses {Types, Abort, Store}
 recordValue = (context, line, spread, values, expected) => {
@@ -2719,10 +2355,7 @@ copiedRecord = (context, line, base, written, wanted) => {
   checked = expression(context, base, recordHint(wanted));
   return match prune(checked.found) {
     TRecord(fields) then changedRecord(context, line, checked, fields, written)
-    TVar(_) then Abort.abort(context.path, line, "only a record can be copied with ...")
-    TCon(_, _) then Abort.abort(context.path, line, "only a record can be copied with ...")
-    TRigid(_) then Abort.abort(context.path, line, "only a record can be copied with ...")
-    TFun(_, _, _) then Abort.abort(context.path, line, "only a record can be copied with ...")
+    _ then Abort.abort(context.path, line, "only a record can be copied with ...")
   };
 };
 
@@ -2743,7 +2376,7 @@ changedValues = (context, fields, written, at, done) => {
 
 changedValue: (Context, Given, Option<Type>) => TFieldValue uses {Types, Abort, Store}
 changedValue = (context, one, field) => match field {
-  None then Abort.abort(context.path, one.line, "no field " + one.name)
+  None then Abort.abort(context.path, one.line, `no field ${one.name}`)
   Some(wanted) then TFieldValue(one.name, expression(context, one.value, Some(wanted)).tree)
 };
 
@@ -2753,7 +2386,7 @@ checkMissing: (Context, integer, List<Field>, List<string>) => void uses Abort
 checkMissing = (context, line, fields, names) => match fields {
   [] then {}
   [Field(name, _), ...rest] then {
-    if (!contains(names, name)) { Abort.abort(context.path, line, "missing field " + name); }
+    if (!contains(names, name)) { Abort.abort(context.path, line, `missing field ${name}`); }
     checkMissing(context, line, rest, names);
   }
 };
@@ -2796,7 +2429,7 @@ wantedField = (context, one, wanted) => match wanted {
 requiredField: (Context, Given, Option<Type>) => Option<Type> uses Abort
 requiredField = (context, one, found) => match found {
   Some(_) then found
-  None then Abort.abort(context.path, one.line, "no field " + one.name)
+  None then Abort.abort(context.path, one.line, `no field ${one.name}`)
 };
 
 listValue: (Context, integer, List<Item>, Option<Type>) => Checked uses {Types, Abort, Store}
@@ -2812,18 +2445,12 @@ listItem = (expected) => match expected {
   None then anyVar()
   Some(found) then match prune(found) {
     TCon(name, args) then itemOfList(name, args)
-    TVar(_) then anyVar()
-    TRigid(_) then anyVar()
-    TFun(_, _, _) then anyVar()
-    TRecord(_) then anyVar()
+    _ then anyVar()
   }
 };
 
 itemOfList: (string, List<Argument>) => Type uses Types
-itemOfList = (name, args) => {
-  if (name == "List") { return argumentType(args[0]); }
-  return anyVar();
-};
+itemOfList = (name, args) => if (name == "List") then argumentType(args[0]) else anyVar();
 
 listItems: (Context, List<Item>, Type, Type, integer, List<TItem>) => List<TItem> uses {Types, Abort, Store}
 listItems = (context, items, result, item, at, done) => {
@@ -2838,10 +2465,7 @@ listElement = (context, one, result, item) => match one {
 };
 
 elementType: (boolean, Type, Type) => Type
-elementType = (spread, result, item) => {
-  if (spread) { return result; }
-  return item;
-};
+elementType = (spread, result, item) => if (spread) then result else item;
 
 // ---- lambdas
 
@@ -2852,10 +2476,7 @@ wantedShape = (expected) => match expected {
   None then None
   Some(found) then match unonce(found) {
     TFun(params, result, effects) then Some({ params: params, result: result, effects: effects })
-    TVar(_) then None
-    TCon(_, _) then None
-    TRigid(_) then None
-    TRecord(_) then None
+    _ then None
   }
 };
 
@@ -2882,7 +2503,7 @@ checkArity: (Context, integer, List<string>, Option<FunctionShape>) => void uses
 checkArity = (context, line, names, wanted) => match wanted {
   Some(shape) then {
     if (length(names) != length(shape.params)) {
-      Abort.abort(context.path, line, "expected a function of " + number(length(shape.params)) + " arguments");
+      Abort.abort(context.path, line, `expected a function of ${length(shape.params)} arguments`);
     }
   }
   None then {}
@@ -2939,21 +2560,12 @@ givenList = (context, line, ids, at) => {
 };
 
 isEffectId: (string) => boolean
-isEffectId = (name) => hasDot(name, 0);
-
-hasDot: (string, integer) => boolean
-hasDot = (name, at) => {
-  if (at >= length(name)) { return false; }
-  return byteAt(name, at) == 46 || hasDot(name, at + 1);
-};
+isEffectId = (name) => hasDot(name);
 
 passedInType: (Type) => List<string>
 passedInType = (found) => match found {
   TFun(_, _, effects) then passedOf(effects)
-  TVar(_) then []
-  TCon(_, _) then []
-  TRigid(_) then []
-  TRecord(_) then []
+  _ then []
 };
 
 // what it did not ask its caller for, it takes from where it is written
@@ -2998,32 +2610,27 @@ allowedFor = (operator) => {
 };
 
 resultOf: (string, Type) => Type
-resultOf = (operator, operand) => {
-  if (contains(["==", "!=", "<", "<=", ">", ">="], operator)) { return booleanType; }
-  return operand;
-};
+resultOf = (operator, operand) =>
+  if (contains(["==", "!=", "<", "<=", ">", ">="], operator)) then booleanType
+  else operand;
 
 operandType: (Context, integer, string, List<string>, Type) => Type uses {Types, Abort}
 operandType = (context, line, operator, allowed, found) => {
   if ((operator == "==" || operator == "!=") && plainUnion(context.world, found)) { return found; }
   operand = freshVar(allowed);
   if (!unify(operand, found)) {
-    Abort.abort(context.path, line, operator + " needs " + alternatives(allowed));
+    Abort.abort(context.path, line, `${operator} needs ${alternatives(allowed)}`);
   }
   return operand;
 };
 
 alternatives: (List<string>) => string
-alternatives = (names) => {
-  if (length(names) == 1) { return names[0]; }
-  return join(firstOf(names, 0), ", ") + " or " + names[length(names) - 1];
-};
+alternatives = (names) =>
+  if (length(names) == 1) then names[0]
+  else `${join(firstOf(names, 0), ", ")} or ${names[length(names) - 1]}`;
 
 firstOf: (List<string>, integer) => List<string>
-firstOf = (names, at) => {
-  if (at >= length(names) - 1) { return []; }
-  return [names[at], ...firstOf(names, at + 1)];
-};
+firstOf = (names, at) => if (at >= length(names) - 1) then [] else [names[at], ...firstOf(names, at + 1)];
 
 // a union in which no case has fields, whose values can be compared
 plainUnion: (World, Type) => boolean uses Types
@@ -3055,10 +2662,7 @@ inTemplate = (context, line, operand) => {
 isPlain: (Type, string) => boolean
 isPlain = (kind, name) => match kind {
   TCon(found, _) then found == name
-  TVar(_) then false
-  TRigid(_) then false
-  TFun(_, _, _) then false
-  TRecord(_) then false
+  _ then false
 };
 
 unary: (Context, integer, string, Expr) => Checked uses {Types, Abort, Store}
@@ -3071,26 +2675,7 @@ unary = (context, line, operator, operand) => {
   return match operand {
     Expr(inner, node) then match node {
       IntLit(text) then negativeLiteral(context, line, inner, withoutZeros(text))
-      NumLit(_) then negation(context, line, operand)
-      StrLit(_) then negation(context, line, operand)
-      BoolLit(_) then negation(context, line, operand)
-      VarRef(_) then negation(context, line, operand)
-      ResumeRef then negation(context, line, operand)
-      SpreadArg(_) then negation(context, line, operand)
-      IsExpr(_, _) then negation(context, line, operand)
-      DecodeExpr(_, _) then negation(context, line, operand)
-      Construct(_, _) then negation(context, line, operand)
-      Perform(_, _, _) then negation(context, line, operand)
-      CallExpr(_, _) then negation(context, line, operand)
-      FieldExpr(_, _) then negation(context, line, operand)
-      IndexExpr(_, _) then negation(context, line, operand)
-      RecordExpr(_, _) then negation(context, line, operand)
-      ListExpr(_) then negation(context, line, operand)
-      LambdaExpr(_, _) then negation(context, line, operand)
-      MatchExpr(_, _) then negation(context, line, operand)
-      BinaryExpr(_, _, _) then negation(context, line, operand)
-      ChooseExpr(_, _, _) then negation(context, line, operand)
-      UnaryExpr(_, _) then negation(context, line, operand)
+      _ then negation(context, line, operand)
     }
   };
 };
@@ -3134,16 +2719,10 @@ matchResult = (expected, discard) => match expected {
 };
 
 unlessDiscarded: (boolean) => Option<Type> uses Types
-unlessDiscarded = (discard) => {
-  if (discard) { return None; }
-  return Some(anyVar());
-};
+unlessDiscarded = (discard) => if (discard) then None else Some(anyVar());
 
 matchType: (boolean, Option<Type>) => Type
-matchType = (stops, result) => {
-  if (stops) { return neverType; }
-  return chosenType(result, voidType);
-};
+matchType = (stops, result) => if (stops) then neverType else chosenType(result, voidType);
 
 checkArms: (Context, Type, Option<Type>, List<Arm>, integer, ArmsResult) => ArmsResult uses {Types, Abort, Store}
 checkArms = (context, subject, result, arms, at, done) => {
@@ -3188,7 +2767,7 @@ armBlock = (context, line, result, checked) => {
 voidArm: (Context, integer, Option<Type>) => void uses {Types, Abort}
 voidArm = (context, line, result) => match result {
   Some(wanted) then {
-    if (!unify(wanted, voidType)) { Abort.abort(context.path, line, "expected " + show(wanted)); }
+    if (!unify(wanted, voidType)) { Abort.abort(context.path, line, `expected ${show(wanted)}`); }
   }
   None then {}
 };
@@ -3198,7 +2777,7 @@ exhaustive = (context, line, found) => {
   reachable(context, found, 0, []);
   missing = useful(map(found.rows, (row) => [row]), [AnyShape]);
   match missing {
-    Some(values) then { Abort.abort(context.path, line, "not covered: " + render(values[0])); }
+    Some(values) then { Abort.abort(context.path, line, `not covered: ${render(values[0])}`); }
     None then {}
   };
 };
@@ -3240,7 +2819,7 @@ listItemType: (Context, integer, Type) => Type uses {Types, Abort}
 listItemType = (context, line, found) => {
   item = anyVar();
   if (!unify(found, listOf(item))) {
-    Abort.abort(context.path, line, "expected " + show(found) + ", not a list");
+    Abort.abort(context.path, line, `expected ${show(found)}, not a list`);
   }
   return item;
 };
@@ -3268,16 +2847,9 @@ casePattern = (context, line, found, name, args) => {
   scope = scopeOf(context.world, context.home);
   subject = prune(found);
   return match get(scope.visible.cases, name) {
-    None then Abort.abort(context.path, line, name + " is not defined")
+    None then Abort.abort(context.path, line, `${name} is not defined`)
     Some(ref) then knownPattern(context, line, subject, caseInfo(context.world, ref), args)
   };
-};
-
-beforeArguments: (string, integer) => string
-beforeArguments = (text, at) => {
-  if (at >= length(text)) { return text; }
-  if (byteAt(text, at) == 60) { return slice(text, 0, at); }
-  return beforeArguments(text, at + 1);
 };
 
 type SubPatterns: {
@@ -3288,11 +2860,11 @@ knownPattern: (Context, integer, Type, CaseInfo, List<Pattern>) => PatternResult
 knownPattern = (context, line, subject, one, args) => {
   shape = caseType(context, one);
   if (!unify(shape.union, subject)) {
-    Abort.abort(context.path, line, one.name + " is not a case of " + beforeArguments(show(subject), 0));
+    Abort.abort(context.path, line, `${one.name} is not a case of ${split(show(subject), "<")[0]}`);
   }
   count = length(shape.fields);
   if (length(args) != count) {
-    Abort.abort(context.path, line, one.name + " takes " + number(count) + " value" + plural(count));
+    Abort.abort(context.path, line, `${one.name} takes ${count} value${plural(count)}`);
   }
   siblings = map(casesOf(context.world, one.union), siblingOf);
   start = { context: context, shapes: [], trees: [] };

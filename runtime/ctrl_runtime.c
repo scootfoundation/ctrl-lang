@@ -66,6 +66,7 @@ static int64_t live;
 static void *spare[SMALL + 1];
 
 static void *allocate(size_t size, uint32_t kind, uint64_t boxed) {
+    size = (size + 7) & ~(size_t)7;     // `words` counts whole words, so all of each is there
     size_t slots = (sizeof(header) + size + 15) / 16;
     header *h = NULL;
 #ifndef CTRL_SYSTEM_MALLOC
