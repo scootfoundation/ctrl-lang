@@ -5,20 +5,19 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ctrl maze</title>
 <style>
-  body { font: 15px/1.4 system-ui, sans-serif; margin: 0; padding: 1rem; text-align: center;
-    color: #e4e3de; background: #101116; }
+  :root { color-scheme: light dark; --page: #fff; --muted: #f4f4f5; --line: #e4e4e7; --text: #09090b; --wall: #a1a1aa; }
+  @media (prefers-color-scheme: dark) { :root { --page: #09090b; --muted: #18181b; --line: #27272a; --text: #fafafa; --wall: #52525b; } }
+  body { font: 15px/1.4 system-ui, sans-serif; margin: 0; padding: 1rem; text-align: center; color: var(--text); background: var(--page); }
   .grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; max-width: 17rem; margin: 0 auto; }
   .grid div { aspect-ratio: 1; display: grid; place-items: center; border-radius: 6px; font-size: 1.3rem; }
-  .floor, .player, .star { background: #1d1f26; }
-  .wall { background: #4b3fd6; }
-  .player { color: #6fd3a2; }
-  .star { color: #f0ab6b; }
+  .floor, .player, .star { background: var(--muted); }
+  .wall { background: var(--wall); }
   p { min-height: 1.4em; margin: 0.75rem 0; }
   .keys { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.4rem; }
-  button { font: inherit; min-width: 2.75rem; padding: 0.35rem 0.7rem; color: inherit; background: #1d1f26;
-    border: 1px solid #2e313b; border-radius: 6px; cursor: pointer; }
-  button:hover { border-color: #a59cff; }
-  #problem { color: #ff9b9b; white-space: pre-wrap; }
+  button { font: inherit; min-width: 2.75rem; padding: 0.35rem 0.7rem; color: inherit; background: var(--page);
+    border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+  button:hover { background: var(--muted); }
+  #problem { color: #dc2626; white-space: pre-wrap; }
 </style>
 </head>
 <body>
