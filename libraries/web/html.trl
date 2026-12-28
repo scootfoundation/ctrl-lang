@@ -1,8 +1,8 @@
 pure module web/html exports
   Html, Attribute, Screen,
-  main, section, header, footer, nav, div, p, h1, h2, h3, ul, ol, li, span, button, link, input,
+  html, main, section, header, footer, nav, div, p, h1, h2, h3, ul, ol, li, span, button, a, input,
   text, wrap, screen,
-  class, id, placeholder, value, inputType, disabled, checked, href, onClick, onInput;
+  class, id, placeholder, value, typeAttribute, disabled, checked, href, onClick, onInput;
 
 import map, fold, length, contains from pure module standard/list;
 import byteAt, slice, join, find, toLower, startsWith, trim from pure module standard/string;
@@ -18,6 +18,11 @@ type Html<Msg> = Words(string) | Element(string, List<Attribute<Msg>>, List<Html
 
 // The page as HTML text, and what each number written in it stands for.
 type Screen<Msg>: { html: List<string>, clicks: List<Msg>, inputs: List<(string) => Msg> };
+
+// What an html block gives. Every tag and attribute in one is the function of
+// that name below.
+html<Msg>: (Html<Msg>) => Html<Msg>
+html = (page) => page;
 
 // ---- elements
 
@@ -69,9 +74,8 @@ span = (attributes, children) => Element("span", attributes, children);
 button<Msg>: (List<Attribute<Msg>>, List<Html<Msg>>) => Html<Msg>
 button = (attributes, children) => Element("button", attributes, children);
 
-// an `a` element
-link<Msg>: (List<Attribute<Msg>>, List<Html<Msg>>) => Html<Msg>
-link = (attributes, children) => Element("a", attributes, children);
+a<Msg>: (List<Attribute<Msg>>, List<Html<Msg>>) => Html<Msg>
+a = (attributes, children) => Element("a", attributes, children);
 
 // takes no children
 input<Msg>: (List<Attribute<Msg>>) => Html<Msg>
@@ -92,8 +96,8 @@ value<Msg>: (string) => Attribute<Msg>
 value = (words) => Written("value", words);
 
 // the `type` of an input, such as "search" or "checkbox"
-inputType<Msg>: (string) => Attribute<Msg>
-inputType = (name) => Written("type", name);
+typeAttribute<Msg>: (string) => Attribute<Msg>
+typeAttribute = (name) => Written("type", name);
 
 disabled<Msg>: (boolean) => Attribute<Msg>
 disabled = (isOn) => if (isOn) then Flag("disabled") else Flag("");

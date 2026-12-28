@@ -12,6 +12,7 @@ Notation: `"x"` is a literal token, `[ x ]` is optional, `{ x }` is zero or more
 - **`integerLiteral`** is `[0-9]+`. **`numberLiteral`** is `[0-9]+\.[0-9]+`. A minus sign is an operator, and there are no exponents.
 - **`stringLiteral`** is text in double quotes on one line. The escapes are `\n`, `\r`, `\t`, `\"` and `\\`. Any other backslash is an error.
 - **A template** is text between backticks, which may run over lines and holds values as `${ Expression }`. **`templateText`** is the text from the opening backtick, or from the `}` that ends a value, up to the next `${` or the closing backtick. It may be empty. Its escapes are those of a string, and `` \` `` and `\$`.
+- **An html block** is what follows a backtick that touches the name `html`, up to the closing backtick. Its tokens are not those above. Between tags, **`markupText`** runs to the next `<`, `{`, `${` or backtick, where `` \` ``, `\<`, `\{` and `\$` stand for the character. Inside a tag there are only **`tagName`** and **`attributeName`**, both `[a-z][A-Za-z0-9]*` with no words reserved, `=`, `stringLiteral`, `{`, `>` and `/>`. In markup text, the spaces around a line break go with the break, and the lines left are joined by one space. A value in `{ }` or `${ }` is read as Trellis again.
 - **`indexOpen`** is a `[` with nothing between it and the token before it, when that token is a `lowerName`, `)` or `]`. Every other `[` is the ordinary `"["`. So `list[0]` reads an element, and a `[` after a space or on a new line starts a list or a list pattern. Without this, `then rest` followed by an arm starting `[head, ...tail]` would read as an index.
 - **Symbols**, longest first: `...` `=>` `|>` `==` `!=` `<=` `>=` `&&` `||` and then the single characters `( ) { } [ ] < > , ; : . = | + - * / % ! _`. `>>` is always two tokens.
 
@@ -108,8 +109,12 @@ Spawn        = "spawn" Unary ;
 Construct    = upperName [ Arguments ] ;
 Postfix      = Primary { "." lowerName | Arguments | indexOpen Expression "]" } ;
 Primary      = integerLiteral | numberLiteral | stringLiteral | "true" | "false"
-             | lowerName | "resume" | Decode | Perform | Record | List | Template | "(" Expression ")" ;
+             | lowerName | "resume" | Decode | Perform | Record | List | Template | Markup | "(" Expression ")" ;
 Template     = "`" templateText { "${" Expression "}" templateText } "`" ;
+Markup       = "html" "`" Element "`" ;
+Element      = "<" tagName { Attribute } ( "/>" | ">" { Child } "</" tagName ">" ) ;
+Attribute    = attributeName [ "=" ( stringLiteral | "{" Expression "}" ) ] ;
+Child        = Element | markupText | "{" [ "..." ] Expression "}" | "${" Expression "}" ;
 Perform      = upperName "." lowerName Arguments ;
 Decode       = "decode" "<" Type ">" "(" Expression ")" ;
 Arguments    = "(" [ Argument { "," Argument } ] ")" ;
@@ -160,6 +165,10 @@ A parser reading left to right needs more than the next token in three places:
 - **`{` after `=>` or `then`** opens a record if the next tokens are `...` or a name and `:`. Otherwise it opens a block, so `{}` is an empty block. Anywhere else in an expression `{` is a record.
 - **`(` in an expression** starts a lambda if its matching `)` is followed by `=>`.
 - **`(` in a type** starts parameters if its matching `)` is followed by `=>`. Otherwise it brackets a function type.
+
+## Html blocks
+
+A block is another way of writing calls. `<p class="note">Hi ${name}</p>` is `p([class("note")], [text(`Hi ${name}`)])`, and `<br />` is `br([])`. An attribute with no value is given `true`, and `type` calls `typeAttribute`. The functions are those of the module that `html` is imported from, which the program does not have to import one by one, and the whole block is passed to `html`. The closing tag has to name the element it closes, which these rules do not say.
 
 ## Outside the subset
 

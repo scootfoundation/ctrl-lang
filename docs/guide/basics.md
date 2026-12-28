@@ -46,6 +46,59 @@ main = () => {
 Hello Ada, you have 2 new messages.
 ```
 
+## Html blocks
+
+A backtick touching the name `html` starts a block of markup, which is another way of writing function calls. `<p class="note">Hi ${name}</p>` is `p([class("note")], [text(`Hi ${name}`)])`. Each tag and attribute is the function of that name in the module `html` came from, and so is `text`, so a misspelled one does not compile. Only `html` is imported by name, and the whole block is passed to it.
+
+| Written | What it means |
+| --- | --- |
+| `name="words"`, `name={value}` | The attribute's function, given the value. `name` alone gives it `true`, and `type` calls `typeAttribute`. |
+| `<br />` | A call with attributes only. `<p></p>` also gives a list of children. |
+| `${value}` in text | The value shown as text, as in a template |
+| `{value}`, `{...list}` | A child, or several |
+
+A block holds one element. In its text the spaces around a line break go, with the break, and the lines left are joined by one space. A `\` before `<`, `{`, `$` or a backtick writes that character.
+
+This module of tags gives strings. The [web UI library](ui.md) is one that gives pages.
+
+```typescript
+pure module tags exports html, p, em, text, class;
+
+import join from pure module standard/string;
+
+html: (string) => string
+html = (page) => page;
+
+p: (List<string>, List<string>) => string
+p = (attributes, children) => "<p" + join(attributes, "") + ">" + join(children, "") + "</p>";
+
+em: (List<string>, List<string>) => string
+em = (attributes, children) => "<em>" + join(children, "") + "</em>";
+
+text: (string) => string
+text = (words) => words;
+
+class: (string) => string
+class = (names) => " class=" + names;
+```
+
+```typescript
+shell module main exports main;
+
+import Process from shell module standard/system;
+import html from pure module tags;
+
+main: () => void uses Process
+main = () => {
+  name = "Ada";
+  Process.print(html`<p class="note">Hello <em>${name}</em></p>` + "\n");
+};
+```
+
+```text
+<p class=note>Hello <em>Ada</em></p>
+```
+
 ## Types
 
 | Type | Values |

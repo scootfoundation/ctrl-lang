@@ -2,14 +2,14 @@ pure module view exports view;
 
 import State, Search, Blank, Waiting, Shown, Broken, Msg, Typed, Saved, Removed from pure module search;
 import Book from pure module books;
-import Html, main, h1, h2, p, ul, li, input, button, text, inputType, placeholder, onInput, onClick
+import Html, main, h1, h2, p, ul, li, input, button, text, typeAttribute, placeholder, onInput, onClick
   from pure module web/html;
 import length, map from pure module standard/list;
 
 view: (State) => Html<Msg>
 view = (state) => main([], [
   h1([], [text("Books")]),
-  input([inputType("search"), placeholder("Title or author"), onInput((term) => Typed(term))]),
+  input([typeAttribute("search"), placeholder("Title or author"), onInput((term) => Typed(term))]),
   results(state.search),
   h2([], [text("Reading list")]),
   readingList(state.saved)

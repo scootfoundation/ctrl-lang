@@ -1,0 +1,33 @@
+shell module main exports main;
+
+import Process from shell module standard/system;
+import html from pure module tags;
+import map from pure module standard/list;
+
+main: () => void uses Process
+main = () => {
+  name = "Ada";
+  count = 2;
+  // names of the program's own do not get in the way of what a block calls
+  p = "not the tag";
+  text = "nor the words";
+  show(html`<p></p>`);
+  show(html`<p class="a b" hidden type={name}>Hello ${name}, you have ${count} new.</p>`);
+  show(html`
+    <div>
+      <p>Words over
+        two lines</p>
+      <br />
+      <br class={name + "!"} hidden={false}/>
+    </div>`);
+  show(html`<p> spaces <br/> kept </p>`);
+  show(html`<p>\<\{\}\`\$ a > b, $5 and "quotes"</p>`);
+  show(html`<div>{...map(["x", "y"], item)}{item("z")}{html`<p>inside ${`a ${name}`}</p>`}</div>`);
+  show(`${p}, ${text}: ${html`<p>${count + 1}</p>`}`);
+};
+
+item: (string) => string
+item = (words) => html`<p>${words}</p>`;
+
+show: (string) => void uses Process
+show = (line) => { Process.print(line + "\n"); };

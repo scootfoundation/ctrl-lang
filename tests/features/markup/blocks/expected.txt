@@ -1,0 +1,7 @@
+p(; )
+p(class=a b,hidden,type=Ada; 'Hello Ada, you have 2 new.')
+div(; p(; 'Words over two lines')|br()|br(class=Ada!,shown))
+p(; ' spaces '|br()|' kept ')
+p(; '<{}`$ a > b, $5 and "quotes"')
+div(; p(; 'x')|p(; 'y')|p(; 'z')|p(; 'inside a Ada'))
+not the tag, nor the words: p(; '3')

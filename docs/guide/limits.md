@@ -8,6 +8,7 @@ The compiler accepts a [subset](https://github.com/scootfoundation/trellis-lang/
 - Timers and channels, and tasks that wait for input or output at the same time. See [Tasks](concurrency.md).
 - Fetching libraries. A [library](modules.md#libraries) is a folder you already have, named by its path.
 - `onRelease`
+- [Html blocks](basics.md#html-blocks) have no comments, no names with a hyphen such as `aria-label`, and no element without a tag to group several. `html` is the only tag a block can have.
 - `decode` and `encode` of unions, maps and `Option`
 - `check` and model modules
 - [Native code](native.md) takes and gives only numbers, booleans, strings and pointers, and a web page cannot have any

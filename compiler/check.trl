@@ -13,7 +13,7 @@ import
 import
   Abort, World, Scope, ValueInfo, CaseInfo, OperationInfo, EffectInfo,
   emptyWorld, declare, scopeOf, valueInfo, casesOf, caseInfo, effectInfo, lineOfExpr, isLambda,
-  kindsOf, resolveWritten, standardHome, isHideable, Names from shell module world;
+  kindsOf, resolveWritten, standardHome, isHideable, exportedName, Names from shell module world;
 import
   TExpr, TNode, TBody, TStmt, TBlock, TElse, TClause, TArm, TPattern, TFieldValue, TItem,
   Coercion, lineOf, typeOf, TExprBody, TIs, TDecode, TEncode, JsonType, JInteger, JNumber, JBoolean, JString, JRange, JWhere,
@@ -198,7 +198,8 @@ checkImported = (world, scope, one) => match one {
 
 checkImportedName: (World, Scope, integer, Names, Name) => boolean uses {Types, Abort, Store}
 checkImportedName = (world, scope, line, exported, imported) => match imported {
-  Name(_, name) then {
+  Name(_, written) then {
+    name = exportedName(written);
     if (showsPointer(shownTypes(world, exported, name))) {
       return Abort.abort(scope.path, line, `${name} shows a Pointer, so only a trusted module can import it`);
     }
