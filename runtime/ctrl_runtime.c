@@ -149,14 +149,16 @@ static void lose(value v) {
 }
 
 // A list is a balanced tree whose leaves hold up to CHUNK items side by side.
-// A leaf has height 1 and its items in place of two children.
+// A leaf has height 1 and its items in place of two children: `size` of them,
+// after `start` places that taking the head off has left empty.
 typedef struct list {
     value size, height;
     union {
         struct { struct list *left, *right; };
-        value items[0];
+        struct { value start; value places[0]; };
     };
 } list;
+#define ITEMS(leaf) ((leaf)->places + (leaf)->start)
 #define CHUNK 32
 
 typedef struct map {
@@ -180,7 +182,7 @@ static __attribute__((noinline)) void drop_last(value v) {
                 lose(VAL(l->left));
                 lose(VAL(l->right));
             } else if (BOXED(h)) {
-                for (value i = 0; i < l->size; i++) lose(l->items[i]);
+                for (value i = 0; i < l->size; i++) lose(ITEMS(l)[i]);
             }
         } else if (KIND(h) == MAP) {
             map *m = PTR(map, next);
@@ -619,9 +621,10 @@ static value held(value item, int boxed) {
 }
 
 static list *new_leaf(value size, int boxed) {
-    list *n = allocate(sizeof(list) - 2 * sizeof(list *) + (size_t)size * sizeof(value), LIST, (uint64_t)boxed);
+    list *n = allocate(3 * sizeof(value) + (size_t)size * sizeof(value), LIST, (uint64_t)boxed);
     n->size = size;
     n->height = 1;
+    n->start = 0;
     return n;
 }
 
@@ -672,8 +675,8 @@ static list *join_lists(list *a, list *b, int boxed) {
     list *x, *y;
     if (a->height == 1 && b->height == 1 && a->size + b->size <= CHUNK) {
         list *n = new_leaf(a->size + b->size, boxed);
-        copy_items(n->items, a->items, a->size, boxed);
-        copy_items(n->items + a->size, b->items, b->size, boxed);
+        copy_items(n->places, ITEMS(a), a->size, boxed);
+        copy_items(n->places + a->size, ITEMS(b), b->size, boxed);
         ctrl_drop(VAL(a));
         ctrl_drop(VAL(b));
         return n;
@@ -691,7 +694,7 @@ static list *join_lists(list *a, list *b, int boxed) {
 
 static list *single(value item, int boxed) {
     list *n = new_leaf(1, boxed);
-    n->items[0] = item;
+    n->places[0] = item;
     return n;
 }
 
@@ -700,7 +703,7 @@ static list *without_first(list *l, int boxed) {
         list *rest = NULL;
         if (l->size > 1) {
             rest = new_leaf(l->size - 1, boxed);
-            copy_items(rest->items, l->items + 1, l->size - 1, boxed);
+            copy_items(rest->places, ITEMS(l) + 1, l->size - 1, boxed);
         }
         ctrl_drop(VAL(l));
         return rest;
@@ -730,7 +733,7 @@ static const value *run_at(list *n, value index, value *count) {
         }
     }
     *count = n->size - index;
-    return n->items + index;
+    return ITEMS(n) + index;
 }
 
 static value borrowed_item(list *n, value index) {
@@ -746,7 +749,7 @@ value ctrl_list_get(value l, value index) {
 static list *replaced(list *n, value index, value item, int boxed) {
     if (n->height == 1) {
         list *copy = new_leaf(n->size, boxed);
-        for (value i = 0; i < n->size; i++) copy->items[i] = i == index ? item : held(n->items[i], boxed);
+        for (value i = 0; i < n->size; i++) copy->places[i] = i == index ? item : held(ITEMS(n)[i], boxed);
         ctrl_drop(VAL(n));
         return copy;
     }
@@ -772,7 +775,7 @@ value ctrl_list_push(value l, value item, value boxed) {
 
 static int alone(const void *object) { return HEADER(VAL(object))->count == 1; }
 
-static value capacity(list *leaf) { return (value)HEADER(VAL(leaf))->words - 2; }
+static value capacity(list *leaf) { return (value)HEADER(VAL(leaf))->words - 3; }
 
 // Puts `item`, already held, at the end of an unshared path, or gives NULL.
 static list *pushed_in_place(list *n, value item, int boxed) {
@@ -785,16 +788,16 @@ static list *pushed_in_place(list *n, value item, int boxed) {
         return n;
     }
     if (n->size == CHUNK) return NULL;
-    if (n->size == capacity(n)) {
+    if (n->start + n->size == capacity(n)) {
         value room = n->size * 2 < CHUNK ? n->size * 2 : CHUNK;
         list *larger = new_leaf(room, boxed);
         larger->size = n->size;
-        memcpy(larger->items, n->items, (size_t)n->size * sizeof(value));
+        memcpy(larger->places, ITEMS(n), (size_t)n->size * sizeof(value));
         // the items moved, so only the old leaf itself goes
         release(HEADER(VAL(n)));
         n = larger;
     }
-    n->items[n->size++] = item;
+    ITEMS(n)[n->size++] = item;
     return n;
 }
 
@@ -811,8 +814,8 @@ value ctrl_list_push_owned(value l, value item, value boxed) {
 static list *replaced_owned(list *n, value index, value item, int boxed) {
     if (!alone(n)) return replaced(n, index, item, boxed);
     if (n->height == 1) {
-        if (boxed) ctrl_drop(n->items[index]);
-        n->items[index] = item;
+        if (boxed) ctrl_drop(ITEMS(n)[index]);
+        ITEMS(n)[index] = item;
     } else if (index < n->left->size) {
         n->left = replaced_owned(n->left, index, item, boxed);
     } else {
@@ -824,6 +827,35 @@ static list *replaced_owned(list *n, value index, value item, int boxed) {
 value ctrl_list_update_owned(value l, value index, value item, value boxed) {
     if (index < 0 || index >= size_of(PTR(list, l))) ctrl_stop("list index out of range");
     return VAL(replaced_owned(PTR(list, l), index, held(item, (int)boxed), (int)boxed));
+}
+
+// Everything after the head. An unshared path only moves its start along.
+static list *without_first_owned(list *n, int boxed) {
+    if (!alone(n)) return without_first(n, boxed);
+    if (n->height == 1) {
+        if (n->size == 1) {
+            ctrl_drop(VAL(n));
+            return NULL;
+        }
+        if (boxed) ctrl_drop(ITEMS(n)[0]);
+        n->start++;
+        n->size--;
+        return n;
+    }
+    list *left = without_first_owned(n->left, boxed), *right = n->right;
+    if (left && right->height - left->height <= 1) {
+        n->left = left;
+        n->size--;
+        n->height = (left->height > right->height ? left->height : right->height) + 1;
+        return n;
+    }
+    // the node has to go: what it pointed to is now held here
+    release(HEADER(VAL(n)));
+    return left ? join_lists(left, right, boxed) : right;
+}
+
+value ctrl_list_tail_owned(value l) {
+    return VAL(without_first_owned(PTR(list, l), items_boxed(PTR(list, l))));
 }
 
 value ctrl_list_concat_owned(value a, value b) {
