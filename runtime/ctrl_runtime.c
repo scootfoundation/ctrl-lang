@@ -181,9 +181,14 @@ static void lose(value v) {
     pending[pending_length++] = v;
 }
 
-// A list is a balanced tree whose leaves hold up to CHUNK items side by side.
-// A leaf has height 1 and its items in place of two children: `size` of them,
-// after `start` places that taking the head off has left empty.
+// A list is one leaf, with all its items side by side, or a balanced tree whose
+// leaves hold up to CHUNK of them. A leaf has height 1 and its items in place of
+// two children: `size` of them, after `start` places that taking the head off
+// has left empty. A list stays one leaf for as long as it is only read, added to
+// at the end, or changed by its only holder. The first change to one that
+// something else holds turns it into a tree where it is (`split_up`), so that no
+// later change has to copy it all. A leaf of more than CHUNK items is never part
+// of a tree.
 typedef struct list {
     value size, height;
     union {
@@ -193,6 +198,7 @@ typedef struct list {
 } list;
 #define ITEMS(leaf) ((leaf)->places + (leaf)->start)
 #define CHUNK 32
+#define FLAT ((value)1 << 28)   // the most a list holds as one leaf
 
 typedef struct map {
     struct map *left, *right;
@@ -712,11 +718,35 @@ static list *balance(list *left, list *right, int boxed) {
     return node(left, right, boxed);
 }
 
+static list *built(const value *items, value count, int boxed) {
+    if (count <= CHUNK) {
+        list *leaf = new_leaf(count, boxed);
+        memcpy(leaf->places, items, (size_t)count * sizeof(value));
+        return leaf;
+    }
+    value half = (count / CHUNK + 1) / 2 * CHUNK;
+    return node(built(items, half, boxed), built(items + half, count - half, boxed), boxed);
+}
+
+// Turns a large leaf into a tree of small ones, without moving it, so that all
+// its holders see the tree. They cannot tell: the items are the same. The items
+// move to the new leaves, and the memory they were in stays with the node.
+static void split_up(list *n, int boxed) {
+    if (n->height != 1 || n->size <= CHUNK) return;
+    value half = n->size / 2;
+    list *left = built(ITEMS(n), half, boxed), *right = built(ITEMS(n) + half, n->size - half, boxed);
+    n->left = left;
+    n->right = right;
+    n->height = (left->height > right->height ? left->height : right->height) + 1;
+}
+
 // Everything in `a`, then everything in `b`. A small leaf goes into the leaf
 // next to it, so that leaves stay full.
 static list *join_lists(list *a, list *b, int boxed) {
     if (!a) return b;
     if (!b) return a;
+    split_up(a, boxed);
+    split_up(b, boxed);
     list *x, *y;
     if (a->height == 1 && b->height == 1 && a->size + b->size <= CHUNK) {
         list *n = new_leaf(a->size + b->size, boxed);
@@ -744,6 +774,7 @@ static list *single(value item, int boxed) {
 }
 
 static list *without_first(list *l, int boxed) {
+    split_up(l, boxed);
     if (l->height == 1) {
         list *rest = NULL;
         if (l->size > 1) {
@@ -804,6 +835,7 @@ value ctrl_list_leaf(value l, value index) {
 }
 
 static list *replaced(list *n, value index, value item, int boxed) {
+    split_up(n, boxed);
     if (n->height == 1) {
         list *copy = new_leaf(n->size, boxed);
         for (value i = 0; i < n->size; i++) copy->places[i] = i == index ? item : held(ITEMS(n)[i], boxed);
@@ -835,18 +867,18 @@ static int alone(const void *object) { return COUNT(HEADER(VAL(object))) == 1; }
 static value capacity(list *leaf) { return (value)HEADER(VAL(leaf))->words - 3; }
 
 // Puts `item`, already held, at the end of an unshared path, or gives NULL.
-static list *pushed_in_place(list *n, value item, int boxed) {
+static list *pushed_in_place(list *n, value item, value most, int boxed) {
     if (!alone(n)) return NULL;
     if (n->height > 1) {
-        list *right = pushed_in_place(n->right, item, boxed);
+        list *right = pushed_in_place(n->right, item, CHUNK, boxed);
         if (!right) return NULL;
         n->right = right;
         n->size++;
         return n;
     }
-    if (n->size == CHUNK) return NULL;
+    if (n->size >= most) return NULL;
     if (n->start + n->size == capacity(n)) {
-        value room = n->size * 2 < CHUNK ? n->size * 2 : CHUNK;
+        value room = n->size * 2 < most ? n->size * 2 : most;
         list *larger = new_leaf(room, boxed);
         larger->size = n->size;
         memcpy(larger->places, ITEMS(n), (size_t)n->size * sizeof(value));
@@ -862,7 +894,7 @@ value ctrl_list_push_owned(value l, value item, value boxed) {
     value kept = held(item, (int)boxed);
     list *n = PTR(list, l);
     if (n) {
-        list *changed = pushed_in_place(n, kept, (int)boxed);
+        list *changed = pushed_in_place(n, kept, FLAT, (int)boxed);
         if (changed) return VAL(changed);
     }
     return VAL(join_lists(n, single(kept, (int)boxed), (int)boxed));
@@ -917,7 +949,14 @@ value ctrl_list_tail_owned(value l) {
 
 value ctrl_list_concat_owned(value a, value b) {
     int boxed = items_boxed(PTR(list, a ? a : b));
-    return VAL(join_lists(PTR(list, a), keep(PTR(list, b)), boxed));
+    list *first = PTR(list, a), *second = PTR(list, b);
+    // one leaf onto the end of another that is ours alone leaves one leaf
+    if (first && second && first != second && first->height == 1 && second->height == 1 && alone(first)
+        && first->size + second->size <= FLAT) {
+        for (value i = 0; i < second->size; i++) first = pushed_in_place(first, held(ITEMS(second)[i], boxed), FLAT, boxed);
+        return VAL(first);
+    }
+    return VAL(join_lists(first, keep(second), boxed));
 }
 
 value ctrl_list_concat(value a, value b) {
@@ -2013,6 +2052,7 @@ static void share(value v) {
             for (uint64_t mask = BOXED(h); mask; mask &= mask - 1) VISIT(words[__builtin_ctzll(mask)]);
         } else if (KIND(h) == LIST) {
             list *l = PTR(list, next);
+            split_up(l, (int)BOXED(h));   // no thread may change a shared list
             if (l->height > 1) {
                 VISIT(VAL(l->left));
                 VISIT(VAL(l->right));
