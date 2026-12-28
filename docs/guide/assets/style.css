@@ -178,35 +178,56 @@ h1:has(+ .hero) { display: none; }
 .cards b { display: block; font: 700 1.5rem var(--mono); color: var(--accent); }
 .cards strong { display: block; color: var(--text); font-size: 1.05rem; }
 
-/* ---- stepping through a program */
+/* ---- pictures of where control goes */
 
-.walkthrough:not(:empty) { margin: 1.5rem 0 2rem; padding: 1rem; border: 1px solid var(--line); border-radius: 12px;
-  border-top: 4px solid var(--accent); }
-.walk-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
-.walk-head strong { margin-right: 0.5rem; }
-.walk-count, .walk-label, .walk-empty { font-size: 0.8rem; color: var(--faint); }
-.walk-label { display: block; width: 100%; font-weight: 600; }
-.walk-say { min-height: 3.3em; margin: 0.75rem 0; }
-.walk-body { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 1rem; }
-@media (max-width: 45rem) { .walk-body { grid-template-columns: minmax(0, 1fr); } }
-.walk-code { height: 27rem; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
-.walk-sheet { position: relative; width: max-content; min-width: 100%; }
-.walk-code pre { margin: 0; overflow: visible; border: 0; background: none; position: relative; }
-.walk-mark { position: absolute; top: 0; left: 0; right: 0; background: color-mix(in srgb, var(--accent) 22%, transparent);
-  border-left: 3px solid var(--accent); transition: transform 0.35s; }
-.walk-mark[data-flow="resume"] { border-color: var(--good); background: color-mix(in srgb, var(--good) 22%, transparent); }
-.walk-stack { list-style: none; margin: 0.4rem 0; padding: 0; min-height: 13rem; }
-.walk-stack li { margin-bottom: 4px; padding: 0.3rem 0.6rem; font: 0.8rem var(--mono); border-radius: 6px;
-  background: var(--panel); border: 1px solid var(--line); }
-.walk-stack li.new { animation: arrive 0.35s; }
-.walk-stack li.frame-handler { border: 2px solid var(--accent); }
-.walk-stack li.frame-clause { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
-.walk-stack li.frame-waiting { border: 2px dashed var(--accent); }
-@keyframes arrive { from { opacity: 0; transform: translateY(-8px); } }
-.walk-extras { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-bottom: 0.75rem; }
-.walk-var, .walk-task { font: 0.8rem var(--mono); padding: 0.15rem 0.5rem; border-radius: 99px; border: 1px solid var(--line); }
-.walk-task { border-color: var(--good); }
-pre.walk-output { margin: 0.4rem 0 0; min-height: 3rem; border-left: 4px solid var(--good); }
+.trace { margin: 1.5rem 0 2rem; padding: 1rem; border: 1px solid var(--line); border-radius: 12px; border-top: 4px solid var(--accent); }
+.trace code { white-space: pre-wrap; overflow-wrap: anywhere; }
+.trace figcaption { margin-top: 0.75rem; font-size: 0.9rem; color: var(--faint); }
+.trace small { color: var(--faint); }
+
+/* one row for each moment: the question on the left, the answer beside it */
+.answers .row { display: grid; grid-template-columns: minmax(0, 1fr) 5.5rem minmax(0, 1.25fr) 3.5rem; gap: 0.75rem;
+  align-items: center; padding: 0.55rem 0; border-top: 1px solid var(--line); }
+.answers .head { border: 0; padding-top: 0; font-size: 0.8rem; color: var(--faint); }
+.answers .by { display: flex; flex-direction: column; align-items: flex-start; gap: 0.2rem; }
+.answers .state { font: 0.85rem var(--mono); text-align: right; white-space: nowrap; }
+.wire i { display: block; position: relative; font: normal 0.7rem var(--mono); text-align: center; color: var(--accent);
+  border-bottom: 2px solid var(--accent); }
+.wire i::after { content: ""; position: absolute; right: -1px; bottom: -5px; border: 4px solid transparent; border-left-color: var(--accent); border-right: 0; }
+.wire i + i { margin-top: 0.35rem; color: var(--good); border-color: var(--good); }
+.wire i + i::after { right: auto; left: -1px; border: 4px solid transparent; border-right-color: var(--good); border-left: 0; }
+.leaves .wire i { color: var(--number); border-color: var(--number); }
+.leaves .wire i::after { border-left-color: var(--number); }
+.never code { text-decoration: line-through; opacity: 0.5; }
+@media (max-width: 40rem) {
+  .answers .head { display: none; }
+  .answers .row { grid-template-columns: minmax(0, 1fr) auto; }
+  .answers .row > :nth-child(2) { display: none; }
+  .answers .state { grid-row: 1; grid-column: 2; }
+  .answers .by { grid-column: 1 / -1; margin-left: 0.5rem; padding-left: 0.75rem; border-left: 2px solid var(--accent); }
+}
+
+/* each resume holds the rest of the block */
+.nested .box { border: 2px solid var(--accent); border-radius: 10px; padding: 0.4rem 0.6rem; margin: 0.4rem 0;
+  background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.nested .line { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.25rem 0.75rem; padding: 0.2rem 0; }
+.nested .line > span { font-size: 0.8rem; color: var(--faint); }
+.nested .line b { font: 600 0.85rem var(--mono); color: var(--good); }
+
+/* two tasks side by side, time running down */
+.scheduler > p { margin-top: 0; }
+.lanes { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+.lane { display: grid; grid-template-rows: auto auto auto 6.5rem 6.5rem; gap: 0.4rem; min-width: 0; }
+.lane strong { font-family: var(--mono); text-align: center; }
+.lane > div { padding: 0.4rem; border: 1px solid var(--line); border-radius: 8px; font-size: 0.85rem; }
+.lane .ran { border-color: var(--good); }
+.lane .held { border-style: dashed; }
+.lane .held::after { content: " paused here"; font-size: 0.8rem; color: var(--faint); }
+.lane .rest { grid-row: 4; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 0.4rem;
+  border: 2px dashed var(--accent); }
+.lane .rest[data-order] { border: 1px solid var(--good); }
+.lane .rest[data-order="2"] { grid-row: 5; }
+.scheduler .said { min-height: 7.5em; }
 
 /* ---- module roles */
 
@@ -232,7 +253,7 @@ pre.walk-output { margin: 0.4rem 0 0; min-height: 3rem; border-left: 4px solid v
 
 /* ---- code is always a dark window, in both themes */
 
-div.language-typescript, div.language-text, div.language-plaintext, .code-editor, .demo-code, .walk-code, pre.walk-output, pre.ctrl-output, .hero-code {
+div.language-typescript, div.language-text, div.language-plaintext, .code-editor, .demo-code, .scheduler .said, pre.ctrl-output, .hero-code {
   --panel: #101116; --page: #101116; --line: #2e313b; --text: #e4e3de; --faint: #989ca8; --accent: #a59cff;
   --good: #6fd3a2; --keyword: #d2a2ff; --string: #8fd9ae; --number: #f0ab6b; --type: #7cccea; --comment: #878c99;
   color: var(--text);
@@ -255,7 +276,7 @@ div.language-typescript[data-file] pre { margin: 0; border: 0; }
 
 /* ---- headings read like the language */
 
-h1, h2, .logo, .walk-head strong { font-family: var(--mono); }
+h1, h2, .logo, .trace strong { font-family: var(--mono); }
 h2::before { content: "// "; color: var(--accent); }
 main h1::after { content: ";"; color: var(--accent); }
 .hero h1::after { content: none; }

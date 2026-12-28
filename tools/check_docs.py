@@ -6,11 +6,11 @@ which makes a program. A ```text block after it is what the program prints,
 and a `// error: message` comment says it must not compile. A program for a web
 page is only compiled.
 
-A walkthrough steps through the program before it, so each step has to name one
-line of it, and together the steps have to print what the program prints.
+A `<figure class="trace ...">` draws what the example before it does, so the
+code in it has to come from that example.
 """
 
-import json
+import html
 import pathlib
 import re
 import subprocess
@@ -41,30 +41,21 @@ def run(modules, output):
         return None if ran.returncode == 0 and ran.stdout == output else f"printed {ran.stdout!r} {ran.stderr}"
 
 
-def check_walkthroughs(page):
+def check_figures(page):
     text = page.read_text()
-    steps = json.loads((ROOT / "docs/guide/assets/walkthroughs.json").read_text())
     problems = []
-    for place in re.finditer(r'class="walkthrough" data-name="(\w+)"', text):
-        name = place[1]
-        before = FENCE.findall(text[:place.start()])
-        source = [body for kind, body in before if kind == "typescript"][-1]
-        printed = before[-1][1] if before[-1][0] == "text" else ""
-        for step in steps.get(name, []):
-            # a line may come up twice, but only as the same text
-            found = {line.strip() for line in source.splitlines() if step["at"] in line}
-            if len(found) != 1:
-                problems.append(f"{page.name}, walkthrough {name}: {step['at']!r} is not one line of the example")
-        said = "".join(step.get("print", "") for step in steps.get(name, []))
-        if name not in steps or said != printed:
-            problems.append(f"{page.name}, walkthrough {name}: prints {said!r}, the example {printed!r}")
+    for figure in re.finditer(r'<figure class="trace[^"]*">(.*?)</figure>', text, re.S):
+        source = [body for kind, body in FENCE.findall(text[:figure.start()]) if kind == "typescript"][-1]
+        for code in re.findall(r"<code>(.*?)</code>", figure[1]):
+            if html.unescape(code) not in source:
+                problems.append(f"{page.name}: a figure shows {code!r}, which is not in the example before it")
     return problems
 
 
 def main():
     count, problems = 0, []
     for page in sorted((ROOT / "docs/guide").glob("*.md")):
-        problems += check_walkthroughs(page)
+        problems += check_figures(page)
         blocks = FENCE.findall(page.read_text())
         modules = {}
         for at, (kind, body) in enumerate(blocks):

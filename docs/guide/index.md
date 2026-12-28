@@ -5,7 +5,7 @@
     <h1>Control flow<br>you can <em>program</em></h1>
     <p>ctrl is a small, strict, immutable functional language where control flow is programmed with effect handlers. Its compiler is written in ctrl.</p>
     <div class="hero-links">
-      <a href="effects.html">See effects run</a>
+      <a href="effects.html">See how effects flow</a>
       <a href="playground.html">Open the playground</a>
     </div>
   </div>
@@ -40,7 +40,7 @@ Code asks for something by performing an operation. A handler further out decide
 
 <div class="cards">
   <a href="basics.html"><b>x =&gt;</b><strong>Basics</strong>Values, functions, control flow and types</a>
-  <a href="effects.html"><b>↺</b><strong>Effects</strong>Step through handlers as they run</a>
+  <a href="effects.html"><b>↺</b><strong>Effects</strong>See where control goes</a>
   <a href="modules.html"><b>{ }</b><strong>Modules</strong>Modules and their roles</a>
   <a href="web.html"><b>&lt;/&gt;</b><strong>Web pages</strong>Programs that run in a browser</a>
   <a href="books/"><b>⌕</b><strong>Book search</strong>A small web app written in ctrl</a>

@@ -1,6 +1,5 @@
-// The moving pictures on the docs pages: play a program, step through one, and
-// try a checked type. The steps are in walkthroughs.json, which tools/check_docs.py
-// holds against the examples they describe.
+// The moving pictures on the docs pages: play a program, schedule its tasks, and
+// try a checked type.
 
 import { highlight } from '../playground/highlight.js';
 
@@ -18,88 +17,38 @@ function button(label, onclick) {
   return made;
 }
 
-// the `main` example that comes before `place`
-function exampleBefore(place) {
-  const blocks = [...document.querySelectorAll('div.language-typescript')];
-  return blocks.filter(block => block.compareDocumentPosition(place) & Node.DOCUMENT_POSITION_FOLLOWING).pop();
-}
-
-function walkthrough(place, steps) {
-  const source = exampleBefore(place);
-  const lines = source.textContent.split('\n');
-
-  const code = source.querySelector('pre').cloneNode(true);
-  const mark = element('div', 'walk-mark');
-  const sheet = element('div', 'walk-sheet', mark, code);
-  const scroller = element('div', 'walk-code highlight', sheet);
-
-  const say = element('p', 'walk-say');
-  say.setAttribute('aria-live', 'polite');
-  const stack = element('ol', 'walk-stack');
-  const extras = element('div', 'walk-extras');
-  const output = element('pre', 'walk-output');
-  const count = element('span', 'walk-count');
-
-  let at = 0, timer;
-  const pause = () => { clearInterval(timer); timer = undefined; play.textContent = 'Play'; };
-
-  function show(to) {
-    at = to;
-    const step = steps[at];
-    const line = lines.findIndex(text => text.includes(step.at));
-    const height = parseFloat(getComputedStyle(code).lineHeight);
-    const top = parseFloat(getComputedStyle(code).paddingTop) + code.offsetTop + line * height;
-    mark.style.transform = `translateY(${top}px)`;
-    mark.style.height = `${height}px`;
-    mark.dataset.flow = step.flow ?? '';
-    scroller.scrollTo({ top: top - scroller.clientHeight / 2 });
-
-    say.textContent = step.say;
-    // newest on top
-    const before = new Set([...stack.children].map(item => item.textContent));
-    stack.replaceChildren(...step.stack.toReversed().map(frame => {
-      const item = element('li', `frame-${frame.kind}`, frame.name);
-      if (!before.has(frame.name)) item.classList.add('new');
-      return item;
-    }));
-    stack.dataset.flow = step.flow ?? '';
-
-    extras.replaceChildren();
-    for (const [name, value] of Object.entries(step.vars ?? {})) {
-      extras.append(element('span', 'walk-var', `${name} = ${value}`));
-    }
-    if (step.queue) {
-      extras.append(element('span', 'walk-label', 'Queue'));
-      if (!step.queue.length) extras.append(element('span', 'walk-empty', 'empty'));
-      for (const task of step.queue) extras.append(element('span', 'walk-task', task));
-    }
-    output.textContent = steps.slice(0, at + 1).map(each => each.print ?? '').join('');
-    count.textContent = `Step ${at + 1} of ${steps.length}`;
-    back.disabled = at === 0;
-    next.disabled = at === steps.length - 1;
-  }
-
-  const back = button('Back', () => { pause(); show(at - 1); });
-  const next = button('Next', () => { pause(); show(at + 1); });
-  const play = button('Play', () => {
-    if (timer) return pause();
-    if (at === steps.length - 1) show(0);
-    play.textContent = 'Pause';
-    timer = setInterval(() => {
-      if (at < steps.length - 1) show(at + 1);
-      if (at === steps.length - 1) pause();
-    }, 2200);
+// The reader picks which paused task goes next. Time runs down, so the one
+// picked second lands a row lower.
+function scheduler(place) {
+  const said = place.querySelector('.said');
+  const lanes = [...place.querySelectorAll('.lane')];
+  const start = said.textContent;
+  let done = 0;
+  const buttons = lanes.map(lane => {
+    const rest = lane.querySelector('.rest');
+    const resume = button('resume()', () => {
+      done += 1;
+      rest.dataset.order = done;
+      resume.disabled = true;
+      resume.textContent = done === 1 ? 'resumed first' : 'resumed second';
+      said.textContent += `\n${lane.dataset.task} ends`;
+      again.hidden = false;
+    });
+    rest.append(resume);
+    return resume;
   });
-  play.className = 'primary';
-
-  const side = element('div', 'walk-side',
-    element('span', 'walk-label', 'Running now, newest on top'), stack, extras,
-    element('span', 'walk-label', 'Output'), output);
-  place.append(
-    element('div', 'walk-head', element('strong', '', 'Watch it run'), play, back, next, count),
-    say,
-    element('div', 'walk-body', scroller, side));
-  show(0);
+  const again = button('Start again', () => {
+    done = 0;
+    said.textContent = start;
+    again.hidden = true;
+    lanes.forEach((lane, at) => {
+      delete lane.querySelector('.rest').dataset.order;
+      buttons[at].disabled = false;
+      buttons[at].textContent = 'resume()';
+    });
+  });
+  again.hidden = true;
+  said.after(again);
 }
 
 // Integer<0, 20> times Integer<0, 5> always fits Integer<0, 100>
@@ -151,9 +100,8 @@ async function demo(place) {
 
 for (const place of document.querySelectorAll('.demo')) demo(place);
 
-const places = document.querySelectorAll('.walkthrough');
-if (places.length) {
-  const response = await fetch(new URL('./walkthroughs.json', import.meta.url));
-  const walkthroughs = await response.json();
-  for (const place of places) walkthrough(place, walkthroughs[place.dataset.name]);
+for (const code of document.querySelectorAll('.trace code')) {
+  code.classList.add('highlight');
+  code.innerHTML = highlight(code.textContent);
 }
+for (const place of document.querySelectorAll('.scheduler')) scheduler(place);
