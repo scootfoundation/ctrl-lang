@@ -14,13 +14,13 @@ The tour has [the source](tour.html#effect-handlers), with values you can change
 
 ## A booking that undoes itself
 
-Make any desk full and book the trip. `trip` books a flight, a hotel and a car, and says nothing about undoing: its handler remembers what it holds, and cancels it if a desk turns out to be full. **Only plan it** runs the same `trip` with a handler that books nothing. This page is written in Trellis, compiled to WebAssembly, and the code beside it is all of it.
+Make any desk full and book the trip. `trip` asks for a flight, a hotel and a car, and says nothing about undoing: its handler remembers what it holds, and cancels it if a desk turns out to be full. **Only plan it** runs the same `trip` with a handler that books nothing. This page is written in Trellis and compiled to WebAssembly, and beside it is the module that makes the decisions. The tour [walks through it](tour.html#a-worked-example).
 
-<div class="demo" data-app="booking"></div>
+<div class="demo" data-app="booking" data-file="booking.trl"></div>
 
 ## Pages
 
-Start with the [tour](tour.html): a walk through the language in eleven stops, built around keeping pure code and side effects apart. The reference pages are for looking things up.
+Start with the [tour](tour.html): a walk through the language from first values to a worked example that uses everything together. The reference pages are for looking things up.
 
 - [Basics](basics.html): values, functions, control flow and types
 - [Effects](effects.html): effects and handlers

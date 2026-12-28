@@ -13,7 +13,7 @@ function element(tag, properties, ...children) {
 
 // the example after the figure, up to the next heading
 function exampleAfter(figure) {
-  for (let node = figure.nextElementSibling; node && !node.matches('h2'); node = node.nextElementSibling) {
+  for (let node = figure.nextElementSibling; node && !node.matches('h2, h3'); node = node.nextElementSibling) {
     if (node.matches('div.language-typescript')) return node;
   }
   return null;

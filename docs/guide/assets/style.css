@@ -44,9 +44,6 @@ main > p, main > ul, main > ol { max-width: 64ch; }
 main > p { margin: 0.75rem 0; }
 li { margin: 0.25rem 0; }
 h1, h2, h3 { font-weight: 400; letter-spacing: -0.012em; line-height: 1.12; text-wrap: balance; }
-/* the part of the tour that the next stops belong to */
-.part { margin: 5rem 0 0; font-size: 0.8rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--soft); }
-.part + h2 { margin-top: 0.5rem; }
 h1 { font-size: 3.4rem; margin: 0 0 1rem; }
 h2 { font-size: 2.1rem; margin: 4.5rem 0 0.7rem; }
 h3 { font-size: 1.45rem; margin: 2.5rem 0 0.5rem; }

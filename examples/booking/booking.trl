@@ -1,0 +1,85 @@
+pure module booking exports Part, Flight, Hotel, Car, name, booked, planned;
+
+import contains, map from pure module standard/list;
+import toString from pure module standard/number;
+import await from pure module standard/task;
+
+type Part = Flight | Hotel | Car;
+type Price: Integer<0, 500>;
+type Total: Integer<0, 1500>;
+
+// what the booking needs from the outside, and nothing about how it happens
+effect Desk {
+  query full: (Part) => boolean;
+  mutation book: (Part) => void;
+  final giveUp: (Part) => never;
+}
+
+// books for real, and cancels what it holds if anything is full
+booked: (List<string>) => List<string>
+booked = (full) => {
+  mutable held = [];
+  mutable log = [];
+  try {
+    total = trip();
+    return [...log, "All yours for $" + toString(total) + "."];
+  } handle {
+    on Desk.full do (part) => resume(contains(full, name(part)));
+    on Desk.book do (part) => {
+      held = [name(part), ...held];
+      log = [...log, "Booked the " + name(part) + "."];
+      return resume();
+    };
+    on Desk.giveUp do (part) => {
+      cancelled = map(held, (other) => "Cancelled the " + other + ".");
+      return [...log, "No " + name(part) + " left.", ...cancelled, "Nothing to pay."];
+    };
+  }
+};
+
+// the same trip, with a handler that books nothing
+planned: () => List<string>
+planned = () => {
+  mutable log = [];
+  try {
+    total = trip();
+    return [...log, "It would cost $" + toString(total) + "."];
+  } handle {
+    on Desk.full do (part) => resume(false);
+    on Desk.book do (part) => {
+      log = [...log, "Would book the " + name(part) + "."];
+      return resume();
+    };
+    on Desk.giveUp do (part) => { return log; };
+  }
+};
+
+// a task for each part of the trip, awaited in order
+trip: () => Total uses Desk
+trip = () => {
+  flight = spawn reserve(Flight);
+  hotel = spawn reserve(Hotel);
+  car = spawn reserve(Car);
+  return await(flight) + await(hotel) + await(car);
+};
+
+reserve: (Part) => Price uses Desk
+reserve = (part) => {
+  if (Desk.full(part)) { Desk.giveUp(part); }
+  Desk.book(part);
+  return price(part);
+};
+
+price: (Part) => Price
+price = (part) => match part {
+  Flight then 320
+  Hotel then 450
+  Car then 90
+};
+
+name: (Part) => string
+name = (part) => match part {
+  Flight then "flight"
+  Hotel then "hotel"
+  Car then "car"
+};
