@@ -21,6 +21,8 @@
   </script>
   <script type="module" src="playground/examples.js{{ build }}"></script>
   <script type="module" src="assets/visuals.js{{ build }}"></script>
+  <!-- after examples.js, which reads the page as it was written -->
+  {% if page.name == "tour.md" %}<script type="module" src="assets/columns.js{{ build }}"></script>{% endif %}
   <script type="module" src="assets/docs.js{{ build }}"></script>
   <script type="module" src="assets/drawings.js{{ build }}"></script>
 </head>
