@@ -1,0 +1,114 @@
+trusted pure module standard/math exports {
+  pi, sqrt, cbrt, sin, cos, tan, asin, acos, atan, exp, log, log2, log10,
+  floor, ceil, round, trunc, abs, pow, atan2, hypot, remainder, min, max,
+  absInteger, minInteger, maxInteger
+};
+
+// The C library's mathematics. A trusted module may call C without saying so,
+// and these have no effect to speak of, so they are pure.
+external effect Libm {
+  query sqrt: (number) => number;
+  query cbrt: (number) => number;
+  query sin: (number) => number;
+  query cos: (number) => number;
+  query tan: (number) => number;
+  query asin: (number) => number;
+  query acos: (number) => number;
+  query atan: (number) => number;
+  query exp: (number) => number;
+  query log: (number) => number;
+  query log2: (number) => number;
+  query log10: (number) => number;
+  query floor: (number) => number;
+  query ceil: (number) => number;
+  query round: (number) => number;
+  query trunc: (number) => number;
+  query fabs: (number) => number;
+  query pow: (number, number) => number;
+  query atan2: (number, number) => number;
+  query hypot: (number, number) => number;
+  query fmod: (number, number) => number;
+  query fmin: (number, number) => number;
+  query fmax: (number, number) => number;
+}
+
+pi: number
+pi = 3.141592653589793;
+
+sqrt: (number) => number
+sqrt = (x) => Libm.sqrt(x);
+
+cbrt: (number) => number
+cbrt = (x) => Libm.cbrt(x);
+
+sin: (number) => number
+sin = (x) => Libm.sin(x);
+
+cos: (number) => number
+cos = (x) => Libm.cos(x);
+
+tan: (number) => number
+tan = (x) => Libm.tan(x);
+
+asin: (number) => number
+asin = (x) => Libm.asin(x);
+
+acos: (number) => number
+acos = (x) => Libm.acos(x);
+
+atan: (number) => number
+atan = (x) => Libm.atan(x);
+
+exp: (number) => number
+exp = (x) => Libm.exp(x);
+
+log: (number) => number
+log = (x) => Libm.log(x);
+
+log2: (number) => number
+log2 = (x) => Libm.log2(x);
+
+log10: (number) => number
+log10 = (x) => Libm.log10(x);
+
+floor: (number) => number
+floor = (x) => Libm.floor(x);
+
+ceil: (number) => number
+ceil = (x) => Libm.ceil(x);
+
+round: (number) => number
+round = (x) => Libm.round(x);
+
+trunc: (number) => number
+trunc = (x) => Libm.trunc(x);
+
+abs: (number) => number
+abs = (x) => Libm.fabs(x);
+
+pow: (number, number) => number
+pow = (x, y) => Libm.pow(x, y);
+
+atan2: (number, number) => number
+atan2 = (x, y) => Libm.atan2(x, y);
+
+hypot: (number, number) => number
+hypot = (x, y) => Libm.hypot(x, y);
+
+remainder: (number, number) => number
+remainder = (x, y) => Libm.fmod(x, y);
+
+min: (number, number) => number
+min = (x, y) => Libm.fmin(x, y);
+
+max: (number, number) => number
+max = (x, y) => Libm.fmax(x, y);
+
+absInteger: (integer) => integer
+absInteger = (x) => if (x < 0) then -x else x;
+
+minInteger: (integer, integer) => integer
+minInteger = (x, y) => if (y < x) then y else x;
+
+maxInteger: (integer, integer) => integer
+maxInteger = (x, y) => if (y > x) then y else x;

@@ -1,0 +1,10 @@
+shell module standard/random exports { Random };
+
+// The system's secure random numbers. The runtime supplies these, and a test
+// can handle them to get the same ones every time.
+external effect Random {
+  // at least the first, and below the second
+  query between: (integer, integer) => integer;
+  // this many random bytes, as twice as many characters of hexadecimal
+  query hex: (integer) => string;
+}

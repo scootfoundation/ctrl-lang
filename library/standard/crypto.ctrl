@@ -1,0 +1,29 @@
+trusted pure module standard/crypto exports { sha256, hmacSha256, pbkdf2Sha256, constantTimeEquals };
+
+// Hashing, written in C in the runtime. Each takes every byte of its strings,
+// zero bytes too, and a digest is 64 characters of hexadecimal.
+
+// the runtime supplies these
+external effect Crypto {
+  query digest: (string) => string;
+  query mac: (string, string) => string;
+  query derive: (string, string, integer) => string;
+  query equals: (string, string) => boolean;
+}
+
+sha256: (string) => string
+sha256 = (text) => Crypto.digest(text);
+
+// a code only those with the key can make, to show who wrote a message
+hmacSha256: (string, string) => string
+hmacSha256 = (key, message) => Crypto.mac(key, message);
+
+// What to store for a password: the password and a salt of its own, hashed as
+// many times as `rounds` says.
+pbkdf2Sha256: (string, string, integer) => string
+pbkdf2Sha256 = (password, salt, rounds) => Crypto.derive(password, salt, rounds);
+
+// takes as long wherever two strings of a length differ, so that the time it
+// takes does not give a secret away
+constantTimeEquals: (string, string) => boolean
+constantTimeEquals = (left, right) => Crypto.equals(left, right);

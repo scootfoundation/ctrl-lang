@@ -62,6 +62,8 @@ For `[first, ...rest]` the arm takes the subject over once `first` is bound, and
 
 An operation of an external effect outside `standard/` is the C function of its name. `lower.ctrl` writes a function around each which converts the words ctrl passes to the C types and back, and releases the arguments. A `trusted` module's functions start with the handler of every such effect, so a call that no `uses` or `try` accounts for reaches C. The checker lets exactly those go unsaid.
 
+`standard/math` is written this way, over the C library. `standard/crypto`, `standard/random` and `standard/time` are external effects whose C is in the runtime as `ctrl_…` functions, which take and give ctrl's own values, so a string keeps its zero bytes. A trusted module may leave `Crypto` unsaid, as it may a C effect, and not the other two.
+
 `./ctrl` compiles the `.c` files on their own, so that the runtime is only joined to the ctrl program.
 
 ## Building from the seed

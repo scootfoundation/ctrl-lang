@@ -15,7 +15,7 @@ import {
 import {
   Abort, World, Scope, ValueInfo, CaseInfo, OperationInfo, EffectInfo,
   emptyWorld, declare, scopeOf, valueInfo, casesOf, caseInfo, effectInfo, lineOfExpr, isLambda,
-  kindsOf, resolveWritten, standardHome, isNative, Names
+  kindsOf, resolveWritten, standardHome, isHideable, Names
 } from shell module world;
 import {
   TExpr, TNode, TBody, TStmt, TBlock, TElse, TClause, TArm, TPattern, TFieldValue, TItem,
@@ -2676,7 +2676,7 @@ expectedType = (context, line, shape, performed) => match shape.effects {
 // handler where it is written, and C answers if there is none.
 mayBeUnsaid: (Context, string) => boolean uses Abort
 mayBeUnsaid = (context, name) => isEffectId(name)
-  && scopeOf(context.world, context.home).isTrusted && isNative(effectInfo(context.world, name));
+  && scopeOf(context.world, context.home).isTrusted && isHideable(effectInfo(context.world, name));
 
 inferredType: (Context, integer, List<Type>, Type, List<string>) => Type uses {Types, Abort}
 inferredType = (context, line, params, result, performed) => {

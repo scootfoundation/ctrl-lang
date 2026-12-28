@@ -1,0 +1,29 @@
+shell module main exports { main };
+
+// the expected lines were made with Python's hashlib and hmac
+import { Process } from shell module standard/system;
+import { sha256, hmacSha256, pbkdf2Sha256, constantTimeEquals } from pure module standard/crypto;
+import { map } from pure module standard/list;
+
+main: () => void uses Process
+main = () => {
+  long = "0123456789012345678901234567890123456789012345678901234567890123456789";
+  // around the lengths where SHA-256 needs another block
+  edge = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+  map(["", "abc", "héllo", edge, edge + "a", long + long], (text) => line(sha256(text)));
+  line(hmacSha256("key", "The quick brown fox jumps over the lazy dog"));
+  line(hmacSha256(long, long));
+  line(pbkdf2Sha256("password", "salt", 1));
+  line(pbkdf2Sha256(long, "salt", 1000));
+  line(yesNo(constantTimeEquals("abc", "abc")) + yesNo(constantTimeEquals("abc", "abd"))
+    + yesNo(constantTimeEquals("abc", "ab")));
+};
+
+line: (string) => boolean uses Process
+line = (text) => {
+  Process.print(text + "\n");
+  return true;
+};
+
+yesNo: (boolean) => string
+yesNo = (flag) => if (flag) then "y" else "n";

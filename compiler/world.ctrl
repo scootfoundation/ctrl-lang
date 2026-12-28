@@ -2,7 +2,7 @@ shell module world exports {
   standardHome,
   Abort, World, Scope, TypeInfo, CaseInfo, CaseRef, EffectInfo, OperationInfo, ValueInfo,
   emptyWorld, declare, scopeOf, valueInfo, casesOf, caseInfo, effectInfo, lineOfExpr, isLambda,
-  kindsOf, resolveWritten, isNative, Names
+  kindsOf, resolveWritten, isNative, isHideable, Names
 };
 
 // Module-level names and written types.
@@ -16,7 +16,7 @@ import {
   Name, TypeExpr, Use, FieldType, Expr, Decl, TypeBody, CaseDecl, Operation, Import, Module, Node
 } from pure module syntax;
 import { length, contains, map, filter, fold, all } from pure module standard/list;
-import { startsWith } from pure module standard/string;
+import { startsWith, join } from pure module standard/string;
 import { emptyMap, get, keys, set } from pure module standard/map;
 
 // a compile error: file, line, message
@@ -607,6 +607,10 @@ standardHome = (name) => {
   if (contains(["map", "filter", "fold", "all"], name)) { return Some("standard/list"); }
   if (contains(["await", "awaitAll", "parallelMap"], name)) { return Some("standard/task"); }
   if (name == "race") { return Some("standard/race"); }
+  if (contains(["sqrt", "pow", "floor", "ceil", "round", "abs", "min", "max", "pi"], name)) {
+    return Some("standard/math");
+  }
+  if (contains(["sha256", "hmacSha256"], name)) { return Some("standard/crypto"); }
   if (contains(["find", "split", "replace", "startsWith", "endsWith", "trim", "toLower", "toUpper",
     "parseInteger"], name)) { return Some("standard/string"); }
   modules = ["standard/list", "standard/string", "standard/number", "standard/map", "standard/json"];
@@ -830,9 +834,16 @@ completeOperation = (world, scope, owner, sofar, one) => match one {
   }
 };
 
-// whether an effect's operations are C functions that come with the program
+// Whether an effect's operations are C functions, called by their own names:
+// those of a program's C files, and the C library's for `standard/math`.
 isNative: (EffectInfo) => boolean
-isNative = (info) => info.isExternal && !startsWith(info.id, "standard/");
+isNative = (info) => info.isExternal
+  && (!startsWith(info.id, "standard/") || startsWith(info.id, "standard/math."));
+
+// Whether a trusted module may call an effect without saying so. The others are
+// the outside world, which has to show in `uses`.
+isHideable: (EffectInfo) => boolean
+isHideable = (info) => isNative(info) || startsWith(info.id, "standard/crypto.");
 
 // A native operation is the C function of the same name, so the name can only
 // be used once, and its types are ones C has.
@@ -843,22 +854,30 @@ checkNative = (world, scope, id, done, one) => match one {
       Abort.abort(scope.path, line, "a C function cannot pause, so this is query, mutation or final");
     }
     if (name == "main") { Abort.abort(scope.path, line, "main is taken by the runtime"); }
-    map(keys(world.effects), (other) => checkOwnName(world, scope, line, name, id, other));
     found = filter(done, (operation) => operation.name == name)[0];
+    map(keys(world.effects), (other) => checkOwnName(world, scope, line, found, id, other));
     map(found.params, (taken) => checkCType(scope, line, taken));
     if (kind != "final") { checkCResult(scope, line, found.result); }
     return true;
   }
 };
 
-checkOwnName: (World, Scope, integer, string, string, string) => boolean uses Abort
-checkOwnName = (world, scope, line, name, id, other) => {
+checkOwnName: (World, Scope, integer, OperationInfo, string, string) => boolean uses {Types, Abort}
+checkOwnName = (world, scope, line, own, id, other) => {
   info = effectInfo(world, other);
-  if (other != id && isNative(info) && contains(map(info.operations, (one) => one.name), name)) {
-    return Abort.abort(scope.path, line, `${name} is already a C function of ${info.name}`);
-  }
+  if (other == id || !isNative(info)) { return true; }
+  // two effects may name the same function if they agree on what it is
+  map(filter(info.operations, (one) => one.name == own.name && signature(one) != signature(own)),
+    (one) => clash(scope, line, own.name, info.name));
   return true;
 };
+
+signature: (OperationInfo) => string uses Types
+signature = (one) => join(map([...one.params, one.result], (part) => typeName(part)), ", ");
+
+clash: (Scope, integer, string, string) => boolean uses Abort
+clash = (scope, line, name, owner) =>
+  Abort.abort(scope.path, line, `${name} is already a C function of ${owner}, with other types`);
 
 checkCType: (Scope, integer, Type) => boolean uses {Types, Abort}
 checkCType = (scope, line, found) => {

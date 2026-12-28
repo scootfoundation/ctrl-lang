@@ -1,0 +1,20 @@
+pure module sums exports { results, roots };
+
+import {
+  pi, sqrt, cbrt, sin, cos, tan, asin, acos, atan, exp, log, log2, log10, floor, ceil, round, trunc, abs,
+  pow, atan2, hypot, remainder, min, max, absInteger, minInteger, maxInteger
+} from pure module standard/math;
+import { map } from pure module standard/list;
+import { toNumber } from pure module standard/number;
+
+results: () => List<number>
+results = () => [
+  sqrt(16.0), cbrt(8.0), sin(0.0), cos(0.0), tan(0.0), asin(0.0), acos(1.0), atan(0.0), exp(0.0),
+  log(1.0), log2(8.0), log10(1000.0), floor(-2.5), ceil(-2.5), round(2.5), trunc(-2.5), abs(-3.5),
+  pow(2.0, 10.0), atan2(0.0, 1.0), hypot(3.0, 4.0), remainder(7.0, 3.0), min(2.0, 1.0), max(2.0, 1.0),
+  floor(pi * 100.0), toNumber(absInteger(-4)), toNumber(minInteger(2, 1)), toNumber(maxInteger(2, 1))
+];
+
+// a function of the library is a value like any other
+roots: (List<number>) => List<number>
+roots = (items) => map(items, sqrt);
