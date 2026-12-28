@@ -1,10 +1,10 @@
-// The runtime for ctrl programs. Every ctrl value is one 64-bit word: an
+// The runtime for Trellis programs. Every Trellis value is one 64-bit word: an
 // integer, the bits of a double, or a pointer.
 //
 // Memory is reference counted. Each object has a header before it: how many
 // holders it has, its kind, and which of its words are themselves objects.
-// The compiler knows the type of every value, so it calls ctrl_dup and
-// ctrl_drop only on values that are objects (or 0, the empty list or map).
+// The compiler knows the type of every value, so it calls trellis_dup and
+// trellis_drop only on values that are objects (or 0, the empty list or map).
 //
 // The rule in compiled code: every name and every result is an owner. Passing
 // a value on passes the reference; reading a name takes a new one. The
@@ -27,10 +27,10 @@
 typedef int64_t value;
 
 // Set while a `final` operation is on its way back to its `try`.
-_Thread_local value ctrl_unwinding;
-_Thread_local value ctrl_value;
+_Thread_local value trellis_unwinding;
+_Thread_local value trellis_value;
 
-#define CANCELLED 1   // what ctrl_unwinding holds while abandoned code unwinds
+#define CANCELLED 1   // what trellis_unwinding holds while abandoned code unwinds
 
 // The task whose code this thread is running. 0 is the program itself. Only a
 // task that has a thread of its own has another number.
@@ -40,7 +40,7 @@ static void park(const char *message);
 #define PTR(type, v) ((type *)(uintptr_t)(v))
 #define VAL(p) ((value)(uintptr_t)(p))
 
-_Noreturn void ctrl_stop(const char *message) {
+_Noreturn void trellis_stop(const char *message) {
     // a task with its own thread leaves stopping the program to whoever awaits it
     if (this_task) park(message);
     fflush(stdout);
@@ -48,8 +48,8 @@ _Noreturn void ctrl_stop(const char *message) {
     exit(2);
 }
 
-_Noreturn void ctrl_overflow(void) { ctrl_stop("integer overflow"); }
-_Noreturn void ctrl_divide_by_zero(void) { ctrl_stop("division by zero"); }
+_Noreturn void trellis_overflow(void) { trellis_stop("integer overflow"); }
+_Noreturn void trellis_divide_by_zero(void) { trellis_stop("division by zero"); }
 
 // ---- memory
 
@@ -88,7 +88,7 @@ static void *allocate(size_t size, uint32_t kind, uint64_t boxed) {
     size = (size + 7) & ~(size_t)7;     // `words` counts whole words, so all of each is there
     size_t slots = (sizeof(header) + size + 15) / 16;
     header *h = NULL;
-#ifndef CTRL_SYSTEM_MALLOC
+#ifndef TRELLIS_SYSTEM_MALLOC
     if (slots <= SMALL) {
         if (spare[slots]) {
             h = spare[slots];
@@ -97,7 +97,7 @@ static void *allocate(size_t size, uint32_t kind, uint64_t boxed) {
             static _Thread_local char *next, *end;
             if (slots * 16 > (size_t)(end - next)) {
                 next = malloc(1 << 22);
-                if (!next) ctrl_stop("out of memory");
+                if (!next) trellis_stop("out of memory");
                 end = next + (1 << 22);
             }
             h = (header *)next;
@@ -107,7 +107,7 @@ static void *allocate(size_t size, uint32_t kind, uint64_t boxed) {
 #endif
     if (!h) {
         h = malloc(sizeof(header) + size);
-        if (!h) ctrl_stop("out of memory");
+        if (!h) trellis_stop("out of memory");
     }
     h->count = 1;
     h->words = (uint32_t)((size + 7) / 8);
@@ -119,12 +119,12 @@ static void *allocate(size_t size, uint32_t kind, uint64_t boxed) {
 static void release(header *h) {
     size_t slots = (sizeof(header) + (size_t)h->words * 8 + 15) / 16;
     live--;
-#ifdef CTRL_CHECK_RELEASED
+#ifdef TRELLIS_CHECK_RELEASED
     h->count = RELEASED;
     memset(h + 1, 0xA5, (size_t)h->words * 8);
     return;
 #endif
-#ifndef CTRL_SYSTEM_MALLOC
+#ifndef TRELLIS_SYSTEM_MALLOC
     if (slots <= SMALL) {
         *(void **)h = spare[slots];
         spare[slots] = h;
@@ -135,11 +135,11 @@ static void release(header *h) {
     free(h);
 }
 
-// Built with -DCTRL_CHECK_RELEASED, a released object is never used again, and
+// Built with -DTRELLIS_CHECK_RELEASED, a released object is never used again, and
 // touching its count stops the program. For testing the compiler.
 static void check_alive(header *h) {
-#ifdef CTRL_CHECK_RELEASED
-    if (h->count == RELEASED) ctrl_stop("an object was used after it was released");
+#ifdef TRELLIS_CHECK_RELEASED
+    if (h->count == RELEASED) trellis_stop("an object was used after it was released");
 #endif
     (void)h;
 }
@@ -149,7 +149,7 @@ static __attribute__((noinline)) void dup_shared(header *h) {
     if (IS_SHARED(COUNT(h))) __atomic_fetch_sub(&h->count, 1, __ATOMIC_RELAXED);
 }
 
-void ctrl_dup(value v) {
+void trellis_dup(value v) {
     if (!v) return;
     header *h = HEADER(v);
     check_alive(h);
@@ -176,7 +176,7 @@ static void lose(value v) {
     if (pending_length == pending_capacity) {
         pending_capacity = pending_capacity ? pending_capacity * 2 : 1024;
         pending = realloc(pending, pending_capacity * sizeof(value));
-        if (!pending) ctrl_stop("out of memory");
+        if (!pending) trellis_stop("out of memory");
     }
     pending[pending_length++] = v;
 }
@@ -255,7 +255,7 @@ static __attribute__((noinline)) void drop_shared(value v) {
 }
 
 // Small enough to be inlined: most calls only take one from a count.
-void ctrl_drop(value v) {
+void trellis_drop(value v) {
     if (!v) return;
     header *h = HEADER(v);
     check_alive(h);
@@ -266,27 +266,27 @@ void ctrl_drop(value v) {
 }
 
 // An object of `bytes` bytes whose words marked in `boxed` are objects.
-value ctrl_object(value bytes, value boxed) { return VAL(allocate((size_t)bytes, BLOCK, (uint64_t)boxed)); }
+value trellis_object(value bytes, value boxed) { return VAL(allocate((size_t)bytes, BLOCK, (uint64_t)boxed)); }
 
 // ---- reuse
 
 // The arm of a `match` is done with its subject. If nothing else holds it, what
 // its fields held is let go and the memory is given back for another value.
-value ctrl_reuse(value v) {
+value trellis_reuse(value v) {
     header *h = HEADER(v);
     check_alive(h);
     if (COUNT(h) != 1) {
-        ctrl_drop(v);
+        trellis_drop(v);
         return 0;
     }
     value *words = PTR(value, v);
-    for (uint64_t mask = BOXED(h); mask; mask &= mask - 1) ctrl_drop(words[__builtin_ctzll(mask)]);
+    for (uint64_t mask = BOXED(h); mask; mask &= mask - 1) trellis_drop(words[__builtin_ctzll(mask)]);
     h->info = BLOCK;
     return v;
 }
 
-value ctrl_object_reusing(value spare, value bytes, value boxed) {
-    if (!spare) return ctrl_object(bytes, boxed);
+value trellis_object_reusing(value spare, value bytes, value boxed) {
+    if (!spare) return trellis_object(bytes, boxed);
     HEADER(spare)->info = (uint64_t)boxed << 2 | BLOCK;
     return spare;
 }
@@ -295,19 +295,19 @@ value ctrl_object_reusing(value spare, value bytes, value boxed) {
 // nothing else holds it, and otherwise a copy, which the caller's reference goes
 // to. Either way the old values of those fields are no longer its own, and the
 // caller stores the new ones.
-value ctrl_unshared(value v, value given) {
+value trellis_unshared(value v, value given) {
     header *h = HEADER(v);
     check_alive(h);
     value *from = PTR(value, v);
     uint64_t boxed = BOXED(h);
     if (COUNT(h) == 1) {
-        for (uint64_t mask = boxed & (uint64_t)given; mask; mask &= mask - 1) ctrl_drop(from[__builtin_ctzll(mask)]);
+        for (uint64_t mask = boxed & (uint64_t)given; mask; mask &= mask - 1) trellis_drop(from[__builtin_ctzll(mask)]);
         return v;
     }
-    value copy = ctrl_object((value)h->words * 8, (value)boxed);
+    value copy = trellis_object((value)h->words * 8, (value)boxed);
     memcpy(PTR(value, copy), from, (size_t)h->words * 8);
-    for (uint64_t mask = boxed & ~(uint64_t)given; mask; mask &= mask - 1) ctrl_dup(from[__builtin_ctzll(mask)]);
-    ctrl_drop(v);
+    for (uint64_t mask = boxed & ~(uint64_t)given; mask; mask &= mask - 1) trellis_dup(from[__builtin_ctzll(mask)]);
+    trellis_drop(v);
     return copy;
 }
 
@@ -329,14 +329,14 @@ value ctrl_unshared(value v, value given) {
 #define OWN_SWITCH 1
 typedef void *context;         // the stack pointer of the code that is not running
 
-void ctrl_switch(context *from, context *to);
-void ctrl_trampoline(void);
+void trellis_switch(context *from, context *to);
+void trellis_trampoline(void);
 
 __asm__(
     ".text\n"
     ".p2align 4\n"
-    ".globl ctrl_switch\n"
-    "ctrl_switch:\n"
+    ".globl trellis_switch\n"
+    "trellis_switch:\n"
     "  pushq %rbp\n  pushq %rbx\n  pushq %r12\n  pushq %r13\n  pushq %r14\n  pushq %r15\n"
     "  subq $8, %rsp\n  stmxcsr (%rsp)\n  fnstcw 4(%rsp)\n"
     "  movq %rsp, (%rdi)\n"
@@ -345,16 +345,16 @@ __asm__(
     "  popq %r15\n  popq %r14\n  popq %r13\n  popq %r12\n  popq %rbx\n  popq %rbp\n"
     "  ret\n"
     // where a new stack starts: the fiber is in r12
-    ".globl ctrl_trampoline\n"
-    "ctrl_trampoline:\n"
+    ".globl trellis_trampoline\n"
+    "trellis_trampoline:\n"
     "  movq %r12, %rdi\n"
-    "  call ctrl_enter\n"
+    "  call trellis_enter\n"
     "  ud2\n"
 );
 #else
 typedef ucontext_t context;
 
-static void ctrl_switch(context *from, context *to) { swapcontext(from, to); }
+static void trellis_switch(context *from, context *to) { swapcontext(from, to); }
 #endif
 
 typedef struct fiber {
@@ -379,31 +379,31 @@ static _Thread_local value outgoing[MAX_ARGUMENTS];
 static _Thread_local void *spare_stacks[64];
 static _Thread_local int spare_stack_count;
 
-__attribute__((weak)) void ctrl_fiber_start(value body, value self) {
+__attribute__((weak)) void trellis_fiber_start(value body, value self) {
     (void)body;
     (void)self;
 }
 
-__attribute__((used)) void ctrl_enter(fiber *f) {
+__attribute__((used)) void trellis_enter(fiber *f) {
     f->started = 1;
-    ctrl_fiber_start(f->body, VAL(f));
-    ctrl_stop("a paused block came back twice");
+    trellis_fiber_start(f->body, VAL(f));
+    trellis_stop("a paused block came back twice");
 }
 
 #ifdef OWN_SWITCH
-// lay the new stack out as `ctrl_switch` leaves one, returning to the trampoline
+// lay the new stack out as `trellis_switch` leaves one, returning to the trampoline
 static void prepare(fiber *f) {
     uint64_t *top = (uint64_t *)(f->stack + STACK_SIZE);
     uint64_t *sp = top - 10;
     memset(sp, 0, 10 * sizeof *sp);
     __asm__ volatile("stmxcsr (%0)\n fnstcw 4(%0)" : : "r"(sp) : "memory");
     sp[4] = (uint64_t)(uintptr_t)f;                    // r12
-    sp[7] = (uint64_t)(uintptr_t)ctrl_trampoline;
+    sp[7] = (uint64_t)(uintptr_t)trellis_trampoline;
     f->context_ = sp;
 }
 #else
 static void enter(unsigned high, unsigned low) {
-    ctrl_enter((fiber *)(uintptr_t)(((uint64_t)high << 32) | low));
+    trellis_enter((fiber *)(uintptr_t)(((uint64_t)high << 32) | low));
 }
 
 static void prepare(fiber *f) {
@@ -416,24 +416,24 @@ static void prepare(fiber *f) {
 }
 #endif
 
-value ctrl_fiber_new(void) {
+value trellis_fiber_new(void) {
     fiber *f = allocate(sizeof(fiber), STRING, FIBER_MARK);
     memset(f, 0, sizeof(fiber));
     f->id = ++fiber_count;
     return VAL(f);
 }
 
-value ctrl_fiber_id(value self) { return PTR(fiber, self)->id; }
+value trellis_fiber_id(value self) { return PTR(fiber, self)->id; }
 
 // Takes over the block the fiber is to run.
-value ctrl_fiber_load(value self, value body) {
+value trellis_fiber_load(value self, value body) {
     fiber *f = PTR(fiber, self);
     f->body = body;
     if (spare_stack_count) {
         f->stack = spare_stacks[--spare_stack_count];
     } else {
         f->stack = mmap(NULL, STACK_SIZE, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
-        if (f->stack == MAP_FAILED) ctrl_stop("out of memory for a paused block");
+        if (f->stack == MAP_FAILED) trellis_stop("out of memory for a paused block");
         mprotect(f->stack, 4096, PROT_NONE);
     }
     prepare(f);
@@ -458,7 +458,7 @@ static void go(fiber *f) {
     f->running = 1;
     f->parent = current;
     current = f->leaf;
-    ctrl_switch(&f->back, &f->leaf->context_);
+    trellis_switch(&f->back, &f->leaf->context_);
     current = f->parent;
     f->running = 0;
     if (f->done) free_stack(f);
@@ -466,45 +466,45 @@ static void go(fiber *f) {
 
 // Start the block, or give the pause numbered `suspension` its answer. Gives 1
 // if the block has ended and 0 if it paused.
-value ctrl_fiber_switch(value self, value suspension, value input) {
+value trellis_fiber_switch(value self, value suspension, value input) {
     fiber *f = PTR(fiber, self);
-    if (f->done || f->running || suspension != f->suspensions) ctrl_stop("resume was already called");
+    if (f->done || f->running || suspension != f->suspensions) trellis_stop("resume was already called");
     f->input = input;
     go(f);
     return f->done;
 }
 
-value ctrl_fiber_result(value self) { return PTR(fiber, self)->result; }
-value ctrl_fiber_operation(value self) { return PTR(fiber, self)->operation; }
-value ctrl_fiber_take(value self, value index) { return PTR(fiber, self)->arguments[index]; }
-value ctrl_fiber_suspensions(value self) { return PTR(fiber, self)->suspensions; }
+value trellis_fiber_result(value self) { return PTR(fiber, self)->result; }
+value trellis_fiber_operation(value self) { return PTR(fiber, self)->operation; }
+value trellis_fiber_take(value self, value index) { return PTR(fiber, self)->arguments[index]; }
+value trellis_fiber_suspensions(value self) { return PTR(fiber, self)->suspensions; }
 
-value ctrl_fiber_arg(value index, value argument) {
-    if (index >= MAX_ARGUMENTS) ctrl_stop("too many arguments for a paused operation");
+value trellis_fiber_arg(value index, value argument) {
+    if (index >= MAX_ARGUMENTS) trellis_stop("too many arguments for a paused operation");
     outgoing[index] = argument;
     return 0;
 }
 
 // Pause the block of the fiber `id`, which has the code running now inside it.
-value ctrl_fiber_suspend(value id, value operation) {
+value trellis_fiber_suspend(value id, value operation) {
     fiber *f = current;
     while (f && f->id != id) f = f->parent;
-    if (!f) ctrl_stop("an operation was performed after its try had ended");
+    if (!f) trellis_stop("an operation was performed after its try had ended");
     memcpy(f->arguments, outgoing, sizeof outgoing);
     f->operation = operation;
     f->suspensions++;
     f->waiting = 1;
     f->leaf = current;
-    ctrl_switch(&f->leaf->context_, &f->back);
+    trellis_switch(&f->leaf->context_, &f->back);
     return f->input;
 }
 
-void ctrl_fiber_finish(value self, value result) {
+void trellis_fiber_finish(value self, value result) {
     fiber *f = PTR(fiber, self);
     f->result = result;
     f->done = 1;
     context finished;          // never switched to again
-    ctrl_switch(&finished, &f->back);
+    trellis_switch(&finished, &f->back);
 }
 
 // Nobody can resume the paused code any more: unwind it, releasing what it holds.
@@ -512,35 +512,35 @@ static void abandon(value self) {
     fiber *f = PTR(fiber, self);
     if (f->done) return;
     if (!f->started && f->suspensions == 0 && f->waiting && f->body) {
-        ctrl_drop(f->body);
+        trellis_drop(f->body);
         free_stack(f);
         return;
     }
-    value unwinding = ctrl_unwinding, carried = ctrl_value;
+    value unwinding = trellis_unwinding, carried = trellis_value;
     while (!f->done) {
-        ctrl_unwinding = CANCELLED;
+        trellis_unwinding = CANCELLED;
         f->input = 0;
         go(f);
     }
-    ctrl_unwinding = unwinding;
-    ctrl_value = carried;
+    trellis_unwinding = unwinding;
+    trellis_value = carried;
 }
 
 #else
 
 // WebAssembly has no way to switch stacks from C, so nothing can be paused.
-static value no_pausing(void) { ctrl_stop("pausing is not supported in WebAssembly yet"); }
-value ctrl_fiber_new(void) { return no_pausing(); }
-value ctrl_fiber_id(value f) { return no_pausing(); }
-value ctrl_fiber_load(value f, value body) { return no_pausing(); }
-value ctrl_fiber_switch(value f, value suspension, value input) { return no_pausing(); }
-value ctrl_fiber_result(value f) { return no_pausing(); }
-value ctrl_fiber_operation(value f) { return no_pausing(); }
-value ctrl_fiber_take(value f, value index) { return no_pausing(); }
-value ctrl_fiber_suspensions(value f) { return no_pausing(); }
-value ctrl_fiber_arg(value index, value argument) { return no_pausing(); }
-value ctrl_fiber_suspend(value id, value operation) { return no_pausing(); }
-void ctrl_fiber_finish(value f, value result) { no_pausing(); }
+static value no_pausing(void) { trellis_stop("pausing is not supported in WebAssembly yet"); }
+value trellis_fiber_new(void) { return no_pausing(); }
+value trellis_fiber_id(value f) { return no_pausing(); }
+value trellis_fiber_load(value f, value body) { return no_pausing(); }
+value trellis_fiber_switch(value f, value suspension, value input) { return no_pausing(); }
+value trellis_fiber_result(value f) { return no_pausing(); }
+value trellis_fiber_operation(value f) { return no_pausing(); }
+value trellis_fiber_take(value f, value index) { return no_pausing(); }
+value trellis_fiber_suspensions(value f) { return no_pausing(); }
+value trellis_fiber_arg(value index, value argument) { return no_pausing(); }
+value trellis_fiber_suspend(value id, value operation) { return no_pausing(); }
+void trellis_fiber_finish(value f, value result) { no_pausing(); }
 static void abandon(value f) {}
 
 #endif
@@ -562,19 +562,19 @@ static value new_string(const char *bytes, value length) {
     return VAL(s);
 }
 
-value ctrl_string_length(value s) { return PTR(string, s)->length; }
+value trellis_string_length(value s) { return PTR(string, s)->length; }
 
-value ctrl_string_byte_at(value s, value index) {
-    if (index < 0 || index >= PTR(string, s)->length) ctrl_stop("byte index out of range");
+value trellis_string_byte_at(value s, value index) {
+    if (index < 0 || index >= PTR(string, s)->length) trellis_stop("byte index out of range");
     return (unsigned char)PTR(string, s)->bytes[index];
 }
 
-value ctrl_string_slice(value s, value from, value to) {
-    if (from < 0 || to < from || to > PTR(string, s)->length) ctrl_stop("slice out of range");
+value trellis_string_slice(value s, value from, value to) {
+    if (from < 0 || to < from || to > PTR(string, s)->length) trellis_stop("slice out of range");
     return new_string(PTR(string, s)->bytes + from, to - from);
 }
 
-value ctrl_string_concat(value a, value b) {
+value trellis_string_concat(value a, value b) {
     string *x = PTR(string, a), *y = PTR(string, b);
     string *s = string_of_length(x->length + y->length);
     memcpy(s->bytes, x->bytes, (size_t)x->length);
@@ -585,12 +585,12 @@ value ctrl_string_concat(value a, value b) {
 // `a + b` where the caller hands `a` over. If nothing else holds it and there is
 // room after it, `b` is written there. A string that has to move is given twice
 // the room, so that building one piece by piece does not copy it every time.
-value ctrl_string_append(value a, value b) {
+value trellis_string_append(value a, value b) {
     string *x = PTR(string, a), *y = PTR(string, b);
     value length = x->length + y->length;
     if (COUNT(HEADER(a)) != 1) {
-        value joined = ctrl_string_concat(a, b);
-        ctrl_drop(a);
+        value joined = trellis_string_concat(a, b);
+        trellis_drop(a);
         return joined;
     }
     if (sizeof(string) + (size_t)length + 1 <= (size_t)HEADER(a)->words * 8) {
@@ -599,7 +599,7 @@ value ctrl_string_append(value a, value b) {
         string *roomy = string_of_length(length * 2);
         memcpy(roomy->bytes, x->bytes, (size_t)x->length);
         memcpy(roomy->bytes + x->length, y->bytes, (size_t)y->length);
-        ctrl_drop(a);
+        trellis_drop(a);
         x = roomy;
     }
     x->length = length;
@@ -615,9 +615,9 @@ static int compare_strings(value a, value b) {
     return (x->length > y->length) - (x->length < y->length);
 }
 
-value ctrl_string_equal(value a, value b) { return compare_strings(a, b) == 0; }
+value trellis_string_equal(value a, value b) { return compare_strings(a, b) == 0; }
 
-value ctrl_integer_to_string(value n) {
+value trellis_integer_to_string(value n) {
     char text[32];
     int length = snprintf(text, sizeof text, "%lld", (long long)n);
     return new_string(text, length);
@@ -629,7 +629,7 @@ static double as_double(value bits) {
     return d;
 }
 
-value ctrl_number_literal(value text) {
+value trellis_number_literal(value text) {
     string *s = PTR(string, text);
     double number = strtod(s->bytes, NULL);
     value bits;
@@ -637,7 +637,7 @@ value ctrl_number_literal(value text) {
     return bits;
 }
 
-value ctrl_number_to_string(value bits) {
+value trellis_number_to_string(value bits) {
     double d = as_double(bits);
     char text[64];
     int length;
@@ -653,9 +653,9 @@ value ctrl_number_to_string(value bits) {
     return new_string(text, length);
 }
 
-value ctrl_truncate(value bits) {
+value trellis_truncate(value bits) {
     double d = as_double(bits);
-    if (!(d >= -9223372036854775808.0 && d < 9223372036854775808.0)) ctrl_overflow();
+    if (!(d >= -9223372036854775808.0 && d < 9223372036854775808.0)) trellis_overflow();
     return (value)d;
 }
 
@@ -668,12 +668,12 @@ static value size_of(list *l) { return l ? l->size : 0; }
 static value height_of(list *l) { return l ? l->height : 0; }
 
 static list *keep(list *l) {
-    ctrl_dup(VAL(l));
+    trellis_dup(VAL(l));
     return l;
 }
 
 static value held(value item, int boxed) {
-    if (boxed) ctrl_dup(item);
+    if (boxed) trellis_dup(item);
     return item;
 }
 
@@ -703,7 +703,7 @@ static list *node(list *left, list *right, int boxed) {
 static void open(list *n, list **left, list **right) {
     *left = keep(n->left);
     *right = keep(n->right);
-    ctrl_drop(VAL(n));
+    trellis_drop(VAL(n));
 }
 
 // For two sides whose heights differ by at most two.
@@ -758,8 +758,8 @@ static list *join_lists(list *a, list *b, int boxed) {
         list *n = new_leaf(a->size + b->size, boxed);
         copy_items(n->places, ITEMS(a), a->size, boxed);
         copy_items(n->places + a->size, ITEMS(b), b->size, boxed);
-        ctrl_drop(VAL(a));
-        ctrl_drop(VAL(b));
+        trellis_drop(VAL(a));
+        trellis_drop(VAL(b));
         return n;
     }
     if (a->height > 1 && (a->height > b->height + 1 || b->height == 1)) {
@@ -787,7 +787,7 @@ static list *without_first(list *l, int boxed) {
             rest = new_leaf(l->size - 1, boxed);
             copy_items(rest->places, ITEMS(l) + 1, l->size - 1, boxed);
         }
-        ctrl_drop(VAL(l));
+        trellis_drop(VAL(l));
         return rest;
     }
     list *x, *y;
@@ -800,11 +800,11 @@ static list *without_first(list *l, int boxed) {
 
 static int items_boxed(list *l) { return l ? (int)BOXED(HEADER(VAL(l))) : 0; }
 
-value ctrl_list_length(value l) { return size_of(PTR(list, l)); }
+value trellis_list_length(value l) { return size_of(PTR(list, l)); }
 
 // The items of the leaf that holds position `index`, from there to its end.
 static const value *run_at(list *n, value index, value *count) {
-    if (index < 0 || index >= size_of(n)) ctrl_stop("list index out of range");
+    if (index < 0 || index >= size_of(n)) trellis_stop("list index out of range");
     while (n->height > 1) {
         value before = n->left->size;
         if (index < before) {
@@ -823,20 +823,20 @@ static value borrowed_item(list *n, value index) {
     return *run_at(n, index, &count);
 }
 
-value ctrl_list_get(value l, value index) {
+value trellis_list_get(value l, value index) {
     value item = borrowed_item(PTR(list, l), index);
     return held(item, items_boxed(PTR(list, l)));
 }
 
 // The leaf that holds the item at `index`, which is a list in its own right.
-value ctrl_list_leaf(value l, value index) {
+value trellis_list_leaf(value l, value index) {
     list *n = PTR(list, l);
-    if (index < 0 || index >= size_of(n)) ctrl_stop("list index out of range");
+    if (index < 0 || index >= size_of(n)) trellis_stop("list index out of range");
     while (n->height > 1) {
         if (index < n->left->size) n = n->left;
         else { index -= n->left->size; n = n->right; }
     }
-    ctrl_dup(VAL(n));
+    trellis_dup(VAL(n));
     return VAL(n);
 }
 
@@ -845,7 +845,7 @@ static list *replaced(list *n, value index, value item, int boxed) {
     if (n->height == 1) {
         list *copy = new_leaf(n->size, boxed);
         for (value i = 0; i < n->size; i++) copy->places[i] = i == index ? item : held(ITEMS(n)[i], boxed);
-        ctrl_drop(VAL(n));
+        trellis_drop(VAL(n));
         return copy;
     }
     value before = n->left->size;
@@ -855,12 +855,12 @@ static list *replaced(list *n, value index, value item, int boxed) {
     return node(left, replaced(right, index - before, item, boxed), boxed);
 }
 
-value ctrl_list_update(value l, value index, value item, value boxed) {
-    if (index < 0 || index >= size_of(PTR(list, l))) ctrl_stop("list index out of range");
+value trellis_list_update(value l, value index, value item, value boxed) {
+    if (index < 0 || index >= size_of(PTR(list, l))) trellis_stop("list index out of range");
     return VAL(replaced(keep(PTR(list, l)), index, held(item, (int)boxed), (int)boxed));
 }
 
-value ctrl_list_push(value l, value item, value boxed) {
+value trellis_list_push(value l, value item, value boxed) {
     return VAL(join_lists(keep(PTR(list, l)), single(held(item, (int)boxed), (int)boxed), (int)boxed));
 }
 
@@ -896,7 +896,7 @@ static list *pushed_in_place(list *n, value item, value most, int boxed) {
     return n;
 }
 
-value ctrl_list_push_owned(value l, value item, value boxed) {
+value trellis_list_push_owned(value l, value item, value boxed) {
     value kept = held(item, (int)boxed);
     list *n = PTR(list, l);
     if (n) {
@@ -909,7 +909,7 @@ value ctrl_list_push_owned(value l, value item, value boxed) {
 static list *replaced_owned(list *n, value index, value item, int boxed) {
     if (!alone(n)) return replaced(n, index, item, boxed);
     if (n->height == 1) {
-        if (boxed) ctrl_drop(ITEMS(n)[index]);
+        if (boxed) trellis_drop(ITEMS(n)[index]);
         ITEMS(n)[index] = item;
     } else if (index < n->left->size) {
         n->left = replaced_owned(n->left, index, item, boxed);
@@ -919,8 +919,8 @@ static list *replaced_owned(list *n, value index, value item, int boxed) {
     return n;
 }
 
-value ctrl_list_update_owned(value l, value index, value item, value boxed) {
-    if (index < 0 || index >= size_of(PTR(list, l))) ctrl_stop("list index out of range");
+value trellis_list_update_owned(value l, value index, value item, value boxed) {
+    if (index < 0 || index >= size_of(PTR(list, l))) trellis_stop("list index out of range");
     return VAL(replaced_owned(PTR(list, l), index, held(item, (int)boxed), (int)boxed));
 }
 
@@ -929,10 +929,10 @@ static list *without_first_owned(list *n, int boxed) {
     if (!alone(n)) return without_first(n, boxed);
     if (n->height == 1) {
         if (n->size == 1) {
-            ctrl_drop(VAL(n));
+            trellis_drop(VAL(n));
             return NULL;
         }
-        if (boxed) ctrl_drop(ITEMS(n)[0]);
+        if (boxed) trellis_drop(ITEMS(n)[0]);
         n->start++;
         n->size--;
         return n;
@@ -949,11 +949,11 @@ static list *without_first_owned(list *n, int boxed) {
     return left ? join_lists(left, right, boxed) : right;
 }
 
-value ctrl_list_tail_owned(value l) {
+value trellis_list_tail_owned(value l) {
     return VAL(without_first_owned(PTR(list, l), items_boxed(PTR(list, l))));
 }
 
-value ctrl_list_concat_owned(value a, value b) {
+value trellis_list_concat_owned(value a, value b) {
     int boxed = items_boxed(PTR(list, a ? a : b));
     list *first = PTR(list, a), *second = PTR(list, b);
     // A small leaf added to a leaf that is ours alone leaves one leaf. Only a small
@@ -966,12 +966,12 @@ value ctrl_list_concat_owned(value a, value b) {
     return VAL(join_lists(first, keep(second), boxed));
 }
 
-value ctrl_list_concat(value a, value b) {
+value trellis_list_concat(value a, value b) {
     int boxed = items_boxed(PTR(list, a ? a : b));
     return VAL(join_lists(keep(PTR(list, a)), keep(PTR(list, b)), boxed));
 }
 
-value ctrl_list_tail(value l) {
+value trellis_list_tail(value l) {
     return VAL(without_first(keep(PTR(list, l)), items_boxed(PTR(list, l))));
 }
 
@@ -982,8 +982,8 @@ static int equal(value a, value b, value kind) {
     return a == b;
 }
 
-value ctrl_list_contains(value l, value wanted, value kind) {
-    value length = ctrl_list_length(l), count;
+value trellis_list_contains(value l, value wanted, value kind) {
+    value length = trellis_list_length(l), count;
     for (value at = 0; at < length; at += count) {
         const value *items = run_at(PTR(list, l), at, &count);
         for (value i = 0; i < count; i++)
@@ -992,19 +992,19 @@ value ctrl_list_contains(value l, value wanted, value kind) {
     return 0;
 }
 
-value ctrl_list_sum_integer(value l) {
-    value total = 0, length = ctrl_list_length(l), count;
+value trellis_list_sum_integer(value l) {
+    value total = 0, length = trellis_list_length(l), count;
     for (value at = 0; at < length; at += count) {
         const value *items = run_at(PTR(list, l), at, &count);
         for (value i = 0; i < count; i++)
-            if (__builtin_add_overflow(total, items[i], &total)) ctrl_overflow();
+            if (__builtin_add_overflow(total, items[i], &total)) trellis_overflow();
     }
     return total;
 }
 
-value ctrl_list_sum_number(value l) {
+value trellis_list_sum_number(value l) {
     double total = 0;
-    value length = ctrl_list_length(l), count, bits;
+    value length = trellis_list_length(l), count, bits;
     for (value at = 0; at < length; at += count) {
         const value *items = run_at(PTR(list, l), at, &count);
         for (value i = 0; i < count; i++) total += as_double(items[i]);
@@ -1013,8 +1013,8 @@ value ctrl_list_sum_number(value l) {
     return bits;
 }
 
-value ctrl_string_join(value l, value separator) {
-    value count = ctrl_list_length(l), total = 0;
+value trellis_string_join(value l, value separator) {
+    value count = trellis_list_length(l), total = 0;
     string *between = PTR(string, separator);
     for (value i = 0; i < count; i++)
         total += PTR(string, borrowed_item(PTR(list, l), i))->length + (i ? between->length : 0);
@@ -1038,7 +1038,7 @@ value ctrl_string_join(value l, value separator) {
 static value depth_of(map *m) { return m ? m->height : 0; }
 
 static map *keep_map(map *m) {
-    ctrl_dup(VAL(m));
+    trellis_dup(VAL(m));
     return m;
 }
 
@@ -1057,7 +1057,7 @@ typedef struct { map *left, *right; value key, item; } parts;
 
 static parts split(map *m, int boxed) {
     parts p = {keep_map(m->left), keep_map(m->right), held(m->key, boxed & 1), held(m->item, boxed & 2)};
-    ctrl_drop(VAL(m));
+    trellis_drop(VAL(m));
     return p;
 }
 
@@ -1093,8 +1093,8 @@ static map *inserted(map *m, value key, value item, value kind, int boxed) {
     parts p = split(m, boxed);
     if (side < 0) return rebalance(inserted(p.left, key, item, kind, boxed), p.key, p.item, p.right, boxed);
     if (side > 0) return rebalance(p.left, p.key, p.item, inserted(p.right, key, item, kind, boxed), boxed);
-    if (boxed & 1) ctrl_drop(p.key);
-    if (boxed & 2) ctrl_drop(p.item);
+    if (boxed & 1) trellis_drop(p.key);
+    if (boxed & 2) trellis_drop(p.item);
     return branch(p.left, key, item, p.right, boxed);
 }
 
@@ -1116,8 +1116,8 @@ static map *removed(map *m, value key, value kind, int boxed) {
     parts p = split(m, boxed);
     if (side < 0) return rebalance(removed(p.left, key, kind, boxed), p.key, p.item, p.right, boxed);
     if (side > 0) return rebalance(p.left, p.key, p.item, removed(p.right, key, kind, boxed), boxed);
-    if (boxed & 1) ctrl_drop(p.key);
-    if (boxed & 2) ctrl_drop(p.item);
+    if (boxed & 1) trellis_drop(p.key);
+    if (boxed & 2) trellis_drop(p.item);
     if (!p.left) return p.right;
     if (!p.right) return p.left;
     value next_key, next_item;
@@ -1132,13 +1132,13 @@ static struct { header head; value tag; } none = {{IMMORTAL, 1, 0}, 0};
 #define NONE VAL(&none.tag)
 
 static value some(value item, int boxed) {
-    value *cell = PTR(value, ctrl_object(2 * sizeof(value), boxed ? 2 : 0));
+    value *cell = PTR(value, trellis_object(2 * sizeof(value), boxed ? 2 : 0));
     cell[0] = 1;
     cell[1] = held(item, boxed);
     return VAL(cell);
 }
 
-value ctrl_map_get(value m, value key, value kind) {
+value trellis_map_get(value m, value key, value kind) {
     map *n = PTR(map, m);
     int boxed = (map_boxed(n) & 2) != 0;
     while (n) {
@@ -1149,7 +1149,7 @@ value ctrl_map_get(value m, value key, value kind) {
     return NONE;
 }
 
-value ctrl_map_insert(value m, value key, value item, value kind, value boxed) {
+value trellis_map_insert(value m, value key, value item, value kind, value boxed) {
     value k = held(key, (int)(boxed & 1)), v = held(item, (int)(boxed & 2));
     return VAL(inserted(keep_map(PTR(map, m)), k, v, kind, (int)boxed));
 }
@@ -1159,8 +1159,8 @@ static map *inserted_owned(map *m, value key, value item, value kind, int boxed)
     if (!m || COUNT(HEADER(VAL(m))) != 1) return inserted(m, key, item, kind, boxed);
     int side = order(key, m->key, kind);
     if (!side) {
-        if (boxed & 1) ctrl_drop(m->key);
-        if (boxed & 2) ctrl_drop(m->item);
+        if (boxed & 1) trellis_drop(m->key);
+        if (boxed & 2) trellis_drop(m->item);
         m->key = key;
         m->item = item;
         return m;
@@ -1178,12 +1178,12 @@ static map *inserted_owned(map *m, value key, value item, value kind, int boxed)
     return result;
 }
 
-value ctrl_map_insert_owned(value m, value key, value item, value kind, value boxed) {
+value trellis_map_insert_owned(value m, value key, value item, value kind, value boxed) {
     value k = held(key, (int)(boxed & 1)), v = held(item, (int)(boxed & 2));
     return VAL(inserted_owned(PTR(map, m), k, v, kind, (int)boxed));
 }
 
-value ctrl_map_remove(value m, value key, value kind) {
+value trellis_map_remove(value m, value key, value kind) {
     return VAL(removed(keep_map(PTR(map, m)), key, kind, map_boxed(PTR(map, m))));
 }
 
@@ -1194,7 +1194,7 @@ static list *keys_into(map *m, list *result, int boxed) {
     return keys_into(m->right, result, boxed);
 }
 
-value ctrl_map_keys(value m) {
+value trellis_map_keys(value m) {
     return VAL(keys_into(PTR(map, m), NULL, map_boxed(PTR(map, m)) & 1));
 }
 
@@ -1210,7 +1210,7 @@ typedef struct {
     const char *at, *end, *start;
     char path[256];
     size_t path_length;
-    value problems;     // a ctrl list of strings
+    value problems;     // a Trellis list of strings
 } reader;
 
 static void gap(reader *r) {
@@ -1372,9 +1372,9 @@ static void problem(reader *r, const char *what, const char *detail) {
         : snprintf(message, sizeof message, "%s%s", what, detail);
     if (n >= (int)sizeof message) n = (int)sizeof message - 1;
     value text = new_string(message, n);
-    value longer = ctrl_list_push(r->problems, text, 1);
-    ctrl_drop(r->problems);
-    ctrl_drop(text);
+    value longer = trellis_list_push(r->problems, text, 1);
+    trellis_drop(r->problems);
+    trellis_drop(text);
     r->problems = longer;
 }
 
@@ -1457,7 +1457,7 @@ static int decode_value(reader *r, const value *shape, value *out) {
         value (*check)(value) = (value (*)(value))(uintptr_t)shape[1];
         if (!check(found)) {
             problem(r, "does not pass ", PTR(string, shape[2])->bytes);
-            if (holds_object(base)) ctrl_drop(found);
+            if (holds_object(base)) trellis_drop(found);
             return 0;
         }
         *out = found;
@@ -1476,16 +1476,16 @@ static int decode_value(reader *r, const value *shape, value *out) {
                 size_t before = path_add(r, "[%lld]", NULL, index++);
                 if (!decode_value(r, item, &found)) ok = 0;
                 else {
-                    value longer = ctrl_list_push(items, found, boxed);
-                    ctrl_drop(items);
-                    if (boxed) ctrl_drop(found);
+                    value longer = trellis_list_push(items, found, boxed);
+                    trellis_drop(items);
+                    if (boxed) trellis_drop(found);
                     items = longer;
                 }
                 path_back(r, before);
             } while (eat(r, ','));
             eat(r, ']');
         }
-        if (!ok) { ctrl_drop(items); return 0; }
+        if (!ok) { trellis_drop(items); return 0; }
         *out = items;
         return 1;
     }
@@ -1494,10 +1494,10 @@ static int decode_value(reader *r, const value *shape, value *out) {
         value count = shape[1], mask = 0;
         for (value i = 0; i < count; i++)
             if (holds_object(PTR(value, shape[3 + 2 * i]))) mask |= (value)1 << i;
-        value record = ctrl_object(8 * count, mask);
+        value record = trellis_object(8 * count, mask);
         value *fields = PTR(value, record);
         char *seen = calloc((size_t)count + 1, 1);
-        if (!seen) ctrl_stop("out of memory");
+        if (!seen) trellis_stop("out of memory");
         for (value i = 0; i < count; i++) fields[i] = 0;
         int ok = 1;
         r->at++;
@@ -1507,7 +1507,7 @@ static int decode_value(reader *r, const value *shape, value *out) {
                 size_t n = 0;
                 json_string(&measure, NULL, &n);
                 char *key = malloc((size_t)(measure.at - r->at) + 1);
-                if (!key) ctrl_stop("out of memory");
+                if (!key) trellis_stop("out of memory");
                 json_string(r, key, &n);
                 eat(r, ':');
                 value i = 0;
@@ -1522,7 +1522,7 @@ static int decode_value(reader *r, const value *shape, value *out) {
                 value found;
                 if (!decode_value(r, wanted, &found)) ok = 0;
                 else {
-                    if (holds_object(wanted)) ctrl_drop(fields[i]);   // written twice
+                    if (holds_object(wanted)) trellis_drop(fields[i]);   // written twice
                     fields[i] = found;
                 }
                 seen[i] = 1;
@@ -1538,16 +1538,16 @@ static int decode_value(reader *r, const value *shape, value *out) {
             ok = 0;
         }
         free(seen);
-        if (!ok) { ctrl_drop(record); return 0; }
+        if (!ok) { trellis_drop(record); return 0; }
         *out = record;
         return 1;
     }
     }
-    ctrl_stop("unknown shape");
+    trellis_stop("unknown shape");
 }
 
 // `Valid(value)` or `Invalid(problems)`. The text is only borrowed.
-value ctrl_decode(value text, value shape) {
+value trellis_decode(value text, value shape) {
     string *s = PTR(string, text);
     reader r = {0};
     r.start = r.at = s->bytes;
@@ -1566,7 +1566,7 @@ value ctrl_decode(value text, value shape) {
         boxed = holds_object(PTR(value, shape));
         // a record can fail only as a whole, so a value means no problems
     }
-    value result = ctrl_object(16, ok ? (boxed ? 2 : 0) : 2);
+    value result = trellis_object(16, ok ? (boxed ? 2 : 0) : 2);
     value *words = PTR(value, result);
     words[0] = ok ? 0 : 1;
     words[1] = ok ? found : r.problems;
@@ -1583,7 +1583,7 @@ static void put(writer *w, const char *bytes, size_t n) {
     if (w->length + n > w->room) {
         while (w->length + n > w->room) w->room = w->room ? 2 * w->room : 64;
         w->bytes = realloc(w->bytes, w->room);
-        if (!w->bytes) ctrl_stop("out of memory");
+        if (!w->bytes) trellis_stop("out of memory");
     }
     memcpy(w->bytes + w->length, bytes, n);
     w->length += n;
@@ -1613,9 +1613,9 @@ static void encode_value(writer *w, value found, const value *shape) {
     case S_NUMBER: {
         // JSON has no infinity and nothing for "not a number"
         if (shape[0] == S_NUMBER && !isfinite(as_double(found))) { put(w, "null", 4); return; }
-        value text = shape[0] == S_NUMBER ? ctrl_number_to_string(found) : ctrl_integer_to_string(found);
+        value text = shape[0] == S_NUMBER ? trellis_number_to_string(found) : trellis_integer_to_string(found);
         put(w, PTR(string, text)->bytes, (size_t)PTR(string, text)->length);
-        ctrl_drop(text);
+        trellis_drop(text);
         return;
     }
     case S_BOOLEAN:
@@ -1629,7 +1629,7 @@ static void encode_value(writer *w, value found, const value *shape) {
         encode_value(w, found, PTR(value, shape[3]));
         return;
     case S_LIST: {
-        value count = ctrl_list_length(found);
+        value count = trellis_list_length(found);
         put(w, "[", 1);
         for (value i = 0; i < count; i++) {
             if (i) put(w, ",", 1);
@@ -1651,11 +1651,11 @@ static void encode_value(writer *w, value found, const value *shape) {
         return;
     }
     }
-    ctrl_stop("unknown shape");
+    trellis_stop("unknown shape");
 }
 
 // `encode(value)`, the value as JSON. The value is only borrowed.
-value ctrl_encode(value found, value shape) {
+value trellis_encode(value found, value shape) {
     writer w = {0};
     encode_value(&w, found, PTR(value, shape));
     value text = new_string(w.bytes, (value)w.length);
@@ -1670,11 +1670,11 @@ static char **argument_values;
 
 static value some_owned(value item) {
     value result = some(item, 1);
-    ctrl_drop(item);
+    trellis_drop(item);
     return result;
 }
 
-value ctrl_files_read(value path) {
+value trellis_files_read(value path) {
     FILE *file = fopen(PTR(string, path)->bytes, "rb");
     if (!file) return NONE;
     size_t length = 0, capacity = 4096, got;
@@ -1683,7 +1683,7 @@ value ctrl_files_read(value path) {
         length += got;
         if (length == capacity) bytes = realloc(bytes, capacity *= 2);
     }
-    if (!bytes) ctrl_stop("out of memory");
+    if (!bytes) trellis_stop("out of memory");
     int failed = ferror(file);
     fclose(file);
     value result = failed ? NONE : some_owned(new_string(bytes, (value)length));
@@ -1691,7 +1691,7 @@ value ctrl_files_read(value path) {
     return result;
 }
 
-value ctrl_files_write(value path, value contents) {
+value trellis_files_write(value path, value contents) {
     FILE *file = fopen(PTR(string, path)->bytes, "wb");
     if (!file) return 0;
     string *s = PTR(string, contents);
@@ -1699,7 +1699,7 @@ value ctrl_files_write(value path, value contents) {
     return (fclose(file) == 0) && ok;
 }
 
-value ctrl_process_arguments(void) {
+value trellis_process_arguments(void) {
     list *result = NULL;
     for (int i = 1; i < argument_count; i++) {
         value one = new_string(argument_values[i], (value)strlen(argument_values[i]));
@@ -1708,12 +1708,12 @@ value ctrl_process_arguments(void) {
     return VAL(result);
 }
 
-value ctrl_process_print(value s) {
+value trellis_process_print(value s) {
     fwrite(PTR(string, s)->bytes, 1, (size_t)PTR(string, s)->length, stdout);
     return 0;
 }
 
-value ctrl_process_exit(value status) {
+value trellis_process_exit(value status) {
     fflush(stdout);
     exit((int)status);
 }
@@ -1723,7 +1723,7 @@ value ctrl_process_exit(value status) {
 static void random_bytes(unsigned char *out, size_t count) {
     while (count) {
         size_t some = count > 256 ? 256 : count;   // the most one call gives
-        if (getentropy(out, some)) ctrl_stop("the system gave no random bytes");
+        if (getentropy(out, some)) trellis_stop("the system gave no random bytes");
         out += some;
         count -= some;
     }
@@ -1738,8 +1738,8 @@ static value hex_of(const unsigned char *bytes, size_t count) {
     return VAL(s);
 }
 
-value ctrl_random_between(value low, value high) {
-    if (high <= low) ctrl_stop("there is no number between those");
+value trellis_random_between(value low, value high) {
+    if (high <= low) trellis_stop("there is no number between those");
     uint64_t span = (uint64_t)high - (uint64_t)low, drawn;
     // draws below this would make the low numbers more likely than the rest
     uint64_t skip = (0 - span) % span;
@@ -1747,10 +1747,10 @@ value ctrl_random_between(value low, value high) {
     return (value)((uint64_t)low + drawn % span);
 }
 
-value ctrl_random_hex(value count) {
-    if (count < 0 || count > 1 << 20) ctrl_stop("random bytes are asked for up to 1048576 at a time");
+value trellis_random_hex(value count) {
+    if (count < 0 || count > 1 << 20) trellis_stop("random bytes are asked for up to 1048576 at a time");
     unsigned char *bytes = malloc((size_t)count + 1);
-    if (!bytes) ctrl_stop("out of memory");
+    if (!bytes) trellis_stop("out of memory");
     random_bytes(bytes, (size_t)count);
     value result = hex_of(bytes, (size_t)count);
     free(bytes);
@@ -1759,17 +1759,17 @@ value ctrl_random_hex(value count) {
 
 static value clock_reading(clockid_t which, int64_t per_second) {
     struct timespec now;
-    if (clock_gettime(which, &now)) ctrl_stop("the clock cannot be read");
+    if (clock_gettime(which, &now)) trellis_stop("the clock cannot be read");
     return (value)now.tv_sec * per_second + now.tv_nsec / (1000000000 / per_second);
 }
 
-value ctrl_clock_now(void) { return clock_reading(CLOCK_REALTIME, 1000); }
-value ctrl_clock_ticks(void) { return clock_reading(CLOCK_MONOTONIC, 1000000); }
+value trellis_clock_now(void) { return clock_reading(CLOCK_REALTIME, 1000); }
+value trellis_clock_ticks(void) { return clock_reading(CLOCK_MONOTONIC, 1000000); }
 
-value ctrl_clock_sleep(value milliseconds) {
+value trellis_clock_sleep(value milliseconds) {
 #ifdef __wasm__
     (void)milliseconds;
-    ctrl_stop("sleep is not supported in WebAssembly yet");
+    trellis_stop("sleep is not supported in WebAssembly yet");
 #else
     if (milliseconds <= 0) return 0;
     fflush(stdout);
@@ -1882,7 +1882,7 @@ static void hmac_of(const hmac *h, const void *data, size_t count, const void *m
     sha256_end(&outer, out);
 }
 
-value ctrl_crypto_digest(value text) {
+value trellis_crypto_digest(value text) {
     string *s = PTR(string, text);
     sha256 h;
     unsigned char out[32];
@@ -1892,7 +1892,7 @@ value ctrl_crypto_digest(value text) {
     return hex_of(out, 32);
 }
 
-value ctrl_crypto_mac(value key, value message) {
+value trellis_crypto_mac(value key, value message) {
     hmac h;
     unsigned char out[32];
     hmac_start(&h, key);
@@ -1901,8 +1901,8 @@ value ctrl_crypto_mac(value key, value message) {
 }
 
 // the first block of PBKDF2, which is all that 32 bytes need
-value ctrl_crypto_derive(value password, value salt, value rounds) {
-    if (rounds < 1) ctrl_stop("pbkdf2Sha256 needs at least one round");
+value trellis_crypto_derive(value password, value salt, value rounds) {
+    if (rounds < 1) trellis_stop("pbkdf2Sha256 needs at least one round");
     hmac h;
     unsigned char next[32], out[32];
     static const unsigned char one[4] = { 0, 0, 0, 1 };
@@ -1916,7 +1916,7 @@ value ctrl_crypto_derive(value password, value salt, value rounds) {
     return hex_of(out, 32);
 }
 
-value ctrl_crypto_equals(value left, value right) {
+value trellis_crypto_equals(value left, value right) {
     string *a = PTR(string, left), *b = PTR(string, right);
     if (a->length != b->length) return 0;
     volatile unsigned char differ = 0;
@@ -1926,34 +1926,34 @@ value ctrl_crypto_equals(value left, value right) {
 
 // ---- native code
 //
-// What a C function gave, made into a ctrl value. A string is copied, and what
+// What a C function gave, made into a Trellis value. A string is copied, and what
 // C returned stays C's own.
 
-value ctrl_native_string(const char *bytes) {
-    if (!bytes) ctrl_stop("a C function returned NULL for a string");
+value trellis_native_string(const char *bytes) {
+    if (!bytes) trellis_stop("a C function returned NULL for a string");
     return new_string(bytes, (value)strlen(bytes));
 }
 
-value ctrl_native_pointer(void *found) {
-    if (!found) ctrl_stop("a C function returned NULL for a Pointer");
+value trellis_native_pointer(void *found) {
+    if (!found) trellis_stop("a C function returned NULL for a Pointer");
     return VAL(found);
 }
 
-value ctrl_native_option_string(const char *bytes) {
+value trellis_native_option_string(const char *bytes) {
     return bytes ? some_owned(new_string(bytes, (value)strlen(bytes))) : NONE;
 }
 
-value ctrl_native_option_pointer(void *found) { return found ? some(VAL(found), 0) : NONE; }
+value trellis_native_option_pointer(void *found) { return found ? some(VAL(found), 0) : NONE; }
 
-void ctrl_native_returned(void) { ctrl_stop("a C function for a final operation returned"); }
+void trellis_native_returned(void) { trellis_stop("a C function for a final operation returned"); }
 
 // ---- the web page
 //
-// The `Page` operations, for a program built with -DCTRL_PAGE and run by
+// The `Page` operations, for a program built with -DTRELLIS_PAGE and run by
 // web/loader.js. Strings cross as an address and a length. `wait` pauses the
 // whole program until something happens.
 
-#ifdef CTRL_PAGE
+#ifdef TRELLIS_PAGE
 #define FROM_PAGE(name) __attribute__((import_module("page"), import_name(name)))
 FROM_PAGE("put") void page_put(const char *, int);
 FROM_PAGE("wait") int page_wait(void);
@@ -1971,35 +1971,35 @@ static value page_part(int at) {
     return VAL(s);
 }
 
-value ctrl_page_put(value html) { page_put(GIVEN(html)); return 0; }
+value trellis_page_put(value html) { page_put(GIVEN(html)); return 0; }
 
-value ctrl_page_wait(void) {
+value trellis_page_wait(void) {
     int count = page_wait();
     value parts = 0;
     for (int i = 0; i < count; i++) {
         value part = page_part(i);
-        value longer = ctrl_list_push(parts, part, 1);
-        ctrl_drop(parts);
-        ctrl_drop(part);
+        value longer = trellis_list_push(parts, part, 1);
+        trellis_drop(parts);
+        trellis_drop(part);
         parts = longer;
     }
     return parts;
 }
 
-value ctrl_page_fetch(value tag, value url) { page_fetch(GIVEN(tag), GIVEN(url)); return 0; }
-value ctrl_page_keep(value name, value text) { page_keep(GIVEN(name), GIVEN(text)); return 0; }
+value trellis_page_fetch(value tag, value url) { page_fetch(GIVEN(tag), GIVEN(url)); return 0; }
+value trellis_page_keep(value name, value text) { page_keep(GIVEN(name), GIVEN(text)); return 0; }
 
-value ctrl_page_kept(value name) {
+value trellis_page_kept(value name) {
     if (!page_kept(GIVEN(name))) return NONE;
     return some_owned(page_part(0));
 }
 #else
-static _Noreturn void no_page(void) { ctrl_stop("Page works only in a program built with --web"); }
-value ctrl_page_put(value html) { (void)html; no_page(); }
-value ctrl_page_wait(void) { no_page(); }
-value ctrl_page_fetch(value tag, value url) { (void)tag; (void)url; no_page(); }
-value ctrl_page_keep(value name, value text) { (void)name; (void)text; no_page(); }
-value ctrl_page_kept(value name) { (void)name; no_page(); }
+static _Noreturn void no_page(void) { trellis_stop("Page works only in a program built with --web"); }
+value trellis_page_put(value html) { (void)html; no_page(); }
+value trellis_page_wait(void) { no_page(); }
+value trellis_page_fetch(value tag, value url) { (void)tag; (void)url; no_page(); }
+value trellis_page_keep(value name, value text) { (void)name; (void)text; no_page(); }
+value trellis_page_kept(value name) { (void)name; no_page(); }
 #endif
 
 // ---- tasks
@@ -2031,8 +2031,8 @@ typedef struct task {
 typedef struct { task *held; } handle;
 #define TASK_OF(v) (PTR(handle, v)->held)
 
-// Generated by the compiler: calls a ctrl function of no arguments.
-__attribute__((weak)) value ctrl_task_call(value body) { return body; }
+// Generated by the compiler: calls a Trellis function of no arguments.
+__attribute__((weak)) value trellis_task_call(value body) { return body; }
 
 // An object reachable from a value about to cross to another thread is marked.
 // Everything reachable from a marked object is marked already.
@@ -2046,7 +2046,7 @@ static void share(value v) {
         if (length == capacity) { \
             capacity = capacity ? capacity * 2 : 256; \
             found = realloc(found, capacity * sizeof(value)); \
-            if (!found) ctrl_stop("out of memory"); \
+            if (!found) trellis_stop("out of memory"); \
         } \
         found[length++] = child; \
     } while (0)
@@ -2073,7 +2073,7 @@ static void share(value v) {
             if (BOXED(h) & 1) VISIT(m->key);
             if (BOXED(h) & 2) VISIT(m->item);
         } else if (BOXED(h) == FIBER_MARK) {
-            ctrl_stop("a paused block cannot pass between tasks");
+            trellis_stop("a paused block cannot pass between tasks");
         }
     }
 #undef VISIT
@@ -2108,8 +2108,8 @@ static void unqueue(task *t) {
 }
 
 static void discard(task *t) {
-    if (t->boxed) ctrl_drop(t->result);
-    ctrl_drop(t->thunk);
+    if (t->boxed) trellis_drop(t->result);
+    trellis_drop(t->thunk);
     free(t);
 }
 
@@ -2127,15 +2127,15 @@ static void *work(void *unused) {
 
         own_task = t;
         this_task = t->id;
-        ctrl_dup(t->thunk);
-        value result = ctrl_task_call(t->thunk);
-        if (ctrl_unwinding) {
-            ctrl_unwinding = 0;           // it was cancelled, and has no result
+        trellis_dup(t->thunk);
+        value result = trellis_task_call(t->thunk);
+        if (trellis_unwinding) {
+            trellis_unwinding = 0;           // it was cancelled, and has no result
             result = 0;
         } else if (t->boxed) {
             share(result);
         }
-        ctrl_drop(t->thunk);
+        trellis_drop(t->thunk);
         t->thunk = 0;
         this_task = 0;
         own_task = NULL;
@@ -2166,10 +2166,10 @@ static int add_thread(void) {
     return !failed;
 }
 
-// CTRL_THREADS sets how many threads take tasks; by default one for each core
+// TRELLIS_THREADS sets how many threads take tasks; by default one for each core
 // beside the program's own.
 static void start_threads(void) {
-    const char *wanted = getenv("CTRL_THREADS");
+    const char *wanted = getenv("TRELLIS_THREADS");
     long count = wanted ? atol(wanted) : sysconf(_SC_NPROCESSORS_ONLN) - 1;
     if (count > MAX_THREADS) count = MAX_THREADS;
     threads = 0;
@@ -2216,13 +2216,13 @@ static void settle(void) {
 
 // Wait for the next thing the task asks for. Empty when it has ended, or has
 // not started.
-value ctrl_task_next(value of) {
+value trellis_task_next(value of) {
     task *t = TASK_OF(of);
     pthread_mutex_lock(&lock);
     while (t->state == RUNNING || t->state == SERVING) pthread_cond_wait(&changed, &lock);
     if (t->state == STOPPED) {
         pthread_mutex_unlock(&lock);
-        ctrl_stop(t->stopped);
+        trellis_stop(t->stopped);
     }
     value request = 0;
     if (t->state == ASKING) {
@@ -2232,17 +2232,17 @@ value ctrl_task_next(value of) {
     }
     pthread_mutex_unlock(&lock);
     if (!request) return 0;
-    value requests = ctrl_list_push(0, request, 1);
-    ctrl_drop(request);
+    value requests = trellis_list_push(0, request, 1);
+    trellis_drop(request);
     return requests;
 }
 
 // The first task in the list that has something to say: it has ended, or else
 // it asks for something. With no thread for any of them, the first one, which
 // then runs where it is awaited.
-value ctrl_task_first(value tasks) {
-    value count = ctrl_list_length(tasks);
-    if (!count) ctrl_stop("race of no tasks");
+value trellis_task_first(value tasks) {
+    value count = trellis_list_length(tasks);
+    if (!count) trellis_stop("race of no tasks");
     pthread_mutex_lock(&lock);
     for (;;) {
         value ended = -1, asking = -1, waiting = -1;
@@ -2257,7 +2257,7 @@ value ctrl_task_first(value tasks) {
         value found = ended >= 0 ? ended : asking;
         if (found < 0 && waiting >= 0) {
             // they should all run at once, so take on more threads if need be
-            if (threads > 0 || (threads == 0 && !getenv("CTRL_THREADS"))) {
+            if (threads > 0 || (threads == 0 && !getenv("TRELLIS_THREADS"))) {
                 while (threads - busy < queued_count && threads < MAX_THREADS && add_thread()) {
                     pthread_cond_signal(&queued);
                 }
@@ -2272,7 +2272,7 @@ value ctrl_task_first(value tasks) {
     }
 }
 
-value ctrl_task_answer(value raw, value answer, value boxed) {
+value trellis_task_answer(value raw, value answer, value boxed) {
     task *t = PTR(task, raw);
     if (boxed) share(answer);
     pthread_mutex_lock(&lock);
@@ -2285,7 +2285,7 @@ value ctrl_task_answer(value raw, value answer, value boxed) {
 }
 
 // From a task's own thread: have whoever awaits it call `request`.
-value ctrl_task_ask(value request) {
+value trellis_task_ask(value request) {
     task *t = own_task;
     share(request);
     pthread_mutex_lock(&lock);
@@ -2307,10 +2307,10 @@ value ctrl_task_ask(value request) {
     t->answer_boxed = 0;
     pthread_mutex_unlock(&lock);
     if (cancelled) {
-        ctrl_drop(unsent);
-        ctrl_drop(unserved);
-        if (boxed) ctrl_drop(answer);
-        ctrl_unwinding = CANCELLED;
+        trellis_drop(unsent);
+        trellis_drop(unserved);
+        if (boxed) trellis_drop(answer);
+        trellis_unwinding = CANCELLED;
         return 0;
     }
     return answer;
@@ -2345,17 +2345,17 @@ static void park(const char *message) { (void)message; }
 static void cancel(task *t) { t->cancelled = 1; }
 static void release_task(value v) {
     task *t = TASK_OF(v);
-    if (t->boxed) ctrl_drop(t->result);
-    ctrl_drop(t->thunk);
+    if (t->boxed) trellis_drop(t->result);
+    trellis_drop(t->thunk);
     free(t);
 }
-value ctrl_task_next(value of) { (void)of; return 0; }
-value ctrl_task_first(value tasks) {
-    if (!ctrl_list_length(tasks)) ctrl_stop("race of no tasks");
+value trellis_task_next(value of) { (void)of; return 0; }
+value trellis_task_first(value tasks) {
+    if (!trellis_list_length(tasks)) trellis_stop("race of no tasks");
     return 0;
 }
-value ctrl_task_answer(value raw, value answer, value boxed) { (void)raw; (void)answer; (void)boxed; return 0; }
-value ctrl_task_ask(value request) { return request; }
+value trellis_task_answer(value raw, value answer, value boxed) { (void)raw; (void)answer; (void)boxed; return 0; }
+value trellis_task_ask(value request) { return request; }
 static int claim(task *t) {
     int mine = t->state == QUEUED;
     if (mine) t->state = INLINE;
@@ -2365,38 +2365,38 @@ static void enqueue(task *t) { (void)t; }
 #endif
 
 // Takes its own reference to the thunk. `boxed` says whether the result is an object.
-value ctrl_task_spawn(value thunk, value boxed) {
+value trellis_task_spawn(value thunk, value boxed) {
     task *t = calloc(1, sizeof(task));
-    if (!t) ctrl_stop("out of memory");
+    if (!t) trellis_stop("out of memory");
     handle *h = allocate(sizeof(handle), STRING, TASK_MARK);
     h->held = t;
-    ctrl_dup(thunk);
+    trellis_dup(thunk);
     t->thunk = thunk;
     t->boxed = (int)boxed;
     enqueue(t);
     return VAL(h);
 }
 
-value ctrl_task_claim(value of) {
+value trellis_task_claim(value of) {
     task *t = TASK_OF(of);
-    return claim(t) ? ctrl_list_push(0, t->thunk, 1) : 0;
+    return claim(t) ? trellis_list_push(0, t->thunk, 1) : 0;
 }
 
-value ctrl_task_result(value of) {
+value trellis_task_result(value of) {
     task *t = TASK_OF(of);
-    if (t->boxed) ctrl_dup(t->result);
+    if (t->boxed) trellis_dup(t->result);
     return t->result;
 }
 
-value ctrl_task_cancel(value raw) {
+value trellis_task_cancel(value raw) {
     cancel(PTR(task, raw));
     return 0;
 }
 
-value ctrl_task_none(void) { ctrl_stop("race of no tasks"); }
+value trellis_task_none(void) { trellis_stop("race of no tasks"); }
 
 // what `Concurrent.winner` gives when the program has no handler of its own
-value ctrl_concurrent_winner(value count) { (void)count; return -1; }
+value trellis_concurrent_winner(value count) { (void)count; return -1; }
 
 // ---- tasks and handlers
 //
@@ -2404,14 +2404,14 @@ value ctrl_concurrent_winner(value count) { (void)count; return -1; }
 // is sent back to that one. External handlers have no note: they are the
 // program's own.
 
-value ctrl_task_own(value token) {
+value trellis_task_own(value token) {
     *PTR(value, token) = this_task;
     return 0;
 }
 
-value ctrl_task_owns(value token) { return (token ? *PTR(value, token) : 0) == this_task; }
+value trellis_task_owns(value token) { return (token ? *PTR(value, token) : 0) == this_task; }
 
-value ctrl_task_current(void) {
+value trellis_task_current(void) {
 #ifndef __wasm__
     return VAL(own_task);
 #else
@@ -2419,15 +2419,15 @@ value ctrl_task_current(void) {
 #endif
 }
 
-// Generated by the compiler: calls ctrl's main.
-void ctrl_entry(void);
+// Generated by the compiler: calls Trellis's main.
+void trellis_entry(void);
 
 static int64_t left;   // the objects the program's thread had not released
 
 static void *run(void *unused) {
     (void)unused;
-    ctrl_entry();
-    if (ctrl_unwinding) ctrl_stop("a final operation had no handler left");
+    trellis_entry();
+    if (trellis_unwinding) trellis_stop("a final operation had no handler left");
     left = live;
     return NULL;
 }
@@ -2443,17 +2443,17 @@ int main(int argc, char **argv) {
     pthread_t thread;
     pthread_attr_init(&attributes);
     pthread_attr_setstacksize(&attributes, (size_t)1 << 29);
-    if (pthread_create(&thread, &attributes, run, NULL)) ctrl_stop("cannot start the program");
+    if (pthread_create(&thread, &attributes, run, NULL)) trellis_stop("cannot start the program");
     pthread_join(thread, NULL);
 #endif
     // For testing: has everything the program made been released?
 #ifndef __wasm__
-    if (getenv("CTRL_CHECK_MEMORY")) {
+    if (getenv("TRELLIS_CHECK_MEMORY")) {
         settle();
         for (int i = 0; i < lives_count; i++) left += *lives[i];
     }
 #endif
-    if (left && getenv("CTRL_CHECK_MEMORY")) {
+    if (left && getenv("TRELLIS_CHECK_MEMORY")) {
         fflush(stdout);
         fprintf(stderr, "leaked %lld objects\n", (long long)left);
     }

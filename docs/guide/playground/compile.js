@@ -1,4 +1,4 @@
-// Compile and run ctrl, in a browser or in Node. `tools` holds the compiler
+// Compile and run Trellis, in a browser or in Node. `tools` holds the compiler
 // (a WebAssembly module), the runtime object, the library sources, `runClang`
 // and the WASI shim.
 
@@ -38,7 +38,7 @@ export async function compile(tools, files) {
   const out = new wasi.PreopenDirectory('/out', new Map());
   let said = '';
   const status = await start(wasi, tools.compiler,
-    ['ctrlc', 'build', '/library', '/source', '/out/program.ll'],
+    ['trellisc', 'build', '/library', '/source', '/out/program.ll'],
     [new wasi.PreopenDirectory('/library', folder(wasi, tools.library)),
      new wasi.PreopenDirectory('/source', folder(wasi, files)), out],
     text => { said += text; });

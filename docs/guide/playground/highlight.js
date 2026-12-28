@@ -1,4 +1,4 @@
-// Colour ctrl source, for the examples and the editors alike. The words are
+// Colour Trellis source, for the examples and the editors alike. The words are
 // those of docs/grammar.md.
 
 const keywords = new Set(('module exports import from type external effect query mutation pause once where is ' +

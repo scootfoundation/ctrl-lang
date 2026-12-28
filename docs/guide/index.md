@@ -1,12 +1,12 @@
-# ctrl
+# Trellis
 
-ctrl is a small, strict, immutable functional language where control flow is programmed with effect handlers. Its compiler is written in ctrl.
+Trellis is a small, strict, immutable functional language where control flow is programmed with effect handlers. Its compiler is written in Trellis.
 
 <p class="actions"><a class="primary" href="playground.html">Open the playground</a> <a href="basics.html">Read the docs</a></p>
 
 ## Play it
 
-This game is written in ctrl and compiled to WebAssembly. Use the buttons, or click the game and use the arrow keys. The code beside it is all of it: walking into a wall performs `Wall.bump`, and the handler leaves you where you were.
+This game is written in Trellis and compiled to WebAssembly. Use the buttons, or click the game and use the arrow keys. The code beside it is all of it: walking into a wall performs `Wall.bump`, and the handler leaves you where you were.
 
 <div class="demo" data-app="maze"></div>
 
@@ -20,7 +20,7 @@ This game is written in ctrl and compiled to WebAssembly. Use the buttons, or cl
 - [Native code](native.html): calling C
 - [Standard modules](library.html)
 - [What is missing](limits.html)
-- [Book search](books/): a small web app written in ctrl
+- [Book search](books/): a small web app written in Trellis
 
 These pages describe **what works today**. Every example on them is compiled and run as a test. Press **Run** under an example to try it in your browser, or **Edit** to change it first. The first run downloads the compiler, about 25 MB. The [language reference](https://github.com/scootfoundation/ctrl-lang/blob/main/docs/reference.md) is the design for the whole language, and [much of it is not built yet](limits.html).
 
@@ -34,7 +34,7 @@ cd ctrl-lang
 mkdir hello
 ```
 
-Save this as `hello/main.ctrl`:
+Save this as `hello/main.trl`:
 
 ```typescript
 shell module main exports { main };
@@ -54,6 +54,6 @@ hello
 Then build and run it. The first build also builds the compiler.
 
 ```
-./ctrl hello hello-program
+./trellis hello hello-program
 ./hello-program
 ```

@@ -1,4 +1,4 @@
-// The second half of `./ctrl --web <source folder> <out folder>`: turn the IR
+// The second half of `./trellis --web <source folder> <out folder>`: turn the IR
 // the compiler wrote to <out>/app.ll into a folder a web server can serve.
 // What the source folder keeps in `static/` is copied there too.
 
@@ -15,9 +15,9 @@ const read = file => fs.readFileSync(file, 'utf8');
 
 const files = {
   'app.ll': wasmify(read(path.join(out, 'app.ll'))),
-  'runtime.c': read(path.join(root, 'runtime/ctrl_runtime.c')),
+  'runtime.c': read(path.join(root, 'runtime/trellis_runtime.c')),
 };
-const runtime = await runClang(['clang', ...clangFlags, '-DCTRL_PAGE', '-c', 'runtime.c', '-o', 'runtime.o'], files);
+const runtime = await runClang(['clang', ...clangFlags, '-DTRELLIS_PAGE', '-c', 'runtime.c', '-o', 'runtime.o'], files);
 const built = await runClang(['clang', ...clangFlags, ...irFlags, ...linkFlags, 'app.ll', 'runtime.o', '-o', 'app.wasm'],
   { ...files, 'runtime.o': runtime['runtime.o'] });
 fs.writeFileSync(path.join(out, 'app.wasm'), built['app.wasm']);

@@ -61,7 +61,7 @@ Hello Ada, you have 2 new messages.
 
 ## Functions
 
-Every top-level function has a type line followed by its definition. A body is one expression or a block. A block gives its value with `return`. Calls in tail position do not grow the stack, which is how ctrl repeats: there are no loop statements.
+Every top-level function has a type line followed by its definition. A body is one expression or a block. A block gives its value with `return`. Calls in tail position do not grow the stack, which is how Trellis repeats: there are no loop statements.
 
 ```typescript
 shell module main exports { main };

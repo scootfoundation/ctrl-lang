@@ -1,9 +1,9 @@
 # The compiler
 
-A compiler from the [subset](grammar.md) to LLVM IR, written in ctrl.
+A compiler from the [subset](grammar.md) to LLVM IR, written in Trellis.
 
 ```
-./ctrl <folder holding main.ctrl> <program>     # needs only clang
+./trellis <folder holding main.trl> <program>     # needs only clang
 python3 tools/run_tests.py                      # every program under tests/features/
 ```
 
@@ -18,17 +18,17 @@ python3 tools/run_tests.py                      # every program under tests/feat
 | `linear` | That a `once` value is used at most once, on the typed tree. A generic function is walked again for type parameters filled with `once` values. |
 | `lower` | The typed tree to LLVM IR |
 
-`runtime/ctrl_runtime.c` has strings, lists, maps, files and stopping. `library/standard/` has the modules programs import as `standard/…`: the list and text functions written in ctrl, the external effects, and the names of the functions the compiler supplies (`intrinsicsOf` in `world.ctrl`).
+`runtime/trellis_runtime.c` has strings, lists, maps, files and stopping. `library/standard/` has the modules programs import as `standard/…`: the list and text functions written in Trellis, the external effects, and the names of the functions the compiler supplies (`intrinsicsOf` in `world.trl`).
 
-The type variables are an effect, `Types`, with one handler around both checking and code generation, so no pass is needed to write the solved types back into the tree. A number literal such as `1.5` is written into the IR as it is, and LLVM turns it into bits, because ctrl has no operation that gives the bits of a double. A compile error is printed on standard output, because ctrl has no operation for standard error; `./ctrl` moves it to standard error.
+The type variables are an effect, `Types`, with one handler around both checking and code generation, so no pass is needed to write the solved types back into the tree. A number literal such as `1.5` is written into the IR as it is, and LLVM turns it into bits, because Trellis has no operation that gives the bits of a double. A compile error is printed on standard output, because Trellis has no operation for standard error; `./trellis` moves it to standard error.
 
-[Where ctrl made this awkward](findings.md).
+[Where Trellis made this awkward](findings.md).
 
 ## Speed
 
 `python3 tools/bench.py` times the compiler on its own source and runs the programs under `tools/bench/`.
 
-`./ctrl` builds programs with clang's `-O2`. A program with less than 1 MB of IR also has the runtime joined to it before it is optimized (`-mlink-bitcode-file`), so that reference counting and list reads are inlined. Larger programs, such as the compiler, have so many of these calls that inlining them makes clang take several times as long, so there the runtime is compiled beside them.
+`./trellis` builds programs with clang's `-O2`. A program with less than 1 MB of IR also has the runtime joined to it before it is optimized (`-mlink-bitcode-file`), so that reference counting and list reads are inlined. Larger programs, such as the compiler, have so many of these calls that inlining them makes clang take several times as long, so there the runtime is compiled beside them.
 
 A list is one leaf, with all its items side by side, or a balanced tree whose leaves hold up to 32 of them. Appending, or adding a leaf to the end of one that nothing else holds, keeps a single leaf, so a list built that way is a flat array. The first change to one that something else holds (a write, taking the head off, adding to the front or joining) turns it into a tree without moving it, so that each later change copies one path and not the whole list. A list is also turned into a tree before a task on another thread can reach it, so that no two threads rearrange one. A list that has become a tree stays one. A leaf notes where its items start, so that taking the head off need not move them. `map`, `filter` and `fold` take a list a leaf at a time, with `leafAt`, which `standard/list` does not export, and `map` and `filter` append what they make from each leaf in one go. A tree is then searched once for each leaf and not once for each item.
 
@@ -44,31 +44,31 @@ Memory is reference counted. Every object has a 16-byte header: the number of ho
 - A generic function is built once for each way of filling its type parameters with objects and plain words (numbers and booleans), so the compiler always knows which values are counted.
 - Freed objects of up to 512 bytes are reused for new ones.
 
-A reference cycle is never freed. Only a `mutable` that a handler clause shares could form one, by holding a function that leads back to it. `CTRL_CHECK_MEMORY` reports what was left.
+A reference cycle is never freed. Only a `mutable` that a handler clause shares could form one, by holding a function that leads back to it. `TRELLIS_CHECK_MEMORY` reports what was left.
 
-Run a program with `CTRL_CHECK_MEMORY=1` to have it report how many objects were left when it ended. Compile the runtime with `-DCTRL_CHECK_RELEASED` to stop the program if a released object is touched. `tools/run_tests.py` does both.
+Run a program with `TRELLIS_CHECK_MEMORY=1` to have it report how many objects were left when it ended. Compile the runtime with `-DTRELLIS_CHECK_RELEASED` to stop the program if a released object is touched. `tools/run_tests.py` does both.
 
 ### Last reads and updates in place
 
-A name that holds an object keeps its reference in a stack slot. Every read is first written as a placeholder. When the whole function has been built, `moving` in `lower.ctrl` works out from its jumps which slots are read again. A read with a later one takes a new reference, and the last read empties the slot, so that the release at the end of the scope finds nothing.
+A name that holds an object keeps its reference in a stack slot. Every read is first written as a placeholder. When the whole function has been built, `moving` in `lower.trl` works out from its jumps which slots are read again. A read with a later one takes a new reference, and the last read empties the slot, so that the release at the end of the scope finds nothing.
 
-The runtime's `_owned` functions and `ctrl_string_append` change a part of a list, map or string where it is when its count is one, and copy it otherwise. Which of the two happens cannot be told from inside ctrl. A list built by appending, or a map updated in a loop, is then changed in place. A mutable that a handler shares gives its reference up for `name = set(name, ...)` and `name = [...name, x]`, where nothing else in the expression could read it.
+The runtime's `_owned` functions and `trellis_string_append` change a part of a list, map or string where it is when its count is one, and copy it otherwise. Which of the two happens cannot be told from inside Trellis. A list built by appending, or a map updated in a loop, is then changed in place. A mutable that a handler shares gives its reference up for `name = set(name, ...)` and `name = [...name, x]`, where nothing else in the expression could read it.
 
-`{ ...record, field: value }` changes the record where it is when nothing else holds it (`ctrl_unshared`). An arm of a `match` that takes the fields of a case releases the subject once they are bound, not at the end of the match. If nothing else held it, the fields are then held by their names alone, and a case or record of the same size built in the arm takes its memory (`ctrl_reuse`).
+`{ ...record, field: value }` changes the record where it is when nothing else holds it (`trellis_unshared`). An arm of a `match` that takes the fields of a case releases the subject once they are bound, not at the end of the match. If nothing else held it, the fields are then held by their names alone, and a case or record of the same size built in the arm takes its memory (`trellis_reuse`).
 
-For `[first, ...rest]` the arm takes the subject over once `first` is bound, and `rest` is the same list with its start moved on if nothing else held it (`ctrl_list_tail_owned`).
+For `[first, ...rest]` the arm takes the subject over once `first` is bound, and `rest` is the same list with its start moved on if nothing else held it (`trellis_list_tail_owned`).
 
 ## Native code
 
-An operation of an external effect outside `standard/` is the C function of its name. `lower.ctrl` writes a function around each which converts the words ctrl passes to the C types and back, and releases the arguments. A `trusted` module's functions start with the handler of every such effect, so a call that no `uses` or `try` accounts for reaches C. The checker lets exactly those go unsaid.
+An operation of an external effect outside `standard/` is the C function of its name. `lower.trl` writes a function around each which converts the words Trellis passes to the C types and back, and releases the arguments. A `trusted` module's functions start with the handler of every such effect, so a call that no `uses` or `try` accounts for reaches C. The checker lets exactly those go unsaid.
 
-`standard/math` is written this way, over the C library. `standard/crypto`, `standard/random` and `standard/time` are external effects whose C is in the runtime as `ctrl_…` functions, which take and give ctrl's own values, so a string keeps its zero bytes. A trusted module may leave `Crypto` unsaid, as it may a C effect, and not the other two.
+`standard/math` is written this way, over the C library. `standard/crypto`, `standard/random` and `standard/time` are external effects whose C is in the runtime as `trellis_…` functions, which take and give Trellis's own values, so a string keeps its zero bytes. A trusted module may leave `Crypto` unsaid, as it may a C effect, and not the other two.
 
-`./ctrl` compiles the `.c` files on their own, so that the runtime is only joined to the ctrl program.
+`./trellis` compiles the `.c` files on their own, so that the runtime is only joined to the Trellis program.
 
 ## Building from the seed
 
-`seed/ctrlc.ll` is the compiler as LLVM IR. `./ctrl` links it with the runtime, uses it to compile `compiler/`, and keeps the result as `build/ctrlc`.
+`seed/trellisc.ll` is the compiler as LLVM IR. `./trellis` links it with the runtime, uses it to compile `compiler/`, and keeps the result as `build/trellisc`.
 
 The seed may be older than the sources. It only has to be able to compile them, and the runtime has to keep the functions it calls. So a new language feature takes two steps:
 
@@ -98,11 +98,11 @@ The value holds the paused code. Dropping it unrun unwinds that code the way a `
 
 ## Tasks
 
-`spawn x` is read by the parser as a call to `started` in `library/standard/task.ctrl`, under the name `spawn$`, which a program cannot write. The rest of the feature is that module, `standard/race`, a few built-in operations on a task, and the runtime.
+`spawn x` is read by the parser as a call to `started` in `library/standard/task.trl`, under the name `spawn$`, which a program cannot write. The rest of the feature is that module, `standard/race`, a few built-in operations on a task, and the runtime.
 
 A `Task` holds the runtime's handle for its task, a counted object. Releasing the last reference cancels the task, so cancellation needs nothing from the compiler beyond what it does for any value. The task itself is allocated apart from the handle, and is freed by whichever of the handle and its thread is done with it last.
 
-The runtime has a thread for each core but one, which take tasks from a queue. A task no thread has taken when it is awaited runs there, as an ordinary call, so `CTRL_THREADS=0` and the web need no threads at all.
+The runtime has a thread for each core but one, which take tasks from a queue. A task no thread has taken when it is awaited runs there, as an ordinary call, so `TRELLIS_THREADS=0` and the web need no threads at all.
 
 In a program that imports `standard/task`, each operation in a handler is wrapped. The wrapper compares the task that installed the handler with the one running. If they differ, it makes a function which performs the operation and sends that to whoever awaits the task. Programs without tasks are compiled as before.
 

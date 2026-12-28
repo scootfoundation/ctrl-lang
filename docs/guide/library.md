@@ -1,6 +1,6 @@
 # Standard modules
 
-No function is available without an import. The ones that come with ctrl are in modules whose names start `standard/`, and your own modules cannot use such a name. Those in `standard/task` are on the [Tasks](concurrency.html) page. `standard/system`, `standard/browser`, `standard/race`, `standard/random` and `standard/time` are `shell` modules, and the rest are `pure`. Types such as `List`, `Map` and `Option`, and their cases, need no import.
+No function is available without an import. The ones that come with Trellis are in modules whose names start `standard/`, and your own modules cannot use such a name. Those in `standard/task` are on the [Tasks](concurrency.html) page. `standard/system`, `standard/browser`, `standard/race`, `standard/random` and `standard/time` are `shell` modules, and the rest are `pure`. Types such as `List`, `Map` and `Option`, and their cases, need no import.
 
 | Module | Function | What it gives |
 | --- | --- | --- |

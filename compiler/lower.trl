@@ -6,7 +6,7 @@ shell module lower exports { lower };
 // guaranteed tail call. A function value points to a block holding its code and
 // what it captured. A handler is a block of one function value per operation,
 // passed as an argument to whoever performs the effect. A `final` operation sets
-// `ctrl_unwinding`, and each call that might have done so checks it and returns.
+// `trellis_unwinding`, and each call that might have done so checks it and returns.
 //
 // Memory is reference counted. Every name in scope and every result is an owner
 // of its object. Reading a name takes a new reference; passing a value on passes
@@ -170,25 +170,25 @@ present = (found) => match found {
 
 runtimeNames: List<string>
 runtimeNames = [
-  "ctrl_object/2", "ctrl_object_reusing/3", "ctrl_reuse/1", "ctrl_unshared/2", "ctrl_decode/2", "ctrl_encode/2", "ctrl_string_length/1", "ctrl_string_byte_at/2", "ctrl_list_leaf/2", "ctrl_string_slice/3",
-  "ctrl_string_concat/2", "ctrl_string_equal/2", "ctrl_string_join/2",
-  "ctrl_integer_to_string/1", "ctrl_number_to_string/1", "ctrl_truncate/1",
-  "ctrl_list_length/1", "ctrl_list_get/2", "ctrl_list_update/4", "ctrl_list_push/3",
-  "ctrl_list_concat/2", "ctrl_list_concat_owned/2", "ctrl_list_push_owned/3", "ctrl_list_update_owned/4",
-  "ctrl_map_insert_owned/5", "ctrl_string_append/2", "ctrl_list_tail/1", "ctrl_list_tail_owned/1", "ctrl_list_contains/3",
-  "ctrl_list_sum_integer/1", "ctrl_list_sum_number/1",
-  "ctrl_map_get/3", "ctrl_map_insert/5", "ctrl_map_remove/3", "ctrl_map_keys/1",
-  "ctrl_files_read/1", "ctrl_files_write/2", "ctrl_process_arguments/0",
-  "ctrl_page_put/1", "ctrl_page_wait/0", "ctrl_page_fetch/2", "ctrl_page_keep/2", "ctrl_page_kept/1",
-  "ctrl_process_print/1",
-  "ctrl_crypto_digest/1", "ctrl_crypto_mac/2", "ctrl_crypto_derive/3", "ctrl_crypto_equals/2",
-  "ctrl_random_between/2", "ctrl_random_hex/1", "ctrl_clock_now/0", "ctrl_clock_ticks/0", "ctrl_clock_sleep/1", "ctrl_process_exit/1", "ctrl_fiber_new/0", "ctrl_fiber_id/1",
-  "ctrl_fiber_load/2", "ctrl_fiber_switch/3", "ctrl_fiber_result/1", "ctrl_fiber_operation/1",
-  "ctrl_fiber_take/2", "ctrl_fiber_suspensions/1", "ctrl_fiber_arg/2", "ctrl_fiber_suspend/2",
-  "ctrl_task_spawn/2", "ctrl_task_claim/1", "ctrl_task_next/1", "ctrl_task_first/1",
-  "ctrl_task_none/0", "ctrl_task_result/1", "ctrl_concurrent_winner/1",
-  "ctrl_task_cancel/1", "ctrl_task_own/1", "ctrl_task_owns/1", "ctrl_task_current/0",
-  "ctrl_task_ask/1", "ctrl_task_answer/3"
+  "trellis_object/2", "trellis_object_reusing/3", "trellis_reuse/1", "trellis_unshared/2", "trellis_decode/2", "trellis_encode/2", "trellis_string_length/1", "trellis_string_byte_at/2", "trellis_list_leaf/2", "trellis_string_slice/3",
+  "trellis_string_concat/2", "trellis_string_equal/2", "trellis_string_join/2",
+  "trellis_integer_to_string/1", "trellis_number_to_string/1", "trellis_truncate/1",
+  "trellis_list_length/1", "trellis_list_get/2", "trellis_list_update/4", "trellis_list_push/3",
+  "trellis_list_concat/2", "trellis_list_concat_owned/2", "trellis_list_push_owned/3", "trellis_list_update_owned/4",
+  "trellis_map_insert_owned/5", "trellis_string_append/2", "trellis_list_tail/1", "trellis_list_tail_owned/1", "trellis_list_contains/3",
+  "trellis_list_sum_integer/1", "trellis_list_sum_number/1",
+  "trellis_map_get/3", "trellis_map_insert/5", "trellis_map_remove/3", "trellis_map_keys/1",
+  "trellis_files_read/1", "trellis_files_write/2", "trellis_process_arguments/0",
+  "trellis_page_put/1", "trellis_page_wait/0", "trellis_page_fetch/2", "trellis_page_keep/2", "trellis_page_kept/1",
+  "trellis_process_print/1",
+  "trellis_crypto_digest/1", "trellis_crypto_mac/2", "trellis_crypto_derive/3", "trellis_crypto_equals/2",
+  "trellis_random_between/2", "trellis_random_hex/1", "trellis_clock_now/0", "trellis_clock_ticks/0", "trellis_clock_sleep/1", "trellis_process_exit/1", "trellis_fiber_new/0", "trellis_fiber_id/1",
+  "trellis_fiber_load/2", "trellis_fiber_switch/3", "trellis_fiber_result/1", "trellis_fiber_operation/1",
+  "trellis_fiber_take/2", "trellis_fiber_suspensions/1", "trellis_fiber_arg/2", "trellis_fiber_suspend/2",
+  "trellis_task_spawn/2", "trellis_task_claim/1", "trellis_task_next/1", "trellis_task_first/1",
+  "trellis_task_none/0", "trellis_task_result/1", "trellis_concurrent_winner/1",
+  "trellis_task_cancel/1", "trellis_task_own/1", "trellis_task_owns/1", "trellis_task_current/0",
+  "trellis_task_ask/1", "trellis_task_answer/3"
 ];
 
 declarationOf: (string) => string
@@ -208,13 +208,13 @@ overflowDeclaration = (operation) =>
 declarations: () => List<string>
 declarations = () => [
   ...map(runtimeNames, declarationOf),
-  "declare void @ctrl_overflow() noreturn",
-  "declare void @ctrl_divide_by_zero() noreturn",
-  "declare void @ctrl_dup(i64)",
-  "declare void @ctrl_drop(i64)",
-  "declare void @ctrl_fiber_finish(i64, i64)",
-  "@ctrl_unwinding = external thread_local(localexec) global i64",
-  "@ctrl_value = external thread_local(localexec) global i64",
+  "declare void @trellis_overflow() noreturn",
+  "declare void @trellis_divide_by_zero() noreturn",
+  "declare void @trellis_dup(i64)",
+  "declare void @trellis_drop(i64)",
+  "declare void @trellis_fiber_finish(i64, i64)",
+  "@trellis_unwinding = external thread_local(localexec) global i64",
+  "@trellis_value = external thread_local(localexec) global i64",
   ...map(["sadd", "ssub", "smul"], overflowDeclaration)
 ];
 
@@ -231,18 +231,18 @@ emitProgram = (program) => {
   passed = sortedNames(passedOf(annotationOf(info)));
   args = map(passed,
     (effectName) => externalEvidence(effectInfo(world, effectName), hasTasks(world)));
-  return `define void @ctrl_entry() {\n  %r = call tailcc i64 ${symbol(id)}(${parameters(args)})\n  ret void\n}\n`;
+  return `define void @trellis_entry() {\n  %r = call tailcc i64 ${symbol(id)}(${parameters(args)})\n  ret void\n}\n`;
 };
 
 // how the runtime runs the block of a paused `try` on its new stack
 fiberStart: string
 fiberStart = join([
-  "define void @ctrl_fiber_start(i64 %body, i64 %self) {",
+  "define void @trellis_fiber_start(i64 %body, i64 %self) {",
   "  %closure = inttoptr i64 %body to ptr",
   "  %word = load i64, ptr %closure",
   "  %code = inttoptr i64 %word to ptr",
   "  %result = call tailcc i64 %code(i64 %body)",
-  "  call void @ctrl_fiber_finish(i64 %self, i64 %result)",
+  "  call void @trellis_fiber_finish(i64 %self, i64 %result)",
   "  ret void",
   "}",
   ""
@@ -254,7 +254,7 @@ hasTasks = (world) => contains(world.order, "standard/task");
 // how a thread of the runtime runs a task
 taskCall: string
 taskCall = join([
-  "define i64 @ctrl_task_call(i64 %body) {",
+  "define i64 @trellis_task_call(i64 %body) {",
   "  %closure = inttoptr i64 %body to ptr",
   "  %word = load i64, ptr %closure",
   "  %code = inttoptr i64 %word to ptr",
@@ -546,7 +546,7 @@ rewriteBlock = (lines, steps, at, live) => {
 
 lastOrCopy: (boolean, string, string) => string
 lastOrCopy = (readAgain, spot, operand) =>
-  if (readAgain) then `  call void @ctrl_dup(i64 ${operand})`
+  if (readAgain) then `  call void @trellis_dup(i64 ${operand})`
   else `  store i64 0, ptr ${spot}`;
 
 // build one LLVM function; `action` fills it in and gives its parameters
@@ -617,12 +617,12 @@ firstOwned = (items, count, at) =>
 
 dup: (string) => void uses Code
 dup = (operand) => {
-  if (operand != "0") { Code.emit(`call void @ctrl_dup(i64 ${operand})`); }
+  if (operand != "0") { Code.emit(`call void @trellis_dup(i64 ${operand})`); }
 };
 
 drop: (string) => void uses Code
 drop = (operand) => {
-  if (operand != "0") { Code.emit(`call void @ctrl_drop(i64 ${operand})`); }
+  if (operand != "0") { Code.emit(`call void @trellis_drop(i64 ${operand})`); }
 };
 
 dupIf: (boolean, string) => void uses Code
@@ -792,7 +792,7 @@ caseValue = (tag, flags) => {
     Out.mark(name);
     args = argumentNames(0, arity);
     emitDefinition(name, ["%env", ...args], [
-      `  %v = call i64 @ctrl_object(i64 ${8 * (arity + 1)}, i64 ${maskOf(flags, 2, 0)})`,
+      `  %v = call i64 @trellis_object(i64 ${8 * (arity + 1)}, i64 ${maskOf(flags, 2, 0)})`,
       "  %p = inttoptr i64 %v to ptr",
       `  store i64 ${tag}, ptr %p`,
       ...fieldStores(args, 0),
@@ -804,13 +804,13 @@ caseValue = (tag, flags) => {
 
 externalName: (string, string) => string
 externalName = (effectName, operation) => {
-  if (effectName == "standard/system.Files") { return `ctrl_files_${operation}`; }
-  if (effectName == "standard/browser.Page") { return `ctrl_page_${operation}`; }
-  if (effectName == "standard/race.Concurrent") { return `ctrl_concurrent_${operation}`; }
-  if (effectName == "standard/crypto.Crypto") { return `ctrl_crypto_${operation}`; }
-  if (effectName == "standard/random.Random") { return `ctrl_random_${operation}`; }
-  if (effectName == "standard/time.Clock") { return `ctrl_clock_${operation}`; }
-  return `ctrl_process_${operation}`;
+  if (effectName == "standard/system.Files") { return `trellis_files_${operation}`; }
+  if (effectName == "standard/browser.Page") { return `trellis_page_${operation}`; }
+  if (effectName == "standard/race.Concurrent") { return `trellis_concurrent_${operation}`; }
+  if (effectName == "standard/crypto.Crypto") { return `trellis_crypto_${operation}`; }
+  if (effectName == "standard/random.Random") { return `trellis_random_${operation}`; }
+  if (effectName == "standard/time.Clock") { return `trellis_clock_${operation}`; }
+  return `trellis_process_${operation}`;
 };
 
 // the handler the runtime gives `main` for an external effect
@@ -861,7 +861,7 @@ guarded = (context, operation, flags, answered, isFinal) => {
 guardName: (List<boolean>, boolean, boolean) => string uses Out
 guardName = (flags, answered, isFinal) => {
   ending = if (isFinal) then "final" else flagLetter(answered);
-  name = `ctrl$op.${flagLetters(flags)}.${ending}`;
+  name = `trellis$op.${flagLetters(flags)}.${ending}`;
   if (!Out.made(name)) {
     Out.mark(name);
     Out.define(wrapperCode(name, flags));
@@ -881,26 +881,26 @@ wrapperCode = (name, flags) => {
     "  %token = load i64, ptr %note",
     "  %field = getelementptr i64, ptr %block, i64 2",
     "  %op = load i64, ptr %field",
-    "  %owns = call i64 @ctrl_task_owns(i64 %token)",
+    "  %owns = call i64 @trellis_task_owns(i64 %token)",
     "  %here = icmp ne i64 %owns, 0",
     "  br i1 %here, label %direct, label %away",
     "direct:",
-    "  call void @ctrl_dup(i64 %op)",
-    "  call void @ctrl_drop(i64 %env)",
+    "  call void @trellis_dup(i64 %op)",
+    "  call void @trellis_drop(i64 %env)",
     "  %closure = inttoptr i64 %op to ptr",
     "  %word = load i64, ptr %closure",
     "  %code = inttoptr i64 %word to ptr",
     `  %result = musttail call tailcc i64 %code(${parameters(["%op", ...args])})`,
     "  ret i64 %result",
     "away:",
-    `  %thunk = call i64 @ctrl_object(i64 ${8 * (3 + length(flags))}, i64 ${mask})`,
+    `  %thunk = call i64 @trellis_object(i64 ${8 * (3 + length(flags))}, i64 ${mask})`,
     "  %cells = inttoptr i64 %thunk to ptr",
-    "  %task = call i64 @ctrl_task_current()",
+    "  %task = call i64 @trellis_task_current()",
     ...stored(0, `ptrtoint (ptr ${symbol(name + ".ask")} to i64)`),
     ...stored(1, "%env"),
     ...stored(2, "%task"),
     ...storedAll(args, 0),
-    "  %answer = call i64 @ctrl_task_ask(i64 %thunk)",
+    "  %answer = call i64 @trellis_task_ask(i64 %thunk)",
     "  ret i64 %answer",
     "}",
     ""
@@ -930,22 +930,22 @@ askCode = (name, flags, answered, isFinal) => {
     ...loaded("%env", 1),
     ...loaded("%task", 2),
     ...loadedAll(args, 0),
-    "  call void @ctrl_dup(i64 %env)",
+    "  call void @trellis_dup(i64 %env)",
     ...dupLines(args, flags, 0),
-    "  call void @ctrl_drop(i64 %thunk)",
+    "  call void @trellis_drop(i64 %thunk)",
     // the number the handler's `try` is known by
     "  %block = inttoptr i64 %env to ptr",
     "  %note = getelementptr i64, ptr %block, i64 1",
     "  %token = load i64, ptr %note",
     `  %result = call tailcc i64 ${symbol(name)}(${parameters(["%env", ...args])})`,
-    "  %flag = load i64, ptr @ctrl_unwinding",
+    "  %flag = load i64, ptr @trellis_unwinding",
     "  %unwinding = icmp ne i64 %flag, 0",
     "  br i1 %unwinding, label %leave, label %on",
     "on:",
     ...answer(answered, isFinal),
     "  ret i64 0",
     "leave:",
-    "  call i64 @ctrl_task_cancel(i64 %task)",
+    "  call i64 @trellis_task_cancel(i64 %task)",
     "  ret i64 0",
     "}",
     ""
@@ -957,12 +957,12 @@ askCode = (name, flags, answered, isFinal) => {
 answer: (boolean, boolean) => List<string>
 answer = (answered, isFinal) => {
   if (!isFinal) {
-    return [`  call i64 @ctrl_task_answer(i64 %task, i64 %result, i64 ${flagText(answered)})`];
+    return [`  call i64 @trellis_task_answer(i64 %task, i64 %result, i64 ${flagText(answered)})`];
   }
   return [
-    "  store i64 %token, ptr @ctrl_unwinding",
-    "  store i64 %result, ptr @ctrl_value",
-    "  call i64 @ctrl_task_cancel(i64 %task)"
+    "  store i64 %token, ptr @trellis_unwinding",
+    "  store i64 %result, ptr @trellis_value",
+    "  call i64 @trellis_task_cancel(i64 %task)"
   ];
 };
 
@@ -982,7 +982,7 @@ dupLines: (List<string>, List<boolean>, integer) => List<string>
 dupLines = (args, flags, at) => {
   if (at >= length(args)) { return []; }
   rest = dupLines(args, flags, at + 1);
-  return if (flags[at]) then [`  call void @ctrl_dup(i64 ${args[at]})`, ...rest] else rest;
+  return if (flags[at]) then [`  call void @trellis_dup(i64 ${args[at]})`, ...rest] else rest;
 };
 
 // the runtime and C only borrow the arguments, so they are released here
@@ -1021,9 +1021,9 @@ nativeBody = (operation, args, after) => {
   target = symbol(operation.name);
   if (operation.kind == "final") {
     declareOnce(operation.name, `declare void ${target}(${kinds})`);
-    declareOnce("ctrl_native_returned", "declare void @ctrl_native_returned() noreturn");
+    declareOnce("trellis_native_returned", "declare void @trellis_native_returned() noreturn");
     return [...lines, `  call void ${target}(${passed})`,
-      "  call void @ctrl_native_returned()", "  unreachable"];
+      "  call void @trellis_native_returned()", "  unreachable"];
   }
   result = resultKind(operation.result);
   declareOnce(operation.name, `declare ${result} ${target}(${kinds})`);
@@ -1094,10 +1094,10 @@ resultLines = (found, call) => {
   if (name == "integer") { return [`  %r = ${call}`]; }
   if (name == "number") { return [`  %c = ${call}`, "  %r = bitcast double %c to i64"]; }
   if (name == "boolean") { return [`  %c = ${call}`, "  %r = zext i1 %c to i64"]; }
-  made = if (name == "string") then "ctrl_native_string"
-    else if (name == "Pointer") then "ctrl_native_pointer"
-    else if (constructorName(optionOf(found)) == "string") then "ctrl_native_option_string"
-    else "ctrl_native_option_pointer";
+  made = if (name == "string") then "trellis_native_string"
+    else if (name == "Pointer") then "trellis_native_pointer"
+    else if (constructorName(optionOf(found)) == "string") then "trellis_native_option_string"
+    else "trellis_native_option_pointer";
   declareOnce(made, `declare i64 @${made}(ptr)`);
   return [`  %c = ${call}`, `  %r = call i64 @${made}(ptr %c)`];
 };
@@ -1115,7 +1115,7 @@ releases: (List<string>, List<boolean>, integer) => List<string>
 releases = (args, flags, at) => {
   if (at >= length(args)) { return []; }
   rest = releases(args, flags, at + 1);
-  if (flags[at]) { return [`  call void @ctrl_drop(i64 ${args[at]})`, ...rest]; }
+  if (flags[at]) { return [`  call void @trellis_drop(i64 ${args[at]})`, ...rest]; }
   return rest;
 };
 
@@ -1212,7 +1212,7 @@ storeAll = (base, items, index) => {
 // a new object; `flags` says which of its words are objects
 blockOf: (List<string>, List<boolean>) => string uses Code
 blockOf = (items, flags) => {
-  made = runtime("ctrl_object", [number(8 * length(items)), number(maskOf(flags, 1, 0))]);
+  made = runtime("trellis_object", [number(8 * length(items)), number(maskOf(flags, 1, 0))]);
   storeAll(made, items, 0);
   return made;
 };
@@ -1226,7 +1226,7 @@ resultSlot = () => {
 
 checkUnwinding: () => void uses Code
 checkUnwinding = () => {
-  flag = value("load i64, ptr @ctrl_unwinding");
+  flag = value("load i64, ptr @trellis_unwinding");
   isSet = value(`icmp ne i64 ${flag}, 0`);
   names = labels(["carry", "leave"]);
   Code.unwinds();
@@ -2019,9 +2019,9 @@ addAll = (table, names, source) => match names {
 // `try` is the last thing in a body, so its result is returned
 tryStatement: (Context, TBlock, List<TClause>, List<string>) => Context uses {Code, Out, Types, Abort}
 tryStatement = (context, tried, clauses, handled) => {
-  token = runtime("ctrl_object", ["8", "0"]);
+  token = runtime("trellis_object", ["8", "0"]);
   Code.own(Held(token));
-  if (context.tasks) { runtime("ctrl_task_own", [token]); }
+  if (context.tasks) { runtime("trellis_task_own", [token]); }
   noted = { ...context, token: token };
   if (anyKeepsResume(clauses)) {
     pausable(noted, token, tried, clauses, handled);
@@ -2043,7 +2043,7 @@ stopping = (context, token, tried) => {
   made = closure(context, "try", [], [], [], freeBlock(tried, emptyMap()), true,
     (inner) => returning(inner, tried));
   result = callValue(made, [], false, false);
-  flag = value("load i64, ptr @ctrl_unwinding");
+  flag = value("load i64, ptr @trellis_unwinding");
   isSet = value(`icmp ne i64 ${flag}, 0`);
   names = labels(["stopped", "normal", "caught", "onward"]);
   branch(isSet, names[0], names[1]);
@@ -2055,8 +2055,8 @@ stopping = (context, token, tried) => {
   Code.enter(names[3]);
   unwindNow();
   Code.enter(names[2]);
-  Code.emit("store i64 0, ptr @ctrl_unwinding");
-  answer = value("load i64, ptr @ctrl_value");
+  Code.emit("store i64 0, ptr @trellis_unwinding");
+  answer = value("load i64, ptr @trellis_value");
   ret(answer);
 };
 
@@ -2076,15 +2076,15 @@ returning = (context, code) => {
 
 pausable: (Context, string, TBlock, List<TClause>, List<string>) => void uses {Code, Out, Types, Abort}
 pausable = (context, token, tried, clauses, handled) => {
-  fiber = runtime("ctrl_fiber_new", []);
+  fiber = runtime("trellis_fiber_new", []);
   Code.own(Held(fiber));
-  id = runtime("ctrl_fiber_id", [fiber]);
+  id = runtime("trellis_fiber_id", [fiber]);
   paused = keptClauses(context, clauses);
   handlers = pausingHandlers(context, token, id, clauses, handled, 0, emptyMap());
   inside = { ...context, evidence: addAll(context.evidence, handled, handlers) };
   body = closure(inside, "try", [], [], [], freeBlock(tried, emptyMap()), true,
     (inner) => returning(inner, tried));
-  runtime("ctrl_fiber_load", [fiber, body]);
+  runtime("trellis_fiber_load", [fiber, body]);
   name = `${context.name}$drive.${Out.fresh()}`;
   build(`${name}.answer`, () => driver(name, paused, true));
   build(`${name}.none`, () => driver(name, paused, false));
@@ -2178,8 +2178,8 @@ stub = (context, id, clause, operation) => match clause {
       "  %field = getelementptr i64, ptr %block, i64 1",
       "  %id = load i64, ptr %field",
       ...passing(args, 0),
-      "  call void @ctrl_drop(i64 %env)",
-      `  %answer = call i64 @ctrl_fiber_suspend(i64 %id, i64 ${operation})`,
+      "  call void @trellis_drop(i64 %env)",
+      `  %answer = call i64 @trellis_fiber_suspend(i64 %id, i64 ${operation})`,
       "  ret i64 %answer"
     ]);
     return blockOf([codeAddress(name), id], [false, false]);
@@ -2189,7 +2189,7 @@ stub = (context, id, clause, operation) => match clause {
 passing: (List<string>, integer) => List<string>
 passing = (args, at) => {
   if (at >= length(args)) { return []; }
-  line = `  call i64 @ctrl_fiber_arg(i64 ${at}, i64 ${args[at]})`;
+  line = `  call i64 @trellis_fiber_arg(i64 ${at}, i64 ${args[at]})`;
   return [line, ...passing(args, at + 1)];
 };
 
@@ -2202,14 +2202,14 @@ driver = (name, paused, answered) => {
   fiber = load(env, 1);
   token = load(env, 2);
   suspension = load(env, 3);
-  ended = runtime("ctrl_fiber_switch", [fiber, suspension, input]);
+  ended = runtime("trellis_fiber_switch", [fiber, suspension, input]);
   isEnded = value(`icmp ne i64 ${ended}, 0`);
   names = labels(["ended", "paused"]);
   branch(isEnded, names[0], names[1]);
   Code.enter(names[0]);
   blockEnded(token, fiber);
   Code.enter(names[1]);
-  operation = runtime("ctrl_fiber_operation", [fiber]);
+  operation = runtime("trellis_fiber_operation", [fiber]);
   dispatch(name, paused, env, fiber, token, operation, 0);
   if (answered) { return [env, input]; }
   return [env];
@@ -2221,12 +2221,12 @@ argument = (answered) => if (answered) then temp("answer") else "0";
 // the block has ended: with its result, or past a `final` operation
 blockEnded: (string, string) => void uses Code
 blockEnded = (token, fiber) => {
-  flag = value("load i64, ptr @ctrl_unwinding");
+  flag = value("load i64, ptr @trellis_unwinding");
   isSet = value(`icmp ne i64 ${flag}, 0`);
   names = labels(["stopped", "normal", "caught", "onward"]);
   branch(isSet, names[0], names[1]);
   Code.enter(names[1]);
-  result = runtime("ctrl_fiber_result", [fiber]);
+  result = runtime("trellis_fiber_result", [fiber]);
   ret(result);
   Code.enter(names[0]);
   mine = value(`icmp eq i64 ${flag}, ${token}`);
@@ -2234,8 +2234,8 @@ blockEnded = (token, fiber) => {
   Code.enter(names[3]);
   unwindNow();
   Code.enter(names[2]);
-  Code.emit("store i64 0, ptr @ctrl_unwinding");
-  caught = value("load i64, ptr @ctrl_value");
+  Code.emit("store i64 0, ptr @trellis_unwinding");
+  caught = value("load i64, ptr @trellis_value");
   ret(caught);
 };
 
@@ -2257,7 +2257,7 @@ dispatch = (name, paused, env, fiber, token, operation, at) => {
 callClause: (string, Paused, string, string, string, integer) => void uses {Code, Out}
 callClause = (name, paused, env, fiber, token, at) => {
   args = takeArguments(fiber, 0, paused.arities[at]);
-  count = runtime("ctrl_fiber_suspensions", [fiber]);
+  count = runtime("trellis_fiber_suspensions", [fiber]);
   clauses = loadClauses(env, 0, length(paused.values));
   dup(fiber);
   dup(token);
@@ -2283,7 +2283,7 @@ loadClauses = (env, at, count) => {
 takeArguments: (string, integer, integer) => List<string> uses Code
 takeArguments = (fiber, at, count) => {
   if (at >= count) { return []; }
-  one = runtime("ctrl_fiber_take", [fiber, number(at)]);
+  one = runtime("trellis_fiber_take", [fiber, number(at)]);
   return [one, ...takeArguments(fiber, at + 1, count)];
 };
 
@@ -2425,7 +2425,7 @@ decodeCode: (Context, TExpr, JsonType) => string uses {Code, Out, Types, Abort}
 decodeCode = (context, subject, wanted) => {
   depth = depthNow();
   text = kept(context, subject);
-  result = runtime("ctrl_decode", [text, shapeData(wanted)]);
+  result = runtime("trellis_decode", [text, shapeData(wanted)]);
   dropAndForget(depth);
   return result;
 };
@@ -2434,7 +2434,7 @@ encodeCode: (Context, TExpr, JsonType) => string uses {Code, Out, Types, Abort}
 encodeCode = (context, subject, wanted) => {
   depth = depthNow();
   found = kept(context, subject);
-  result = runtime("ctrl_encode", [found, shapeData(wanted)]);
+  result = runtime("trellis_encode", [found, shapeData(wanted)]);
   dropAndForget(depth);
   return result;
 };
@@ -2482,7 +2482,7 @@ whereShape = (id, name, base) => {
 
 // the check takes over what it is given, and the value is still needed
 heldLines: (boolean) => List<string>
-heldLines = (isHeld) => if (isHeld) then ["  call void @ctrl_dup(i64 %x)"] else [];
+heldLines = (isHeld) => if (isHeld) then ["  call void @trellis_dup(i64 %x)"] else [];
 
 isHeldShape: (JsonType) => boolean
 isHeldShape = (wanted) => match wanted {
@@ -2545,8 +2545,8 @@ perform = (context, owner, index, isFinal, args, typeArgs, tail) => {
   if (!isFinal) { return callValue(operation, operands, tail, true); }
   result = callValue(operation, operands, false, true);
   token = load(handler, 0);
-  Code.emit(`store i64 ${token}, ptr @ctrl_unwinding`);
-  Code.emit(`store i64 ${result}, ptr @ctrl_value`);
+  Code.emit(`store i64 ${token}, ptr @trellis_unwinding`);
+  Code.emit(`store i64 ${result}, ptr @trellis_value`);
   unwindNow();
   resumeDead();
   return "0";
@@ -2594,43 +2594,43 @@ allPlainOrField = (items, at) =>
 updateValue: (Context, Type, List<string>) => string uses {Code, Types}
 updateValue = (context, about, operands) => {
   if (typeName(about) == "List") {
-    return runtime("ctrl_list_update_owned", [...operands, flagText(itemObject(context, about))]);
+    return runtime("trellis_list_update_owned", [...operands, flagText(itemObject(context, about))]);
   }
   kind = keyKind(about);
-  return runtime("ctrl_map_insert_owned", [...operands, kind, number(tableObjects(context, about))]);
+  return runtime("trellis_map_insert_owned", [...operands, kind, number(tableObjects(context, about))]);
 };
 
 builtinValue: (Context, string, List<string>, Type) => string uses {Code, Types}
 builtinValue = (context, name, operands, about) => {
-  if (name == "byteAt") { return runtime("ctrl_string_byte_at", operands); }
-  if (name == "leafAt") { return runtime("ctrl_list_leaf", operands); }
-  if (name == "slice") { return runtime("ctrl_string_slice", operands); }
-  if (name == "join") { return runtime("ctrl_string_join", operands); }
-  if (name == "truncate") { return runtime("ctrl_truncate", operands); }
-  if (name == "length") { return runtime(`ctrl_${sequence(typeName(about))}_length`, operands); }
-  if (name == "toString") { return runtime(`ctrl_${typeName(about)}_to_string`, operands); }
+  if (name == "byteAt") { return runtime("trellis_string_byte_at", operands); }
+  if (name == "leafAt") { return runtime("trellis_list_leaf", operands); }
+  if (name == "slice") { return runtime("trellis_string_slice", operands); }
+  if (name == "join") { return runtime("trellis_string_join", operands); }
+  if (name == "truncate") { return runtime("trellis_truncate", operands); }
+  if (name == "length") { return runtime(`trellis_${sequence(typeName(about))}_length`, operands); }
+  if (name == "toString") { return runtime(`trellis_${typeName(about)}_to_string`, operands); }
   if (name == "toNumber") {
     converted = value(`sitofp i64 ${operands[0]} to double`);
     return value(`bitcast double ${converted} to i64`);
   }
   if (name == "emptyMap") { return "0"; }
   if (startsWith(name, "task")) { return taskValue(context, name, operands, about); }
-  if (name == "sum") { return runtime(`ctrl_list_sum_${typeName(about)}`, operands); }
-  if (name == "contains") { return runtime("ctrl_list_contains", [...operands, equalityKind(about)]); }
-  if (name == "keys") { return runtime("ctrl_map_keys", operands); }
-  return runtime(`ctrl_map_${name}`, [...operands, keyKind(about)]);
+  if (name == "sum") { return runtime(`trellis_list_sum_${typeName(about)}`, operands); }
+  if (name == "contains") { return runtime("trellis_list_contains", [...operands, equalityKind(about)]); }
+  if (name == "keys") { return runtime("trellis_map_keys", operands); }
+  return runtime(`trellis_map_${name}`, [...operands, keyKind(about)]);
 };
 
 taskValue: (Context, string, List<string>, Type) => string uses {Code, Types}
 taskValue = (context, name, operands, about) => {
   if (name == "taskStart") {
-    return runtime("ctrl_task_spawn", [...operands, flagText(boxed(context.rigid, about))]);
+    return runtime("trellis_task_spawn", [...operands, flagText(boxed(context.rigid, about))]);
   }
-  if (name == "taskClaim") { return runtime("ctrl_task_claim", operands); }
-  if (name == "taskNext") { return runtime("ctrl_task_next", operands); }
-  if (name == "taskFirst") { return runtime("ctrl_task_first", operands); }
-  if (name == "taskNone") { return runtime("ctrl_task_none", []); }
-  return runtime("ctrl_task_result", operands);
+  if (name == "taskClaim") { return runtime("trellis_task_claim", operands); }
+  if (name == "taskNext") { return runtime("trellis_task_next", operands); }
+  if (name == "taskFirst") { return runtime("trellis_task_first", operands); }
+  if (name == "taskNone") { return runtime("trellis_task_none", []); }
+  return runtime("trellis_task_result", operands);
 };
 
 typeArgument: (Type, integer) => Type uses Types
@@ -2682,7 +2682,7 @@ indexCode = (context, items, index) => {
   depth = depthNow();
   first = kept(context, items);
   second = kept(context, index);
-  item = runtime("ctrl_list_get", [first, second]);
+  item = runtime("trellis_list_get", [first, second]);
   dropAndForget(depth);
   return item;
 };
@@ -2731,7 +2731,7 @@ newValue = (context, items, flags) => {
   slot = found[0].slot;
   spare = value(`load i64, ptr ${slot}`);
   Code.emit(`store i64 0, ptr ${slot}`);
-  made = runtime("ctrl_object_reusing", [spare, number(8 * length(items)), number(maskOf(flags, 1, 0))]);
+  made = runtime("trellis_object_reusing", [spare, number(8 * length(items)), number(maskOf(flags, 1, 0))]);
   storeAll(made, items, 0);
   return made;
 };
@@ -2767,7 +2767,7 @@ updateRecord = (context, written, values, layout, found) => {
     Some(_) then true
     None then false
   });
-  own = runtime("ctrl_unshared", [base, number(maskOf(replaced, 1, 0))]);
+  own = runtime("trellis_unshared", [base, number(maskOf(replaced, 1, 0))]);
   storeGiven(own, given, layout, 0);
   return own;
 };
@@ -2825,8 +2825,8 @@ listCode = (context, items, sofar, isHeld) => match items {
 
 listStep: (boolean, string, string, boolean) => string uses Code
 listStep = (spread, sofar, operand, isHeld) =>
-  if (spread) then runtime("ctrl_list_concat_owned", [sofar, operand])
-  else runtime("ctrl_list_push_owned", [sofar, operand, flagText(isHeld)]);
+  if (spread) then runtime("trellis_list_concat_owned", [sofar, operand])
+  else runtime("trellis_list_push_owned", [sofar, operand, flagText(isHeld)]);
 
 construct: (Context, integer, List<TExpr>) => string uses {Code, Out, Types, Abort}
 construct = (context, tag, args) => {
@@ -2869,7 +2869,7 @@ checked = (operation, left, right) => {
   pair = value(`call { i64, i1 } @llvm.${operation}.with.overflow.i64(i64 ${left}, i64 ${right})`);
   result = value(`extractvalue { i64, i1 } ${pair}, 0`);
   bad = value(`extractvalue { i64, i1 } ${pair}, 1`);
-  stopIf(bad, "ctrl_overflow");
+  stopIf(bad, "trellis_overflow");
   return result;
 };
 
@@ -2901,7 +2901,7 @@ appendCode = (context, left, right) => {
   depth = depthNow();
   first = kept(context, left);
   second = kept(context, right);
-  result = runtime("ctrl_string_append", [first, second]);
+  result = runtime("trellis_string_append", [first, second]);
   dropFrom(depth + 1);
   Code.forget(depth);
   return result;
@@ -2947,7 +2947,7 @@ shortCircuit = (operator, condition, more, done) => {
 
 stringOperator: (string, string, string) => string uses Code
 stringOperator = (operator, left, right) => {
-  same = runtime("ctrl_string_equal", [left, right]);
+  same = runtime("trellis_string_equal", [left, right]);
   if (operator == "==") { return same; }
   return value(`xor i64 ${same}, 1`);
 };
@@ -3013,12 +3013,12 @@ integerOperator = (operator, left, right) => {
   operation = overflowing(operator);
   if (operation != "") { return checked(operation, left, right); }
   isZero = value(`icmp eq i64 ${right}, 0`);
-  stopIf(isZero, "ctrl_divide_by_zero");
+  stopIf(isZero, "trellis_divide_by_zero");
   minusOne = value(`icmp eq i64 ${right}, -1`);
   if (operator == "/") {
     smallest = value(`icmp eq i64 ${left}, -9223372036854775808`);
     overflows = value(`and i1 ${minusOne}, ${smallest}`);
-    stopIf(overflows, "ctrl_overflow");
+    stopIf(overflows, "trellis_overflow");
     return value(`sdiv i64 ${left}, ${right}`);
   }
   // x % -1 is 0, and LLVM leaves the smallest integer % -1 undefined
@@ -3125,7 +3125,7 @@ letGo = (context, held, fields) => {
   if (fields == 0) { return context; }
   subject = value(`load i64, ptr ${held}`);
   Code.emit(`store i64 0, ptr ${held}`);
-  spare = runtime("ctrl_reuse", [subject]);
+  spare = runtime("trellis_reuse", [subject]);
   slot = resultSlot();
   Code.emit(`store i64 ${spare}, ptr ${slot}`);
   Code.own(InSlot(slot));
@@ -3140,7 +3140,7 @@ takeRest = (context, held, rest) => match rest {
   Some(name) then {
     subject = value(`load i64, ptr ${held}`);
     Code.emit(`store i64 0, ptr ${held}`);
-    others = runtime("ctrl_list_tail_owned", [subject]);
+    others = runtime("trellis_list_tail_owned", [subject]);
     return named(context, name, holding(others));
   }
 };
@@ -3240,7 +3240,7 @@ matchCons = (context, item, head, others, operand, otherwise, depth) => {
 matchHead: (Context, TPattern, Type, string, string, integer) => Context uses {Code, Types}
 matchHead = (context, node, item, operand, otherwise, depth) => {
   if (isWild(node)) { return context; }
-  part = runtime("ctrl_list_get", [operand, "0"]);
+  part = runtime("trellis_list_get", [operand, "0"]);
   ownIf(boxed(context.rigid, item), part);
   return matching(context, node, part, otherwise, depth);
 };
@@ -3249,7 +3249,7 @@ matchHead = (context, node, item, operand, otherwise, depth) => {
 matchTail: (Context, TPattern, string, string, integer) => Context uses {Code, Types}
 matchTail = (context, node, operand, otherwise, depth) => {
   if (isWild(node)) { return context; }
-  part = runtime("ctrl_list_tail", [operand]);
+  part = runtime("trellis_list_tail", [operand]);
   Code.own(Held(part));
   return matching(context, node, part, otherwise, depth);
 };

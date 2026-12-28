@@ -1,5 +1,5 @@
 // Build what the playground page loads:
-//   node tools/playground/build.mjs <ctrlc.ll of the current compiler> <folder>
+//   node tools/playground/build.mjs <trellisc.ll of the current compiler> <folder>
 // The compiler becomes WebAssembly, the runtime an object file, and clang is
 // copied beside them. Then every example on the site is compiled and run the way
 // the page does it.
@@ -20,15 +20,15 @@ const read = file => fs.readFileSync(file, 'utf8');
 fs.mkdirSync(out, { recursive: true });
 
 const sources = {
-  'ctrlc.ll': wasmify(read(compilerIr)),
-  'runtime.c': read(path.join(root, 'runtime/ctrl_runtime.c')),
+  'trellisc.ll': wasmify(read(compilerIr)),
+  'runtime.c': read(path.join(root, 'runtime/trellis_runtime.c')),
 };
 const built = await runClang(['clang', ...clangFlags, '-c', 'runtime.c', '-o', 'runtime.o'], sources);
 const runtime = built['runtime.o'];
-const linked = await runClang(['clang', ...clangFlags, ...irFlags, ...linkFlags, 'ctrlc.ll', 'runtime.o', '-o', 'ctrlc.wasm'],
+const linked = await runClang(['clang', ...clangFlags, ...irFlags, ...linkFlags, 'trellisc.ll', 'runtime.o', '-o', 'trellisc.wasm'],
   { ...sources, 'runtime.o': runtime });
 fs.writeFileSync(path.join(out, 'runtime.o'), runtime);
-fs.writeFileSync(path.join(out, 'ctrlc.wasm'), linked['ctrlc.wasm']);
+fs.writeFileSync(path.join(out, 'trellisc.wasm'), linked['trellisc.wasm']);
 
 const library = {};
 for (const name of fs.readdirSync(path.join(root, 'library/standard'))) {
@@ -38,14 +38,14 @@ fs.writeFileSync(path.join(out, 'library.json'), JSON.stringify(library));
 
 const modules = path.join(here, 'node_modules');
 fs.cpSync(path.join(modules, '@yowasp/clang/gen'), path.join(out, 'clang'), { recursive: true });
-// ctrl needs no C++, which is half of what clang comes with
+// Trellis needs no C++, which is half of what clang comes with
 execFileSync('tar', ['--delete', '--wildcards', '-f', path.join(out, 'clang/llvm-resources.tar'), '*c++*']);
 fs.cpSync(path.join(modules, '@bjorn3/browser_wasi_shim/dist'), path.join(out, 'wasi'), { recursive: true });
 
 // ---- the examples on the site
 
 const tools = {
-  compiler: await WebAssembly.compile(linked['ctrlc.wasm']),
+  compiler: await WebAssembly.compile(linked['trellisc.wasm']),
   runtime, library, runClang,
   wasi: await import('@bjorn3/browser_wasi_shim'),
 };
@@ -57,7 +57,7 @@ for (const page of fs.readdirSync(path.join(root, 'docs/guide')).filter(name => 
     const [, kind, body] = blocks[at];
     if (kind !== 'typescript') continue;
     const name = body.match(/^(?:trusted )?(?:pure|state|shell) module (\w+)/)?.[1];
-    files[name + '.ctrl'] = body;
+    files[name + '.trl'] = body;
     if (name !== 'main') continue;
     const program = files;
     files = {};

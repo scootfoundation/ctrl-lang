@@ -1,6 +1,6 @@
 # Tests
 
-Each folder under `features/<feature>/` is one program. `main.ctrl` is its `shell module main`, and module `a/b` is `a/b.ctrl` in the same folder. The `standard/…` modules come from `library/standard/`.
+Each folder under `features/<feature>/` is one program. `main.trl` is its `shell module main`, and module `a/b` is `a/b.trl` in the same folder. The `standard/…` modules come from `library/standard/`.
 
 ## Programs that run
 
@@ -23,7 +23,7 @@ These have no `expected.txt`. One line in one file ends in `// error: <reason>`.
 
 The plan and reference do not say these, so the tests settle them. Each can still change.
 
-1. `Files` and `Process` are imported from `shell module standard/system`, which is `library/standard/system.ctrl`.
+1. `Files` and `Process` are imported from `shell module standard/system`, which is `library/standard/system.trl`.
 2. A test folder is the source root, as `src/` is in a project.
 3. `toString` writes a `number` as the shortest text that reads back as the same value, with no `.0` on whole numbers: `3`, `3.5`, `0.30000000000000004`.
 4. A parameter cannot reuse a local name that is already bound.

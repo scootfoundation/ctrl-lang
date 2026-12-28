@@ -1,14 +1,14 @@
-# ctrl language reference (draft)
+# Trellis language reference (draft)
 
 Dec 28, 2026 · @Scott
 
 ## Overview and principles
 
-ctrl is a small, strict, immutable functional language where control flow is programmed with effect handlers. The name is taken from the project. Nothing here is built yet, and the syntax is a proposal.
+Trellis is a small, strict, immutable functional language where control flow is programmed with effect handlers. Nothing here is built yet, and the syntax is a proposal.
 
 The guiding principle is that everything that happens is findable. The compiler may insert work, as long as you control what it inserts and can ask where and why. Its job is mostly translation and insertion. Memory adds five more specific principles, listed in its section.
 
-**The core trade-off:** LLMs can write verbose code quickly but struggle to get it right. ctrl accepts code that may look ugly to a person if it makes the correct program the easy one to write.
+**The core trade-off:** LLMs can write verbose code quickly but struggle to get it right. Trellis accepts code that may look ugly to a person if it makes the correct program the easy one to write.
 
 - State and other side effects are explicit.
 - Each module says whether it is pure, holds state or touches effects, and each operation says what its caller can expect.
@@ -344,7 +344,7 @@ This keeps decisions in code that can be tested without a world around it.
 - Types, functions and effects are all exported the same way.
 - A module name can have a path, as in `native/memory`.
 - An import names the role of the module it takes from, as in `from pure module geometry`.
-- No function is available without an import. The ones that come with ctrl are in the modules `standard/list`, `standard/string`, `standard/number`, `standard/map`, `standard/json`, `standard/task`, `standard/race` and `standard/system`, and on the web `standard/html` and `standard/browser`. No other module can have a name that starts with `standard/`. Types such as `List`, `Map` and `Option`, and their cases, need no import.
+- No function is available without an import. The ones that come with Trellis are in the modules `standard/list`, `standard/string`, `standard/number`, `standard/map`, `standard/json`, `standard/task`, `standard/race` and `standard/system`, and on the web `standard/html` and `standard/browser`. No other module can have a name that starts with `standard/`. Types such as `List`, `Map` and `Option`, and their cases, need no import.
 
 ## Types
 
@@ -898,7 +898,7 @@ apply = (f, a) => f(a);
 - `resume` is a value you own. Letting go of it unwinds the paused code, which only a `pause` clause may do.
 - A handler applies to the code written inside its `try` block, so a callback cannot be captured by an unrelated handler in between.
 
-[Koka](https://www.microsoft.com/en-us/research/?p=769738) names its operations by how the handler behaves. ctrl names them by what the caller sees. One-shot `resume` rules out backtracking search, and in return a paused computation is never copied.
+[Koka](https://www.microsoft.com/en-us/research/?p=769738) names its operations by how the handler behaves. Trellis names them by what the caller sees. One-shot `resume` rules out backtracking search, and in return a paused computation is never copied.
 
 ## Tasks
 
@@ -1535,7 +1535,7 @@ readBooks = (decoded) => match decoded {
 };
 ```
 
-The loop that draws the screen, runs requests side by side and feeds events to `update` would come with the runtime. It is not written in ctrl here.
+The loop that draws the screen, runs requests side by side and feeds events to `update` would come with the runtime. It is not written in Trellis here.
 
 ### What to notice
 
@@ -1545,7 +1545,7 @@ The loop that draws the screen, runs requests side by side and feeds events to `
 
 ## Trial: checking
 
-How ctrl could verify code. `check`, `model module` and running tasks side by side are not part of the language, and none of it has run.
+How Trellis could verify code. `check`, `model module` and running tasks side by side are not part of the language, and none of it has run.
 
 | Word | Meaning |
 | --- | --- |
@@ -1648,7 +1648,7 @@ To support this the language needs:
 - Parameter types that can be listed. `number`, `string` and unbounded lists cannot be.
 - `check`, and a tool that runs it.
 
-The two counts and both results come from a short simulation of this model, since there is no ctrl compiler.
+The two counts and both results come from a short simulation of this model, since there is no Trellis compiler.
 
 ### A model of the payment provider
 
@@ -1969,7 +1969,7 @@ external effect Fetch {
 }
 ```
 
-The loop is part of the runtime because it has to wait for several things at once, which ctrl cannot yet express.
+The loop is part of the runtime because it has to wait for several things at once, which Trellis cannot yet express.
 
 Nothing checks the kind of an external operation. Declare as a `query` something that changes data, and the compiler will believe you. These lines deserve the same care as `trusted` code.
 
@@ -2131,7 +2131,7 @@ The tests also turned up two traps:
 
 ## Build order and open choices
 
-The aim is a ctrl compiler written in ctrl. A throwaway Python compiler gets it started, and both emit LLVM IR for `clang`.
+The aim is a Trellis compiler written in Trellis. A throwaway Python compiler gets it started, and both emit LLVM IR for `clang`.
 
 The first compiler covers a subset: no `pause`, no work after `resume`, no memory release, and none of `where`, `decode`, `Reply` or role checks.
 
@@ -2143,10 +2143,10 @@ The first compiler covers a subset: no `pause`, no work after `resume`, no memor
 | 3 | Python: types, effects, exhaustiveness | bad programs are rejected |
 | 4 | A small C runtime, and IR for the core language | tests without effects pass |
 | 5 | `final`, tail-resuming clauses and `external` effects | all tests pass |
-| 6 | The compiler again, in ctrl | it passes all tests |
+| 6 | The compiler again, in Trellis | it passes all tests |
 | 7 | It compiles itself, twice | both outputs are identical |
 | 8 | Delete the Python | a clean checkout builds with `clang` |
-| 9 | Add the rest, in ctrl | each with tests first |
+| 9 | Add the rest, in Trellis | each with tests first |
 
 ### Not yet designed
 

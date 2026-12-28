@@ -19,20 +19,20 @@ const button = (label, onclick) => element('button', { type: 'button', textConte
 
 function addControls(modules) {
   const last = modules[modules.length - 1].block;
-  const originals = Object.fromEntries(modules.map(({ name, block }) => [name + '.ctrl', block.textContent]));
+  const originals = Object.fromEntries(modules.map(({ name, block }) => [name + '.trl', block.textContent]));
   const reason = whyNot(originals);
   if (reason) {
-    last.after(element('p', { className: 'ctrl-note', textContent: reason }));
+    last.after(element('p', { className: 'trellis-note', textContent: reason }));
     return;
   }
 
   let editors;   // one for each module, while editing
   const files = () => editors
-    ? Object.fromEntries(modules.map(({ name }, at) => [name + '.ctrl', editors[at].value]))
+    ? Object.fromEntries(modules.map(({ name }, at) => [name + '.trl', editors[at].value]))
     : originals;
 
-  const output = element('pre', { className: 'ctrl-output', hidden: true });
-  const status = element('span', { className: 'ctrl-status' });
+  const output = element('pre', { className: 'trellis-output', hidden: true });
+  const status = element('span', { className: 'trellis-status' });
   status.setAttribute('role', 'status');
 
   const start = () => {
@@ -53,9 +53,9 @@ function addControls(modules) {
 
   const editButton = button('Edit', () => {
     editors = modules.map(({ name, block }) => {
-      const source = originals[name + '.ctrl'].replace(/\n$/, '');
-      const made = editor(source, name + '.ctrl', () => { if (!runButton.disabled) start(); });
-      made.element.dataset.file = name + '.ctrl';
+      const source = originals[name + '.trl'].replace(/\n$/, '');
+      const made = editor(source, name + '.trl', () => { if (!runButton.disabled) start(); });
+      made.element.dataset.file = name + '.trl';
       block.hidden = true;
       block.after(made.element);
       return made;
@@ -75,16 +75,16 @@ function addControls(modules) {
   });
   resetButton.hidden = true;
 
-  const bar = element('div', { className: 'ctrl-bar' }, runButton, stopButton, editButton, resetButton, status);
+  const bar = element('div', { className: 'trellis-bar' }, runButton, stopButton, editButton, resetButton, status);
   // after the last block, and so after its editor too
   last.after(bar, output);
 }
 
-// the theme's highlighter does not know ctrl
+// the theme's highlighter does not know Trellis
 for (const code of document.querySelectorAll('div.language-typescript code')) {
   code.innerHTML = highlight(code.textContent);
   const name = code.textContent.match(/^(?:trusted )?(?:pure|state|shell) module (\w+)/)?.[1];
-  if (name) code.closest('div.language-typescript').dataset.file = `${name}.ctrl`;
+  if (name) code.closest('div.language-typescript').dataset.file = `${name}.trl`;
 }
 
 let modules = [];

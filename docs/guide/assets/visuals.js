@@ -9,15 +9,15 @@ function element(tag, className, ...children) {
   return made;
 }
 
-// a program built with `./ctrl --web`, beside the source it was built from
+// a program built with `./trellis --web`, beside the source it was built from
 async function demo(place) {
   const app = place.dataset.app;
-  const response = await fetch(`${app}/main.ctrl`);
+  const response = await fetch(`${app}/main.trl`);
   if (!response.ok) return;
   const code = element('code');
   code.innerHTML = highlight(await response.text());
   const source = element('div', 'demo-code highlight', element('pre', '', code));
-  source.dataset.file = 'main.ctrl';
+  source.dataset.file = 'main.trl';
   source.tabIndex = 0;
   const game = element('iframe');
   game.src = `${app}/index.html`;

@@ -1,6 +1,6 @@
 shell module standard/browser exports { Page, Event, Clicked, Changed, Received, show, next };
 
-// A program that runs on a web page. Build it with `./ctrl --web`.
+// A program that runs on a web page. Build it with `./trellis --web`.
 
 import { Html, render } from pure module standard/html;
 
