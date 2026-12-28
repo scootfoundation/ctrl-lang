@@ -9,6 +9,6 @@ A small, strict, immutable functional language where control flow is programmed 
 - [Test programs](tests/README.md) the compiler has to pass
 - [Findings](docs/findings.md) from writing the compiler in ctrl
 
-To build a program: `./ctrl <folder holding main.ctrl> <program>`. This needs only clang; the first run also builds the compiler.
+To build a program: `./ctrl <folder holding main.ctrl> <program>`. This needs only clang; the first run also builds the compiler. `.c` files in the folder are linked in as [native code](https://scootfoundation.github.io/ctrl-lang/native.html).
 
 To run the tests: `python3 tools/run_tests.py`. `tools/check_grammar.py`, `tools/check_tests.py` and `tools/check_docs.py` check the grammar, the test programs and the examples on the site. These tools need Python 3. `tools/bench.py` times the compiler and the programs it builds.

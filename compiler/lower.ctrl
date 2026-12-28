@@ -22,7 +22,7 @@ import {
   Types, prune, typeName, allEffects, widen, isRange, bounds
 } from shell module types;
 import {
-  World, Abort, Scope, ValueInfo, EffectInfo, OperationInfo, scopeOf, valueInfo, effectInfo
+  World, Abort, Scope, ValueInfo, EffectInfo, OperationInfo, scopeOf, valueInfo, effectInfo, isNative
 } from shell module world;
 import { Program, Definition, FunctionDefinition, ConstantDefinition } from shell module check;
 import {
@@ -317,7 +317,8 @@ paramsOf = (found) => match found {
 boxed: (Map<string, boolean>, Type) => boolean uses Types
 boxed = (rigid, found) => match widen(found) {
   TCon(name, _) then
-    !(name == "integer" || name == "number" || name == "boolean" || name == "void" || name == "never")
+    !(name == "integer" || name == "number" || name == "boolean" || name == "void" || name == "never"
+      || name == "Pointer")
   TRigid(name)  then present(get(rigid, name))
   TFun(_, _, _) then true
   TRecord(_)    then true
@@ -371,9 +372,11 @@ define: (World, ValueInfo, string, List<boolean>, Definition) => void uses {Out,
 define = (world, info, name, flags, found) => {
   scope = scopeOf(world, info.home);
   rigid = rigidOf(info.typeParams, flags, 0, emptyMap());
+  // in a trusted module, a C effect that nothing handles goes to C
+  native = if (scope.isTrusted) then nativeEvidence(world, keys(world.effects)) else emptyMap();
   context = { world: world, path: scope.path, name: name, boxes: false, rigid: rigid,
     tasks: hasTasks(world), token: "",
-    names: emptyMap(), evidence: emptyMap(), spares: [] };
+    names: emptyMap(), evidence: native, spares: [] };
   match found {
     FunctionDefinition(params, passed, body) then {
       inside = { ...context, boxes: present(get(freeBody(body, emptyMap()), "try")) };
@@ -386,6 +389,14 @@ define = (world, info, name, flags, found) => {
     }
   };
 };
+
+nativeEvidence: (World, List<string>) => Map<string, string> uses {Out, Types, Abort}
+nativeEvidence = (world, ids) => fold(ids, emptyMap(), (found, id) => {
+  info = effectInfo(world, id);
+  if (!isNative(info)) { return found; }
+  handler = externalEvidence(info, false);
+  return set(found, id, handler);
+});
 
 functionCode: (Context, List<string>, List<Type>, List<string>, TBody) => List<string> uses {Code, Out, Types, Abort}
 functionCode = (context, params, kinds, passed, body) => {
@@ -802,7 +813,8 @@ externalEvidence: (EffectInfo, boolean) => string uses {Out, Types}
 externalEvidence = (declared, tasks) => {
   found = externalOperations(declared, 0);
   handlers = if (tasks) then guardedExternals(declared, found, 0) else found;
-  return cell(`${declared.id}$handler`, ["0", ...handlers]);
+  name = if (tasks) then `${declared.id}$handler` else `${declared.id}$direct`;
+  return cell(name, ["0", ...handlers]);
 };
 
 externalOperations: (EffectInfo, integer) => List<string> uses {Out, Types}
@@ -968,18 +980,129 @@ dupLines = (args, flags, at) => {
   return if (flags[at]) then [`  call void @ctrl_dup(i64 ${args[at]})`, ...rest] else rest;
 };
 
-// the runtime only borrows the arguments, so they are released here
+// the runtime and C only borrow the arguments, so they are released here
 externalOperation: (string, OperationInfo) => string uses {Out, Types}
 externalOperation = (effectName, operation) => {
   name = `${effectName}.${operation.name}$external`;
-  args = argumentNames(0, length(operation.params));
-  flags = boxedAll(emptyMap(), operation.params);
-  emitDefinition(name, ["%env", ...args], [
-    `  %r = call i64 @${externalName(effectName, operation.name)}(${parameters(args)})`,
-    ...releases(args, flags, 0),
-    "  ret i64 %r"
-  ]);
+  if (!Out.made(name)) {
+    Out.mark(name);
+    args = argumentNames(0, length(operation.params));
+    flags = boxedAll(emptyMap(), operation.params);
+    after = releases(args, flags, 0);
+    body = if (startsWith(effectName, "standard/"))
+      then [`  %r = call i64 @${externalName(effectName, operation.name)}(${parameters(args)})`,
+        ...after, "  ret i64 %r"]
+      else nativeBody(operation, args, after);
+    emitDefinition(name, ["%env", ...args], body);
+  }
   return cell(`${name}$cell`, [codeAddress(name)]);
+};
+
+// ---- calling C
+//
+// A native operation is the C function of its name. `integer` is int64_t,
+// `number` double, `boolean` bool, `string` const char * and `Pointer` void *.
+
+// one value on its way to or from C: the lines that convert it, and what it is then
+type Crossing: { lines: List<string>, kind: string, operand: string };
+
+nativeBody: (OperationInfo, List<string>, List<string>) => List<string> uses {Out, Types}
+nativeBody = (operation, args, after) => {
+  given = crossings(operation.params, args, 0);
+  lines = fold(given, [], (found, one) => [...found, ...one.lines]);
+  passed = join(map(given, (one) => `${one.kind} ${one.operand}`), ", ");
+  kinds = join(map(given, (one) => one.kind), ", ");
+  target = symbol(operation.name);
+  if (operation.kind == "final") {
+    declareOnce(operation.name, `declare void ${target}(${kinds})`);
+    declareOnce("ctrl_native_returned", "declare void @ctrl_native_returned() noreturn");
+    return [...lines, `  call void ${target}(${passed})`,
+      "  call void @ctrl_native_returned()", "  unreachable"];
+  }
+  result = resultKind(operation.result);
+  declareOnce(operation.name, `declare ${result} ${target}(${kinds})`);
+  if (result == "void") {
+    return [...lines, `  call void ${target}(${passed})`, ...after, "  ret i64 0"];
+  }
+  call = `call ${result} ${target}(${passed})`;
+  return [...lines, ...resultLines(operation.result, call), ...after, "  ret i64 %r"];
+};
+
+declareOnce: (string, string) => void uses Out
+declareOnce = (name, line) => {
+  if (!Out.made(`declare ${name}`)) {
+    Out.mark(`declare ${name}`);
+    Out.global(line);
+  }
+};
+
+crossings: (List<Type>, List<string>, integer) => List<Crossing> uses Types
+crossings = (types, args, at) => {
+  if (at >= length(types)) { return []; }
+  first = crossing(types[at], args[at], at);
+  return [first, ...crossings(types, args, at + 1)];
+};
+
+crossing: (Type, string, integer) => Crossing uses Types
+crossing = (found, arg, at) => {
+  name = constructorName(found);
+  made = `%c${at}`;
+  if (name == "number") {
+    return { lines: [`  ${made} = bitcast i64 ${arg} to double`], kind: "double", operand: made };
+  }
+  if (name == "boolean") {
+    return { lines: [`  ${made} = trunc i64 ${arg} to i1`], kind: "i1 zeroext", operand: made };
+  }
+  if (name == "string") {
+    // the bytes follow the length, and end in a zero
+    address = `%s${at}`;
+    return { lines: [`  ${address} = inttoptr i64 ${arg} to ptr`,
+      `  ${made} = getelementptr i8, ptr ${address}, i64 8`], kind: "ptr", operand: made };
+  }
+  if (name == "Pointer") {
+    return { lines: [`  ${made} = inttoptr i64 ${arg} to ptr`], kind: "ptr", operand: made };
+  }
+  return { lines: [], kind: "i64", operand: arg };
+};
+
+constructorName: (Type) => string uses Types
+constructorName = (found) => match widen(found) {
+  TCon(name, _) then name
+  _ then ""
+};
+
+resultKind: (Type) => string uses Types
+resultKind = (found) => {
+  name = constructorName(found);
+  if (name == "integer") { return "i64"; }
+  if (name == "number") { return "double"; }
+  if (name == "boolean") { return "zeroext i1"; }
+  if (name == "void") { return "void"; }
+  return "ptr";
+};
+
+// the lines that call C and leave what it gave as `%r`
+resultLines: (Type, string) => List<string> uses {Out, Types}
+resultLines = (found, call) => {
+  name = constructorName(found);
+  if (name == "integer") { return [`  %r = ${call}`]; }
+  if (name == "number") { return [`  %c = ${call}`, "  %r = bitcast double %c to i64"]; }
+  if (name == "boolean") { return [`  %c = ${call}`, "  %r = zext i1 %c to i64"]; }
+  made = if (name == "string") then "ctrl_native_string"
+    else if (name == "Pointer") then "ctrl_native_pointer"
+    else if (constructorName(optionOf(found)) == "string") then "ctrl_native_option_string"
+    else "ctrl_native_option_pointer";
+  declareOnce(made, `declare i64 @${made}(ptr)`);
+  return [`  %c = ${call}`, `  %r = call i64 @${made}(ptr %c)`];
+};
+
+optionOf: (Type) => Type uses Types
+optionOf = (found) => match widen(found) {
+  TCon(_, args) then match args[0] {
+    ArgumentType(inner) then inner
+    ArgumentEffects(_) then found
+  }
+  _ then found
 };
 
 releases: (List<string>, List<boolean>, integer) => List<string>

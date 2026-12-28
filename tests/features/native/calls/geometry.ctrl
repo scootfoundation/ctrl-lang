@@ -1,0 +1,15 @@
+trusted pure module geometry exports { hypotenuse, roots, rootOf };
+
+// says nothing about `Math`, so these go to C
+import { map } from pure module standard/list;
+import { Math, doubled } from shell module libm;
+
+hypotenuse: (number, number) => number
+hypotenuse = (a, b) => Math.sqrt(a * a + b * b);
+
+roots: (List<number>) => List<number>
+roots = (items) => map(items, (x) => doubled(x) / 2.0);
+
+// a function value handed out as one that uses nothing
+rootOf: () => ((number) => number)
+rootOf = () => (x) => Math.sqrt(x);

@@ -3,6 +3,8 @@
 # Build a web page:      ./ctrl --web <source folder> <out folder>   (needs Node)
 # Build the compiler:    ./ctrl --build
 #
+# C files in the source folder are compiled and linked with the program.
+#
 # Needs only clang. The compiler is built as build/ctrlc from the saved IR in
 # seed/ and the sources in compiler/, and rebuilt when either changes.
 set -e
@@ -24,12 +26,16 @@ compiler=$build/ctrlc
 # has so many of them that this takes clang several times as long to build, for
 # little gain, so there the runtime is compiled beside it.
 link() {
+    ir=$1
+    out=$2
+    bitcode=$3
+    shift 3
     join=
-    if [ "$(wc -c < "$1")" -lt 1000000 ]; then
+    if [ "$(wc -c < "$ir")" -lt 1000000 ]; then
         join="-Xclang -mlink-bitcode-file -Xclang"
     fi
     # $join is split into the arguments before the runtime's path
-    clang -O2 -Wno-override-module $join "$3" "$1" -o "$2" -lm -lpthread
+    clang -O2 -Wno-override-module $join "$bitcode" "$ir" "$@" -o "$out" -lm -lpthread
 }
 
 runtime_bitcode() {
@@ -50,6 +56,10 @@ if [ ! -x "$compiler" ] || [ ! -f "$runtime" ] || [ -n "$(find "$here/compiler" 
 fi
 
 if [ -n "$web" ]; then
+    if grep -rqs --include='*.ctrl' 'external effect' "$1"; then
+        echo "$1: native code cannot be built into a web page" >&2
+        exit 1
+    fi
     if [ ! -d "$here/tools/playground/node_modules" ]; then
         npm ci --prefix "$here/tools/playground" >&2
     fi
@@ -60,5 +70,24 @@ fi
 
 if [ "$1" != "--build" ]; then
     "$compiler" build "$here/library" "$1" "$2.ll" >&2
-    link "$2.ll" "$2" "$runtime"
+    # The C files beside main.ctrl are the program's native code. They are
+    # compiled first, so that the runtime is only joined to the ctrl program.
+    # native.flags, if there, holds what else clang needs, such as -lsqlite3.
+    source=$1
+    program=$2
+    flags=
+    if [ -f "$source/native.flags" ]; then
+        flags=$(cat "$source/native.flags")
+    fi
+    objects=$(mktemp -d)
+    trap 'rm -rf "$objects"' EXIT
+    set --
+    for file in "$source"/*.c; do
+        [ -f "$file" ] || continue
+        object=$objects/$(basename "$file" .c).o
+        # $flags is split into arguments
+        clang -O2 $flags -c "$file" -o "$object"
+        set -- "$@" "$object"
+    done
+    link "$program.ll" "$program" "$runtime" "$@" $flags
 fi

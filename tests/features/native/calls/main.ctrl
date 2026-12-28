@@ -1,0 +1,43 @@
+shell module main exports { main };
+
+// each type that can cross to C and back, from a trusted shell module
+import { Process } from shell module standard/system;
+import { toString } from pure module standard/number;
+import { map } from pure module standard/list;
+import { Math, doubled } from shell module libm;
+import { hypotenuse, roots, rootOf } from pure module geometry;
+import { show, side, halves } from shell module c;
+
+main: () => void uses {Process, Math}
+main = () => {
+  Process.print(toString(hypotenuse(3.0, 4.0)) + "\n");
+  Process.print(toString(roots([1.0, 4.0, 9.0])[2]) + "\n");
+  // declared in `uses`, so the runtime hands `main` the C function
+  Process.print(toString(Math.sqrt(16.0)) + "\n");
+  real();
+  faked();
+  Process.print(join(show(map([1, 2, 3], (n) => n * 7))));
+  Process.print(side + "\n");
+  Process.print(toString(halves(10)) + "\n");
+  root = rootOf();
+  Process.print(toString(root(25.0)) + "\n");
+};
+
+real: () => void uses {Process, Math}
+real = () => { Process.print(toString(doubled(9.0)) + "\n"); };
+
+// a handler stands in for C
+faked: () => void uses Process
+faked = () => {
+  try {
+    Process.print(toString(doubled(9.0)) + "\n");
+  } handle {
+    on Math.sqrt do (x) => resume(x + 0.5);
+  }
+};
+
+join: (List<string>) => string
+join = (lines) => match lines {
+  [] then ""
+  [first, ...rest] then first + "\n" + join(rest)
+};

@@ -1,0 +1,7 @@
+shell module main exports { main };
+
+keep: (Pointer<integer>) => integer // error: only a trusted module can use Pointer
+keep = (at) => 1;
+
+main: () => void
+main = () => {};

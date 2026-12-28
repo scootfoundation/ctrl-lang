@@ -6,6 +6,9 @@ export function whyNot(files) {
   if (source.includes('module standard/browser')) {
     return 'This program is a web page of its own, so it cannot run here.';
   }
+  if (source.includes('external effect')) {
+    return 'This program calls C, so it cannot run here.';
+  }
   // pausing and working after resume need a second stack, which WebAssembly does not give
   if (/\bpause\b|\w+ = resume\(/.test(source)) {
     return 'This example cannot run in the browser yet.';

@@ -83,13 +83,13 @@ function addControls(modules) {
 // the theme's highlighter does not know ctrl
 for (const code of document.querySelectorAll('div.language-typescript code')) {
   code.innerHTML = highlight(code.textContent);
-  const name = code.textContent.match(/^(?:pure|state|shell) module (\w+)/)?.[1];
+  const name = code.textContent.match(/^(?:trusted )?(?:pure|state|shell) module (\w+)/)?.[1];
   if (name) code.closest('div.language-typescript').dataset.file = `${name}.ctrl`;
 }
 
 let modules = [];
 for (const block of document.querySelectorAll('div.language-typescript')) {
-  const name = block.textContent.match(/^(?:pure|state|shell) module (\w+)/)?.[1];
+  const name = block.textContent.match(/^(?:trusted )?(?:pure|state|shell) module (\w+)/)?.[1];
   if (!name) continue;
   modules.push({ name, block });
   if (name !== 'main') continue;

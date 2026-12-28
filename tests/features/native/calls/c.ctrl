@@ -1,0 +1,37 @@
+trusted shell module c exports { show, side, halves };
+
+import { map } from pure module standard/list;
+
+external effect C {
+  query isEven: (integer) => boolean;
+  query yesNo: (boolean) => string;
+  query findName: (integer) => Option<string>;
+  query lengthOf: (string) => integer;
+  mutation forgetAll: () => void;
+}
+
+show: (List<integer>) => List<string>
+show = (items) => {
+  C.forgetAll();
+  return map(items, describe);
+};
+
+describe: (integer) => string
+describe = (n) => {
+  name = match C.findName(n) {
+    Some(found) then found
+    None then "?"
+  };
+  return C.yesNo(C.isEven(n)) + " " + name + " " + C.yesNo(C.isEven(C.lengthOf(name)));
+};
+
+// a constant may call C too
+side: string
+side = C.yesNo(true);
+
+// and so may a function held in a value
+halves: (integer) => integer
+halves = (n) => apply((text) => C.lengthOf(text), C.yesNo(C.isEven(n))) / 2;
+
+apply: ((string) => integer, string) => integer
+apply = (f, text) => f(text);

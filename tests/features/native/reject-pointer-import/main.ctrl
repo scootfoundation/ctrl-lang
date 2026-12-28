@@ -1,0 +1,8 @@
+shell module main exports { main };
+
+import { raw } from shell module counter; // error: it would hand main a Pointer
+
+main: () => void
+main = () => {
+  raw();
+};

@@ -33,9 +33,10 @@ def marked_lines(test):
     }
 
 
-def link(llvm, runtime, program):
+def link(llvm, runtime, program, objects=()):
     """The command ./ctrl links with: the runtime's bitcode is optimized with the program."""
-    return [*CLANG, "-Xclang", "-mlink-bitcode-file", "-Xclang", runtime, llvm, "-o", program, "-lm", "-lpthread"]
+    return [*CLANG, "-Xclang", "-mlink-bitcode-file", "-Xclang", runtime, llvm, *objects, "-o", program,
+            "-lm", "-lpthread"]
 
 
 def run_test(test, runtime, scratch):
@@ -58,7 +59,14 @@ def run_test(test, runtime, scratch):
     if compiled.returncode:
         return "did not compile: " + (errors + compiled.stderr).strip()[-2000:]
     program = scratch / name
-    built = subprocess.run(link(llvm, runtime, program), capture_output=True, text=True)
+    # a test's C files are compiled first, as ./ctrl does
+    objects = []
+    for source in sorted(test.glob("*.c")):
+        objects.append(scratch / f"{name}-{source.stem}.o")
+        made = subprocess.run([*CLANG, "-c", source, "-o", objects[-1]], capture_output=True, text=True)
+        if made.returncode:
+            return "clang failed: " + made.stderr.strip()[:2000]
+    built = subprocess.run(link(llvm, runtime, program, objects), capture_output=True, text=True)
     if built.returncode:
         return "clang failed: " + built.stderr.strip()[:2000]
     folder = scratch / f"{name}.run"

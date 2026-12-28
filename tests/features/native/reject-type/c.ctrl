@@ -1,0 +1,5 @@
+trusted shell module c exports { C };
+
+external effect C {
+  query first: (List<integer>) => integer; // error: C has no such type
+}

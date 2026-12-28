@@ -10,12 +10,12 @@ import {
 import {
   Name, Expr, Node, IntLit, NumLit, StrLit, BoolLit, VarRef, ResumeRef, SpreadArg, IsExpr, DecodeExpr, Construct, Perform,
   CallExpr, FieldExpr, IndexExpr, RecordExpr, ListExpr, LambdaExpr, MatchExpr, BinaryExpr, ChooseExpr,
-  UnaryExpr, FieldValue, Item, Body, Block, Arm, Stmt, Else, Clause, Pattern, PatternKind, Module, TypeExpr
+  UnaryExpr, FieldValue, Item, Body, Block, Arm, Stmt, Else, Clause, Pattern, PatternKind, Module, TypeExpr, Import
 } from pure module syntax;
 import {
   Abort, World, Scope, ValueInfo, CaseInfo, OperationInfo, EffectInfo,
   emptyWorld, declare, scopeOf, valueInfo, casesOf, caseInfo, effectInfo, lineOfExpr, isLambda,
-  kindsOf, resolveWritten, standardHome
+  kindsOf, resolveWritten, standardHome, isNative, Names
 } from shell module world;
 import {
   TExpr, TNode, TBody, TStmt, TBlock, TElse, TClause, TArm, TPattern, TFieldValue, TItem,
@@ -23,7 +23,7 @@ import {
   JList, JRecord, JsonField
 } from pure module typed;
 import { Shape, Sibling, useful, render } from pure module exhaust;
-import { ExportedType, checkImports, checkExports } from shell module roles;
+import { ExportedType, checkImports, checkExports, showsPointer } from shell module roles;
 import { checkOnce } from shell module linear;
 import { length, contains, map, filter, fold, all } from pure module standard/list;
 import { byteAt, slice, join, split, startsWith } from pure module standard/string;
@@ -166,8 +166,8 @@ checkModules = (world, modules, roles) => match modules {
   [] then world
   [first, ...rest] then match first {
     Pair(tree, path) then match tree {
-      Module(_, role, name, offered, imports, _) then {
-        checkImports(path, role, imports, roles);
+      Module(_, role, name, offered, imports, _, isTrusted) then {
+        checkImports(path, role, imports, roles, isTrusted);
         checked = checkModule(world, tree, path, role, offered);
         return checkModules(checked, rest, set(roles, name, role));
       }
@@ -180,9 +180,72 @@ checkModule = (world, tree, path, role, offered) => {
   declared = declare(world, tree, path);
   home = declared.order[length(declared.order) - 1];
   scope = scopeOf(declared, home);
+  if (!scope.isTrusted) { checkNoPointers(declared, scope, tree); }
   map(scope.ownValues, (id) => checkValue(declared, id));
   checkExports(declared, scope, role, offered, exportedTypes(declared, scope, offered));
   return declared;
+};
+
+// only a trusted module can import what would hand it a `Pointer`
+checkNoPointers: (World, Scope, Module) => void uses {Types, Abort, Store}
+checkNoPointers = (world, scope, tree) => match tree {
+  Module(_, _, _, _, imports, _, _) then { map(imports, (one) => checkImported(world, scope, one)); }
+};
+
+checkImported: (World, Scope, Import) => boolean uses {Types, Abort, Store}
+checkImported = (world, scope, one) => match one {
+  Import(line, names, origin, _) then {
+    map(names, (name) => checkImportedName(world, scope, line, scopeOf(world, origin).exported, name));
+    return true;
+  }
+};
+
+checkImportedName: (World, Scope, integer, Names, Name) => boolean uses {Types, Abort, Store}
+checkImportedName = (world, scope, line, exported, imported) => match imported {
+  Name(_, name) then {
+    if (showsPointer(shownTypes(world, exported, name))) {
+      return Abort.abort(scope.path, line, `${name} shows a Pointer, so only a trusted module can import it`);
+    }
+    return true;
+  }
+};
+
+// the types a module is handed by importing this name
+shownTypes: (World, Names, string) => List<Type> uses {Abort, Store}
+shownTypes = (world, exported, name) => {
+  value = match get(exported.values, name) {
+    Some(id) then typesOfValue(world, id)
+    None then []
+  };
+  operations = match get(exported.effects, name) {
+    Some(id) then fold(effectInfo(world, id).operations, [], (found, one) => [...found, ...one.params, one.result])
+    None then []
+  };
+  cases = fold(keys(exported.cases), [], (found, one) => [...found, ...fieldsBrought(world, exported, name, one)]);
+  return [...value, ...operations, ...cases];
+};
+
+typesOfValue: (World, string) => List<Type> uses {Abort, Store}
+typesOfValue = (world, id) => {
+  if (startsWith(id, "intrinsic.")) { return []; }
+  return match declaredType(valueInfo(world, id)) {
+    Some(found) then [found]
+    None then []
+  };
+};
+
+// the fields of an exported case, if `name` is the case or the union it is in
+fieldsBrought: (World, Names, string, string) => List<Type> uses Abort
+fieldsBrought = (world, exported, name, caseName) => match get(exported.cases, caseName) {
+  Some(ref) then {
+    union = match get(exported.types, name) {
+      Some(id) then id
+      None then ""
+    };
+    if (caseName != name && ref.union != union) { return []; }
+    return caseInfo(world, ref).fields;
+  }
+  None then []
 };
 
 // the exported values of a module that have a type by now
@@ -465,6 +528,8 @@ require = (context, line, effects) => match effects {
 requireOne: (Context, integer, string, integer) => void uses {Abort, Store}
 requireOne = (context, line, effectName, at) => {
   if (at < 0) {
+    // nothing around says it either: the call goes to C
+    if (mayBeUnsaid(context, effectName)) { return; }
     Abort.abort(context.path, line, `${context.name} does not say it uses ${shortName(effectName)}`);
   }
   match context.frames[at] {
@@ -2598,13 +2663,20 @@ lambdaType = (context, line, wanted, params, result, performed) => match wanted 
 expectedType: (Context, integer, FunctionShape, List<string>) => Type uses {Types, Abort}
 expectedType = (context, line, shape, performed) => match shape.effects {
   Effects(passed, held, _, _) then {
-    extra = without(without(performed, passed), held);
+    unsaid = without(without(performed, passed), held);
+    extra = filter(unsaid, (name) => !mayBeUnsaid(context, name));
     if (length(extra) > 0 && !absorb(onlyHeld(extra), shape.effects)) {
       wantsFunction(context, line, shape.effects);
     }
     return TFun(shape.params, shape.result, shape.effects);
   }
 };
+
+// A trusted module may leave a C effect unsaid: the function then takes the
+// handler where it is written, and C answers if there is none.
+mayBeUnsaid: (Context, string) => boolean uses Abort
+mayBeUnsaid = (context, name) => isEffectId(name)
+  && scopeOf(context.world, context.home).isTrusted && isNative(effectInfo(context.world, name));
 
 inferredType: (Context, integer, List<Type>, Type, List<string>) => Type uses {Types, Abort}
 inferredType = (context, line, params, result, performed) => {

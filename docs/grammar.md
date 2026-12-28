@@ -17,18 +17,18 @@ Notation: `"x"` is a literal token, `[ x ]` is optional, `{ x }` is zero or more
 
 These words are reserved and cannot be names:
 
-`module` `exports` `import` `from` `type` `external` `effect` `query` `mutation` `pause` `once` `where` `is` `final` `uses` `try` `handle` `resume` `mutable` `on` `do` `if` `else` `match` `then` `return` `true` `false`
+`module` `exports` `import` `from` `type` `external` `effect` `query` `mutation` `pause` `once` `where` `is` `final` `uses` `try` `handle` `resume` `mutable` `on` `do` `if` `else` `match` `then` `return` `true` `false` `trusted`
 
 These are reserved too, but belong to parts of the language outside the subset. The compiler reports "not supported yet" and the word:
 
-`using` `trusted`
+`using`
 
 `spawn` means something only before a name. `pure`, `state` and `shell` mean something only before `module`, and `number`, `integer`, `boolean`, `string`, `void` and `never` only in a type. Elsewhere they are ordinary names.
 
 ## Modules
 
 ```ebnf
-Module       = Role "module" ModuleName "exports" NameList ";" { Import } { Declaration } ;
+Module       = [ "trusted" ] Role "module" ModuleName "exports" NameList ";" { Import } { Declaration } ;
 Role         = "pure" | "state" | "shell" ;
 ModuleName   = lowerName { "/" lowerName } ;
 Import       = "import" NameList "from" Role "module" ModuleName ";" ;
@@ -163,9 +163,9 @@ A parser reading left to right needs more than the next token in three places:
 
 ## Outside the subset
 
-These fail to parse: `using`, `trusted`, `onRelease`, string templates, `check`, `model module`, and definitions with no body.
+These fail to parse: `using`, `onRelease`, string templates, `check`, `model module`, and definitions with no body.
 
-These parse, and the checker has to reject them: `Reply`, `Ack`, `Pointer` and `Reference`; a `query` or `mutation` clause with a path that neither calls nor stores `resume`; and an imported or exported name that does not exist.
+These parse, and the checker has to reject them: `Reply`, `Ack` and `Reference`; a `query` or `mutation` clause with a path that neither calls nor stores `resume`; and an imported or exported name that does not exist.
 
 ## Choices made here
 

@@ -128,7 +128,7 @@ enter = (folders, name, source, result, loading, found) => match result {
     Problem(line, message) then Abort.abort(source, line, message)
   }
   Ok(tree) then match tree {
-    Module(line, _, written, _, imports, _) then {
+    Module(line, _, written, _, imports, _, _) then {
       if (written != name) { Abort.abort(source, line, `this module should be named ${name}`); }
       inside = visitAll(folders, imports, source, [...loading, name], found);
       return {

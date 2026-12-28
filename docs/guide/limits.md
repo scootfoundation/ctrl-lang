@@ -4,11 +4,12 @@ The compiler accepts a [subset](https://github.com/scootfoundation/ctrl-lang/blo
 
 ## Not built yet
 
-- `Pointer` and `Reference`
+- `Reference`, and the `native/memory` module
 - Timers and channels, and tasks that wait for input or output at the same time. See [Tasks](concurrency.md).
-- `trusted` and `onRelease`
+- `onRelease`
 - `decode` and `encode` of unions, maps and `Option`
-- `check` and model modules, and native code
+- `check` and model modules
+- [Native code](native.md) takes and gives only numbers, booleans, strings and pointers, and a web page cannot have any
 
 ## Differences from the reference
 

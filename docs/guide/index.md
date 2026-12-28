@@ -17,6 +17,7 @@ This game is written in ctrl and compiled to WebAssembly. Use the buttons, or cl
 - [Tasks](concurrency.html): running work on several cores
 - [Modules](modules.html): modules and their roles
 - [Web pages](web.html): programs that run in a browser
+- [Native code](native.html): calling C
 - [Standard modules](library.html)
 - [What is missing](limits.html)
 - [Book search](books/): a small web app written in ctrl

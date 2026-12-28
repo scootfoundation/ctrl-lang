@@ -2,7 +2,7 @@ shell module world exports {
   standardHome,
   Abort, World, Scope, TypeInfo, CaseInfo, CaseRef, EffectInfo, OperationInfo, ValueInfo,
   emptyWorld, declare, scopeOf, valueInfo, casesOf, caseInfo, effectInfo, lineOfExpr, isLambda,
-  kindsOf, resolveWritten
+  kindsOf, resolveWritten, isNative, Names
 };
 
 // Module-level names and written types.
@@ -44,7 +44,7 @@ type Names: {
   effects: Map<string, string>
 };
 type Scope: {
-  home: string, path: string, line: integer, visible: Names, own: Names, exported: Names,
+  home: string, path: string, line: integer, isTrusted: boolean, visible: Names, own: Names, exported: Names,
   ownValues: List<string>, ownTypes: List<string>, ownEffects: List<string>
 };
 type World: {
@@ -136,7 +136,7 @@ lookupType = (world, scope, line, name) => match get(scope.visible.types, name) 
   Some(id) then id
   None then {
     if (name == "Option" || name == "Decoded") { return name; }
-    if (contains(["Reply", "Ack", "Pointer", "Reference"], name)) {
+    if (contains(["Reply", "Ack", "Reference"], name)) {
       return Abort.abort(scope.path, line, `${name} is not supported yet`);
     }
     return Abort.abort(scope.path, line, `${name} is not defined`);
@@ -376,6 +376,11 @@ resolveName = (world, scope, line, name, args, params, busy) => {
     if (!isArrow(inner)) { Abort.abort(scope.path, line, "once is written before a function type"); }
     return onceOf(inner);
   }
+  if (name == "Pointer") {
+    if (!scope.isTrusted) { Abort.abort(scope.path, line, "only a trusted module can use Pointer"); }
+    if (length(args) != 1) { Abort.abort(scope.path, line, "Pointer takes 1 type"); }
+    return TCon(name, [ArgumentType(resolve(world, scope, args[0], params, busy))]);
+  }
   match get(params, name) {
     Some(parameter) then {
       if (length(args) > 0) { Abort.abort(scope.path, line, `${name} takes no types`); }
@@ -543,12 +548,12 @@ effectMeanings = (names, args, at, done) => {
 // Build a module's scope. The modules it imports must be declared already.
 declare: (World, Module, string) => World uses {Types, Abort}
 declare = (world, tree, path) => match tree {
-  Module(line, _, name, exported, imports, declarations) then {
+  Module(line, _, name, exported, imports, declarations, isTrusted) then {
     before = builtinNames();
     // what `spawn` is read as
     sugared = set(before.values, "spawn$", "standard/task.started");
     supplied = fold(intrinsicsOf(name), sugared, intrinsic);
-    start = { home: name, path: path, line: line, visible: { ...before, values: supplied }, own: noNames,
+    start = { home: name, path: path, line: line, isTrusted: isTrusted, visible: { ...before, values: supplied }, own: noNames,
       exported: noNames, ownValues: [], ownTypes: [], ownEffects: [] };
     scope = fold(imports, start, (sofar, one) => importInto(world, sofar, one));
     typed = fold(declarations, { world: world, scope: scope }, (sofar, decl) => declareType(sofar, decl));
@@ -744,9 +749,9 @@ addEffect: (Building, integer, string, List<string>, boolean) => Building uses A
 addEffect = (building, line, name, params, outside) => {
   scope = building.scope;
   id = `${scope.home}.${name}`;
-  supplied = contains(["standard/system", "standard/browser", "standard/race"], scope.home);
-  if (outside && !supplied) {
-    Abort.abort(scope.path, line, `the runtime does not supply ${name}`);
+  supplied = startsWith(scope.home, "standard/");
+  if (outside && !supplied && !scope.isTrusted) {
+    Abort.abort(scope.path, line, "an external effect is declared in a trusted module");
   }
   taken(building, present(scope.own.effects, name), present(scope.visible.effects, name), line, name);
   info = { id: id, name: name, params: params, isExternal: outside, operations: [] };
@@ -795,6 +800,7 @@ completeOperations: (World, Scope, string, List<Operation>) => World uses {Types
 completeOperations = (world, scope, id, operations) => {
   info = effectInfo(world, id);
   done = fold(operations, [], (sofar, one) => completeOperation(world, scope, info, sofar, one));
+  if (isNative(info)) { map(operations, (one) => checkNative(world, scope, id, done, one)); }
   return { ...world, effects: set(world.effects, id, { ...info, operations: done }) };
 };
 
@@ -822,6 +828,68 @@ completeOperation = (world, scope, owner, sofar, one) => match one {
       _ then sofar
     };
   }
+};
+
+// whether an effect's operations are C functions that come with the program
+isNative: (EffectInfo) => boolean
+isNative = (info) => info.isExternal && !startsWith(info.id, "standard/");
+
+// A native operation is the C function of the same name, so the name can only
+// be used once, and its types are ones C has.
+checkNative: (World, Scope, string, List<OperationInfo>, Operation) => boolean uses {Types, Abort}
+checkNative = (world, scope, id, done, one) => match one {
+  Operation(line, kind, name, _, _) then {
+    if (kind == "pause") {
+      Abort.abort(scope.path, line, "a C function cannot pause, so this is query, mutation or final");
+    }
+    if (name == "main") { Abort.abort(scope.path, line, "main is taken by the runtime"); }
+    map(keys(world.effects), (other) => checkOwnName(world, scope, line, name, id, other));
+    found = filter(done, (operation) => operation.name == name)[0];
+    map(found.params, (taken) => checkCType(scope, line, taken));
+    if (kind != "final") { checkCResult(scope, line, found.result); }
+    return true;
+  }
+};
+
+checkOwnName: (World, Scope, integer, string, string, string) => boolean uses Abort
+checkOwnName = (world, scope, line, name, id, other) => {
+  info = effectInfo(world, other);
+  if (other != id && isNative(info) && contains(map(info.operations, (one) => one.name), name)) {
+    return Abort.abort(scope.path, line, `${name} is already a C function of ${info.name}`);
+  }
+  return true;
+};
+
+checkCType: (Scope, integer, Type) => boolean uses {Types, Abort}
+checkCType = (scope, line, found) => {
+  if (!contains(["integer", "number", "boolean", "string", "Pointer"], constructor(found))) {
+    return Abort.abort(scope.path, line, `C cannot be given or give ${typeName(found)}`);
+  }
+  return true;
+};
+
+checkCResult: (Scope, integer, Type) => boolean uses {Types, Abort}
+checkCResult = (scope, line, found) => match found {
+  TCon(name, args) then {
+    if (name == "void") { return true; }
+    if (name != "Option") { return checkCType(scope, line, found); }
+    return match args[0] {
+      ArgumentType(inner) then {
+        if (constructor(inner) != "string" && constructor(inner) != "Pointer") {
+          return Abort.abort(scope.path, line, "only a string or a Pointer can be missing");
+        }
+        return true;
+      }
+      ArgumentEffects(_) then true
+    };
+  }
+  _ then checkCType(scope, line, found)
+};
+
+constructor: (Type) => string
+constructor = (found) => match found {
+  TCon(name, _) then name
+  _ then ""
 };
 
 freshParameter: (Scope, integer, EffectInfo, string) => boolean uses Abort

@@ -1,0 +1,5 @@
+trusted shell module libm exports { Math };
+
+external effect Math {
+  query sqrt: (number) => number;
+}

@@ -1,0 +1,9 @@
+trusted shell module libm exports { Math, doubled };
+
+external effect Math {
+  query sqrt: (number) => number;
+}
+
+// says that it uses `Math`, so its caller decides what `sqrt` does
+doubled: (number) => number uses Math
+doubled = (x) => Math.sqrt(x) * 2.0;

@@ -1,0 +1,19 @@
+shell module main exports { main };
+
+// A call left unsaid runs on the task's own thread. One that a function says it
+// `uses` is performed by whoever awaits the task.
+import { Process } from shell module standard/system;
+import { toString } from pure module standard/number;
+import { sum } from pure module standard/list;
+import { parallelMap } from pure module standard/task;
+import { Math } from shell module libm;
+import { roots } from pure module geometry;
+
+main: () => void uses {Process, Math}
+main = () => {
+  Process.print(toString(sum(parallelMap([1.0, 4.0, 9.0, 16.0], (x) => roots(x)))) + "\n");
+  Process.print(toString(sum(said([25.0, 36.0]))) + "\n");
+};
+
+said: (List<number>) => List<number> uses Math
+said = (items) => parallelMap(items, (x) => Math.sqrt(x));

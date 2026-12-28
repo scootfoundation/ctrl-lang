@@ -1,0 +1,8 @@
+shell module main exports { main };
+
+external effect Math { // error: only a trusted module declares one
+  query sqrt: (number) => number;
+}
+
+main: () => void
+main = () => {};
