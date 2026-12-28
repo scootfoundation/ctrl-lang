@@ -50,6 +50,10 @@ said = (word, n) => {
 walk: (integer, Point) => Point
 walk = (n, at) => if (n == 0) then at else walk(n - 1, add(flip(at), { x: 1, y: 0 }));
 
+// reads of a record made from another call's record, with fields that are objects
+label: (Named) => string
+label = (n) => n.name + n.name + toString(n.at.x);
+
 show: (Point) => string
 show = (p) => toString(p.x) + "," + toString(p.y);
 
@@ -66,6 +70,8 @@ main = () => {
   Process.print(here.name + " " + show(here.at) + "\n");
   Process.print(show(pick(true, one, total)) + " " + toString(whole(flip(total), add(one, total))) + "\n");
   Process.print(show(moved(add(one, one), 5)) + " " + show(walk(7, one)) + "\n");
+  kept = "k";
+  Process.print(label(named(twice(kept), add(one, total))) + " " + label(here) + " " + kept + "\n");
   mutable seen = one;
   seen = add(seen, seen);
   later = map([1, 2, 3], (n) => sum(add(seen, { x: n, y: n })));
