@@ -1,6 +1,6 @@
 # Modules
 
-A program is a folder. Each file holds one module, named like the file, and a program starts at `main` in `main.trl`. A module lists what it exports, and others import by name, saying which [role](#roles) the module has: `from pure module shapes`. Importing a type also brings in the cases it exports.
+A program is a folder. Each file holds one module, named like the file, and a program starts at `main` in `main.trl`. A module lists what it exports, and others import by name, saying which [role](#roles) the module has: `from pure module shapes`. Importing a type also brings in the cases it exports. Two imports cannot give the same name to two different things: the compiler reports `say is already imported`.
 
 No function is available without an import. The ones that come with Trellis are in the [standard modules](library.md), and names starting `standard/` are kept for them.
 

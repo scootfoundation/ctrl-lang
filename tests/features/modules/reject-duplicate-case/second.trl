@@ -1,0 +1,3 @@
+pure module second exports { V, A, C };
+
+type V = A | C;
