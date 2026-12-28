@@ -148,15 +148,17 @@ button.knob:empty::after { content: attr(data-add); }
 .code-sheet textarea::selection { color: transparent; background: color-mix(in srgb, var(--pear) 70%, transparent); }
 .playground .code-editor { height: 55vh; min-height: 16rem; resize: vertical; }
 .playground select { margin-left: auto; }
+.playground .tabs { margin-top: 0.9rem; }
+.playground .tabs + .code-editor, .playground .tabs ~ .code-editor { margin-top: 0.5rem; }
 
 /* ---- a program running beside its source */
 
 .demo { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr)); gap: 1.5rem; margin: 1.5rem 0 2rem; }
 .demo-source { display: flex; flex-direction: column; min-width: 0; height: 36rem; }
-.demo-tabs { display: flex; flex-wrap: wrap; gap: 1.3rem; }
-.demo-tabs button { padding: 0.15rem 0; font: 13.5px/1.6 var(--mono); color: var(--soft); border: 0; border-bottom: 2px solid transparent; }
-.demo-tabs button:hover { color: var(--ink); background: none; }
-.demo-tabs button[aria-pressed="true"] { color: var(--ink); border-color: var(--ink); }
+.tabs { display: flex; flex-wrap: wrap; gap: 1.3rem; }
+.tabs button { padding: 0.15rem 0; font: 13.5px/1.6 var(--mono); color: var(--soft); border: 0; border-bottom: 2px solid transparent; }
+.tabs button:hover { color: var(--ink); background: none; }
+.tabs button[aria-pressed="true"] { color: var(--ink); border-color: var(--ink); }
 .demo-code { flex: 1; overflow: auto; border-block: 1px solid var(--ink); }
 .demo-code pre { font-size: 12.5px; }
 .demo iframe { width: 100%; height: 36rem; border: 0; border-block: 1px solid var(--ink); }

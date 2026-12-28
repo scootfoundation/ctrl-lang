@@ -78,11 +78,45 @@ area = shape => match shape {
 
 for (const name of Object.keys(examples)) example.add(new Option(name));
 const saved = () => { try { return localStorage.getItem('trellis-source'); } catch { return null; } };
-const source = editor(saved() ?? examples.Hello, 'Source', () => { if (!run.disabled) start(); });
-source.element.dataset.file = 'main.trl';
-document.getElementById('editor').append(source.element);
+// what was last run here, which may be several files
+function kept() {
+  const text = saved();
+  if (text === null) return null;
+  try { return JSON.parse(text); } catch { return { 'main.trl': text }; }
+}
+
+// an example opened from another page is carried in the address
+function linked() {
+  const found = location.hash.match(/^#files=(.*)$/);
+  try { return found && JSON.parse(decodeURIComponent(found[1])); } catch { return null; }
+}
+
+// an editor for each file, with tabs to choose between them if there are several
+let editors = {};
+const place = document.getElementById('editor');
+function load(files) {
+  editors = {};
+  const tabs = document.createElement('div');
+  tabs.className = 'tabs';
+  tabs.hidden = Object.keys(files).length < 2;
+  place.replaceChildren(tabs);
+  const show = chosen => {
+    for (const [name, { element }] of Object.entries(editors)) element.hidden = name !== chosen;
+    for (const tab of tabs.children) tab.setAttribute('aria-pressed', tab.textContent === chosen);
+  };
+  for (const [name, text] of Object.entries(files)) {
+    editors[name] = editor(text.replace(/\n$/, ''), name, () => { if (!run.disabled) start(); });
+    editors[name].element.dataset.file = name;
+    const tab = document.createElement('button');
+    Object.assign(tab, { type: 'button', textContent: name, onclick: () => show(name) });
+    tabs.append(tab);
+    place.append(editors[name].element);
+  }
+  show('main.trl' in files ? 'main.trl' : Object.keys(files)[0]);
+}
+load(linked() ?? kept() ?? { 'main.trl': examples.Hello });
 example.onchange = () => {
-  if (examples[example.value]) source.value = examples[example.value];
+  if (examples[example.value]) load({ 'main.trl': examples[example.value] });
 };
 
 watch(running => {
@@ -91,10 +125,13 @@ watch(running => {
 });
 
 function start() {
-  try { localStorage.setItem('trellis-source', source.value); } catch { /* not kept */ }
+  const files = Object.fromEntries(Object.entries(editors).map(([name, { value }]) => [name, value]));
+  try { localStorage.setItem('trellis-source', JSON.stringify(files)); } catch { /* not kept */ }
+  // from here a reload gives what was run, not what the link carried
+  history.replaceState(null, '', location.pathname);
   output.textContent = '';
   panel.hidden = false;
-  runProgram({ 'main.trl': source.value }, {
+  runProgram(files, {
     status: text => { status.textContent = text; },
     output: text => { output.append(text); },
     done: text => { status.textContent = text; },

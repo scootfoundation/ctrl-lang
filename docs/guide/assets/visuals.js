@@ -35,7 +35,7 @@ async function demo(place) {
   const game = element('iframe');
   game.src = `${app}/index.html`;
   game.title = `The ${app} program, running`;
-  place.append(element('div', 'demo-source', element('div', 'demo-tabs', ...tabs), source), game);
+  place.append(element('div', 'demo-source', element('div', 'tabs', ...tabs), source), game);
 }
 
 for (const place of document.querySelectorAll('.demo')) demo(place);

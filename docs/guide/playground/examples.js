@@ -4,7 +4,6 @@
 import { run, stop, watch } from './runner.js';
 import { whyNot } from './runnable.js';
 import { highlight } from './highlight.js';
-import { editor } from './editor.js';
 
 const runButtons = [];
 watch(running => { for (const button of runButtons) button.disabled = running; });
@@ -114,7 +113,6 @@ function fold(modules) {
       module.folded = folded;
       head.setAttribute('aria-expanded', !folded);
       block.classList.toggle('folded', folded);
-      module.editor?.classList.toggle('folded', folded);
     }
     block.before(head);
     set(some && !marked(block));
@@ -133,11 +131,6 @@ function addControls(modules) {
     return;
   }
 
-  let editors;   // one for each module, while editing
-  const files = () => editors
-    ? Object.fromEntries(modules.map(({ name }, at) => [name + '.trl', editors[at].value]))
-    : shown();
-
   const output = element('pre', { className: 'trellis-output', hidden: true });
   const status = element('span', { className: 'trellis-status' });
   status.setAttribute('role', 'status');
@@ -153,7 +146,7 @@ function addControls(modules) {
     output.hidden = true;
     output.classList.remove('failed');
     stopButton.hidden = false;
-    run(files(), {
+    run(shown(), {
       status: text => { status.textContent = text; },
       output: text => { output.hidden = false; output.append(text); },
       done: text => {
@@ -184,35 +177,17 @@ function addControls(modules) {
   const stopButton = button('Stop', stop);
   stopButton.hidden = true;
 
-  const editButton = button('Edit', () => {
-    const sources = shown();
-    editors = modules.map(module => {
-      const { name, block } = module;
-      const source = sources[name + '.trl'].replace(/\n$/, '');
-      const made = editor(source, name + '.trl', () => { if (!runButton.disabled) start(); });
-      made.element.dataset.file = name + '.trl';
-      module.editor = made.element;
-      made.element.classList.toggle('folded', Boolean(module.folded));
-      block.hidden = true;
-      block.after(made.element);
-      return made;
-    });
-    editButton.hidden = true;
-    resetButton.hidden = false;
-    const main = modules.findIndex(({ name }) => name === 'main');
-    if (!modules[main].folded) editors[main].focus({ preventScroll: true });
-  });
+  // the playground reads the files from the address
+  const open = element('a', { textContent: 'Open in playground' });
+  const address = () => { open.href = 'playground.html#files=' + encodeURIComponent(JSON.stringify(shown())); };
+  address();
+  for (const { block } of modules) block.addEventListener('trellis:change', address);
   const resetButton = button('Reset', () => {
-    for (const made of editors ?? []) made.element.remove();
-    editors = undefined;
-    for (const module of modules) module.editor = undefined;
-    for (const { block } of modules) block.hidden = false;
     for (const knob of knobs) knob.textContent = JSON.parse(knob.dataset.values)[0];
     changed();
     if (written) written.hidden = false;
     output.hidden = true;
     status.textContent = '';
-    editButton.hidden = false;
     resetButton.hidden = true;
   });
   resetButton.hidden = true;
@@ -221,8 +196,7 @@ function addControls(modules) {
     status.textContent = 'Click a boxed value to change it.';
   }
 
-  const bar = element('div', { className: 'trellis-bar' }, runButton, stopButton, editButton, resetButton, status);
-  // after the last block, and so after its editor too
+  const bar = element('div', { className: 'trellis-bar actions' }, runButton, stopButton, open, resetButton, status);
   last.after(bar, output);
 }
 

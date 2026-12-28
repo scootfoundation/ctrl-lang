@@ -4,7 +4,7 @@
 - LLMs can produce large amounts of code very quickly, but often hit correctness problems.
 - Trellis aims for a pit of success: its features push towards exhaustiveness, with functions declaring and managing all their cases and side effects.
 
-You can run and edit the examples. The first run downloads the compiler, about 25 MB. Outlined code has a note: point at it or tap it. Click a file name to open or close it. In the drawings, the trellis is the source code and the plant is that code running.
+You can run the examples, or open them in the playground to change them. The first run downloads the compiler, about 25 MB. Outlined code has a note: point at it or tap it. Click a file name to open or close it. In the drawings, the trellis is the source code and the plant is that code running.
 
 ## 1. Pure functions {#pure-functions}
 A function with no `uses` in its type has no side effects: the same arguments give the same result. It can be tested by calling it, with nothing to set up. [Basics](basics.html)
