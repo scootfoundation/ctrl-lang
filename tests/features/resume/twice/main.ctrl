@@ -1,15 +1,17 @@
 shell module main exports { main };
 
+import { Process } from module system;
+
 effect Ask { query ask: () => integer; }
 
-main: () => void
+main: () => void uses Process
 main = () => {
   try {
-    toString(Ask.ask());
+    Process.print(toString(Ask.ask()) + "\n");
   } handle {
     on Ask.ask do () => {
-      later = resume;   // error: storing resume is not supported yet
-      return later(1);
+      resume(1);
+      resume(2);
     };
   }
 };

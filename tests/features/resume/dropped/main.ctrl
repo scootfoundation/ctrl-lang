@@ -1,0 +1,30 @@
+shell module main exports { main };
+
+// a pause clause that drops `resume` ends the paused code, releasing what it held
+
+import { Process } from module system;
+
+effect Give { pause give: (string) => void; }
+
+main: () => void uses Process
+main = () => {
+  Process.print(many(2000, "") + "\n");
+};
+
+many: (integer, string) => string
+many = (left, last) => {
+  if (left == 0) { return last; }
+  return many(left - 1, holding(toString(left)));
+};
+
+holding: (string) => string
+holding = (name) => {
+  try {
+    held = ["kept " + name, name + "!"];
+    Give.give(held[0]);
+    Give.give(held[1]);
+    return "not reached";
+  } handle {
+    on Give.give do (text) => text;
+  }
+};

@@ -4,12 +4,6 @@
 # Variadic parameters
 ... pure module totals exports { total, main };
 
-# once, pause
-once pure module later exports { main };
-once runTwice: (once () => number) => number
-once type Step<E> = Done | Paused(once () => Step<E> uses E);
-pause effect Yield { pause yield: () => void; }
-pause shell module scheduler exports { Yield, Log, demo };
 
 # where, is, decode
 where shell module signup exports { Email, hasAt, Mail, subscribe };

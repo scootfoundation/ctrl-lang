@@ -1,0 +1,21 @@
+shell module main exports { main };
+
+effect Ask { query ask: () => void; }
+effect Log { mutation log: () => void; }
+
+type Kept = Kept(() => void);
+
+main: () => void
+main = () => {};
+
+// what `resume` goes on to do is still an effect
+keep: () => Kept
+keep = () => {
+  try {
+    Ask.ask();
+    Log.log();   // error: keep does not say it uses Log
+    return Kept(() => {});
+  } handle {
+    on Ask.ask do () => Kept(resume);
+  }
+};

@@ -16,11 +16,11 @@ Notation: `"x"` is a literal token, `[ x ]` is optional, `{ x }` is zero or more
 
 These words are reserved and cannot be names:
 
-`module` `exports` `import` `from` `type` `external` `effect` `query` `mutation` `final` `uses` `try` `handle` `resume` `mutable` `on` `do` `if` `else` `match` `then` `return` `true` `false`
+`module` `exports` `import` `from` `type` `external` `effect` `query` `mutation` `pause` `once` `final` `uses` `try` `handle` `resume` `mutable` `on` `do` `if` `else` `match` `then` `return` `true` `false`
 
 These are reserved too, but belong to parts of the language outside the subset. The compiler reports "not supported yet" and the word:
 
-`pause` `once` `using` `where` `is` `trusted`
+`using` `where` `is` `trusted`
 
 `pure`, `state` and `shell` mean something only before `module`, and `number`, `integer`, `boolean`, `string`, `void` and `never` only in a type. Elsewhere they are ordinary names.
 
@@ -40,7 +40,7 @@ Case         = upperName [ "(" Type { "," Type } ")" ] ;
 TypeParams   = "<" upperName { "," upperName } ">" ;
 
 EffectDecl   = [ "external" ] "effect" upperName "{" Operation { Operation } "}" ;
-Operation    = ( "query" | "mutation" | "final" ) lowerName ":" FunctionType ";" ;
+Operation    = ( "query" | "mutation" | "pause" | "final" ) lowerName ":" FunctionType ";" ;
 
 Function     = lowerName [ TypeParams ] ":" Type lowerName "=" Expression ";" ;
 Constant     = lowerName "=" Expression ";" ;
@@ -51,7 +51,7 @@ Constant     = lowerName "=" Expression ";" ;
 ## Types
 
 ```ebnf
-Type         = FunctionType | PlainType ;
+Type         = [ "once" ] ( FunctionType | PlainType ) ;
 FunctionType = Parameters "=>" PlainType [ "uses" EffectSet ] ;
 Parameters   = "(" [ Type { "," Type } ] ")" | NamedType ;
 PlainType    = NamedType | RecordType | "(" FunctionType ")" ;
@@ -152,9 +152,9 @@ A parser reading left to right needs more than the next token in three places:
 
 ## Outside the subset
 
-These fail to parse: `pause` operations, `once`, `using`, `where`, `is`, `decode<T>(...)`, `trusted`, `onRelease`, `Integer<a, b>`, variadic `...`, string templates, `check`, `model module`, type parameters on effects and operations, and definitions with no body.
+These fail to parse: `using`, `where`, `is`, `decode<T>(...)`, `trusted`, `onRelease`, `Integer<a, b>`, variadic `...`, string templates, `check`, `model module`, type parameters on effects and operations, and definitions with no body.
 
-These parse, and the checker has to reject them: `Reply`, `Ack`, `Decoded`, `Pointer` and `Reference`; work after `resume`, or `resume` used other than in a clause's final call; and an imported or exported name that does not exist.
+These parse, and the checker has to reject them: `Reply`, `Ack`, `Decoded`, `Pointer` and `Reference`; a `query` or `mutation` clause with a path that neither calls nor stores `resume`; and an imported or exported name that does not exist.
 
 ## Choices made here
 
