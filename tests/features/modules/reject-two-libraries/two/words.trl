@@ -1,0 +1,4 @@
+pure module words exports { word };
+
+word: string
+word = "two";

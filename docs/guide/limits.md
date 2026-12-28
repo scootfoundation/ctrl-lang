@@ -6,6 +6,7 @@ The compiler accepts a [subset](https://github.com/scootfoundation/trellis-lang/
 
 - `Reference`, and the `native/memory` module
 - Timers and channels, and tasks that wait for input or output at the same time. See [Tasks](concurrency.md).
+- Fetching libraries. A [library](modules.md#libraries) is a folder you already have, named by its path.
 - `onRelease`
 - `decode` and `encode` of unions, maps and `Option`
 - `check` and model modules

@@ -1,0 +1,10 @@
+shell module main exports { main };
+
+// `library.paths` names a folder whose modules the program can import
+import { Process } from shell module standard/system;
+import { greeting } from pure module words/english;
+
+main: () => void uses Process
+main = () => {
+  Process.print(greeting("Ada") + "\n");
+};

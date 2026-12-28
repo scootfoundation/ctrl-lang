@@ -33,6 +33,18 @@ main = () => {
 4
 ```
 
+## Libraries
+
+Modules that several programs share go in a folder of their own, a library. A program names the libraries it uses in a file called `library.paths` beside `main.trl`, one folder on each line, from the program's folder:
+
+```
+../../libraries
+```
+
+A module is then imported as usual: `words/english` is the program's `words/english.trl`, or the one in a library. It has to be in just one of those places, so the order of the lines makes no difference, and a module in two of them does not compile.
+
+A library holds Trellis only. C files in it are not compiled, and a `library.paths` of its own is not read.
+
 ## Roles
 
 Every module has a role, which limits what it can import and export.

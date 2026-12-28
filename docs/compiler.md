@@ -10,7 +10,7 @@ python3 tools/run_tests.py                      # every program under tests/feat
 | Module in `compiler/` | What it does |
 | --- | --- |
 | `lexer`, `parser`, `syntax` | Source text to a syntax tree |
-| `load` | Finds the modules of a program and orders them |
+| `load` | Finds the modules of a program, in its folder and the libraries it names, and orders them |
 | `world` | Module-level names, types and effects |
 | `roles` | What `pure`, `state` and `shell` modules may import and export |
 | `shapes` | What a type is |

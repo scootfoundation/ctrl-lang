@@ -1,0 +1,4 @@
+pure module words/stop exports { full };
+
+full: (string) => string
+full = (sentence) => sentence + ".";

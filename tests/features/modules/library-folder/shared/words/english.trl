@@ -1,0 +1,7 @@
+pure module words/english exports { greeting };
+
+// a module of a library imports others from the same places
+import { full } from pure module words/stop;
+
+greeting: (string) => string
+greeting = (name) => full("Hello " + name);
