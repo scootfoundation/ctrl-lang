@@ -11,45 +11,7 @@ The cost is more verbose code, which matters less when an LLM writes it.
 
 You can run and edit the examples. The first run downloads the compiler, about 25 MB. Outlined code has a note: point at it or tap it. Click a file name to open or close it. In the drawings, the trellis is the source code and the plant is that code running.
 
-## 1. Modules and functions {#modules-and-functions}
-A program is a folder of modules, one per file, and it starts at `main` in the `main` module. The first line of a module says what it may do and what it exports, so a reader knows both before reading further.
-
-<!-- note: «import greet» An import names the module’s role too. -->
-<!-- note: «mutable count» Names are fixed unless marked mutable. -->
-
-```typescript
-shell module main exports main;
-
-import Process from shell module standard/system;
-import greet from pure module greeting;
-
-main: () => void uses Process
-main = () => {
-  mutable count = 2;
-  count = count + 1;
-  Process.print(greet("Ada", count) + "\n");
-};
-```
-
-<!-- note: «pure module greeting» This module cannot affect anything outside itself. -->
-<!-- note: «greet: (string» The type goes on its own line, above the definition. -->
-<!-- note: «`Hello» Backticks make a template. -->
-
-```typescript
-pure module greeting exports greet;
-
-greet: (string, integer) => string
-greet = (name, count) => `Hello ${name}, you have ${count} new ${plural(count)}.`;
-
-plural: (integer) => string
-plural = (count) => if (count == 1) then "message" else "messages";
-```
-
-```text
-Hello Ada, you have 3 new messages.
-```
-
-## 2. Pure functions {#pure-functions}
+## 1. Pure functions {#pure-functions}
 A function with no `uses` in its type has no side effects: the same arguments give the same result. It can be tested by calling it, with nothing to set up. [Basics](basics.html)
 
 <figure class="drawing" data-drawing="flow"></figure>
@@ -58,36 +20,51 @@ A function with no `uses` in its type has no side effects: the same arguments gi
 shell module main exports main;
 
 import Process from shell module standard/system;
-import total from pure module orders;
-import toString from pure module standard/number;
+import summary from pure module orders;
 
 main: () => void uses Process
-main = () => Process.print(toString(total([3, 12, 7, 20])) + "\n");
+main = () => Process.print(summary([3, 12, 7, 20]) + "\n");
 ```
 
-<!-- note: «total: (List» No uses clause, so this function is pure. -->
-<!-- note: «|> filter» x |> f(y) means f(x, y). -->
+<!-- note: «summary: (List<integer>) => string» No uses clause, so this function is pure. -->
+<!-- note: «large = » A name is assigned once, unless it is marked mutable. -->
+<!-- note: «orders |> filter» x |> f(y) means f(x, y). -->
+<!-- note: «map(double)» Functions are values and can be passed around. -->
+<!-- note: «`${plural» Backticks make a template. -->
+<!-- note: «if (count == 1)» if has a value, so it can be the whole body. -->
 
 ```typescript
-pure module orders exports total;
+pure module orders exports summary;
 
-import sum, map, filter from pure module standard/list;
+import sum, map, filter, length from pure module standard/list;
+import toString from pure module standard/number;
 
-total: (List<integer>) => integer
-total = (orders) => sum(orders |> filter((n) => n > 5) |> map(double));
+summary: (List<integer>) => string
+summary = (orders) => {
+  large = orders |> filter((n) => n > 5);
+  total = sum(large |> map(double));
+  return `${plural(length(large), "order")} worth ${toString(total)}`;
+};
+
+plural: (integer, string) => string
+plural = (count, word) => if (count == 1) then "1 " + word else toString(count) + " " + word + "s";
 
 double: (integer) => integer
 double = (n) => n * 2;
 ```
 
 ```text
-78
+3 orders worth 78
 ```
 
-## 3. Unions and exhaustive matching {#unions-and-exhaustive-matching}
+## 2. Types that cover every case {#types}
+A type can list exactly the values that are possible: which cases there are, and how large a number can be. The compiler rejects code that misses a case or could leave the range.
+
+### Unions and exhaustive matching {#unions-and-exhaustive-matching}
 A union is one of several cases. `match` has to handle all of them, so adding a case makes the compiler point at every place that needs updating. Records hold named fields. [Records and unions](basics.html#records-and-unions)
 
 <figure class="drawing" data-drawing="match"></figure>
+
 
 ```typescript
 shell module main exports main;
@@ -120,15 +97,17 @@ use = (fruit) => match fruit {
 };
 ```
 
+
 ```text
 4 pears for the table
 quince for jam
 ```
 
-## 4. Bounded integers {#bounded-integers}
+### Bounded integers {#bounded-integers}
 A number often has a valid range. Putting the range in the type means a value that could fall outside it is rejected when compiling. [Checked types](basics.html#checked-types)
 
 <figure class="drawing" data-drawing="checked"></figure>
+
 
 ```typescript
 shell module main exports main;
@@ -155,11 +134,12 @@ total: (Price, Quantity) => Money
 total = (price, quantity) => price * quantity;
 ```
 
+
 ```text
 27
 ```
 
-## 5. Effects in types {#effects-in-types}
+## 3. Effects in types {#effects-in-types}
 A side effect is anything a function does besides returning a value. Each one is listed after `uses`, and every caller has to list it too, so none can be added without it showing. Only `trusted` modules may [call C](native.html) without listing it.
 
 <!-- note: «uses Process» main calls report, so it lists Process as well. -->
@@ -186,6 +166,7 @@ report: (integer) => void uses Process
 report = (n) => Process.print(toString(n * 2) + "\n");
 ```
 
+
 ```text
 42
 ```
@@ -208,8 +189,8 @@ double = (n) => {
 };
 ```
 
-## 6. Effect handlers {#effect-handlers}
-An effect declares operations without saying what they do. The nearest `try` that handles the effect decides, and it must cover every operation. `resume` returns a value to where the operation was called. [Effects](effects.html)
+## 4. Effect handlers {#effect-handlers}
+An effect declares operations without saying what they do. The nearest `try` that handles the effect decides, and it must cover every operation. `resume` returns a value to where the operation was called. It can only be called once. A test can handle an effect with its own answers, and so produce any failure it needs. [Effects](effects.html)
 
 <figure class="drawing" data-drawing="run"></figure>
 
@@ -271,160 +252,86 @@ work = () => {
 };
 ```
 
+
 ```text
 too big
 ```
 
-## 7. Swapping handlers {#swapping-handlers}
-The caller chooses the handler, so a test can supply its own answers to code that would otherwise read the outside world. The code under test is unchanged.
+## 5. Kinds of effect {#kinds-of-effect}
+Each operation is one of four kinds, which says what the code handling it may do.
 
-<figure class="drawing" data-drawing="gardeners"></figure>
+| Kind | Meaning | `resume` |
+| --- | --- | --- |
+| `query` | Read something | Call or keep |
+| `mutation` | Change something | Call or keep |
+| `pause` | Let others run first | Call, keep or drop |
+| `final` | Stop here | None |
 
-<!-- note: «forecast: (integer)» No uses clause: the effect stops here. -->
-<!-- note: «resume(millimetres)» This handler answers with a fixed number. -->
+Dividing by zero stops a program. Here it is a `final` operation instead, so it is in the type and a caller has to handle it. [Effects](effects.html)
 
-```typescript
-shell module main exports main;
-
-import Process from shell module standard/system;
-import Weather, plan from shell module weather;
-
-main: () => void uses Process
-main = () => Process.print(forecast(0) + " / " + forecast(9) + "\n");
-
-forecast: (integer) => string
-forecast = (millimetres) => {
-  try {
-    return plan();
-  } handle {
-    on Weather.rain do () => resume(millimetres);
-  }
-};
-```
-
-<!-- note: «Weather.rain()» plan cannot tell who answers. -->
-
-```typescript
-shell module weather exports Weather, plan;
-
-effect Weather { query rain: () => integer; }
-
-plan: () => string uses Weather
-plan = () => if (Weather.rain() > 2) then "stay in" else "prune the pear";
-```
-
-```text
-prune the pear / stay in
-```
-
-## 8. Testing every failure {#testing-every-failure}
-Because a handler controls what each operation returns, a test can produce any failure on demand. With three desks that are free or full there are eight cases, few enough to try them all.
-
-<figure class="drawing" data-drawing="every"></figure>
-
-<!-- note: «[], ["flight"]» Every combination of full desks. -->
-<!-- note: «resume(contains» The test decides which desks are full. -->
-<!-- note: «cancelled = held» Whatever is held and not cancelled counts as a failure. -->
+<!-- note: «split(0)» Nobody to split between. -->
+<!-- note: «resume(people)» Answers the query. -->
+<!-- note: «on Division.byZero» Final: there is no resume, and share does not carry on. -->
 
 ```typescript
 shell module main exports main;
 
 import Process from shell module standard/system;
-import Desk, trip from shell module trip;
-import contains, filter, length from pure module standard/list;
-
-main: () => void uses Process
-main = () => {
-  Process.print(check([
-    [], ["flight"], ["hotel"], ["car"], ["flight", "hotel"],
-    ["flight", "car"], ["hotel", "car"], ["flight", "hotel", "car"]
-  ]) + "\n");
-};
-
-check: (List<List<string>>) => string
-check = (ways) => {
-  bad = filter(ways, (full) => leftOver(full) > 0);
-  return `${length(ways)} ways tried, ${length(bad)} leave something booked`;
-};
-
-// how many bookings are left over when these desks are full
-leftOver: (List<string>) => integer
-leftOver = (full) => {
-  mutable held = [];
-  try {
-    trip();
-    return 0;
-  } handle {
-    on Desk.full do (what) => resume(contains(full, what));
-    on Desk.book do (what) => {
-      held = [what, ...held];
-      return resume();
-    };
-    on Desk.giveUp do () => {
-      cancelled = held;
-      return length(held) - length(cancelled);
-    };
-  }
-};
-```
-
-<!-- note: «reserve("flight")» Booking logic only. Nothing about failure or cleanup. -->
-
-```typescript
-shell module trip exports Desk, trip;
-
-effect Desk {
-  query full: (string) => boolean;
-  mutation book: (string) => void;
-  final giveUp: () => never;
-}
-
-trip: () => void uses Desk
-trip = () => {
-  reserve("flight");
-  reserve("hotel");
-  reserve("car");
-};
-
-reserve: (string) => void uses Desk
-reserve = (what) => {
-  if (Desk.full(what)) { Desk.giveUp(); }
-  Desk.book(what);
-};
-```
-
-```text
-8 ways tried, 0 leave something booked
-```
-
-## 9. Resuming only once {#resuming-only-once}
-`resume` continues a paused function. Calling it twice would run the rest of that function twice, including its side effects, so a second call does not compile. [Running once](effects.html#running-once), [keeping `resume`](effects.html#keeping-resume)
-
-<figure class="drawing" data-drawing="once"></figure>
-
-<!-- note: «resume(2)» The second use of the same resume. -->
-
-```typescript
-shell module main exports main;
-
+import Ledger, Division, share from shell module bill;
 import toString from pure module standard/number;
 
-effect Ask { query ask: () => integer; }
-
-main: () => void
+main: () => void uses Process
 main = () => {
+  split(3);
+  split(0);
+};
+
+split: (integer) => void uses Process
+split = (people) => {
   try {
-    toString(Ask.ask());
+    share(90);
   } handle {
-    on Ask.ask do () => {
-      resume(1);
-      resume(2);   // error: resume is already used
+    on Ledger.people do () => resume(people);
+    on Ledger.record do (each) => {
+      Process.print(toString(each) + " each\n");
+      return resume();
     };
+    on Division.byZero do () => { Process.print("nobody to pay\n"); };
   }
 };
 ```
 
-## 10. Module roles {#module-roles}
+<!-- note: «query people» Asks, and changes nothing. -->
+<!-- note: «mutation record» Changes something. -->
+<!-- note: «final byZero» Never returns. -->
+<!-- note: «uses {Ledger, Division}» Everything share can do. -->
+
+```typescript
+shell module bill exports Ledger, Division, share;
+
+effect Ledger {
+  query people: () => integer;
+  mutation record: (integer) => void;
+}
+
+effect Division { final byZero: () => never; }
+
+share: (integer) => void uses {Ledger, Division}
+share = (total) => Ledger.record(divide(total, Ledger.people()));
+
+divide: (integer, integer) => integer uses Division
+divide = (total, people) => {
+  if (people == 0) { Division.byZero(); }
+  return total / people;
+};
+```
+
+```text
+30 each
+nobody to pay
+```
+
+## 6. Module roles {#module-roles}
 The first line of a module gives its role. A `shell` module can import anything, a `state` module only `state` and `pure` ones, and a `pure` module only `pure` ones. [Modules](modules.html)
 
 <figure class="drawing" data-drawing="modules"></figure>
@@ -440,10 +347,11 @@ main: () => void
 main = () => {};
 ```
 
-## 11. Tasks {#tasks}
+## 7. Tasks {#tasks}
 `spawn` runs a call on another core and `await` collects the result. A task’s effects are performed where it is awaited, so their order does not depend on timing. [Tasks](concurrency.html)
 
 <figure class="drawing" data-drawing="tasks"></figure>
+
 <!-- note: «spawn work("a")» Starts a task. -->
 <!-- note: «await(b)» b is awaited first, so its line is logged first. -->
 
@@ -478,6 +386,7 @@ both = () => {
 };
 ```
 
+
 <!-- note: «uses Log» Logging is an effect, inside a task too. -->
 
 ```typescript
@@ -492,6 +401,7 @@ work = (name) => {
 };
 ```
 
+
 ```text
 b done
 a done
@@ -499,8 +409,9 @@ a done
 2 lines
 ```
 
-## 12. Sharing out a list {#sharing-out-a-list}
+## 8. Sharing out a list {#sharing-out-a-list}
 `parallelMap` applies a function to each item of a list using every core, and keeps the order. `race` returns whichever task finishes first. That depends on timing, so it is an effect.
+
 <!-- note: «parallelMap([» Like map, spread across cores. -->
 
 ```typescript
@@ -516,6 +427,7 @@ main: () => void uses Process
 main = () => Process.print(toString(sum(parallelMap([6, 7, 27, 97], steps))) + "\n");
 ```
 
+
 ```typescript
 pure module collatz exports steps;
 
@@ -530,11 +442,12 @@ count = (n, taken) => {
 };
 ```
 
+
 ```text
 253
 ```
 
-## 13. A worked example {#a-worked-example}
+## 9. A worked example {#a-worked-example}
 {: .wide}
 Book a flight, a hotel and a car, or none of them. `main` is the only `shell` module: it starts the page with the [web UI library](ui.html). `screen` is `pure` and holds the page's state and drawing. `booking` is `pure`: it asks for what it needs through the `Desk` effect, spawns a task for each part, and handles the effect two ways, one that books and one that only plans.
 
