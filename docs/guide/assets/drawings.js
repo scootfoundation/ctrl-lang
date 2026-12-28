@@ -53,13 +53,35 @@ function mark(example, texts) {
     const pre = block.querySelector('pre');
     if (!pre) continue;
     pre.querySelectorAll('.line-mark').forEach(old => old.remove());
-    const lines = pre.textContent.split('\n');
-    for (const [at, text] of lines.entries()) {
-      if (!texts.some(wanted => text.includes(wanted))) continue;
-      const made = element('span', { className: 'line-mark' });
-      made.style.setProperty('--line', at);
-      pre.prepend(made);
+    const code = pre.querySelector('code') ?? pre;
+    let start = 0;
+    for (const line of code.textContent.split('\n')) {
+      const end = start + line.length;
+      if (texts.some(wanted => line.includes(wanted))) {
+        const range = document.createRange();
+        range.setStart(...place(code, start));
+        range.setEnd(...place(code, end));
+        // a line that wraps covers several rows
+        const rects = [...range.getClientRects()], from = pre.getBoundingClientRect().top;
+        if (rects.length) {
+          const middles = rects.map(rect => (rect.top + rect.bottom) / 2);
+          const top = Math.min(...middles) - 11.5 - from, high = Math.max(...middles) + 11.5 - from - top;
+          const made = element('span', { className: 'line-mark' });
+          made.style.setProperty('--top', `${top}px`);
+          made.style.setProperty('--high', `${high}px`);
+          pre.prepend(made);
+        }
+      }
+      start = end + 1;
     }
+  }
+}
+
+// the place in an element's text that is `at` characters in
+function place(within, at) {
+  const texts = document.createTreeWalker(within, NodeFilter.SHOW_TEXT);
+  for (let node; (node = texts.nextNode()); at -= node.length) {
+    if (at <= node.length) return [node, at];
   }
 }
 

@@ -61,7 +61,8 @@ td code:only-child { white-space: nowrap; }
 code, pre, textarea { font-family: var(--mono); font-variant-ligatures: none; }
 pre, textarea { font-size: 13.5px; line-height: 23px; tab-size: 2; }
 :not(pre) > code { font-size: 0.82em; }
-pre { position: relative; isolation: isolate; margin: 0; padding: 0.8rem 0; overflow-x: auto; }
+/* long lines wrap */
+pre { position: relative; isolation: isolate; margin: 0; padding: 0.8rem 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 div.highlighter-rouge, main > pre { margin: 1.25rem 0; border-top: 1px solid var(--ink); }
 .highlight .k { font-weight: 600; color: #3d6647; }
 .highlight .kt { color: #3a6660; }
@@ -78,7 +79,7 @@ div.highlighter-rouge, main > pre { margin: 1.25rem 0; border-top: 1px solid var
 .language-text.highlighter-rouge, .language-text { border-top: 1px solid var(--hair); }
 
 /* the lines that a drawing is showing */
-.line-mark { position: absolute; z-index: -1; left: 0; right: 0; top: calc(0.8rem + var(--line) * 23px); height: 23px; background: var(--pear-pale); }
+.line-mark { position: absolute; z-index: -1; left: 0; right: 0; top: var(--top); height: var(--high); background: var(--pear-pale); }
 
 /* ---- controls */
 
@@ -129,10 +130,10 @@ button.knob:empty::after { content: attr(data-add); }
 /* ---- editing: see-through text over the same text in colour */
 
 .code-editor { margin: 1.25rem 0; overflow: auto; background: #fafbf7; border: 1px solid var(--ink); }
-.code-sheet { position: relative; width: max-content; min-width: 100%; min-height: 100%; }
-.code-sheet pre { margin: 0; padding: 0.8rem 1rem; overflow: visible; }
+.code-sheet { position: relative; min-height: 100%; }
+.code-sheet pre { margin: 0; padding: 0.8rem 1rem; }
 .code-sheet textarea { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0.8rem 1rem;
-  overflow: hidden; resize: none; border: 0; outline: 0; white-space: pre; letter-spacing: normal;
+  overflow: hidden; resize: none; border: 0; outline: 0; white-space: pre-wrap; overflow-wrap: anywhere; letter-spacing: normal;
   color: transparent; background: transparent; caret-color: var(--ink); }
 .code-editor:focus-within { outline: 1px solid var(--ink); }
 .code-sheet textarea::selection { color: transparent; background: color-mix(in srgb, var(--pear) 70%, transparent); }
@@ -148,7 +149,7 @@ button.knob:empty::after { content: attr(data-add); }
 .demo-tabs button:hover { color: var(--ink); background: none; }
 .demo-tabs button[aria-pressed="true"] { color: var(--ink); border-color: var(--ink); }
 .demo-code { flex: 1; overflow: auto; border-block: 1px solid var(--ink); }
-.demo-code pre { overflow: visible; width: max-content; font-size: 12.5px; }
+.demo-code pre { font-size: 12.5px; }
 .demo iframe { width: 100%; height: 36rem; border: 0; border-block: 1px solid var(--ink); }
 
 @media (max-width: 60rem) {
