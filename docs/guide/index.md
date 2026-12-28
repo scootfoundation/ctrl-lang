@@ -1,17 +1,36 @@
 # ctrl
 
-ctrl is a small, strict, immutable functional language where control flow is programmed with effect handlers. Its compiler is written in ctrl.
+<div class="hero">
+  <h1>Control flow you can program</h1>
+  <p>ctrl is a small, strict, immutable functional language where control flow is programmed with effect handlers. Its compiler is written in ctrl.</p>
+  <div class="hero-links">
+    <a href="effects.html">See effects run</a>
+    <a href="playground.html">Open the playground</a>
+  </div>
+</div>
 
-These pages describe **what works today**. Every example on them is compiled and run as a test. Press **Run** under an example to try it in your browser, or **Edit** to change it first. The first run downloads the compiler, about 25 MB. The [language reference](https://github.com/scootfoundation/ctrl-lang/blob/main/docs/reference.md) is the design for the whole language, and much of it is not built yet.
+## The idea
 
-- [Playground](playground.html): write and run ctrl in your browser
-- [Book search](books/): a small web app written in ctrl
-- [Basics](basics.html): values, functions, control flow and types
-- [Effects](effects.html): effects and handlers
-- [Modules](modules.html): modules and their roles
-- [Web pages](web.html): programs that run in a browser
-- [Built-in functions and effects](library.html)
-- [What is missing](limits.html)
+Code asks for something by performing an operation. A handler further out decides what happens, and can send an answer back.
+
+<div class="loop" role="img" aria-label="Your code performs an operation, a handler receives it, and resume sends the answer back.">
+  <div class="loop-box"><strong>Your code</strong><span>asks</span></div>
+  <div class="loop-wire"><b>perform</b><i class="out"></i><i class="in"></i><b>resume</b></div>
+  <div class="loop-box"><strong>A handler</strong><span>decides</span></div>
+</div>
+
+## Explore
+
+<div class="cards">
+  <a href="basics.html"><b>x =&gt;</b><strong>Basics</strong>Values, functions, control flow and types</a>
+  <a href="effects.html"><b>↺</b><strong>Effects</strong>Step through handlers as they run</a>
+  <a href="modules.html"><b>{ }</b><strong>Modules</strong>Modules and their roles</a>
+  <a href="web.html"><b>&lt;/&gt;</b><strong>Web pages</strong>Programs that run in a browser</a>
+  <a href="books/"><b>⌕</b><strong>Book search</strong>A small web app written in ctrl</a>
+  <a href="library.html"><b>ƒ</b><strong>Built-ins</strong>Built-in functions and effects</a>
+</div>
+
+These pages describe **what works today**. Every example on them is compiled and run as a test. Press **Run** under an example to try it in your browser, or **Edit** to change it first. The first run downloads the compiler, about 25 MB. The [language reference](https://github.com/scootfoundation/ctrl-lang/blob/main/docs/reference.md) is the design for the whole language, and [much of it is not built yet](limits.html).
 
 ## Try it
 
