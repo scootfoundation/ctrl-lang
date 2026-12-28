@@ -423,6 +423,31 @@ value ctrl_string_concat(value a, value b) {
     return VAL(s);
 }
 
+// `a + b` where the caller hands `a` over. If nothing else holds it and there is
+// room after it, `b` is written there. A string that has to move is given twice
+// the room, so that building one piece by piece does not copy it every time.
+value ctrl_string_append(value a, value b) {
+    string *x = PTR(string, a), *y = PTR(string, b);
+    value length = x->length + y->length;
+    if (HEADER(a)->count != 1) {
+        value joined = ctrl_string_concat(a, b);
+        ctrl_drop(a);
+        return joined;
+    }
+    if (sizeof(string) + (size_t)length + 1 <= (size_t)HEADER(a)->words * 8) {
+        memcpy(x->bytes + x->length, y->bytes, (size_t)y->length);
+    } else {
+        string *roomy = string_of_length(length * 2);
+        memcpy(roomy->bytes, x->bytes, (size_t)x->length);
+        memcpy(roomy->bytes + x->length, y->bytes, (size_t)y->length);
+        ctrl_drop(a);
+        x = roomy;
+    }
+    x->length = length;
+    x->bytes[length] = 0;
+    return VAL(x);
+}
+
 static int compare_strings(value a, value b) {
     string *x = PTR(string, a), *y = PTR(string, b);
     value shorter = x->length < y->length ? x->length : y->length;
@@ -641,6 +666,71 @@ value ctrl_list_push(value l, value item, value boxed) {
     return VAL(join_lists(keep(PTR(list, l)), single(held(item, (int)boxed), (int)boxed), (int)boxed));
 }
 
+// The `_owned` forms are handed their first argument. Where nothing else holds
+// a part of it, that part is changed where it is, which no one can tell from a
+// copy. The other arguments are borrowed as before.
+
+static int alone(const void *object) { return HEADER(VAL(object))->count == 1; }
+
+static value capacity(list *leaf) { return (value)HEADER(VAL(leaf))->words - 2; }
+
+// Puts `item`, already held, at the end of an unshared path, or gives NULL.
+static list *pushed_in_place(list *n, value item, int boxed) {
+    if (!alone(n)) return NULL;
+    if (n->height > 1) {
+        list *right = pushed_in_place(n->right, item, boxed);
+        if (!right) return NULL;
+        n->right = right;
+        n->size++;
+        return n;
+    }
+    if (n->size == CHUNK) return NULL;
+    if (n->size == capacity(n)) {
+        value room = n->size * 2 < CHUNK ? n->size * 2 : CHUNK;
+        list *larger = new_leaf(room, boxed);
+        larger->size = n->size;
+        memcpy(larger->items, n->items, (size_t)n->size * sizeof(value));
+        // the items moved, so only the old leaf itself goes
+        release(HEADER(VAL(n)));
+        n = larger;
+    }
+    n->items[n->size++] = item;
+    return n;
+}
+
+value ctrl_list_push_owned(value l, value item, value boxed) {
+    value kept = held(item, (int)boxed);
+    list *n = PTR(list, l);
+    if (n) {
+        list *changed = pushed_in_place(n, kept, (int)boxed);
+        if (changed) return VAL(changed);
+    }
+    return VAL(join_lists(n, single(kept, (int)boxed), (int)boxed));
+}
+
+static list *replaced_owned(list *n, value index, value item, int boxed) {
+    if (!alone(n)) return replaced(n, index, item, boxed);
+    if (n->height == 1) {
+        if (boxed) ctrl_drop(n->items[index]);
+        n->items[index] = item;
+    } else if (index < n->left->size) {
+        n->left = replaced_owned(n->left, index, item, boxed);
+    } else {
+        n->right = replaced_owned(n->right, index - n->left->size, item, boxed);
+    }
+    return n;
+}
+
+value ctrl_list_update_owned(value l, value index, value item, value boxed) {
+    if (index < 0 || index >= size_of(PTR(list, l))) ctrl_stop("list index out of range");
+    return VAL(replaced_owned(PTR(list, l), index, held(item, (int)boxed), (int)boxed));
+}
+
+value ctrl_list_concat_owned(value a, value b) {
+    int boxed = items_boxed(PTR(list, a ? a : b));
+    return VAL(join_lists(PTR(list, a), keep(PTR(list, b)), boxed));
+}
+
 value ctrl_list_concat(value a, value b) {
     int boxed = items_boxed(PTR(list, a ? a : b));
     return VAL(join_lists(keep(PTR(list, a)), keep(PTR(list, b)), boxed));
@@ -827,6 +917,35 @@ value ctrl_map_get(value m, value key, value kind) {
 value ctrl_map_insert(value m, value key, value item, value kind, value boxed) {
     value k = held(key, (int)(boxed & 1)), v = held(item, (int)(boxed & 2));
     return VAL(inserted(keep_map(PTR(map, m)), k, v, kind, (int)boxed));
+}
+
+// `key` and `item` are already held, and `m` is handed over.
+static map *inserted_owned(map *m, value key, value item, value kind, int boxed) {
+    if (!m || HEADER(VAL(m))->count != 1) return inserted(m, key, item, kind, boxed);
+    int side = order(key, m->key, kind);
+    if (!side) {
+        if (boxed & 1) ctrl_drop(m->key);
+        if (boxed & 2) ctrl_drop(m->item);
+        m->key = key;
+        m->item = item;
+        return m;
+    }
+    if (side < 0) m->left = inserted_owned(m->left, key, item, kind, boxed);
+    else m->right = inserted_owned(m->right, key, item, kind, boxed);
+    value a = depth_of(m->left), b = depth_of(m->right);
+    if (a - b <= 1 && b - a <= 1) {
+        m->height = (a > b ? a : b) + 1;
+        return m;
+    }
+    // out of balance: take the node apart and put it together again
+    map *result = rebalance(m->left, m->key, m->item, m->right, boxed);
+    release(HEADER(VAL(m)));
+    return result;
+}
+
+value ctrl_map_insert_owned(value m, value key, value item, value kind, value boxed) {
+    value k = held(key, (int)(boxed & 1)), v = held(item, (int)(boxed & 2));
+    return VAL(inserted_owned(PTR(map, m), k, v, kind, (int)boxed));
 }
 
 value ctrl_map_remove(value m, value key, value kind) {

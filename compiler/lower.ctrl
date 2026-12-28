@@ -16,7 +16,7 @@ shell module lower exports { lower };
 // built once for each way of filling its type parameters with objects and plain
 // words, so that it is always known which values are counted.
 
-import { sortedNames, number } from module util;
+import { sortedNames, number, without } from module util;
 import { Type, Effects, Field, Argument } from module shapes;
 import {
   Types, prune, typeName, allEffects, widen, isRange, bounds
@@ -60,6 +60,9 @@ type Owned = Held(string) | InSlot(string);
 
 effect Code {
   mutation count: () => integer;
+  mutation flow: (Flow) => void;
+  // where the next line goes
+  query here: () => integer;
   mutation emit: (string) => void;
   mutation enter: (string) => void;
   query open: () => boolean;
@@ -164,7 +167,8 @@ runtimeNames = [
   "ctrl_string_concat/2", "ctrl_string_equal/2", "ctrl_string_join/2",
   "ctrl_integer_to_string/1", "ctrl_number_to_string/1", "ctrl_number_literal/1", "ctrl_truncate/1",
   "ctrl_list_length/1", "ctrl_list_get/2", "ctrl_list_update/4", "ctrl_list_push/3",
-  "ctrl_list_concat/2", "ctrl_list_tail/1", "ctrl_list_contains/3",
+  "ctrl_list_concat/2", "ctrl_list_concat_owned/2", "ctrl_list_push_owned/3", "ctrl_list_update_owned/4",
+  "ctrl_map_insert_owned/5", "ctrl_string_append/2", "ctrl_list_tail/1", "ctrl_list_contains/3",
   "ctrl_list_sum_integer/1", "ctrl_list_sum_number/1",
   "ctrl_map_get/3", "ctrl_map_insert/5", "ctrl_map_remove/3", "ctrl_map_keys/1",
   "ctrl_files_read/1", "ctrl_files_write/2", "ctrl_process_arguments/0",
@@ -373,13 +377,12 @@ functionCode = (context, params, kinds, passed, body) => {
   evidence = temps("ev", passed);
   args = temps("arg", params);
   flags = boxedAll(context.rigid, kinds);
+  ownAll(evidence, 0);
   inside = {
     ...context,
     evidence: pairUp(context.evidence, passed, evidence, 0),
     names: nameValues(context.names, params, args, flags, 0)
   };
-  ownAll(evidence, 0);
-  ownFlagged(args, flags, 0);
   bodyCode(inside, body);
   return [...evidence, ...args];
 };
@@ -406,17 +409,128 @@ pairUp = (table, names, values, at) => {
   return pairUp(set(table, names[at], values[at]), names, values, at + 1);
 };
 
-nameValues: (Map<string, Binding>, List<string>, List<string>, List<boolean>, integer) => Map<string, Binding>
+// name the parameters of a function, which owns those that are objects
+nameValues: (Map<string, Binding>, List<string>, List<string>, List<boolean>, integer) => Map<string, Binding> uses Code
 nameValues = (table, names, values, flags, at) => {
   if (at >= length(names)) { return table; }
-  next = set(table, names[at], Binding(Value, values[at], flags[at]));
+  next = set(table, names[at], holdingIf(flags[at], values[at]));
   return nameValues(next, names, values, flags, at + 1);
+};
+
+// ---- last uses
+//
+// A slot is live at a point if some path from there reads it before it is
+// written again. The blocks of a function and their jumps say which paths
+// there are.
+
+type Flow = Enter(string) | Goes(List<string>) | Use(string, string, integer) | Def(string);
+
+type FlowBlock: { label: string, steps: List<Flow>, targets: List<string> };
+
+// the lines with each read of a slot made a copy or a move
+moving: (List<string>, List<Flow>) => List<string>
+moving = (lines, steps) => {
+  blocks = blocksOf(steps, 0, [], { label: "entry", steps: [], targets: [] });
+  live = settle(blocks, emptyMap());
+  return rewrite(lines, blocks, live, 0);
+};
+
+blocksOf: (List<Flow>, integer, List<FlowBlock>, FlowBlock) => List<FlowBlock>
+blocksOf = (steps, at, done, open) => {
+  if (at >= length(steps)) { return [...done, open]; }
+  return match steps[at] {
+    Enter(label) then blocksOf(steps, at + 1, [...done, open], { label: label, steps: [], targets: [] })
+    Goes(targets) then blocksOf(steps, at + 1, done, { ...open, targets: targets })
+    Use(_, _, _) then blocksOf(steps, at + 1, done, { ...open, steps: [...open.steps, steps[at]] })
+    Def(_) then blocksOf(steps, at + 1, done, { ...open, steps: [...open.steps, steps[at]] })
+  };
+};
+
+// The slots live on entry to each block. Jumps mostly go forward, so going
+// through the blocks from the last settles this in a pass or two.
+settle: (List<FlowBlock>, Map<string, List<string>>) => Map<string, List<string>>
+settle = (blocks, known) => {
+  round = pass(blocks, length(blocks) - 1, { known: known, changed: false });
+  if (!round.changed) { return round.known; }
+  return settle(blocks, round.known);
+};
+
+type Round: { known: Map<string, List<string>>, changed: boolean };
+
+pass: (List<FlowBlock>, integer, Round) => Round
+pass = (blocks, at, round) => {
+  if (at < 0) { return round; }
+  block = blocks[at];
+  found = entryOf(block, round.known);
+  // a set only ever grows, so its size says whether it did
+  if (length(found) == length(liveOf(round.known, block.label))) { return pass(blocks, at - 1, round); }
+  return pass(blocks, at - 1, { known: set(round.known, block.label, found), changed: true });
+};
+
+liveOf: (Map<string, List<string>>, string) => List<string>
+liveOf = (known, label) => match get(known, label) {
+  Some(found) then found
+  None then []
+};
+
+with: (List<string>, string) => List<string>
+with = (slots, spot) => {
+  if (contains(slots, spot)) { return slots; }
+  return [...slots, spot];
+};
+
+withAll: (List<string>, List<string>) => List<string>
+withAll = (slots, more) => fold(more, slots, with);
+
+exitOf: (FlowBlock, Map<string, List<string>>) => List<string>
+exitOf = (block, known) => fold(block.targets, [], (live, target) => withAll(live, liveOf(known, target)));
+
+entryOf: (FlowBlock, Map<string, List<string>>) => List<string>
+entryOf = (block, known) => before(block.steps, length(block.steps) - 1, exitOf(block, known));
+
+// what is live before the steps of a block, given what is live after them
+before: (List<Flow>, integer, List<string>) => List<string>
+before = (steps, at, live) => {
+  if (at < 0) { return live; }
+  return before(steps, at - 1, match steps[at] {
+    Use(spot, _, _) then with(live, spot)
+    Def(spot) then without(live, [spot])
+    Enter(_) then live
+    Goes(_) then live
+  });
+};
+
+rewrite: (List<string>, List<FlowBlock>, Map<string, List<string>>, integer) => List<string>
+rewrite = (lines, blocks, known, at) => {
+  if (at >= length(blocks)) { return lines; }
+  block = blocks[at];
+  done = rewriteBlock(lines, block.steps, length(block.steps) - 1, exitOf(block, known));
+  return rewrite(done, blocks, known, at + 1);
+};
+
+rewriteBlock: (List<string>, List<Flow>, integer, List<string>) => List<string>
+rewriteBlock = (lines, steps, at, live) => {
+  if (at < 0) { return lines; }
+  return match steps[at] {
+    Use(spot, operand, line) then rewriteBlock(
+      set(lines, line, lastOrCopy(contains(live, spot), spot, operand)), steps, at - 1, with(live, spot))
+    Def(spot) then rewriteBlock(lines, steps, at - 1, without(live, [spot]))
+    Enter(_) then rewriteBlock(lines, steps, at - 1, live)
+    Goes(_) then rewriteBlock(lines, steps, at - 1, live)
+  };
+};
+
+lastOrCopy: (boolean, string, string) => string
+lastOrCopy = (readAgain, spot, operand) => {
+  if (readAgain) { return "  call void @ctrl_dup(i64 " + operand + ")"; }
+  return "  store i64 0, ptr " + spot;
 };
 
 // build one LLVM function; `action` fills it in and gives its parameters
 build<E>: (string, () => List<string> uses {Code, E}) => void uses {Out, E}
 build = (name, action) => {
   mutable lines = [];
+  mutable steps = [Enter("entry")];
   mutable slots = [];
   mutable counter = 0;
   mutable isOpen = true;
@@ -424,18 +538,24 @@ build = (name, action) => {
   mutable holding = [];
   try {
     params = action();
-    body = finished(slots, lines, isOpen, unwinding);
+    body = finished(slots, moving(lines, steps), isOpen, unwinding);
     emitDefinition(name, params, body);
   } handle {
     on Code.count do () => {
       counter = counter + 1;
       return resume(counter);
     };
+    on Code.here do () => resume(length(lines));
+    on Code.flow do (step) => {
+      steps = [...steps, step];
+      return resume();
+    };
     on Code.emit do (text) => {
       lines = [...lines, "  " + text];
       return resume();
     };
     on Code.enter do (text) => {
+      steps = [...steps, Enter(text)];
       lines = [...lines, text + ":"];
       isOpen = true;
       return resume();
@@ -503,14 +623,6 @@ ownAll = (operands, at) => {
   if (at < length(operands)) {
     Code.own(Held(operands[at]));
     ownAll(operands, at + 1);
-  }
-};
-
-ownFlagged: (List<string>, List<boolean>, integer) => void uses Code
-ownFlagged = (operands, flags, at) => {
-  if (at < length(operands)) {
-    ownIf(flags[at], operands[at]);
-    ownFlagged(operands, flags, at + 1);
   }
 };
 
@@ -743,6 +855,7 @@ jump: (string) => void uses Code
 jump = (target) => {
   if (Code.open()) {
     Code.emit("br label %" + target);
+    Code.flow(Goes([target]));
     Code.close();
   }
 };
@@ -750,6 +863,7 @@ jump = (target) => {
 branch: (string, string, string) => void uses Code
 branch = (condition, yes, no) => {
   Code.emit("br i1 " + condition + ", label %" + yes + ", label %" + no);
+  Code.flow(Goes([yes, no]));
   Code.close();
 };
 
@@ -1009,8 +1123,46 @@ read = (context, name) => match binding(context, name) {
 taken: (Binding, boolean) => string uses Code
 taken = (found, isObject) => {
   operand = peek(found);
-  dupIf(isObject, operand);
+  match found {
+    Binding(kind, spot, _) then match kind {
+      Slot then { if (isObject) { use(spot, operand); } }
+      Value then { dupIf(isObject, operand); }
+      Box then { dupIf(isObject, operand); }
+    }
+  };
   return operand;
+};
+
+// A read of a name that lives in a stack slot. Whether it is the last one is
+// only known when the whole function is built, so `moving` then writes this
+// line: a new reference if the name is read again, and otherwise the slot is
+// emptied, which hands its reference over and leaves nothing to release.
+use: (string, string) => void uses Code
+use = (spot, operand) => {
+  Code.flow(Use(spot, operand, Code.here()));
+  Code.emit("; use");
+};
+
+// a name that holds an object: its reference is in a slot, so that the last
+// read of it can take it
+holding: (string) => Binding uses Code
+holding = (operand) => {
+  spot = resultSlot();
+  store1(spot, operand);
+  Code.own(InSlot(spot));
+  return Binding(Slot, spot, true);
+};
+
+holdingIf: (boolean, string) => Binding uses Code
+holdingIf = (isObject, operand) => {
+  if (isObject) { return holding(operand); }
+  return Binding(Value, operand, false);
+};
+
+store1: (string, string) => void uses Code
+store1 = (spot, operand) => {
+  Code.emit("store i64 " + operand + ", ptr " + spot);
+  Code.flow(Def(spot));
 };
 
 // what a closure takes with it: the box a mutable lives in if it is shared, and
@@ -1063,9 +1215,17 @@ keptObject = (found) => match found {
   }
 };
 
-rebound: (Binding, string) => Binding
-rebound = (found, operand) => match found {
-  Binding(kind, _, isObject) then Binding(kind, operand, isObject)
+// a name the closure kept, as this function has it
+keptName: (Binding, string, boolean) => Binding uses Code
+keptName = (found, operand, isObject) => match found {
+  Binding(kind, _, holdsObject) then match kind {
+    Value then holdingIf(isObject, operand)
+    Slot then holdingIf(isObject, operand)
+    Box then {
+      Code.own(Held(operand));
+      return Binding(Box, operand, holdsObject);
+    }
+  }
 };
 
 // take what the closure kept into names of this function's own
@@ -1075,8 +1235,7 @@ loadNames = (env, names, found, at, done) => {
   loaded = load(env, at + 1);
   isObject = keptObject(found[at]);
   dupIf(isObject, loaded);
-  ownIf(isObject, loaded);
-  next = set(done, names[at], rebound(found[at], loaded));
+  next = set(done, names[at], keptName(found[at], loaded, isObject));
   return loadNames(env, names, found, at + 1, next);
 };
 
@@ -1132,7 +1291,6 @@ closureCode = (context, name, params, flags, passed, names, found, outer, action
   // the function value was this function's to release, and all it kept is taken
   drop(env);
   args = temps("arg", params);
-  ownFlagged(args, flags, 0);
   inside = {
     ...context, name: name, evidence: loadedEvidence,
     names: nameValues(loadedNames, params, args, flags, 0)
@@ -1347,15 +1505,14 @@ expressionStatement = (context, written, tail) => {
 
 letCode: (Context, string, TExpr, boolean, boolean) => Context uses {Code, Out, Types, Abort}
 letCode = (context, name, written, isMutable, assigns) => {
-  operand = expression(context, written, false);
+  operand = assignedValue(context, name, written, assigns);
   if (assigns) {
     assignCode(binding(context, name), operand);
     return context;
   }
   isHeld = isObject(context, written);
   if (!isMutable) {
-    ownIf(isHeld, operand);
-    return named(context, name, Binding(Value, operand, isHeld));
+    return named(context, name, holdingIf(isHeld, operand));
   }
   if (context.boxes) {
     box = blockOf([operand], [isHeld]);
@@ -1363,7 +1520,7 @@ letCode = (context, name, written, isMutable, assigns) => {
     return named(context, name, Binding(Box, box, isHeld));
   }
   spot = resultSlot();
-  Code.emit("store i64 " + operand + ", ptr " + spot);
+  store1(spot, operand);
   if (isHeld) { Code.own(InSlot(spot)); }
   return named(context, name, Binding(Slot, spot, isHeld));
 };
@@ -1373,6 +1530,168 @@ named = (context, name, found) => {
   return { ...context, names: set(context.names, name, found) };
 };
 
+// In `name = set(name, ...)` and `name = [...name, x]`, a mutable kept in a box
+// gives up its reference for the update, so that it can be changed in place.
+// Nothing in the rest of the expression can read the box meanwhile.
+assignedValue: (Context, string, TExpr, boolean) => string uses {Code, Out, Types, Abort}
+assignedValue = (context, name, written, assigns) => {
+  found = binding(context, name);
+  match found {
+    Binding(kind, box, isHeld) then match kind {
+      Box then {
+        if (assigns && isHeld && updates(written, name)) {
+          spot = holding(load(box, 0));
+          store(box, 0, "0");
+          return expression(named(context, name, spot), written, false);
+        }
+      }
+      Value then {}
+      Slot then {}
+    }
+  };
+  return expression(context, written, false);
+};
+
+// whether this updates the list or map `name`, with nothing else in it that
+// could look at `name`
+updates: (TExpr, string) => boolean
+updates = (written, name) => match written {
+  TExpr(_, _, _, node) then match node {
+    TBuiltin(operation, args, _) then
+      operation == "set" && isName(args[0], name) && allPlain(args, 1, name)
+    TListValue(items) then spreadsName(items, name)
+    TInt(_) then false
+    TNum(_) then false
+    TStr(_) then false
+    TBool(_) then false
+    TLocal(_) then false
+    TFunctionRef(_, _) then false
+    TConstantRef(_) then false
+    TResume(_) then false
+    TResumeValue then false
+    TIs(_, _, _) then false
+    TDecode(_, _) then false
+    TEncode(_, _) then false
+    TDirect(_, _, _, _, _) then false
+    TClosureCall(_, _, _, _) then false
+    TPerform(_, _, _, _, _) then false
+    TField(_, _) then false
+    TIndex(_, _) then false
+    TRecordValue(_, _, _) then false
+    TLambda(_, _, _) then false
+    TMatch(_, _) then false
+    TBinary(_, _, _, _) then false
+    TNot(_) then false
+    TChoose(_, _, _) then false
+    TNegate(_) then false
+    TLiteral(_) then false
+    TConstructValue(_, _) then false
+    TNullary(_) then false
+    TConstruct(_, _) then false
+  }
+};
+
+isName: (TExpr, string) => boolean
+isName = (written, name) => match localName(written) {
+  Some(found) then found == name
+  None then false
+};
+
+localName: (TExpr) => Option<string>
+localName = (written) => match written {
+  TExpr(_, _, coercion, node) then match node {
+    TLocal(name) then Some(name)
+    TInt(_) then None
+    TNum(_) then None
+    TStr(_) then None
+    TBool(_) then None
+    TFunctionRef(_, _) then None
+    TConstantRef(_) then None
+    TResume(_) then None
+    TResumeValue then None
+    TIs(_, _, _) then None
+    TDecode(_, _) then None
+    TEncode(_, _) then None
+    TBuiltin(_, _, _) then None
+    TDirect(_, _, _, _, _) then None
+    TClosureCall(_, _, _, _) then None
+    TPerform(_, _, _, _, _) then None
+    TField(_, _) then None
+    TIndex(_, _) then None
+    TRecordValue(_, _, _) then None
+    TListValue(_) then None
+    TLambda(_, _, _) then None
+    TMatch(_, _) then None
+    TBinary(_, _, _, _) then None
+    TNot(_) then None
+    TChoose(_, _, _) then None
+    TNegate(_) then None
+    TLiteral(_) then None
+    TConstructValue(_, _) then None
+    TNullary(_) then None
+    TConstruct(_, _) then None
+  }
+};
+
+// a name other than `name`, or a constant: reading it can do nothing else
+isPlain: (TExpr, string) => boolean
+isPlain = (written, name) => match localName(written) {
+  Some(found) then found != name
+  None then isLiteral(written)
+};
+
+isLiteral: (TExpr) => boolean
+isLiteral = (written) => match written {
+  TExpr(_, _, _, node) then match node {
+    TInt(_) then true
+    TStr(_) then true
+    TBool(_) then true
+    TNum(_) then false
+    TLocal(_) then false
+    TFunctionRef(_, _) then false
+    TConstantRef(_) then false
+    TResume(_) then false
+    TResumeValue then false
+    TIs(_, _, _) then false
+    TDecode(_, _) then false
+    TEncode(_, _) then false
+    TBuiltin(_, _, _) then false
+    TDirect(_, _, _, _, _) then false
+    TClosureCall(_, _, _, _) then false
+    TPerform(_, _, _, _, _) then false
+    TField(_, _) then false
+    TIndex(_, _) then false
+    TRecordValue(_, _, _) then false
+    TListValue(_) then false
+    TLambda(_, _, _) then false
+    TMatch(_, _) then false
+    TBinary(_, _, _, _) then false
+    TNot(_) then false
+    TChoose(_, _, _) then false
+    TNegate(_) then false
+    TLiteral(_) then false
+    TConstructValue(_, _) then false
+    TNullary(_) then false
+    TConstruct(_, _) then false
+  }
+};
+
+allPlain: (List<TExpr>, integer, string) => boolean
+allPlain = (items, at, name) => at >= length(items) || (isPlain(items[at], name) && allPlain(items, at + 1, name));
+
+// `[...name, a, b]`
+spreadsName: (List<TItem>, string) => boolean
+spreadsName = (items, name) => match items {
+  [] then false
+  [TItem(spread, first), ...rest] then spread && isName(first, name) && plainItems(rest, name)
+};
+
+plainItems: (List<TItem>, string) => boolean
+plainItems = (items, name) => match items {
+  [] then true
+  [TItem(_, first), ...rest] then isPlain(first, name) && plainItems(rest, name)
+};
+
 // the new value takes the place of the old one, which is then released
 assignCode: (Binding, string) => void uses Code
 assignCode = (found, operand) => match found {
@@ -1380,7 +1699,7 @@ assignCode = (found, operand) => match found {
     old = previous(found, holdsObject);
     match kind {
       Box   then { store(target, 0, operand); }
-      Slot  then { Code.emit("store i64 " + operand + ", ptr " + target); }
+      Slot  then { store1(target, operand); }
       Value then { Code.emit("store i64 " + operand + ", ptr " + target); }
     };
     dropIf(holdsObject, old);
@@ -2124,11 +2443,52 @@ perform = (context, owner, index, isFinal, args, typeArgs, tail) => {
 // the built-in operations only borrow what they are given
 builtinCode: (Context, string, List<TExpr>, Type, Type) => string uses {Code, Out, Types, Abort}
 builtinCode = (context, name, args, about, found) => {
+  if (name == "set") { return updateCode(context, args, about); }
   depth = depthNow();
   operands = keptAll(context, args);
   result = builtinValue(context, name, operands, about);
   dropAndForget(depth);
   return result;
+};
+
+// `set` takes over the list or map it is given. The other arguments are worked
+// out first where that cannot be told apart, so that a name used in them and as
+// the list or map is read there for the last time here.
+updateCode: (Context, List<TExpr>, Type) => string uses {Code, Out, Types, Abort}
+updateCode = (context, args, about) => {
+  depth = depthNow();
+  nameLast = allPlainOrField(args, 1);
+  early = tableOperand(context, args[0], !nameLast);
+  // held until the other arguments are done, which may not finish
+  ownIf(!nameLast, early);
+  second = kept(context, args[1]);
+  third = kept(context, args[2]);
+  table = tableOperand(context, args[0], nameLast) + early;
+  result = updateValue(context, about, [table, second, third]);
+  dropFrom(depth + oneIf(!nameLast));
+  Code.forget(depth);
+  return result;
+};
+
+// the list or map, if this is when to work it out, and "" if not
+tableOperand: (Context, TExpr, boolean) => string uses {Code, Out, Types, Abort}
+tableOperand = (context, written, now) => {
+  if (!now) { return ""; }
+  return expression(context, written, false);
+};
+
+// whether working these out can do nothing but read names
+allPlainOrField: (List<TExpr>, integer) => boolean
+allPlainOrField = (items, at) =>
+  at >= length(items) || (isPlain(items[at], "") && allPlainOrField(items, at + 1));
+
+updateValue: (Context, Type, List<string>) => string uses {Code, Types}
+updateValue = (context, about, operands) => {
+  if (typeName(about) == "List") {
+    return runtime("ctrl_list_update_owned", [...operands, flagText(itemObject(context, about))]);
+  }
+  kind = keyKind(about);
+  return runtime("ctrl_map_insert_owned", [...operands, kind, number(tableObjects(context, about))]);
 };
 
 builtinValue: (Context, string, List<string>, Type) => string uses {Code, Types}
@@ -2146,15 +2506,6 @@ builtinValue = (context, name, operands, about) => {
   if (name == "emptyMap") { return "0"; }
   if (name == "sum") { return runtime("ctrl_list_sum_" + typeName(about), operands); }
   if (name == "contains") { return runtime("ctrl_list_contains", [...operands, equalityKind(about)]); }
-  if (name == "set" && typeName(about) == "List") {
-    flag = flagText(itemObject(context, about));
-    return runtime("ctrl_list_update", [...operands, flag]);
-  }
-  if (name == "set") {
-    kind = keyKind(about);
-    flags = number(tableObjects(context, about));
-    return runtime("ctrl_map_insert", [...operands, kind, flags]);
-  }
   if (name == "keys") { return runtime("ctrl_map_keys", operands); }
   return runtime("ctrl_map_" + name, [...operands, keyKind(about)]);
 };
@@ -2306,19 +2657,24 @@ listCode: (Context, List<TItem>, string, boolean) => string uses {Code, Out, Typ
 listCode = (context, items, sofar, isHeld) => match items {
   [] then sofar
   [TItem(spread, written), ...rest] then {
+    // `[...list, x]` starts as the list itself
+    if (spread && sofar == "0") { return listCode(context, rest, expression(context, written, false), isHeld); }
     depth = depthNow();
     ownIf(sofar != "0", sofar);
+    mid = depthNow();
     operand = kept(context, written);
     next = listStep(spread, sofar, operand, isHeld);
-    dropAndForget(depth);
+    // the step took over what came before, and borrowed the item
+    dropFrom(mid);
+    Code.forget(depth);
     return listCode(context, rest, next, isHeld);
   }
 };
 
 listStep: (boolean, string, string, boolean) => string uses Code
 listStep = (spread, sofar, operand, isHeld) => {
-  if (spread) { return runtime("ctrl_list_concat", [sofar, operand]); }
-  return runtime("ctrl_list_push", [sofar, operand, flagText(isHeld)]);
+  if (spread) { return runtime("ctrl_list_concat_owned", [sofar, operand]); }
+  return runtime("ctrl_list_push_owned", [sofar, operand, flagText(isHeld)]);
 };
 
 construct: (Context, integer, List<TExpr>) => string uses {Code, Out, Types, Abort}
@@ -2379,11 +2735,24 @@ stopIf = (condition, callee) => {
 binary: (Context, string, TExpr, TExpr, Type) => string uses {Code, Out, Types, Abort}
 binary = (context, operator, left, right, operand) => {
   if (operator == "&&" || operator == "||") { return logical(context, operator, left, right); }
+  if (operator == "+" && typeName(operand) == "string") { return appendCode(context, left, right); }
   depth = depthNow();
   first = kept(context, left);
   second = kept(context, right);
   result = operate(operator, typeName(operand), first, second);
   dropAndForget(depth);
+  return result;
+};
+
+// `+` on strings takes over its left side
+appendCode: (Context, TExpr, TExpr) => string uses {Code, Out, Types, Abort}
+appendCode = (context, left, right) => {
+  depth = depthNow();
+  first = kept(context, left);
+  second = kept(context, right);
+  result = runtime("ctrl_string_append", [first, second]);
+  dropFrom(depth + 1);
+  Code.forget(depth);
   return result;
 };
 
@@ -2433,7 +2802,6 @@ shortCircuit = (operator, condition, more, done) => {
 
 stringOperator: (string, string, string) => string uses Code
 stringOperator = (operator, left, right) => {
-  if (operator == "+") { return runtime("ctrl_string_concat", [left, right]); }
   same = runtime("ctrl_string_equal", [left, right]);
   if (operator == "==") { return same; }
   return value("xor i64 " + same + ", 1");
@@ -2630,8 +2998,7 @@ bound: (Context, string, Type, string) => Context uses {Code, Types}
 bound = (context, name, kind, operand) => {
   isHeld = boxed(context.rigid, kind);
   dupIf(isHeld, operand);
-  ownIf(isHeld, operand);
-  return named(context, name, Binding(Value, operand, isHeld));
+  return named(context, name, holdingIf(isHeld, operand));
 };
 
 matchNil: (Context, string, string, integer) => Context uses Code

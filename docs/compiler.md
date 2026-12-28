@@ -38,9 +38,9 @@ Whether each type parameter stands for effects, and which unions can hold a `onc
 
 Memory is reference counted. Every object has a 16-byte header: the number of holders, its size, its kind and which of its words are objects. The compiler adds the calls that take and release references, following one rule: every name in scope and every result is an owner.
 
-- Reading a name takes a new reference. Passing a value on hands the reference over, so a called function owns its arguments, its handlers and its own function value.
-- The built-in operations only borrow what they are given.
-- What a function still owns is released before it returns, before a tail call, and on the way out past a `final` operation. A value is therefore released when its scope ends, not straight after its last use.
+- Reading a name takes a new reference, except at the last read, which hands over the one the name holds. Passing a value on hands the reference over, so a called function owns its arguments, its handlers and its own function value.
+- The built-in operations borrow what they are given, except that `set`, `[...list, x]` and `+` on strings take over their first operand.
+- What a function still owns is released before it returns, before a tail call, and on the way out past a `final` operation. A value that is never handed over is therefore released when its scope ends, not straight after its last use.
 - A generic function is built once for each way of filling its type parameters with objects and plain words (numbers and booleans), so the compiler always knows which values are counted.
 - Freed objects of up to 512 bytes are reused for new ones.
 
@@ -48,7 +48,13 @@ A reference cycle is never freed. Only a `mutable` that a handler clause shares 
 
 Run a program with `CTRL_CHECK_MEMORY=1` to have it report how many objects were left when it ended. Compile the runtime with `-DCTRL_CHECK_RELEASED` to stop the program if a released object is touched. `tools/run_tests.py` does both.
 
-Not done yet: handing a reference over at a name's last use, which would remove many pairs of take and release, and updating a list or map in place when it has one holder.
+### Last reads and updates in place
+
+A name that holds an object keeps its reference in a stack slot. Every read is first written as a placeholder. When the whole function has been built, `moving` in `lower.ctrl` works out from its jumps which slots are read again. A read with a later one takes a new reference, and the last read empties the slot, so that the release at the end of the scope finds nothing.
+
+The runtime's `_owned` functions and `ctrl_string_append` change a part of a list, map or string where it is when its count is one, and copy it otherwise. Which of the two happens cannot be told from inside ctrl. A list built by appending, or a map updated in a loop, is then changed in place. A mutable that a handler shares gives its reference up for `name = set(name, ...)` and `name = [...name, x]`, where nothing else in the expression could read it.
+
+Not done: a record or union is always copied by `{ ...record, field: value }`, and the rest of a list after `[first, ...rest]` is always a new list.
 
 ## Building from the seed
 

@@ -1,0 +1,143 @@
+shell module main exports { main };
+
+// A list, map or string that nothing else holds is changed where it is. One
+// that something else still holds must not be.
+
+import { Process } from module system;
+
+effect Log {
+  mutation note: (string) => void;
+  query notes: () => List<string>;
+}
+
+effect Stop { final stop: (string) => never; }
+
+say: (string) => void uses Process
+say = (text) => Process.print(text + "\n");
+
+numbers: (List<integer>) => string
+numbers = (list) => join(map(list, (n) => toString(n)), " ");
+
+counts: (Map<string, integer>) => string
+counts = (table) => join(map(keys(table), (key) => key + "=" + at(table, key)), " ");
+
+at: (Map<string, integer>, string) => string
+at = (table, key) => match get(table, key) {
+  Some(n) then toString(n)
+  None then "?"
+};
+
+lists: () => void uses Process
+lists = () => {
+  first = [1, 2, 3];
+  pushed = [...first, 4];
+  again = [...first, 5];
+  changed = set(pushed, 0, 9);
+  twice = [...changed, ...changed];
+  say(numbers(first) + " | " + numbers(pushed) + " | " + numbers(again) + " | " + numbers(changed));
+  say(numbers(twice));
+  mutable grown = first;
+  kept = grown;
+  grown = fold([6, 7, 8], grown, (list, n) => [...list, n]);
+  grown = set(grown, 0, length(grown));
+  say(numbers(grown) + " | " + numbers(kept) + " | " + numbers(first));
+};
+
+// a name read on every call of a repeating function keeps its value
+repeats: () => void uses Process
+repeats = () => {
+  repeat([1], "ab", [], "", 0);
+};
+
+repeat: (List<integer>, string, List<integer>, string, integer) => void uses Process
+repeat = (base, word, all, text, i) => {
+  if (i == 3) {
+    say(numbers(all) + " " + text + " " + word + " " + numbers(base));
+    return;
+  }
+  return repeat(base, word, [...all, ...base, i], text + word, i + 1);
+};
+
+tables: () => void uses Process
+tables = () => {
+  empty = emptyMap();
+  one = set(empty, "a", 1);
+  two = set(one, "b", 2);
+  other = set(one, "a", 3);
+  say(counts(one) + " | " + counts(two) + " | " + counts(other));
+  mutable table = two;
+  table = fold(["c", "a", "d", "e", "f", "g"], table, (found, key) => set(found, key, length(keys(found))));
+  say(counts(table) + " | " + counts(two));
+};
+
+strings: () => void uses Process
+strings = () => {
+  start = "x" + toString(1);
+  longer = start + "y";
+  other = start + "z";
+  doubled = longer + longer;
+  say(start + " " + longer + " " + other + " " + doubled);
+};
+
+// which branch reads a name last differs
+branches: (boolean, List<integer>) => List<integer>
+branches = (flag, list) => {
+  if (flag) { return [...list, 1]; }
+  more = [...list, 2];
+  return [...more, ...list];
+};
+
+// the handler's list is read by others between updates
+logged: (() => void uses Log) => List<string>
+logged = (action) => {
+  mutable lines = [];
+  mutable seen = [];
+  try {
+    action();
+    return [...seen, ...lines];
+  } handle {
+    on Log.note do (text) => {
+      before = lines;
+      lines = [...lines, text];
+      seen = [...seen, toString(length(before))];
+      return resume();
+    };
+    on Log.notes do () => resume(lines);
+  }
+};
+
+writing: () => void uses Log
+writing = () => {
+  Log.note("a");
+  early = Log.notes();
+  Log.note("b");
+  Log.note(join(early, "") + "c");
+  Log.note(join(Log.notes(), ""));
+};
+
+// leaving part way through an update releases what was taken over
+left: () => void uses Process
+left = () => {
+  mutable list = [1, 2];
+  try {
+    list = [...list, leave()];
+    say("not here");
+  } handle {
+    on Stop.stop do (why) => say(why + " " + numbers(list));
+  }
+};
+
+leave: () => integer uses Stop
+leave = () => Stop.stop("left");
+
+main: () => void uses Process
+main = () => {
+  lists();
+  repeats();
+  tables();
+  strings();
+  list = [7];
+  say(numbers(branches(true, list)) + " | " + numbers(branches(false, list)) + " | " + numbers(list));
+  say(join(logged(writing), " "));
+  left();
+};
