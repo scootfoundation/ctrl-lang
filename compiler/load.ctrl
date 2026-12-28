@@ -1,0 +1,139 @@
+shell module load exports { load };
+
+// Finding, parsing and ordering the modules of a program, as in
+// bootstrap/modules.py. Module `a/b` is the file `a/b.ctrl` under the source
+// folder. The built-in modules are in the compiler's library folder.
+
+import { Files } from module system;
+import { Problem, Result, Ok, Err } from module errors;
+import { parse } from module parser;
+import { Name, Import, Module } from module syntax;
+import { Abort } from module world;
+import { Pair } from module check;
+
+type Found: { done: Map<string, boolean>, order: List<Pair> };
+
+type Folders: { library: string, root: string };
+
+load: (string, string) => List<Pair> uses {Files, Abort}
+load = (library, root) => {
+  folders = { library: library, root: root };
+  start = { done: emptyMap(), order: [] };
+  first = visit(folders, "prelude", fileIn(library, "prelude"), 1, [], start);
+  second = visit(folders, "main", fileIn(root, "main"), 1, [], first);
+  return second.order;
+};
+
+fileIn: (string, string) => string
+fileIn = (folder, name) => {
+  trimmed = withoutSlash(folder);
+  if (trimmed == "." || trimmed == "") { return name + ".ctrl"; }
+  return trimmed + "/" + name + ".ctrl";
+};
+
+withoutSlash: (string) => string
+withoutSlash = (folder) => {
+  size = length(folder);
+  if (size > 1 && byteAt(folder, size - 1) == 47) { return withoutSlash(slice(folder, 0, size - 1)); }
+  return folder;
+};
+
+isLoaded: (Found, string) => boolean
+isLoaded = (found, name) => match get(found.done, name) {
+  Some(_) then true
+  None    then false
+};
+
+visit: (Folders, string, string, integer, List<string>, Found) => Found uses {Files, Abort}
+visit = (folders, name, path, line, loading, found) => {
+  if (contains(loading, name)) {
+    Abort.abort(path, line, "import cycle: " + join([...loading, name], " -> "));
+  }
+  if (isLoaded(found, name)) { return found; }
+  source = fileIn(base(folders, name), name);
+  return match Files.read(source) {
+    None then Abort.abort(path, line, "no module " + name)
+    Some(text) then enter(folders, name, source, parse(checked(source, text)), loading, found)
+  };
+};
+
+checked: (string, string) => string uses Abort
+checked = (source, text) => {
+  if (!isUtf8(text, 0)) { Abort.abort(source, 1, "the file is not UTF-8"); }
+  return text;
+};
+
+isUtf8: (string, integer) => boolean
+isUtf8 = (text, at) => {
+  if (at >= length(text)) { return true; }
+  first = byteAt(text, at);
+  if (first < 128) { return isUtf8(text, at + 1); }
+  if (first < 194 || first > 244) { return false; }
+  size = sequenceLength(first);
+  if (at + size > length(text)) { return false; }
+  second = byteAt(text, at + 1);
+  if (second < lowest(first) || second > highest(first)) { return false; }
+  if (!continues(text, at + 2, at + size)) { return false; }
+  return isUtf8(text, at + size);
+};
+
+sequenceLength: (integer) => integer
+sequenceLength = (first) => {
+  if (first < 224) { return 2; }
+  if (first < 240) { return 3; }
+  return 4;
+};
+
+// the range of the second byte rules out overlong forms and surrogates
+lowest: (integer) => integer
+lowest = (first) => {
+  if (first == 224) { return 160; }
+  if (first == 240) { return 144; }
+  return 128;
+};
+
+highest: (integer) => integer
+highest = (first) => {
+  if (first == 237) { return 159; }
+  if (first == 244) { return 143; }
+  return 191;
+};
+
+continues: (string, integer, integer) => boolean
+continues = (text, at, end) => {
+  if (at >= end) { return true; }
+  byte = byteAt(text, at);
+  return byte >= 128 && byte <= 191 && continues(text, at + 1, end);
+};
+
+base: (Folders, string) => string
+base = (folders, name) => {
+  if (name == "prelude" || name == "system") { return folders.library; }
+  return folders.root;
+};
+
+enter: (Folders, string, string, Result<Module>, List<string>, Found) => Found uses {Files, Abort}
+enter = (folders, name, source, result, loading, found) => match result {
+  Err(problem) then match problem {
+    Problem(line, message) then Abort.abort(source, line, message)
+  }
+  Ok(tree) then match tree {
+    Module(line, _, written, _, imports, _) then {
+      if (written != name) { Abort.abort(source, line, "this module should be named " + name); }
+      inside = visitAll(folders, imports, source, [...loading, name], found);
+      return {
+        done: set(inside.done, name, true),
+        order: [...inside.order, Pair(tree, source)]
+      };
+    }
+  }
+};
+
+visitAll: (Folders, List<Import>, string, List<string>, Found) => Found uses {Files, Abort}
+visitAll = (folders, imports, source, loading, found) => match imports {
+  [] then found
+  [first, ...rest] then match first {
+    Import(line, _, origin) then
+      visitAll(folders, rest, source, loading, visit(folders, origin, source, line, loading, found))
+  }
+};

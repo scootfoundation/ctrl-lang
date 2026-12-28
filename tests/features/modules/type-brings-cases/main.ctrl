@@ -1,0 +1,14 @@
+shell module main exports { main };
+
+import { Process } from module system;
+import { Colour, next } from module colours;
+
+main: () => void uses Process
+main = () => Process.print(name(next(Red)) + name(next(next(Red))) + "\n");
+
+name: (Colour) => string
+name = (colour) => match colour {
+  Red   then "r"
+  Green then "g"
+  Blue  then "b"
+};

@@ -1,0 +1,57 @@
+pure module util exports {
+  Pair, sortedNames, union, without, within, both, indexOf, smallest, shortName, plural, number
+};
+
+// Small helpers over lists. A set of names is a sorted list without repeats,
+// which `keys` of a map gives.
+
+type Pair<A, B> = Pair(A, B);
+
+sortedNames: (List<string>) => List<string>
+sortedNames = (names) => keys(fold(names, emptyMap(), (seen, name) => set(seen, name, true)));
+
+union: (List<string>, List<string>) => List<string>
+union = (first, second) => sortedNames([...first, ...second]);
+
+// the names of `first` that are not in `second`
+without: (List<string>, List<string>) => List<string>
+without = (first, second) => filter(first, (name) => !contains(second, name));
+
+within: (List<string>, List<string>) => boolean
+within = (names, others) => all(names, (name) => contains(others, name));
+
+both: (List<string>, List<string>) => List<string>
+both = (first, second) => filter(first, (name) => contains(second, name));
+
+indexOf: (List<string>, string) => integer
+indexOf = (names, wanted) => indexFrom(names, wanted, 0);
+
+indexFrom: (List<string>, string, integer) => integer
+indexFrom = (names, wanted, at) => {
+  if (at >= length(names)) { return -1; }
+  if (names[at] == wanted) { return at; }
+  return indexFrom(names, wanted, at + 1);
+};
+
+smallest: (List<string>) => string
+smallest = (names) => sortedNames(names)[0];
+
+// the part after the last dot
+shortName: (string) => string
+shortName = (name) => afterDot(name, length(name) - 1);
+
+afterDot: (string, integer) => string
+afterDot = (name, at) => {
+  if (at < 0) { return name; }
+  if (byteAt(name, at) == 46) { return slice(name, at + 1, length(name)); }
+  return afterDot(name, at - 1);
+};
+
+plural: (integer) => string
+plural = (count) => {
+  if (count == 1) { return ""; }
+  return "s";
+};
+
+number: (integer) => string
+number = (value) => toString(value);

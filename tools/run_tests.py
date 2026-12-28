@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Compile and run the programs under tests/features/. See tests/README.md.
 
-Usage: python3 tools/run_tests.py [name ...]    a name is part of feature/test
+Usage: python3 tools/run_tests.py [--ctrl] [name ...]    a name is part of feature/test
+
+With --ctrl the programs are compiled by the compiler written in ctrl.
 """
 import os
 import re
@@ -23,28 +25,29 @@ def marked_lines(test):
     return {
         (str(path), number)
         for path in test.rglob("*.ctrl")
-        for number, line in enumerate(path.read_text().splitlines(), 1)
+        for number, line in enumerate(path.read_text(errors="replace").splitlines(), 1)
         if re.search(r"// error: ", line)
     }
 
 
-def run_test(test, runtime, scratch):
+def run_test(test, runtime, scratch, compiler):
     """None if the test passes, or what went wrong."""
     name = f"{test.parent.name}-{test.name}"
     llvm = scratch / f"{name}.ll"
-    compiled = subprocess.run(
-        [sys.executable, COMPILER, test, "-o", llvm], capture_output=True, text=True, timeout=60
-    )
+    command = [compiler, "build", ROOT / "library", test, llvm] if compiler else [sys.executable, COMPILER, test, "-o", llvm]
+    compiled = subprocess.run(command, capture_output=True, text=True, timeout=60)
+    # the ctrl compiler has no way to write to stderr, so its errors are on stdout
+    errors = compiled.stdout if compiler else compiled.stderr
     expected = test / "expected.txt"
     if not expected.exists():
-        found = re.match(r"(.*?):(\d+): ", compiled.stderr)
+        found = re.match(r"(.*?):(\d+): ", errors)
         if compiled.returncode == 0:
             return "compiled, but should not"
         if compiled.returncode != 1 or not found or (found[1], int(found[2])) not in marked_lines(test):
-            return "wrong error: " + compiled.stderr.strip()
+            return "wrong error: " + errors.strip()
         return None
     if compiled.returncode:
-        return "did not compile: " + compiled.stderr.strip()[-2000:]
+        return "did not compile: " + (errors + compiled.stderr).strip()[-2000:]
     program = scratch / name
     built = subprocess.run([*CLANG, llvm, runtime, "-o", program, "-lm", "-lpthread"], capture_output=True, text=True)
     if built.returncode:
@@ -70,7 +73,7 @@ def run_test(test, runtime, scratch):
 
 
 def main():
-    wanted = sys.argv[1:]
+    wanted = [argument for argument in sys.argv[1:] if argument != "--ctrl"]
     tests = [
         test
         for test in sorted(FEATURES.glob("*/*"))
@@ -80,8 +83,12 @@ def main():
         scratch = Path(folder)
         runtime = scratch / "runtime.o"
         subprocess.run([*CLANG, "-c", RUNTIME, "-o", runtime], check=True)
+        compiler = None
+        if "--ctrl" in sys.argv:
+            compiler = scratch / "ctrlc"
+            subprocess.run([ROOT / "ctrl", ROOT / "compiler", compiler], check=True)
         with ThreadPoolExecutor(os.cpu_count()) as pool:
-            results = list(pool.map(lambda test: run_test(test, runtime, scratch), tests))
+            results = list(pool.map(lambda test: run_test(test, runtime, scratch, compiler), tests))
     failures = [(test, result) for test, result in zip(tests, results) if result]
     for test, result in failures:
         print(f"{test.parent.name}/{test.name}: {result}")

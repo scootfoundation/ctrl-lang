@@ -1,0 +1,12 @@
+shell module main exports { main };
+
+import { Process } from module system;
+
+type Colour = Red | Green;
+
+main: () => void uses Process
+main = () => {
+  colour = Green;
+  if (colour == Green && colour != Red) { Process.print("green\n"); }
+  if (Red == colour) { Process.print("red\n"); }
+};

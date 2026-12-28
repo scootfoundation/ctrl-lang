@@ -215,6 +215,12 @@ def declare(module, scopes):
                 if name in source.exports[space]:
                     getattr(scope, space)[name] = source.exports[space][name]
                     found = True
+            # A union brings the cases its module exports.
+            info = source.exports["types"].get(name)
+            if info:
+                for case in info.cases:
+                    if case.name in source.exports["cases"]:
+                        scope.cases[case.name] = case
             if not found or imported.module == "prelude":
                 scope.fail(line, f"module {imported.module} does not export {name}")
 

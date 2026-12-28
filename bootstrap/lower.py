@@ -6,8 +6,6 @@ what it captured. A handler is a block of one function value per operation,
 passed as an argument to whoever performs the effect. A `final` operation sets
 `ctrl_unwinding`, and each call that might have done so checks it and returns.
 """
-import struct
-
 import syntax as s
 import typesys as t
 from check import children
@@ -16,7 +14,8 @@ from errors import CompileError
 RUNTIME = {
     "ctrl_alloc": 1, "ctrl_string_length": 1, "ctrl_string_byte_at": 2, "ctrl_string_slice": 3,
     "ctrl_string_concat": 2, "ctrl_string_equal": 2, "ctrl_string_join": 2,
-    "ctrl_integer_to_string": 1, "ctrl_number_to_string": 1, "ctrl_truncate": 1,
+    "ctrl_integer_to_string": 1, "ctrl_number_to_string": 1, "ctrl_number_literal": 1,
+    "ctrl_truncate": 1,
     "ctrl_list_length": 1, "ctrl_list_get": 2, "ctrl_list_set": 3, "ctrl_list_append": 2,
     "ctrl_list_concat": 2, "ctrl_list_tail": 1, "ctrl_list_contains": 3,
     "ctrl_list_sum_integer": 1, "ctrl_list_sum_number": 1,
@@ -42,10 +41,6 @@ def symbol(name):
 
 def address(name):
     return f"ptrtoint (ptr {symbol(name)} to i64)"
-
-
-def number_bits(x):
-    return str(struct.unpack("<q", struct.pack("<d", x))[0])
 
 
 def parameters(names):
@@ -513,11 +508,15 @@ class Function:
             result = self.adapt(result, *coerce, node.line)
         return result
 
+    def number_literal(self, text):
+        """The runtime reads the digits; the compiler never makes a double."""
+        return self.runtime("ctrl_number_literal", self.program.string(text))
+
     def expr_Int(self, node, tail):
-        return number_bits(float(node.value)) if type_name(node.type) == "number" else str(node.value)
+        return self.number_literal(str(node.value)) if type_name(node.type) == "number" else str(node.value)
 
     def expr_Num(self, node, tail):
-        return number_bits(node.value)
+        return self.number_literal(node.text)
 
     def expr_Str(self, node, tail):
         return self.program.string(node.value)
@@ -674,6 +673,8 @@ class Function:
         left = self.expr(node.left)
         right = self.expr(node.right)
         kind = type_name(node.operand)
+        if "." in kind:  # a union without fields: the tags say which case
+            left, right = self.load(left), self.load(right)
         if kind == "string":
             if op == "+":
                 return self.runtime("ctrl_string_concat", left, right)

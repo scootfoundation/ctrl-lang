@@ -98,6 +98,14 @@ static double as_double(value bits) {
     return d;
 }
 
+value ctrl_number_literal(value text) {
+    string *s = PTR(string, text);
+    double number = strtod(s->bytes, NULL);
+    value bits;
+    memcpy(&bits, &number, sizeof bits);
+    return bits;
+}
+
 value ctrl_number_to_string(value bits) {
     double d = as_double(bits);
     char text[64];
