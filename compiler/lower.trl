@@ -2389,16 +2389,16 @@ nodeCode = (context, line, found, node, tail) => match node {
   TConstructValue(tag, _) then caseValue(tag, boxedAll(context.rigid, paramsOf(Some(found))))
   TNullary(tag) then cell(`case.${tag}`, [number(tag)])
   TConstruct(tag, args) then construct(context, tag, args)
-  TLetIn(bindings, result) then letInCode(context, bindings, result)
+  TLetIn(bindings, result) then letInCode(context, bindings, result, tail)
 };
 
 // Names bound for the length of one expression. What `result` gives is its own
 // reference, so they can be let go once it is worked out.
-letInCode: (Context, List<TFieldValue>, TExpr) => string uses {Code, Out, Types, Abort}
-letInCode = (context, bindings, result) => {
+letInCode: (Context, List<TFieldValue>, TExpr, boolean) => string uses {Code, Out, Types, Abort}
+letInCode = (context, bindings, result, tail) => {
   depth = depthNow();
   inside = boundNames(context, bindings, 0);
-  operand = expression(inside, result, false);
+  operand = expression(inside, result, tail);
   endScope(depth);
   return operand;
 };

@@ -1,0 +1,115 @@
+shell module main exports { main };
+
+// Records carried from one turn of a loop to the next give the same answers
+// however they are passed.
+
+import { Process } from shell module standard/system;
+import { length, fold } from pure module standard/list;
+import { toString } from pure module standard/number;
+import { join } from pure module standard/string;
+
+type Point: { x: integer, y: integer };
+type State: { seen: List<integer>, label: string, total: integer };
+
+add: (Point, Point) => Point
+add = (a, b) => { x: a.x + b.x, y: a.y + b.y };
+
+show: (Point) => string
+show = (p) => "(" + toString(p.x) + "," + toString(p.y) + ")";
+
+// moved by one record, and given back whole
+walk: (integer, Point, Point) => Point
+walk = (n, at, by) => {
+  if (n == 0) { return at; }
+  faster = add(by, { x: 1, y: 0 });
+  return walk(n - 1, add(at, faster), faster);
+};
+
+// two records that change places
+swap: (integer, Point, Point) => string
+swap = (n, a, b) => {
+  if (n == 0) { return show(a) + show(b); }
+  return swap(n - 1, b, { ...a, x: a.x + 1 });
+};
+
+// fields that are objects, changed, kept and left alone
+gather: (integer, State) => State
+gather = (n, state) => {
+  if (n == 0) { return state; }
+  if (n % 3 == 0) { return gather(n - 1, state); }
+  return gather(n - 1, { ...state, seen: [...state.seen, n], total: state.total + n });
+};
+
+// the next record comes from a call, or is one of two
+choose: (integer, Point) => Point
+choose = (n, p) =>
+  if (n == 0) then p
+  else if (n % 2 == 0) then choose(n - 1, walk(1, p, p))
+  else choose(n - 1, { x: p.y, y: p.x });
+
+// a record made from the one before and the one before that
+pair: (integer, Point, Point) => Point
+pair = (n, now, before) => {
+  if (n == 0) { return now; }
+  next = { x: (now.x + before.x) % 1000, y: (now.y + before.y) % 1000 };
+  return pair(n - 1, next, now);
+};
+
+// needed whole before the end, so passed as it is
+described: (integer, Point, string) => string
+described = (n, p, out) => {
+  if (n == 0) { return out; }
+  line = show(p);
+  return described(n - 1, { x: p.x + 1, y: p.y }, out + line);
+};
+
+// calls itself both ways
+tree: (integer, Point) => integer
+tree = (n, p) => {
+  if (n <= 1) { return p.x + p.y; }
+  left = tree(n - 2, { x: p.x, y: 1 });
+  return tree(n - 1, { x: left % 100, y: p.y });
+};
+
+// blocks side by side that each use a name `spot` for something of their own
+sides: (integer, Point, Option<Point>) => integer
+sides = (n, p, other) => {
+  if (n == 0) { return p.x + p.y; }
+  if (n % 2 == 0) {
+    spot = { x: p.x + 1, y: p.y };
+    return sides(n - 1, spot, other);
+  }
+  if (n % 3 == 0) {
+    spot = p.y + 1;
+    return sides(n - 1, { x: p.x, y: spot }, other);
+  }
+  found = match other {
+    Some(spot) then spot.x
+    None then 0
+  };
+  return sides(n - 1, { x: p.x + found, y: p.y }, other);
+};
+
+report: (integer, Point) => void uses Process
+report = (n, p) => {
+  if (n == 0) { return; }
+  Process.print(show(p) + " ");
+  return report(n - 1, { x: p.x * 2, y: p.y - 1 });
+};
+
+main: () => void uses Process
+main = () => {
+  zero = { x: 0, y: 0 };
+  Process.print(show(walk(1000000, zero, { x: 0, y: 1 })) + "\n");
+  Process.print(swap(7, { x: 0, y: 1 }, { x: 10, y: 11 }) + "\n");
+  start = { seen: [100], label: "kept", total: 0 };
+  done = gather(20000, start);
+  Process.print(done.label + " " + toString(length(done.seen)) + " " + toString(done.total) + " " + toString(length(start.seen)) + "\n");
+  Process.print(show(choose(9, { x: 1, y: 2 })) + "\n");
+  Process.print(show(pair(100000, { x: 1, y: 2 }, { x: 0, y: 1 })) + "\n");
+  Process.print(described(4, zero, "") + "\n");
+  Process.print(toString(tree(15, { x: 3, y: 4 })) + "\n");
+  Process.print(toString(sides(100, { x: 0, y: 0 }, Some({ x: 2, y: 3 }))) + "\n");
+  report(5, { x: 1, y: 0 });
+  Process.print("\n");
+};

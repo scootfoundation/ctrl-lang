@@ -1,0 +1,668 @@
+shell module split exports { split };
+
+// A function that calls itself in tail position passes a record to the next
+// turn as its fields, so that no turn builds it.
+//
+// Its loop becomes a function of its own, which takes the fields, and the
+// function calls that. A record is passed this way, or bound this way by a
+// statement, when nothing needs it whole except what the function gives back,
+// which builds it once, on the way out.
+
+import { Program, FunctionDefinition } from shell module check;
+import { ValueInfo } from shell module world;
+import { Type, TFun, TRecord, Field, Effects } from pure module shapes;
+import { Coercion } from pure module typed;
+import { Types, prune } from shell module types;
+import {
+  TExpr, TNode, TStr, TInt, TNum, TBool, TLocal, TFunctionRef, TConstantRef, TIs, TDecode, TEncode,
+  TBuiltin, TDirect, TClosureCall, TPerform, TField, TIndex, TRecordValue, TListValue, TMatch,
+  TBinary, TNot, TChoose, TNegate, TLiteral, TConstructValue, TNullary, TConstruct, TLetIn,
+  TFieldValue, TItem, TStmt, TLet, TReturn, TIf, TExprStmt, TBlock, TElse, TNoElse, TElseIf,
+  TElseBlock, TArm, TTry, TPattern, TPAny, TPName, TPNil, TPCons, TPCase, TBody, TExprBody, TBlockBody
+} from pure module typed;
+import { length, map, fold } from pure module standard/list;
+import { toString } from pure module standard/number;
+import { emptyMap, get, keys, set, remove } from pure module standard/map;
+
+// the most fields a record passed this way has
+widest: integer
+widest = 8;
+
+// What a rewrite finds: names that are needed whole after all, `*` if the
+// function cannot be rewritten; where a name is bound; whether it calls itself;
+// numbers for new names.
+effect Splitting {
+  mutation whole: (string) => void;
+  mutation bound: (string) => void;
+  mutation looped: () => void;
+  mutation next: () => integer;
+}
+
+type Plan: {
+  id: string, worker: string, params: List<string>,
+  // the names to be passed or bound as their fields
+  records: Map<string, List<Field>>,
+  // names that stand for one of those
+  aliases: Map<string, string>
+};
+
+split: (Program) => Program uses Types
+split = (program) => fold(keys(program.definitions), program, (done, id) => attempt(done, id));
+
+attempt: (Program, string) => Program uses Types
+attempt = (program, id) => match get(program.definitions, id) {
+  Some(definition) then match definition {
+    FunctionDefinition(params, passed, body) then match get(program.world.values, id) {
+      Some(info) then
+        if (length(info.typeParams) > 0) then program
+        else match info.annotation {
+          Some(annotation) then match annotation {
+            TFun(types, result, effects) then {
+              records = recordParams(params, types, 0, emptyMap());
+              if (length(keys(records)) == 0) { return program; }
+              plan = {
+                id: id, worker: id + ".loop", params: params,
+                records: inBlocks(body, records), aliases: emptyMap()
+              };
+              return settled(program, info, plan, passed, body, types, result, effects);
+            }
+            _ then program
+          }
+          None then program
+        }
+      None then program
+    }
+    _ then program
+  }
+  None then program
+};
+
+recordParams: (List<string>, List<Type>, integer, Map<string, List<Field>>) => Map<string, List<Field>> uses Types
+recordParams = (params, types, at, found) => {
+  if (at >= length(params)) { return found; }
+  next = match fieldsOf(types[at]) {
+    Some(fields) then set(found, params[at], fields)
+    None then found
+  };
+  return recordParams(params, types, at + 1, next);
+};
+
+fieldsOf: (Type) => Option<List<Field>> uses Types
+fieldsOf = (found) => match prune(found) {
+  TRecord(fields) then if (length(fields) <= widest) then Some(fields) else None
+  _ then None
+};
+
+// the records bound by statements that write them out, as well
+inBlocks: (TBody, Map<string, List<Field>>) => Map<string, List<Field>> uses Types
+inBlocks = (body, found) => match body {
+  TExprBody(_) then found
+  TBlockBody(code) then inBlock(code, found)
+};
+
+inBlock: (TBlock, Map<string, List<Field>>) => Map<string, List<Field>> uses Types
+inBlock = (code, found) => match code {
+  TBlock(_, statements, _) then fold(statements, found, (sofar, one) => inStatement(one, sofar))
+};
+
+inStatement: (TStmt, Map<string, List<Field>>) => Map<string, List<Field>> uses Types
+inStatement = (statement, found) => match statement {
+  TLet(_, name, value, isMutable, assigns) then
+    if (isMutable || assigns || !isWritten(value)) then found
+    else match value {
+      TExpr(_, kind, _, _) then match fieldsOf(kind) {
+        Some(fields) then set(found, name, fields)
+        None then found
+      }
+    }
+  TIf(_, _, yes, otherwise) then inElse(otherwise, inBlock(yes, found))
+  _ then found
+};
+
+inElse: (TElse, Map<string, List<Field>>) => Map<string, List<Field>> uses Types
+inElse = (otherwise, found) => match otherwise {
+  TNoElse then found
+  TElseIf(statement) then inStatement(statement, found)
+  TElseBlock(code) then inBlock(code, found)
+};
+
+// whether an expression writes a record out
+isWritten: (TExpr) => boolean
+isWritten = (expr) => match expr {
+  TExpr(_, _, coercion, node) then match coercion {
+    Some(_) then false
+    None then match node {
+      TRecordValue(_, _, _) then true
+      TLetIn(_, result) then isWritten(result)
+      _ then false
+    }
+  }
+};
+
+// Rewrites until no name it splits is needed whole.
+settled: (Program, ValueInfo, Plan, List<string>, TBody, List<Type>, Type, Effects) => Program uses Types
+settled = (program, info, plan, passed, body, types, result, effects) => {
+  if (!anyParam(plan, 0)) { return program; }
+  mutable needed = emptyMap();
+  // names split into fields must be bound only once, though blocks side by side
+  // may each use a name of their own
+  mutable seen = emptyMap();
+  mutable loops = false;
+  mutable count = 0;
+  try {
+    rewritten = inBody(plan, body);
+    if (length(keys(needed)) > 0) {
+      if (present(get(needed, "*"))) { return program; }
+      fewer = { ...plan, records: fold(keys(needed), plan.records, (table, name) => remove(table, name)) };
+      return settled(program, info, fewer, passed, body, types, result, effects);
+    }
+    if (!loops) { return program; }
+    return divided(program, info, plan, passed, rewritten, types, result, effects);
+  } handle {
+    on Splitting.whole do (name) => {
+      needed = set(needed, name, true);
+      return resume();
+    };
+    on Splitting.bound do (name) => {
+      if (present(get(seen, name))) { needed = set(needed, name, true); }
+      seen = set(seen, name, true);
+      return resume();
+    };
+    on Splitting.looped do () => {
+      loops = true;
+      return resume();
+    };
+    on Splitting.next do () => {
+      count = count + 1;
+      return resume(count);
+    };
+  }
+};
+
+present: (Option<boolean>) => boolean
+present = (found) => match found {
+  Some(_) then true
+  None then false
+};
+
+anyParam: (Plan, integer) => boolean
+anyParam = (plan, at) =>
+  if (at >= length(plan.params)) then false
+  else match get(plan.records, plan.params[at]) {
+    Some(_) then true
+    None then anyParam(plan, at + 1)
+  };
+
+// the loop as a function of its own, and the function as a call of it
+divided: (Program, ValueInfo, Plan, List<string>, TBody, List<Type>, Type, Effects) => Program
+divided = (program, info, plan, passed, body, types, result, effects) => {
+  wide = widened(plan, types, info.line, 0, { names: [], types: [], given: [] });
+  call = TExpr(info.line, result, None, TDirect(plan.worker, [], wide.given, passed, effects));
+  definitions = set(
+    set(program.definitions, plan.worker, FunctionDefinition(wide.names, passed, body)),
+    plan.id, FunctionDefinition(plan.params, passed, TExprBody(call)));
+  made = { ...info, id: plan.worker, annotation: Some(TFun(wide.types, result, effects)) };
+  world = program.world;
+  scopes = match get(world.scopes, info.home) {
+    Some(scope) then
+      set(world.scopes, info.home, { ...scope, ownValues: [...scope.ownValues, plan.worker] })
+    None then world.scopes
+  };
+  return {
+    ...program,
+    world: { ...world, values: set(world.values, plan.worker, made), scopes: scopes },
+    definitions: definitions
+  };
+};
+
+// the parameters of the loop, and what the function gives for them
+type Wide: { names: List<string>, types: List<Type>, given: List<TExpr> };
+
+widened: (Plan, List<Type>, integer, integer, Wide) => Wide
+widened = (plan, types, line, at, done) => {
+  if (at >= length(plan.params)) { return done; }
+  name = plan.params[at];
+  next = match get(plan.records, name) {
+    Some(fields) then
+      fieldParams(done, name, TExpr(line, types[at], None, TLocal(name)), fields, 0)
+    None then {
+      names: [...done.names, name],
+      types: [...done.types, types[at]],
+      given: [...done.given, TExpr(line, types[at], None, TLocal(name))]
+    }
+  };
+  return widened(plan, types, line, at + 1, next);
+};
+
+fieldParams: (Wide, string, TExpr, List<Field>, integer) => Wide
+fieldParams = (done, name, whole, fields, at) => {
+  if (at >= length(fields)) { return done; }
+  return match fields[at] {
+    Field(field, kind) then match whole {
+      TExpr(line, _, _, _) then fieldParams({
+        names: [...done.names, `${name}.${field}`],
+        types: [...done.types, kind],
+        given: [...done.given, TExpr(line, kind, None, TField(whole, at))]
+      }, name, whole, fields, at + 1)
+    }
+  };
+};
+
+// ---- the rewrite
+//
+// `last` is whether an expression is what the function gives back, and `ends`
+// whether a record may be built there, because the function is on its way out.
+
+inBody: (Plan, TBody) => TBody uses {Splitting, Types}
+inBody = (plan, body) => match body {
+  TExprBody(result) then TExprBody(inExpr(plan, result, true, true))
+  TBlockBody(code) then TBlockBody(rewrittenBlock(plan, code))
+};
+
+rewrittenBlock: (Plan, TBlock) => TBlock uses {Splitting, Types}
+rewrittenBlock = (plan, code) => match code {
+  TBlock(line, statements, returns) then TBlock(line, rewrittenAll(plan, statements, 0, []), returns)
+};
+
+rewrittenAll: (Plan, List<TStmt>, integer, List<TStmt>) => List<TStmt> uses {Splitting, Types}
+rewrittenAll = (plan, statements, at, done) => {
+  if (at >= length(statements)) { return done; }
+  next = match statements[at] {
+    TLet(line, name, value, isMutable, assigns) then
+      match get(plan.records, name) {
+        Some(fields) then boundApart(plan, done, line, name, value, fields)
+        None then
+          [...done, TLet(line, name, inExpr(plan, value, false, false), isMutable, assigns)]
+      }
+    TReturn(line, value) then [...done, TReturn(line, returned(plan, value))]
+    TIf(line, condition, yes, otherwise) then [...done, TIf(line,
+      inExpr(plan, condition, false, false), rewrittenBlock(plan, yes), rewrittenElse(plan, otherwise))]
+    TExprStmt(line, value) then [...done, TExprStmt(line, inExpr(plan, value, false, false))]
+    TTry(_, _, _, _) then givenUp(done)
+  };
+  return rewrittenAll(plan, statements, at + 1, next);
+};
+
+givenUp: (List<TStmt>) => List<TStmt> uses Splitting
+givenUp = (done) => {
+  Splitting.whole("*");
+  return done;
+};
+
+rewrittenElse: (Plan, TElse) => TElse uses {Splitting, Types}
+rewrittenElse = (plan, otherwise) => match otherwise {
+  TNoElse then TNoElse
+  TElseIf(statement) then {
+    made = rewrittenAll(plan, [statement], 0, []);
+    return TElseIf(made[0]);
+  }
+  TElseBlock(code) then TElseBlock(rewrittenBlock(plan, code))
+};
+
+returned: (Plan, Option<TExpr>) => Option<TExpr> uses {Splitting, Types}
+returned = (plan, value) => match value {
+  Some(one) then Some(inExpr(plan, one, true, true))
+  None then None
+};
+
+// a statement that binds a record as one statement for each field
+boundApart: (Plan, List<TStmt>, integer, string, TExpr, List<Field>) => List<TStmt> uses {Splitting, Types}
+boundApart = (plan, done, line, name, value, fields) => {
+  Splitting.bound(name);
+  parts = apart(plan, value, fields);
+  bindings = map(parts.bindings, (one) => asStatement(line, one));
+  return letFields([...done, ...bindings], line, name, fields, parts.values, 0);
+};
+
+asStatement: (integer, TFieldValue) => TStmt
+asStatement = (line, binding) => match binding {
+  TFieldValue(name, value) then TLet(line, name, value, false, false)
+};
+
+letFields: (List<TStmt>, integer, string, List<Field>, List<TExpr>, integer) => List<TStmt>
+letFields = (done, line, name, fields, values, at) => {
+  if (at >= length(fields)) { return done; }
+  return match fields[at] {
+    Field(field, _) then letFields(
+      [...done, TLet(line, `${name}.${field}`, values[at], false, false)],
+      line, name, fields, values, at + 1)
+  };
+};
+
+// A record as what each of its fields is, in the order of its type, after what
+// has to be worked out first.
+type Parts: { bindings: List<TFieldValue>, values: List<TExpr> };
+
+apart: (Plan, TExpr, List<Field>) => Parts uses {Splitting, Types}
+apart = (plan, expr, fields) => match expr {
+  TExpr(line, kind, coercion, node) then match coercion {
+    Some(_) then readFrom(plan, expr, fields, line)
+    None then match node {
+      TLocal(name) then match get(plan.records, meant(plan, name)) {
+        Some(_) then { bindings: [], values: fieldNames(fields, meant(plan, name), line, 0, []) }
+        None then readFrom(plan, expr, fields, line)
+      }
+      TLetIn(bindings, result) then {
+        first = boundFirst(plan, bindings, 0, []);
+        rest = apart(first.plan, result, fields);
+        return { bindings: [...first.bindings, ...rest.bindings], values: rest.values };
+      }
+      TRecordValue(spread, values, layout) then {
+        number = Splitting.next();
+        return match spread {
+          None then {
+            given = held(plan, values, number, 0, []);
+            return { bindings: given, values: picked(fields, given, number, line, [], 0, []) };
+          }
+          Some(base) then {
+            // a base that is a name is read after the values, as it is elsewhere
+            if (isName(base)) {
+              given = held(plan, values, number, 0, []);
+              based = apart(plan, base, fields);
+              return {
+                bindings: [...given, ...based.bindings],
+                values: picked(fields, given, number, line, based.values, 0, [])
+              };
+            }
+            based = apart(plan, base, fields);
+            given = held(plan, values, number, 0, []);
+            return {
+              bindings: [...based.bindings, ...given],
+              values: picked(fields, given, number, line, based.values, 0, [])
+            };
+          }
+        };
+      }
+      _ then readFrom(plan, expr, fields, line)
+    }
+  }
+};
+
+isName: (TExpr) => boolean
+isName = (expr) => match expr {
+  TExpr(_, _, _, node) then match node {
+    TLocal(_) then true
+    _ then false
+  }
+};
+
+// a record that something else makes, held while its fields are read
+readFrom: (Plan, TExpr, List<Field>, integer) => Parts uses {Splitting, Types}
+readFrom = (plan, expr, fields, line) => {
+  name = `#s${toString(Splitting.next())}`;
+  value = inExpr(plan, expr, false, false);
+  return match value {
+    TExpr(_, kind, _, _) then {
+      whole = TExpr(line, kind, None, TLocal(name));
+      return { bindings: [TFieldValue(name, value)], values: fieldsRead(whole, fields, 0, []) };
+    }
+  };
+};
+
+fieldsRead: (TExpr, List<Field>, integer, List<TExpr>) => List<TExpr>
+fieldsRead = (whole, fields, at, done) => {
+  if (at >= length(fields)) { return done; }
+  return match fields[at] {
+    Field(_, kind) then match whole {
+      TExpr(line, _, _, _) then
+        fieldsRead(whole, fields, at + 1, [...done, TExpr(line, kind, None, TField(whole, at))])
+    }
+  };
+};
+
+fieldNames: (List<Field>, string, integer, integer, List<TExpr>) => List<TExpr>
+fieldNames = (fields, name, line, at, done) => {
+  if (at >= length(fields)) { return done; }
+  return match fields[at] {
+    Field(field, kind) then fieldNames(fields, name, line, at + 1,
+      [...done, TExpr(line, kind, None, TLocal(`${name}.${field}`))])
+  };
+};
+
+// the values written for a record, each under a name of its own
+held: (Plan, List<TFieldValue>, integer, integer, List<TFieldValue>) => List<TFieldValue> uses {Splitting, Types}
+held = (plan, values, number, at, done) => {
+  if (at >= length(values)) { return done; }
+  next = match values[at] {
+    TFieldValue(field, value) then
+      TFieldValue(`#s${toString(number)}.${field}`, inExpr(plan, value, false, false))
+  };
+  return held(plan, values, number, at + 1, [...done, next]);
+};
+
+// each field's value: the one written, or else the one of the base
+picked: (List<Field>, List<TFieldValue>, integer, integer, List<TExpr>, integer, List<TExpr>) => List<TExpr>
+picked = (fields, given, number, line, base, at, done) => {
+  if (at >= length(fields)) { return done; }
+  return match fields[at] {
+    Field(field, kind) then {
+      name = `#s${toString(number)}.${field}`;
+      value = if (isGiven(given, name, 0)) then TExpr(line, kind, None, TLocal(name)) else base[at];
+      return picked(fields, given, number, line, base, at + 1, [...done, value]);
+    }
+  };
+};
+
+isGiven: (List<TFieldValue>, string, integer) => boolean
+isGiven = (given, name, at) =>
+  if (at >= length(given)) then false
+  else match given[at] {
+    TFieldValue(other, _) then if (other == name) then true else isGiven(given, name, at + 1)
+  };
+
+meant: (Plan, string) => string
+meant = (plan, name) => match get(plan.aliases, name) {
+  Some(other) then other
+  None then name
+};
+
+// Bindings, leaving out those that only give another name to a record that is
+// split, with the plan that knows those names.
+type Bound: { plan: Plan, bindings: List<TFieldValue> };
+
+boundFirst: (Plan, List<TFieldValue>, integer, List<TFieldValue>) => Bound uses {Splitting, Types}
+boundFirst = (plan, bindings, at, done) => {
+  if (at >= length(bindings)) { return { plan: plan, bindings: done }; }
+  return match bindings[at] {
+    TFieldValue(name, value) then match aliased(plan, value) {
+      Some(other) then boundFirst(
+        { ...plan, aliases: set(plan.aliases, name, other) }, bindings, at + 1, done)
+      None then boundFirst(plan, bindings, at + 1,
+        [...done, TFieldValue(name, inExpr(plan, value, false, false))])
+    }
+  };
+};
+
+aliased: (Plan, TExpr) => Option<string>
+aliased = (plan, expr) => match expr {
+  TExpr(_, _, coercion, node) then match coercion {
+    Some(_) then None
+    None then match node {
+      TLocal(name) then match get(plan.records, meant(plan, name)) {
+        Some(_) then Some(meant(plan, name))
+        None then None
+      }
+      _ then None
+    }
+  }
+};
+
+rebuilt: (string, List<Field>, integer) => TNode
+rebuilt = (name, fields, line) => {
+  values = fieldNames(fields, name, line, 0, []);
+  layout = map(fields, (field) => nameOfField(field));
+  return TRecordValue(None, paired(layout, values, 0, []), layout);
+};
+
+nameOfField: (Field) => string
+nameOfField = (field) => match field {
+  Field(name, _) then name
+};
+
+paired: (List<string>, List<TExpr>, integer, List<TFieldValue>) => List<TFieldValue>
+paired = (names, values, at, done) =>
+  if (at >= length(names)) then done
+  else paired(names, values, at + 1, [...done, TFieldValue(names[at], values[at])]);
+
+inExpr: (Plan, TExpr, boolean, boolean) => TExpr uses {Splitting, Types}
+inExpr = (plan, expr, last, ends) => match expr {
+  TExpr(line, kind, coercion, node) then
+    TExpr(line, kind, coercion, inNode(plan, node, line, kind, last && isNone(coercion), ends))
+};
+
+isNone: (Option<Coercion>) => boolean
+isNone = (coercion) => match coercion {
+  Some(_) then false
+  None then true
+};
+
+inAll: (Plan, List<TExpr>, boolean) => List<TExpr> uses {Splitting, Types}
+inAll = (plan, items, ends) => map(items, (one) => inExpr(plan, one, false, ends));
+
+inNode: (Plan, TNode, integer, Type, boolean, boolean) => TNode uses {Splitting, Types}
+inNode = (plan, node, line, kind, last, ends) => match node {
+  TLocal(written) then {
+    name = meant(plan, written);
+    return match get(plan.records, name) {
+      Some(fields) then {
+        if (!ends) { Splitting.whole(name); }
+        return rebuilt(name, fields, line);
+      }
+      None then TLocal(name)
+    };
+  }
+  TField(record, offset) then match record {
+    TExpr(_, _, _, inner) then match inner {
+      TLocal(written) then {
+        name = meant(plan, written);
+        return match get(plan.records, name) {
+          Some(fields) then TLocal(`${name}.${nameOfField(fields[offset])}`)
+          None then TField(inExpr(plan, record, false, ends || last), offset)
+        };
+      }
+      _ then TField(inExpr(plan, record, false, ends || last), offset)
+    }
+  }
+  TDirect(id, typeArgs, args, passed, effects) then
+    if (id == plan.id && last) then again(plan, args, line, kind, passed, effects)
+    else TDirect(id, typeArgs, inAll(plan, args, ends || last), passed, effects)
+  TChoose(condition, yes, no) then TChoose(inExpr(plan, condition, false, false),
+    inExpr(plan, yes, last, ends), inExpr(plan, no, last, ends))
+  TMatch(subject, arms) then TMatch(inExpr(plan, subject, false, false),
+    map(arms, (one) => inArm(plan, one, last, ends)))
+  TLetIn(bindings, result) then {
+    first = boundFirst(plan, bindings, 0, []);
+    return TLetIn(first.bindings, inExpr(first.plan, result, last, ends));
+  }
+  TBuiltin(name, args, about) then TBuiltin(name, inAll(plan, args, ends || last), about)
+  TClosureCall(callee, args, passed, effects) then TClosureCall(
+    inExpr(plan, callee, false, ends || last), inAll(plan, args, ends || last), passed, effects)
+  TPerform(owner, index, isFinal, args, typeArgs) then
+    TPerform(owner, index, isFinal, inAll(plan, args, ends || last), typeArgs)
+  TIs(subject, target, check) then TIs(inExpr(plan, subject, false, ends || last), target, check)
+  TDecode(subject, wanted) then TDecode(inExpr(plan, subject, false, ends || last), wanted)
+  TEncode(subject, wanted) then TEncode(inExpr(plan, subject, false, ends || last), wanted)
+  TIndex(items, at) then
+    TIndex(inExpr(plan, items, false, ends || last), inExpr(plan, at, false, ends || last))
+  TRecordValue(spread, values, layout) then TRecordValue(
+    match spread {
+      Some(base) then Some(inExpr(plan, base, false, ends || last))
+      None then None
+    },
+    map(values, (one) => inField(plan, one, ends || last)),
+    layout)
+  TListValue(items) then TListValue(map(items, (one) => inItem(plan, one, ends || last)))
+  TBinary(operator, left, right, about) then TBinary(operator,
+    inExpr(plan, left, false, ends || last), inExpr(plan, right, false, ends || last), about)
+  TNot(operand) then TNot(inExpr(plan, operand, false, ends || last))
+  TNegate(operand) then TNegate(inExpr(plan, operand, false, ends || last))
+  TLiteral(operand) then TLiteral(inExpr(plan, operand, false, ends || last))
+  TConstruct(tag, args) then TConstruct(tag, inAll(plan, args, ends || last))
+  TInt(_) then node
+  TNum(_) then node
+  TStr(_) then node
+  TBool(_) then node
+  TFunctionRef(_, _) then node
+  TConstantRef(_) then node
+  TNullary(_) then node
+  TConstructValue(_, _) then node
+  // lambdas and `resume` could hold on to a record
+  _ then { Splitting.whole("*"); return node; }
+};
+
+inField: (Plan, TFieldValue, boolean) => TFieldValue uses {Splitting, Types}
+inField = (plan, field, ends) => match field {
+  TFieldValue(name, value) then TFieldValue(name, inExpr(plan, value, false, ends))
+};
+
+inItem: (Plan, TItem, boolean) => TItem uses {Splitting, Types}
+inItem = (plan, item, ends) => match item {
+  TItem(spread, value) then TItem(spread, inExpr(plan, value, false, ends))
+};
+
+inArm: (Plan, TArm, boolean, boolean) => TArm uses {Splitting, Types}
+inArm = (plan, arm, last, ends) => match arm {
+  TArm(line, pattern, body) then match body {
+    TExprBody(result) then {
+      clear(plan, pattern);
+      return TArm(line, pattern, TExprBody(inExpr(plan, result, last, ends)));
+    }
+    TBlockBody(_) then { Splitting.whole("*"); return arm; }
+  }
+};
+
+// a pattern that binds a name which is split elsewhere keeps that name whole
+clear: (Plan, TPattern) => void uses Splitting
+clear = (plan, pattern) => {
+  match pattern {
+    TPName(name, _) then match get(plan.records, name) {
+      Some(_) then { Splitting.whole(name); }
+      None then {}
+    }
+    TPCons(_, first, rest) then {
+      clear(plan, first);
+      clear(plan, rest);
+    }
+    TPCase(_, _, patterns) then { map(patterns, (one) => clear(plan, one)); }
+    TPAny then {}
+    TPNil then {}
+  };
+};
+
+// the call of the loop by itself, with every argument worked out first, in order
+again: (Plan, List<TExpr>, integer, Type, List<string>, Effects) => TNode uses {Splitting, Types}
+again = (plan, args, line, kind, passed, effects) => {
+  Splitting.looped();
+  number = Splitting.next();
+  all = arguments(plan, args, number, 0, { bindings: [], values: [] });
+  return TLetIn(all.bindings,
+    TExpr(line, kind, None, TDirect(plan.worker, [], all.values, passed, effects)));
+};
+
+arguments: (Plan, List<TExpr>, integer, integer, Parts) => Parts uses {Splitting, Types}
+arguments = (plan, args, number, at, done) => {
+  if (at >= length(args)) { return done; }
+  next = match get(plan.records, plan.params[at]) {
+    Some(fields) then
+      passedApart(done, apart(plan, args[at], fields), `#s${toString(number)}.${toString(at)}.`)
+    None then each(done, `#s${toString(number)}.${toString(at)}`, [inExpr(plan, args[at], false, false)], 0)
+  };
+  return arguments(plan, args, number, at + 1, next);
+};
+
+passedApart: (Parts, Parts, string) => Parts
+passedApart = (done, parts, name) =>
+  each({ ...done, bindings: [...done.bindings, ...parts.bindings] }, name, parts.values, 0);
+
+// binds each value under a name, so that all are worked out in order
+each: (Parts, string, List<TExpr>, integer) => Parts
+each = (done, name, values, at) => {
+  if (at >= length(values)) { return done; }
+  own = `${name}${toString(at)}`;
+  return match values[at] {
+    TExpr(line, kind, _, _) then each({
+      bindings: [...done.bindings, TFieldValue(own, values[at])],
+      values: [...done.values, TExpr(line, kind, None, TLocal(own))]
+    }, name, values, at + 1)
+  };
+};
