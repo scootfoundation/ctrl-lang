@@ -1,13 +1,8 @@
 # What Trellis is for
 
-Trellis is a language for code written by LLMs. They write a lot of code quickly and often get it wrong, so the language is designed to make the correct program the easiest one to write: a pit of success.
-
-- A function's type lists every side effect it can cause.
-- Each module declares whether it may affect anything outside itself.
-- Forgotten cases, out-of-range numbers and unlisted effects do not compile.
-- Decisions can live in pure code, where they are easy to test thoroughly.
-
-The cost is more verbose code, which matters less when an LLM writes it.
+- Code is increasingly written by LLMs rather than humans.
+- LLMs can produce large amounts of code very quickly, but often hit correctness problems.
+- Trellis aims for a pit of success: its features push towards exhaustiveness, with functions declaring and managing all their cases and side effects.
 
 You can run and edit the examples. The first run downloads the compiler, about 25 MB. Outlined code has a note: point at it or tap it. Click a file name to open or close it. In the drawings, the trellis is the source code and the plant is that code running.
 
@@ -453,38 +448,4 @@ Book a flight, a hotel and a car, or none of them. `main` is the only `shell` mo
 
 <div class="demo" data-app="booking" data-files="main.trl screen.trl booking.trl"></div>
 
-## Try it
-
-You need clang. It has only been tried on x86-64 Linux.
-
-```
-git clone https://github.com/scootfoundation/trellis-lang
-cd trellis-lang
-mkdir hello
-```
-
-Save this as `hello/main.trl`:
-
-```typescript
-shell module main exports main;
-
-import Process from shell module standard/system;
-
-main: () => void uses Process
-main = () => {
-  Process.print("hello\n");
-};
-```
-
-```text
-hello
-```
-
-Build and run:
-
-```
-./trellis hello hello-program
-./hello-program
-```
-
-The [reference pages](basics.html) cover what works today. The [language reference](https://github.com/scootfoundation/trellis-lang/blob/main/docs/reference.md) is the full design, [much of it unbuilt](limits.html). You can also write Trellis in the [playground](playground.html), with nothing to install. Also: [book search](books/), an app written in Trellis.
+<p class="actions"><a class="primary" href="playground.html">Try it in the playground</a></p>
