@@ -6,7 +6,7 @@
   <title>{% if page.url == "/" or page.url == "/index.html" %}{{ site.title }}{% else %}{{ page.title }} · {{ site.title }}{% endif %}</title>
   <meta name="description" content="{{ site.description }}">
   <!-- every page is at the top of the site, so these paths need no prefix -->
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair:ital,opsz,wght@0,5..1200,400..600;1,5..1200,400..600&family=Spline+Sans+Mono:wght@400;600&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pinyon+Script&family=Playfair:ital,opsz,wght@0,5..1200,400..600;1,5..1200,400..600&family=Spline+Sans+Mono:wght@400;600&display=swap">
   <!-- browsers keep these files for a while, so each build of the site gives them new addresses -->
   {% assign build = site.time | date: "?v=%s" %}
   <link rel="stylesheet" href="assets/style.css{{ build }}">
@@ -29,7 +29,7 @@
 <body>
   <div class="layout">
     <aside class="side">
-    <a class="logo" href="index.html">{{ site.title }}</a>
+    <a class="logo" href="index.html"><span>{{ site.title }}</span> <small>by scoot</small></a>
     <nav class="pages" aria-label="Pages">
       {% assign links = "index:Overview tour:Tour playground:Playground basics:Basics effects:Effects concurrency:Tasks modules:Modules web:Web_pages ui:Web_UI native:Native_code library:Standard_modules limits:What_is_missing" | split: " " %}
       {% for link in links %}
