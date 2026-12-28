@@ -1,14 +1,13 @@
-pure module search exports {
-  State, Search, Blank, Waiting, Shown, Broken, Msg, Typed, Found, Saved, Removed, start, update
-};
+pure module search exports
+  State, Search, Blank, Waiting, Shown, Broken, Msg, Typed, Found, Saved, Removed, start, update;
 
 // All the decisions. `update` takes the state and what happened, and gives the
 // new state and what has to be asked of the outside.
 
-import { Book, BookId, matching } from pure module books;
-import { Request, Get, Keep, Next } from pure module web/request;
-import { length, filter } from pure module standard/list;
-import { encode, decode } from pure module standard/json;
+import Book, BookId, matching from pure module books;
+import Request, Get, Keep, Next from pure module web/request;
+import length, filter from pure module standard/list;
+import encode, decode from pure module standard/json;
 
 type Search = Blank | Waiting(string) | Shown(string, List<Book>) | Broken(string);
 type State: { search: Search, saved: List<Book> };

@@ -1,25 +1,24 @@
-shell module linear exports { checkOnce };
+shell module linear exports checkOnce;
 
 // A value that runs once, or holds one, is used at most one time on each path
 // through a body. Reading its name uses it. This walks the checked program,
 // whose types are all known by now.
 
-import { shortName } from pure module util;
-import { Type, Argument, Effects, Field } from pure module shapes;
-import { Types, prune } from shell module types;
-import { World, Abort, CaseInfo, casesOf, valueInfo } from shell module world;
-import {
+import shortName from pure module util;
+import Type, Argument, Effects, Field from pure module shapes;
+import Types, prune from shell module types;
+import World, Abort, CaseInfo, casesOf, valueInfo from shell module world;
+import
   TExpr, TNode, TInt, TNum, TStr, TBool, TLocal, TFunctionRef, TConstantRef, TResume,
   TResumeValue, TIs, TDecode, TEncode, TBuiltin, TDirect, TClosureCall, TPerform, TField, TIndex, TRecordValue,
   TListValue, TLambda, TMatch, TBinary, TNot, TChoose, TNegate, TLiteral, TConstructValue, TNullary,
   TLetIn,
   TConstruct, TFieldValue, TItem, TStmt, TLet, TReturn, TIf, TExprStmt, TTry, TBlock, TElse,
   TNoElse, TElseIf, TElseBlock, TClause, TArm, TPattern, TPAny, TPName, TPNil, TPCons, TPCase,
-  TBody, TExprBody, TBlockBody, typeOf
-} from pure module typed;
-import { length, map, filter, fold } from pure module standard/list;
-import { join } from pure module standard/string;
-import { emptyMap, get, remove, keys, set } from pure module standard/map;
+  TBody, TExprBody, TBlockBody, typeOf from pure module typed;
+import length, map, filter, fold from pure module standard/list;
+import join from pure module standard/string;
+import emptyMap, get, remove, keys, set from pure module standard/map;
 
 // the names bound in the function being walked, and those already used
 type Names: { bound: Map<string, boolean>, spent: Map<string, boolean> };

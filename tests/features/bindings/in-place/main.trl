@@ -1,13 +1,13 @@
-shell module main exports { main };
+shell module main exports main;
 
 // A list, map or string that nothing else holds is changed where it is. One
 // that something else still holds must not be.
 
-import { Process } from shell module standard/system;
-import { length, map, fold, all } from pure module standard/list;
-import { join } from pure module standard/string;
-import { toString } from pure module standard/number;
-import { emptyMap, get, keys, set } from pure module standard/map;
+import Process from shell module standard/system;
+import length, map, fold, all from pure module standard/list;
+import join from pure module standard/string;
+import toString from pure module standard/number;
+import emptyMap, get, keys, set from pure module standard/map;
 
 effect Log {
   mutation note: (string) => void;

@@ -1,12 +1,12 @@
-shell module main exports { main };
+shell module main exports main;
 
 // each type that can cross to C and back, from a trusted shell module
-import { Process } from shell module standard/system;
-import { toString } from pure module standard/number;
-import { map } from pure module standard/list;
-import { Math, doubled } from shell module libm;
-import { hypotenuse, roots, rootOf } from pure module geometry;
-import { show, side, halves } from shell module c;
+import Process from shell module standard/system;
+import toString from pure module standard/number;
+import map from pure module standard/list;
+import Math, doubled from shell module libm;
+import hypotenuse, roots, rootOf from pure module geometry;
+import show, side, halves from shell module c;
 
 main: () => void uses {Process, Math}
 main = () => {

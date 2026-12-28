@@ -1,7 +1,7 @@
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
-import { Colour, next } from pure module colours;
+import Process from shell module standard/system;
+import Colour, next from pure module colours;
 
 main: () => void uses Process
 main = () => Process.print(name(next(Red)) + name(next(next(Red))) + "\n");

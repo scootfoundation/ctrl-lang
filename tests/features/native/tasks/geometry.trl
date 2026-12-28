@@ -1,6 +1,6 @@
-trusted pure module geometry exports { roots };
+trusted pure module geometry exports roots;
 
-import { Math } from shell module libm;
+import Math from shell module libm;
 
 roots: (number) => number
 roots = (x) => Math.sqrt(x);

@@ -1,8 +1,8 @@
-trusted pure module geometry exports { hypotenuse, roots, rootOf };
+trusted pure module geometry exports hypotenuse, roots, rootOf;
 
 // says nothing about `Math`, so these go to C
-import { map } from pure module standard/list;
-import { Math, doubled } from shell module libm;
+import map from pure module standard/list;
+import Math, doubled from shell module libm;
 
 hypotenuse: (number, number) => number
 hypotenuse = (a, b) => Math.sqrt(a * a + b * b);

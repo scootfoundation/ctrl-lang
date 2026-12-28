@@ -1,10 +1,10 @@
-pure module lexer exports { Token, tokenize, isDigit };
+pure module lexer exports Token, tokenize, isDigit;
 
 // Source text to tokens. The rules are under "Tokens" in docs/grammar.md.
 
-import { Problem, Result } from pure module errors;
-import { length, contains } from pure module standard/list;
-import { byteAt, slice } from pure module standard/string;
+import Problem, Result from pure module errors;
+import length, contains from pure module standard/list;
+import byteAt, slice from pure module standard/string;
 
 effect Fail { final fail: (integer, string) => never; }
 

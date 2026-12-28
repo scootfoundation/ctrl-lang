@@ -1,9 +1,9 @@
-pure module counter exports { Counter, CounterMsg, Add, Reset, counterStart, counterUpdate, counterView };
+pure module counter exports Counter, CounterMsg, Add, Reset, counterStart, counterUpdate, counterView;
 
 // A counter as a component: its state, its messages, how they change it and how it looks.
 
-import { Html, div, p, button, text, onClick } from pure module web/html;
-import { toString } from pure module standard/number;
+import Html, div, p, button, text, onClick from pure module web/html;
+import toString from pure module standard/number;
 
 type Counter: { count: integer };
 type CounterMsg = Add | Reset;

@@ -4,20 +4,20 @@
 
 
 # where, is
-: shell module signup exports { Email, hasAt, Mail, subscribe };
+: shell module signup exports Email, hasAt, Mail, subscribe;
 
 # check and model
 frozenBalanceStays check frozenBalanceStays: (Account, Event) => boolean
 frozenHasMoney check frozenHasMoney from start by step: (Account) => boolean
 everyOrderSettles check everyOrderSettles running (buy, buy) then tidyUp in inShop: (World) => boolean
-model model module shop exports { World, inShop, buy };
-model model module browser exports { World, rightResults, savedIsTrue };
+model model module shop exports World, inShop, buy;
+model model module browser exports World, rightResults, savedIsTrue;
 
 # onRelease
-onRelease shell module sockets exports { Socket, Network };
+onRelease shell module sockets exports Socket, Network;
 
 # Type parameters on effects and operations
-h shell module heap exports { Heap };
+h shell module heap exports Heap;
 
 # Type lines with no definition
-: shell module main exports { main };
+: shell module main exports main;

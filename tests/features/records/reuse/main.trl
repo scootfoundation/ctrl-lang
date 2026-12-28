@@ -1,12 +1,12 @@
-shell module main exports { main };
+shell module main exports main;
 
 // A record or case that nothing else holds is changed, or its memory used
 // again. One that something else still holds keeps what it had.
 
-import { Process } from shell module standard/system;
-import { map } from pure module standard/list;
-import { join } from pure module standard/string;
-import { toString } from pure module standard/number;
+import Process from shell module standard/system;
+import map from pure module standard/list;
+import join from pure module standard/string;
+import toString from pure module standard/number;
 
 type State: { name: string, at: integer, seen: List<string> };
 

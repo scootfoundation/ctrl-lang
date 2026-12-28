@@ -1,4 +1,4 @@
-state module counts exports { one };
+state module counts exports one;
 
 one: () => integer
 one = () => 1;

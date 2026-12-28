@@ -1,4 +1,4 @@
-pure module standard/json exports { encode, decode };
+pure module standard/json exports encode, decode;
 
 // Writing and reading JSON: `encode(value)` and `decode<T>(text)`.
 // The compiler supplies these.

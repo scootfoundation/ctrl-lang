@@ -1,9 +1,9 @@
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
-import { map, filter } from pure module standard/list;
-import { toString } from pure module standard/number;
-import { sum } from pure module standard/list;
+import Process from shell module standard/system;
+import map, filter from pure module standard/list;
+import toString from pure module standard/number;
+import sum from pure module standard/list;
 
 main: () => void uses Process
 main = () => {

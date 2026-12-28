@@ -1,14 +1,14 @@
-shell module main exports { main };
+shell module main exports main;
 
 // A map behaves the same however the runtime holds it: built up, kept while
 // more is added, listed, cut down, and read by tasks.
 
-import { Process } from shell module standard/system;
-import { length, fold, map } from pure module standard/list;
-import { toString } from pure module standard/number;
-import { join } from pure module standard/string;
-import { emptyMap, get, keys, set, remove } from pure module standard/map;
-import { parallelMap } from pure module standard/task;
+import Process from shell module standard/system;
+import length, fold, map from pure module standard/list;
+import toString from pure module standard/number;
+import join from pure module standard/string;
+import emptyMap, get, keys, set, remove from pure module standard/map;
+import parallelMap from pure module standard/task;
 
 words: (integer, Map<string, integer>) => Map<string, integer>
 words = (n, table) => {

@@ -1,4 +1,4 @@
-pure module web/request exports { Request, Get, Keep, Next };
+pure module web/request exports Request, Get, Keep, Next;
 
 // What an `update` asks of the outside, as plain data. `web/app` does it.
 

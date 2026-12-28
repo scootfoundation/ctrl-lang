@@ -1,8 +1,8 @@
-shell module main exports { main };
+shell module main exports main;
 
-import { Page, show, next, Clicked, Changed, Received } from shell module standard/browser;
-import { Html, Text, Element, Attr, OnClick } from pure module standard/html;
-import { contains, map, filter } from pure module standard/list;
+import Page, show, next, Clicked, Changed, Received from shell module standard/browser;
+import Html, Text, Element, Attr, OnClick from pure module standard/html;
+import contains, map, filter from pure module standard/list;
 
 // The booking says what it needs. Whoever handles `Desk` decides what that does.
 effect Desk {

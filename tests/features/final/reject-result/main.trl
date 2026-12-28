@@ -1,4 +1,4 @@
-shell module main exports { main };
+shell module main exports main;
 
 effect Fail { final fail: (string) => integer; }   // error: a final operation gives never
 

@@ -1,18 +1,18 @@
-shell module load exports { load };
+shell module load exports load;
 
 // Finding, parsing and ordering the modules of a program. Module `a/b` is the file `a/b.trl` under the source
 // folder, or under one of the library folders that `library.paths` there names. The built-in modules are in the
 // compiler's library folder.
 
-import { Files } from shell module standard/system;
-import { Problem, Result, Ok, Err } from pure module errors;
-import { parse } from pure module parser;
-import { Name, Import, Module } from pure module syntax;
-import { Abort } from shell module world;
-import { Pair } from shell module check;
-import { length, contains, map, filter } from pure module standard/list;
-import { byteAt, slice, join, startsWith, split, trim } from pure module standard/string;
-import { emptyMap, get, set } from pure module standard/map;
+import Files from shell module standard/system;
+import Problem, Result, Ok, Err from pure module errors;
+import parse from pure module parser;
+import Name, Import, Module from pure module syntax;
+import Abort from shell module world;
+import Pair from shell module check;
+import length, contains, map, filter from pure module standard/list;
+import byteAt, slice, join, startsWith, split, trim from pure module standard/string;
+import emptyMap, get, set from pure module standard/map;
 
 type Source = Source(string, string);
 

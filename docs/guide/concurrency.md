@@ -7,11 +7,11 @@ A program does the same things in the same order however many cores there are, u
 ## Spawn and await
 
 ```typescript
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
-import { toString } from pure module standard/number;
-import { await } from pure module standard/task;
+import Process from shell module standard/system;
+import toString from pure module standard/number;
+import await from pure module standard/task;
 
 sumTo: (integer, integer) => integer
 sumTo = (n, total) => if (n == 0) then total else sumTo(n - 1, total + n);
@@ -43,11 +43,11 @@ Values never change, so a task can read any value. There are no locks.
 A task that is dropped without being awaited is cancelled, as dropping `resume` cancels paused code. Whatever it had still to do outside itself never happens. So there is nothing to close: a function that returns early, or that a `final` operation passes through, leaves no work behind it that can be seen.
 
 ```typescript
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
-import { toString } from pure module standard/number;
-import { await } from pure module standard/task;
+import Process from shell module standard/system;
+import toString from pure module standard/number;
+import await from pure module standard/task;
 
 answer: () => integer uses Process
 answer = () => {
@@ -84,11 +84,11 @@ A task can perform effects. When the handler is outside the task, **whoever awai
 <!-- vary: return «await(b) + await(a)|await(a) + await(b)»; -->
 
 ```typescript
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
-import { toString } from pure module standard/number;
-import { await } from pure module standard/task;
+import Process from shell module standard/system;
+import toString from pure module standard/number;
+import await from pure module standard/task;
 
 effect Log { mutation log: (string) => void; }
 
@@ -141,12 +141,12 @@ A `final` operation such as `Fail.fail` unwinds from the `await`, and the tasks 
 You do not need it for a function with no effects. A `map` over one times itself, and shares what is left of a long list among the cores when there is enough work left to be worth it. It gives the same result either way. Use `parallelMap` when the function performs something, or to share out a few long jobs: `map` leaves alone a list of 256 items or fewer, one whose first items are quick, and a function that calls nothing.
 
 ```typescript
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
-import { toString } from pure module standard/number;
-import { parallelMap } from pure module standard/task;
-import { sum } from pure module standard/list;
+import Process from shell module standard/system;
+import toString from pure module standard/number;
+import parallelMap from pure module standard/task;
+import sum from pure module standard/list;
 
 collatz: (integer, integer) => integer
 collatz = (n, steps) => {
@@ -171,12 +171,12 @@ main = () => {
 `awaitAll` takes a list of tasks and gives their values, in the order of the list.
 
 ```typescript
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
-import { toString } from pure module standard/number;
-import { awaitAll } from pure module standard/task;
-import { sum } from pure module standard/list;
+import Process from shell module standard/system;
+import toString from pure module standard/number;
+import awaitAll from pure module standard/task;
+import sum from pure module standard/list;
 
 square: (integer) => integer
 square = (n) => n * n;
@@ -201,10 +201,10 @@ A list of tasks runs once, as a task does, so `map` and the like cannot read it.
 A test says who wins with its own handler, and then only that task is run for:
 
 ```typescript
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
-import { race, Concurrent } from shell module standard/race;
+import Process from shell module standard/system;
+import race, Concurrent from shell module standard/race;
 
 fetch: (string) => string uses Process
 fetch = (place) => {

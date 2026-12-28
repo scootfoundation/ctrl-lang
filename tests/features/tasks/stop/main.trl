@@ -1,8 +1,8 @@
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
-import { toString } from pure module standard/number;
-import { await } from pure module standard/task;
+import Process from shell module standard/system;
+import toString from pure module standard/number;
+import await from pure module standard/task;
 
 main: () => void uses Process
 main = () => {

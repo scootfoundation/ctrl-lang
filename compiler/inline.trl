@@ -1,4 +1,4 @@
-shell module inline exports { inline };
+shell module inline exports inline;
 
 // A `map` over a function with no effects is left to `standard/spread`, which
 // shares a long one among the threads (`spread`).
@@ -12,20 +12,19 @@ shell module inline exports { inline };
 // only ever read one field at a time is not built, and its fields are bound
 // under names of their own.
 
-import { Program, Definition, FunctionDefinition, ConstantDefinition } from shell module check;
-import { World, ValueInfo } from shell module world;
-import { Type, TFun } from pure module shapes;
-import { Types, prune, allEffects, typeName, noEffects } from shell module types;
-import {
+import Program, Definition, FunctionDefinition, ConstantDefinition from shell module check;
+import World, ValueInfo from shell module world;
+import Type, TFun from pure module shapes;
+import Types, prune, allEffects, typeName, noEffects from shell module types;
+import
   TExpr, TNode, TInt, TNum, TStr, TBool, TLocal, TFunctionRef, TConstantRef, TResume, TResumeValue,
   TIs, TDecode, TEncode, TBuiltin, TDirect, TClosureCall, TPerform, TField, TIndex, TRecordValue,
   TListValue, TLambda, TMatch, TBinary, TNot, TChoose, TNegate, TLiteral, TConstructValue, TNullary,
   TConstruct, TLetIn, TFieldValue, TItem, TStmt, TLet, TReturn, TIf, TExprStmt, TTry, TBlock, TElse,
-  TNoElse, TElseIf, TElseBlock, TClause, TArm, TBody, TExprBody, TBlockBody
-} from pure module typed;
-import { length, map, all, fold, sum } from pure module standard/list;
-import { toString } from pure module standard/number;
-import { emptyMap, get, keys, set } from pure module standard/map;
+  TNoElse, TElseIf, TElseBlock, TClause, TArm, TBody, TExprBody, TBlockBody from pure module typed;
+import length, map, all, fold, sum from pure module standard/list;
+import toString from pure module standard/number;
+import emptyMap, get, keys, set from pure module standard/map;
 
 // the largest body, in expressions, that is copied into its callers
 limit: integer

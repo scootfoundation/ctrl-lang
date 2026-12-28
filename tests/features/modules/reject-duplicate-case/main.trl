@@ -1,7 +1,7 @@
-shell module main exports { main };
+shell module main exports main;
 
-import { U } from pure module first;
-import { V } from pure module second; // error: both unions bring a case A
+import U from pure module first;
+import V from pure module second; // error: both unions bring a case A
 
 main: () => void
 main = () => {};

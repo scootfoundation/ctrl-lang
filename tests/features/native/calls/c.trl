@@ -1,6 +1,6 @@
-trusted shell module c exports { show, side, halves };
+trusted shell module c exports show, side, halves;
 
-import { map } from pure module standard/list;
+import map from pure module standard/list;
 
 external effect C {
   query isEven: (integer) => boolean;

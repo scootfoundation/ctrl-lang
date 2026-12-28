@@ -1,10 +1,10 @@
-pure module standard/spread exports { spreadMap };
+pure module standard/spread exports spreadMap;
 
 // `map` over a function with no effects, which the compiler calls in place of
 // `map`. It works through the list here, timing itself, and shares what is left
 // among the threads only once that is sure to be worth their cost.
 
-import { length, map } from pure module standard/list;
+import length, map from pure module standard/list;
 
 // how long, in nanoseconds, it works alone before it judges, and how much work
 // has to be left to be shared

@@ -1,8 +1,8 @@
-shell module main exports { main };
+shell module main exports main;
 
-import { Page } from shell module standard/browser;
-import { run } from shell module web/app;
-import { counterStart, counterUpdate, counterView } from pure module counter;
+import Page from shell module standard/browser;
+import run from shell module web/app;
+import counterStart, counterUpdate, counterView from pure module counter;
 
 main: () => void uses Page
 main = () => { run(counterStart, counterView, counterUpdate); };

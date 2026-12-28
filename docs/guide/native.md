@@ -5,7 +5,7 @@ A program can call C. An `external effect` names the functions, and the `.c` fil
 ## Calling C
 
 ```typescript
-trusted shell module libc exports { Math };
+trusted shell module libc exports Math;
 
 // each operation is the C function of the same name
 external effect Math {
@@ -15,9 +15,9 @@ external effect Math {
 ```
 
 ```typescript
-trusted pure module geometry exports { hypotenuse };
+trusted pure module geometry exports hypotenuse;
 
-import { Math } from shell module libc;
+import Math from shell module libc;
 
 // says nothing about `Math`, so `sqrt` goes to C
 hypotenuse: (number, number) => number
@@ -32,12 +32,12 @@ int64_t cubed(int64_t n) { return n * n * n; }
 ```
 
 ```typescript
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
-import { toString } from pure module standard/number;
-import { hypotenuse } from pure module geometry;
-import { Math } from shell module libc;
+import Process from shell module standard/system;
+import toString from pure module standard/number;
+import hypotenuse from pure module geometry;
+import Math from shell module libc;
 
 main: () => void uses {Process, Math}
 main = () => {
@@ -91,7 +91,7 @@ The C signature has to match these exactly. A C library function which takes or 
 A `Pointer` stays inside trusted modules. Ordinary code cannot write the type, or import anything that would hand it one, so a trusted module wraps it in a type of its own and does not export that type's case.
 
 ```typescript
-trusted shell module files exports { File, open, firstLine, close };
+trusted shell module files exports File, open, firstLine, close;
 
 external effect Stdio {
   mutation openFile: (string) => Option<Pointer<Stream>>;
@@ -136,10 +136,10 @@ void closeFile(void *file) { fclose(file); }
 ```
 
 ```typescript
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
-import { File, open, firstLine, close } from shell module files;
+import Process from shell module standard/system;
+import File, open, firstLine, close from shell module files;
 
 main: () => void uses Process
 main = () => {

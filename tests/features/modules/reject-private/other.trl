@@ -1,4 +1,4 @@
-pure module other exports { shown };
+pure module other exports shown;
 
 shown: () => integer
 shown = () => hidden();

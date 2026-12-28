@@ -1,4 +1,4 @@
-trusted shell module stop exports { Stop };
+trusted shell module stop exports Stop;
 
 external effect Stop {
   final leave: (integer) => never;

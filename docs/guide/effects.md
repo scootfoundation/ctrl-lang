@@ -23,9 +23,9 @@ Below, `counted` answers `work` three times. It has no clause for `Fail`, so tha
 <!-- vary: Counter.add(«4|1|6»); -->
 <!-- vary: Counter.current() > «5|9|2») -->
 ```typescript
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
+import Process from shell module standard/system;
 
 effect Counter {
   query current: () => integer;
@@ -77,9 +77,9 @@ too big
 `resume` returns what the rest of the `try` block gives, so a clause can carry on after it.
 
 ```typescript
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
+import Process from shell module standard/system;
 
 effect Log { mutation log: (string) => void; }
 
@@ -112,9 +112,9 @@ done, two, one
 `resume` is a function value. It can be stored and called later. This task scheduler keeps each paused task and gives them turns.
 
 ```typescript
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
+import Process from shell module standard/system;
 
 effect Yield { pause yield: () => void; }
 
@@ -169,9 +169,9 @@ Calling `resume` uses up the paused code, so its type is `once`: a function that
 
 <!-- vary: «resume(2);|// resume(2);»   // error: -->
 ```typescript
-shell module main exports { main };
+shell module main exports main;
 
-import { toString } from pure module standard/number;
+import toString from pure module standard/number;
 
 effect Ask { query ask: () => integer; }
 
@@ -205,7 +205,7 @@ A type parameter can stand for effects, as `E` does above. `map`, `filter`, `fol
 An effect can take types, so that one declaration and one handler serve any of them. A `uses` list names the types: `uses State<integer>`. Each `try` gives the effects it handles types of their own.
 
 ```typescript
-shell module state exports { State, stateful };
+shell module state exports State, stateful;
 
 effect State<S> {
   query get: () => S;
@@ -228,11 +228,11 @@ stateful = (initial, action) => {
 ```
 
 ```typescript
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
-import { State, stateful } from shell module state;
-import { toString } from pure module standard/number;
+import Process from shell module standard/system;
+import State, stateful from shell module state;
+import toString from pure module standard/number;
 
 count: (integer) => integer uses State<integer>
 count = (left) => {
@@ -264,10 +264,10 @@ hello!
 An operation can take types of its own. Each place that performs it chooses them, and the clause has to work for any.
 
 ```typescript
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
-import { toString } from pure module standard/number;
+import Process from shell module standard/system;
+import toString from pure module standard/number;
 
 effect Choose { query pick<T>: (T, T) => T; }
 

@@ -1,6 +1,6 @@
-shell module main exports { main };
+shell module main exports main;
 
-import { one } from pure module other;
+import one from pure module other;
 
 main: () => void
 main = () => { one(); };

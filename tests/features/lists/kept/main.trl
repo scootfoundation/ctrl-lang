@@ -1,13 +1,13 @@
-shell module main exports { main };
+shell module main exports main;
 
 // A long list that is kept while changed copies of it are made. Every copy has
 // its own changes, and the kept list none of them, whichever way the runtime
 // holds it.
 
-import { length, set, map, filter, fold } from pure module standard/list;
-import { toString } from pure module standard/number;
-import { await } from pure module standard/task;
-import { Process } from shell module standard/system;
+import length, set, map, filter, fold from pure module standard/list;
+import toString from pure module standard/number;
+import await from pure module standard/task;
+import Process from shell module standard/system;
 
 range: (integer, integer, List<integer>) => List<integer>
 range = (start, end, done) => {

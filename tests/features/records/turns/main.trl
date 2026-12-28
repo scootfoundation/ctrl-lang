@@ -1,12 +1,12 @@
-shell module main exports { main };
+shell module main exports main;
 
 // Records carried from one turn of a loop to the next give the same answers
 // however they are passed.
 
-import { Process } from shell module standard/system;
-import { length, fold } from pure module standard/list;
-import { toString } from pure module standard/number;
-import { join } from pure module standard/string;
+import Process from shell module standard/system;
+import length, fold from pure module standard/list;
+import toString from pure module standard/number;
+import join from pure module standard/string;
 
 type Point: { x: integer, y: integer };
 type State: { seen: List<integer>, label: string, total: integer };

@@ -1,10 +1,10 @@
-shell module main exports { main };
+shell module main exports main;
 
 // Building lists by appending, reading them by position and folding over them.
 
-import { Process } from shell module standard/system;
-import { map, filter, fold } from pure module standard/list;
-import { toString } from pure module standard/number;
+import Process from shell module standard/system;
+import map, filter, fold from pure module standard/list;
+import toString from pure module standard/number;
 
 range: (integer, integer, List<integer>) => List<integer>
 range = (start, end, done) => {

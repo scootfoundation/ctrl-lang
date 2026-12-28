@@ -1,4 +1,4 @@
-shell module types exports {
+shell module types exports
   Types,
   integerType,
   numberType,
@@ -42,16 +42,15 @@ shell module types exports {
   addableNames,
   comparableNames,
   keyNames,
-  withTypes
-};
+  withTypes;
 
 // Types, effect sets and unification.
 
-import { Type, Argument, Effects, EffectArgs, Field, VarState } from pure module shapes;
-import { union, without, shortName, sortedNames, within, both } from pure module util;
-import { length, contains, map, fold } from pure module standard/list;
-import { slice, join, split, startsWith } from pure module standard/string;
-import { emptyMap, get, set } from pure module standard/map;
+import Type, Argument, Effects, EffectArgs, Field, VarState from pure module shapes;
+import union, without, shortName, sortedNames, within, both from pure module util;
+import length, contains, map, fold from pure module standard/list;
+import slice, join, split, startsWith from pure module standard/string;
+import emptyMap, get, set from pure module standard/map;
 
 // the store of type variables and effect unknowns
 effect Types {

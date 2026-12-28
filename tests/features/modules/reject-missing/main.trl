@@ -1,6 +1,6 @@
-shell module main exports { main };
+shell module main exports main;
 
-import { anything } from pure module nowhere;   // error: no module nowhere
+import anything from pure module nowhere;   // error: no module nowhere
 
 main: () => void
 main = () => {};

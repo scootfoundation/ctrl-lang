@@ -1,14 +1,14 @@
-shell module web/app exports { run, runWithRequests };
+shell module web/app exports run, runWithRequests;
 
 // The loop that keeps the page showing the state.
 
-import { Page, next, Event, Clicked, Changed, Received } from shell module standard/browser;
-import { Html, Screen, screen } from pure module web/html;
-import { Request, Get, Keep, Next } from pure module web/request;
-import { length, fold } from pure module standard/list;
-import { join, parseInteger } from pure module standard/string;
-import { toString } from pure module standard/number;
-import { emptyMap, get, set, remove } from pure module standard/map;
+import Page, next, Event, Clicked, Changed, Received from shell module standard/browser;
+import Html, Screen, screen from pure module web/html;
+import Request, Get, Keep, Next from pure module web/request;
+import length, fold from pure module standard/list;
+import join, parseInteger from pure module standard/string;
+import toString from pure module standard/number;
+import emptyMap, get, set, remove from pure module standard/map;
 
 // what each request still out will make of its reply, and the number of the next
 type Waiting<Msg>: { next: integer, replies: Map<string, (Option<string>) => Msg> };

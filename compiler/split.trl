@@ -1,4 +1,4 @@
-shell module split exports { split };
+shell module split exports split;
 
 // A function that calls itself in tail position passes a record to the next
 // turn as its fields, so that no turn builds it.
@@ -8,21 +8,20 @@ shell module split exports { split };
 // statement, when nothing needs it whole except what the function gives back,
 // which builds it once, on the way out.
 
-import { Program, FunctionDefinition } from shell module check;
-import { ValueInfo } from shell module world;
-import { Type, TFun, TRecord, Field, Effects } from pure module shapes;
-import { Coercion } from pure module typed;
-import { Types, prune } from shell module types;
-import {
+import Program, FunctionDefinition from shell module check;
+import ValueInfo from shell module world;
+import Type, TFun, TRecord, Field, Effects from pure module shapes;
+import Coercion from pure module typed;
+import Types, prune from shell module types;
+import
   TExpr, TNode, TStr, TInt, TNum, TBool, TLocal, TFunctionRef, TConstantRef, TIs, TDecode, TEncode,
   TBuiltin, TDirect, TClosureCall, TPerform, TField, TIndex, TRecordValue, TListValue, TMatch,
   TBinary, TNot, TChoose, TNegate, TLiteral, TConstructValue, TNullary, TConstruct, TLetIn,
   TFieldValue, TItem, TStmt, TLet, TReturn, TIf, TExprStmt, TBlock, TElse, TNoElse, TElseIf,
-  TElseBlock, TArm, TTry, TPattern, TPAny, TPName, TPNil, TPCons, TPCase, TBody, TExprBody, TBlockBody
-} from pure module typed;
-import { length, map, fold } from pure module standard/list;
-import { toString } from pure module standard/number;
-import { emptyMap, get, keys, set, remove } from pure module standard/map;
+  TElseBlock, TArm, TTry, TPattern, TPAny, TPName, TPNil, TPCons, TPCase, TBody, TExprBody, TBlockBody from pure module typed;
+import length, map, fold from pure module standard/list;
+import toString from pure module standard/number;
+import emptyMap, get, keys, set, remove from pure module standard/map;
 
 // the most fields a record passed this way has
 widest: integer

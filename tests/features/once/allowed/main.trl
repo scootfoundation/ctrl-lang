@@ -1,8 +1,8 @@
-shell module main exports { main };
+shell module main exports main;
 
 // what a value that runs once may do
 
-import { Process } from shell module standard/system;
+import Process from shell module standard/system;
 
 type Job = Job(once () => string) | Idle;
 

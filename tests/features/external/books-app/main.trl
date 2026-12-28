@@ -1,14 +1,14 @@
-shell module main exports { main };
+shell module main exports main;
 
 // The book app of examples/books, driven by events of the test's own. The
 // reply to the first search arrives after the second, and has to be ignored.
 
-import { Process } from shell module standard/system;
-import { Page } from shell module standard/browser;
-import { runWithRequests } from shell module web/app;
-import { start, update } from pure module search;
-import { view } from pure module view;
-import { slice, length } from pure module standard/string;
+import Process from shell module standard/system;
+import Page from shell module standard/browser;
+import runWithRequests from shell module web/app;
+import start, update from pure module search;
+import view from pure module view;
+import slice, length from pure module standard/string;
 
 main: () => void uses Process
 main = () => {

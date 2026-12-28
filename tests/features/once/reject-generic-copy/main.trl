@@ -1,6 +1,6 @@
-shell module main exports { main };
+shell module main exports main;
 
-import { length } from pure module standard/list;
+import length from pure module standard/list;
 
 twice<T>: (T) => List<T>
 twice = (value) => [value, value];

@@ -1,11 +1,11 @@
-shell module main exports { main };
+shell module main exports main;
 
 // Counting with integer and string keys.
 
-import { Process } from shell module standard/system;
-import { length, fold } from pure module standard/list;
-import { toString } from pure module standard/number;
-import { emptyMap, get, keys, set } from pure module standard/map;
+import Process from shell module standard/system;
+import length, fold from pure module standard/list;
+import toString from pure module standard/number;
+import emptyMap, get, keys, set from pure module standard/map;
 
 count: (Map<string, integer>, string) => Map<string, integer>
 count = (counts, key) => match get(counts, key) {

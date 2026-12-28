@@ -1,4 +1,4 @@
-shell module main exports { main };
+shell module main exports main;
 
 main: () => void
 main = () => { add(1); };   // error: add takes 2 arguments

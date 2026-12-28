@@ -1,11 +1,11 @@
-pure module screen exports { State, Msg, Drafted, Added, Removed, Counted, start, update, view };
+pure module screen exports State, Msg, Drafted, Added, Removed, Counted, start, update, view;
 
 // A page with a component in it and a list whose buttons carry what they are for.
 
-import { Html, main, div, ul, li, input, button, link, text, wrap, class, value, inputType, disabled, checked,
-  href, onClick, onInput } from pure module web/html;
-import { Tally, TallyMsg, Up, tallyUpdate, tallyView } from pure module tally;
-import { map, filter } from pure module standard/list;
+import Html, main, div, ul, li, input, button, link, text, wrap, class, value, inputType, disabled, checked,
+  href, onClick, onInput from pure module web/html;
+import Tally, TallyMsg, Up, tallyUpdate, tallyView from pure module tally;
+import map, filter from pure module standard/list;
 
 type State: { draft: string, items: List<string>, tally: Tally };
 type Msg = Drafted(string) | Added | Removed(string) | Counted(TallyMsg);

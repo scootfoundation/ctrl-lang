@@ -1,4 +1,4 @@
-shell module standard/time exports { Clock };
+shell module standard/time exports Clock;
 
 // The runtime supplies these, and a test can handle them to set the time.
 external effect Clock {

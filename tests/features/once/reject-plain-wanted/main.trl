@@ -1,4 +1,4 @@
-shell module main exports { main };
+shell module main exports main;
 
 often: (() => integer) => integer
 often = (action) => action() + action();

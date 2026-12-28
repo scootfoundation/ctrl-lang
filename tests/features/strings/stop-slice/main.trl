@@ -1,7 +1,7 @@
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
-import { slice } from pure module standard/string;
+import Process from shell module standard/system;
+import slice from pure module standard/string;
 
 main: () => void uses Process
 main = () => Process.print(slice("abc", 1, 4));

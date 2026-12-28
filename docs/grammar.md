@@ -32,7 +32,7 @@ Module       = [ "trusted" ] Role "module" ModuleName "exports" NameList ";" { I
 Role         = "pure" | "state" | "shell" ;
 ModuleName   = lowerName { "/" lowerName } ;
 Import       = "import" NameList "from" Role "module" ModuleName ";" ;
-NameList     = "{" AnyName { "," AnyName } "}" ;
+NameList     = AnyName { "," AnyName } ;
 AnyName      = lowerName | upperName ;
 
 Declaration  = TypeDecl | EffectDecl | Function | Constant ;

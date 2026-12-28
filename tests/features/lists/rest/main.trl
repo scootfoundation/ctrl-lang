@@ -1,11 +1,11 @@
-shell module main exports { main };
+shell module main exports main;
 
 // Taking the head off a list that nothing else holds changes it where it is.
 // One that something else still holds keeps its head.
 
-import { Process } from shell module standard/system;
-import { join, length } from pure module standard/string;
-import { toString } from pure module standard/number;
+import Process from shell module standard/system;
+import join, length from pure module standard/string;
+import toString from pure module standard/number;
 
 type Job = Job(List<string>);
 

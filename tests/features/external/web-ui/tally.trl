@@ -1,6 +1,6 @@
-pure module tally exports { Tally, TallyMsg, Up, tallyUpdate, tallyView };
+pure module tally exports Tally, TallyMsg, Up, tallyUpdate, tallyView;
 
-import { Html, button, text, onClick } from pure module web/html;
+import Html, button, text, onClick from pure module web/html;
 
 type Tally: { count: integer };
 type TallyMsg = Up;

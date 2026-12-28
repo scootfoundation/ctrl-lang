@@ -1,4 +1,4 @@
-pure module shades exports { Shade, Light, Dark, name };
+pure module shades exports Shade, Light, Dark, name;
 
 type Shade = Light | Dark;
 

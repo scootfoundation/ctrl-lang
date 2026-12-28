@@ -1,6 +1,6 @@
-pure module standard/task exports { Task, await, awaitAll, parallelMap, started };
+pure module standard/task exports Task, await, awaitAll, parallelMap, started;
 
-import { length } from pure module standard/list;
+import length from pure module standard/list;
 
 // `spawn` is a call to `started`. A task is how to wait for it, which can be
 // done once, and the runtime's object for it, which nothing else keeps: when

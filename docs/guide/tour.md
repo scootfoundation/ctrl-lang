@@ -12,11 +12,11 @@ Below, each number is a stem. `filter` stops some of them, `map` doubles the res
 
 <!-- vary: n > «5|10|0») -->
 ```typescript
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
-import { sum, map, filter } from pure module standard/list;
-import { toString } from pure module standard/number;
+import Process from shell module standard/system;
+import sum, map, filter from pure module standard/list;
+import toString from pure module standard/number;
 
 double: (integer) => integer
 double = n => n * 2;
@@ -42,10 +42,10 @@ A union is one of several cases, and `match` has to cover them all. Click the bo
 
 <!-- vary: «|// »Quince then -->
 ```typescript
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
-import { toString } from pure module standard/number;
+import Process from shell module standard/system;
+import toString from pure module standard/number;
 
 type Fruit = Apple(integer) | Pear(integer) | Quince;
 
@@ -79,10 +79,10 @@ More on [records and unions](basics.html#records-and-unions).
 <!-- vary: type Price: Integer<0, «20|30|10»>; -->
 <!-- vary: type Quantity: Integer<0, «5|3»>; -->
 ```typescript
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
-import { toString } from pure module standard/number;
+import Process from shell module standard/system;
+import toString from pure module standard/number;
 
 type Price: Integer<0, 20>;
 type Quantity: Integer<0, 5>;
@@ -113,9 +113,9 @@ Here `counted` answers `work` three times. It has no clause for `Fail`, so that 
 <!-- vary: Counter.add(«4|1|6»); -->
 <!-- vary: Counter.current() > «5|9|2») -->
 ```typescript
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
+import Process from shell module standard/system;
 
 effect Counter {
   query current: () => integer;
@@ -175,9 +175,9 @@ The two trellises below are the same code. Only the answer differs, and so does 
 <!-- vary: forecast(«0|2|8») + -->
 <!-- vary: forecast(«9|1|3») + "\n" -->
 ```typescript
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
+import Process from shell module standard/system;
 
 effect Weather { query rain: () => integer; }
 
@@ -211,9 +211,9 @@ More on [answering](effects.html#answering).
 
 <!-- vary: «resume(2);|// resume(2);»   // error: -->
 ```typescript
-shell module main exports { main };
+shell module main exports main;
 
-import { toString } from pure module standard/number;
+import toString from pure module standard/number;
 
 effect Ask { query ask: () => integer; }
 
@@ -241,11 +241,11 @@ More on [running once](effects.html#running-once), and on [keeping `resume`](eff
 <!-- vary: return «await(b) + await(a)|await(a) + await(b)»; -->
 
 ```typescript
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
-import { toString } from pure module standard/number;
-import { await } from pure module standard/task;
+import Process from shell module standard/system;
+import toString from pure module standard/number;
+import await from pure module standard/task;
 
 effect Log { mutation log: (string) => void; }
 
@@ -296,9 +296,9 @@ Every module has a role. A `pure` module is sheltered from the outside world, a 
 <figure class="drawing" data-drawing="modules"></figure>
 
 ```typescript
-pure module main exports { main };
+pure module main exports main;
 
-import { Process } from shell module standard/system;   // error: a pure module cannot import standard/system, a shell module
+import Process from shell module standard/system;   // error: a pure module cannot import standard/system, a shell module
 
 main: () => void
 main = () => {};

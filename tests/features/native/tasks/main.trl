@@ -1,13 +1,13 @@
-shell module main exports { main };
+shell module main exports main;
 
 // A call left unsaid runs on the task's own thread. One that a function says it
 // `uses` is performed by whoever awaits the task.
-import { Process } from shell module standard/system;
-import { toString } from pure module standard/number;
-import { sum } from pure module standard/list;
-import { parallelMap } from pure module standard/task;
-import { Math } from shell module libm;
-import { roots } from pure module geometry;
+import Process from shell module standard/system;
+import toString from pure module standard/number;
+import sum from pure module standard/list;
+import parallelMap from pure module standard/task;
+import Math from shell module libm;
+import roots from pure module geometry;
 
 main: () => void uses {Process, Math}
 main = () => {

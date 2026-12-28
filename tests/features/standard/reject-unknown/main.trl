@@ -1,6 +1,6 @@
-shell module main exports { main };
+shell module main exports main;
 
-import { twice } from pure module standard/nothing;   // error: no module standard/nothing
+import twice from pure module standard/nothing;   // error: no module standard/nothing
 
 main: () => void
 main = () => {};

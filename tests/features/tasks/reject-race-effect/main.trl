@@ -1,6 +1,6 @@
-shell module main exports { main };
+shell module main exports main;
 
-import { race } from shell module standard/race;
+import race from shell module standard/race;
 
 one: () => integer
 one = () => 1;

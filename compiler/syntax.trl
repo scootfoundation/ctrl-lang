@@ -1,4 +1,4 @@
-pure module syntax exports {
+pure module syntax exports
   Name, TypeExpr, Use, TypeName, TypeFunction, TypeRecord, FieldType,
   Expr, Node, IntLit, NumLit, StrLit, BoolLit, VarRef, ResumeRef, SpreadArg, IsExpr, DecodeExpr, Construct, Perform,
   CallExpr, FieldExpr, IndexExpr, RecordExpr, ListExpr, LambdaExpr, MatchExpr, BinaryExpr, ChooseExpr,
@@ -6,8 +6,7 @@ pure module syntax exports {
   Stmt, LetStmt, ReturnStmt, IfStmt, ExprStmt, TryStmt, Else, NoElse, ElseIf, ElseBlock, Clause,
   Pattern, PatternKind, PWild, PName, PCase, PNil, PCons,
   Decl, TypeDecl, EffectDecl, ValueDecl, TypeBody, Cases, Alias, Refined, CaseDecl, Operation,
-  Import, Module
-};
+  Import, Module;
 
 // The syntax tree. A number is kept as written and checked later.
 

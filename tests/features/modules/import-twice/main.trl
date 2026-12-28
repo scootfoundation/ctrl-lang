@@ -1,8 +1,8 @@
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
-import { Shade, Dark } from pure module shades;
-import { Shade, Light, name } from pure module shades;
+import Process from shell module standard/system;
+import Shade, Dark from pure module shades;
+import Shade, Light, name from pure module shades;
 
 main: () => void uses Process
 main = () => { Process.print(`${name(Dark)} ${name(Light)}`); };

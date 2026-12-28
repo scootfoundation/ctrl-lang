@@ -1,19 +1,18 @@
-shell module main exports { main };
+shell module main exports main;
 
 // The command line:
 //   trellisc build <library folder> <source folder> <program.ll>
 
-import { Files, Process } from shell module standard/system;
-import { load } from shell module load;
-import { lower } from shell module lower;
-import { checkProgram } from shell module check;
-import { inline } from shell module inline;
-import { split } from shell module split;
-import { Abort } from shell module world;
-import {
-  withTypes
-} from shell module types;
-import { length } from pure module standard/list;
+import Files, Process from shell module standard/system;
+import load from shell module load;
+import lower from shell module lower;
+import checkProgram from shell module check;
+import inline from shell module inline;
+import split from shell module split;
+import Abort from shell module world;
+import
+  withTypes from shell module types;
+import length from pure module standard/list;
 
 main: () => void uses {Files, Process}
 main = () => match Process.arguments() {

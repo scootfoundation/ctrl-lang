@@ -1,8 +1,7 @@
-pure module shapes exports {
+pure module shapes exports
   Type, TVar, TCon, TRigid, TFun, TRecord, Argument, ArgumentType, ArgumentEffects, Effects,
   EffectArgs,
-  Field, VarState
-};
+  Field, VarState;
 
 // What a type is.
 

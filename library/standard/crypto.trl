@@ -1,4 +1,4 @@
-trusted pure module standard/crypto exports { sha256, hmacSha256, pbkdf2Sha256, constantTimeEquals };
+trusted pure module standard/crypto exports sha256, hmacSha256, pbkdf2Sha256, constantTimeEquals;
 
 // Hashing, written in C in the runtime. Each takes every byte of its strings,
 // zero bytes too, and a digest is 64 characters of hexadecimal.

@@ -1,10 +1,10 @@
-shell module main exports { main };
+shell module main exports main;
 
-import { Process } from shell module standard/system;
-import { toString } from pure module standard/number;
-import { await, parallelMap } from pure module standard/task;
-import { sum } from pure module standard/list;
-import { join } from pure module standard/string;
+import Process from shell module standard/system;
+import toString from pure module standard/number;
+import await, parallelMap from pure module standard/task;
+import sum from pure module standard/list;
+import join from pure module standard/string;
 
 busy: (integer, integer) => integer
 busy = (n, total) => if (n == 0) then total else busy(n - 1, (total + n) % 1000003);

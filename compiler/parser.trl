@@ -1,10 +1,10 @@
-pure module parser exports { parse };
+pure module parser exports parse;
 
 // A recursive descent parser for docs/grammar.md.
 
-import { Problem, Result } from pure module errors;
-import { Token, tokenize } from pure module lexer;
-import {
+import Problem, Result from pure module errors;
+import Token, tokenize from pure module lexer;
+import
   Name, TypeExpr, Use, TypeName, TypeFunction, TypeRecord, FieldType,
   Expr, Node, IntLit, NumLit, StrLit, BoolLit, VarRef, ResumeRef, SpreadArg, IsExpr, DecodeExpr, Construct, Perform,
   CallExpr, FieldExpr, IndexExpr, RecordExpr, ListExpr, LambdaExpr, MatchExpr, BinaryExpr, ChooseExpr,
@@ -12,9 +12,8 @@ import {
   Stmt, LetStmt, ReturnStmt, IfStmt, ExprStmt, TryStmt, Else, NoElse, ElseIf, ElseBlock, Clause,
   Pattern, PatternKind, PWild, PName, PCase, PNil, PCons,
   Decl, TypeDecl, EffectDecl, ValueDecl, TypeBody, Cases, Alias, Refined, CaseDecl, Operation,
-  Import, Module
-} from pure module syntax;
-import { length, contains } from pure module standard/list;
+  Import, Module from pure module syntax;
+import length, contains from pure module standard/list;
 
 // where the parser has got to
 effect Cursor {
@@ -226,10 +225,10 @@ moduleParts: (string) => string uses {Cursor, Fail}
 moduleParts = (done) => if (take("/")) then moduleParts(`${done}/${lower()}`) else done;
 
 nameList: () => List<Name> uses {Cursor, Fail}
-nameList = () => {
-  expect("{");
-  return separated(anyName, "}");
-};
+nameList = () => names([anyName()]);
+
+names: (List<Name>) => List<Name> uses {Cursor, Fail}
+names = (done) => if (take(",")) then names([...done, anyName()]) else done;
 
 anyName: () => Name uses {Cursor, Fail}
 anyName = () => {

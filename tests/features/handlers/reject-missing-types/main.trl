@@ -1,4 +1,4 @@
-shell module main exports { main };
+shell module main exports main;
 
 effect Cell<S> { query get: () => S; }
 

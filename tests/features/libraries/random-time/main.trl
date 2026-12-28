@@ -1,12 +1,12 @@
-shell module main exports { main };
+shell module main exports main;
 
 // The answers change from run to run, so this prints what is always true of
 // them. Then handlers stand in for both.
-import { Process } from shell module standard/system;
-import { Random } from shell module standard/random;
-import { Clock } from shell module standard/time;
-import { length } from pure module standard/string;
-import { toString } from pure module standard/number;
+import Process from shell module standard/system;
+import Random from shell module standard/random;
+import Clock from shell module standard/time;
+import length from pure module standard/string;
+import toString from pure module standard/number;
 
 main: () => void uses {Process, Random, Clock}
 main = () => {
