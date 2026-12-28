@@ -1,22 +1,24 @@
 shell module main exports { main };
 
+// Decimal literals, and whole ones used as numbers, have the nearest value.
+
 import { Process } from module system;
 
-limit: number
-limit = 10;
+tenth: number
+tenth = 0.1;
 
-// a whole-number literal takes its type from how the function uses it,
-// and is an integer when nothing says otherwise
-main: () => void uses Process
-main = () => {
-  scores = [3, 5, 9];
-  Process.print(toString(half(sum(scores))) + "\n");
-  mixed = [1, 2.5];
-  Process.print(toString(sum(mixed)) + "\n");
-  count = 9;
-  Process.print(toString(count / 2) + "\n");
-  Process.print(toString(limit / 4) + "\n");
-};
+show: (number) => void uses Process
+show = (x) => Process.print(toString(x) + "\n");
 
 half: (number) => number
-half = (n) => n / 2;
+half = (x) => x / 2;
+
+main: () => void uses Process
+main = () => {
+  show(tenth + 0.2);
+  show(123456789.123456789);
+  show(0.000001);
+  show(half(3));
+  show(100000000000000000000.0);
+  show(-2.5 * 4);
+};

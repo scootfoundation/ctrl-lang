@@ -1,0 +1,11 @@
+shell module main exports { main };
+// Arithmetic on numbers with literals.
+
+import { Process } from module system;
+run: (integer, number) => number
+run = (left, x) => {
+  if (left == 0) { return x; }
+  return run(left - 1, x * 0.5 + 1.25);
+};
+main: () => void uses Process
+main = () => Process.print(toString(run(100000000, 0.0)) + "\n");
