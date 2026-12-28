@@ -54,19 +54,10 @@ function mark(example, texts) {
     if (!pre) continue;
     pre.querySelectorAll('.line-mark').forEach(old => old.remove());
     const lines = pre.textContent.split('\n');
-    // the notes above a line push it down
-    const notes = [...pre.querySelectorAll('.note')].map(note => {
-      const range = document.createRange();
-      range.setStart(pre, 0);
-      range.setEndBefore(note);
-      const { marginTop, marginBottom } = getComputedStyle(note);
-      return { line: range.toString().split('\n').length - 1, high: note.offsetHeight + parseFloat(marginTop) + parseFloat(marginBottom) };
-    });
     for (const [at, text] of lines.entries()) {
       if (!texts.some(wanted => text.includes(wanted))) continue;
       const made = element('span', { className: 'line-mark' });
       made.style.setProperty('--line', at);
-      made.style.setProperty('--below', `${notes.reduce((sum, note) => sum + (note.line <= at ? note.high : 0), 0)}px`);
       pre.prepend(made);
     }
   }

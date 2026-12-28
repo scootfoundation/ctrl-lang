@@ -11,7 +11,7 @@ The cost is more verbose code, which matters less when an LLM writes it.
 
 <p class="actions"><a class="primary" href="#modules-and-functions">Start the tour</a> <a href="playground.html">Playground</a></p>
 
-You can run and edit the examples. The first run downloads the compiler, about 25 MB. In the drawings, the trellis is the source code and the plant is that code running.
+You can run and edit the examples. The first run downloads the compiler, about 25 MB. Outlined code has a note: point at it or tap it. In the drawings, the trellis is the source code and the plant is that code running.
 
 ## 1. Modules and functions {#modules-and-functions}
 A program is a folder of modules, one per file, and it starts at `main` in the `main` module. The first line of a module says what it may do and what it exports, so a reader knows both before reading further.

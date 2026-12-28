@@ -63,21 +63,22 @@ pre, textarea { font-size: 13.5px; line-height: 23px; tab-size: 2; }
 :not(pre) > code { font-size: 0.82em; }
 pre { position: relative; isolation: isolate; margin: 0; padding: 0.8rem 0; overflow-x: auto; }
 div.highlighter-rouge, main > pre { margin: 1.25rem 0; border-top: 1px solid var(--ink); }
-.highlight .k { font-weight: 600; color: #6b2f6e; }
-.highlight .kt { color: #0d6275; }
-.highlight .nf { font-weight: 600; color: #1f4f9c; }
-.highlight .s { color: #7d5400; }
-.highlight .mi { color: #2f7030; }
+.highlight .k { font-weight: 600; color: #3d6647; }
+.highlight .kt { color: #3a6660; }
+.highlight .nf { font-weight: 600; color: #1f3d2b; }
+.highlight .s { color: #716327; }
+.highlight .mi { color: #5d6b2c; }
 .highlight .c1 { font-style: italic; color: var(--soft); }
-/* what is new in an example, written above the line it is about */
-.note { display: block; width: fit-content; max-width: 44ch; margin-block: 0.45rem 0.15rem; }
-.note::before { content: attr(data-note); display: block; padding: 0.1rem 0.6rem; white-space: normal; font: italic 0.95rem/1.35 var(--serif); background: var(--pear-pale); border-left: 3px solid var(--ink); }
+/* what is new in an example: outlined, with the words shown when asked for */
+.noted { outline: 1px solid #7f9a84; outline-offset: 1px; cursor: help; }
+.noted:hover, .noted:focus { outline-color: var(--ink); background: #e2eade; }
+.tip { position: fixed; z-index: 10; max-width: min(22rem, calc(100vw - 16px)); padding: 0.4rem 0.7rem; font: 0.95rem/1.4 var(--serif); color: var(--paper); background: var(--ink); pointer-events: none; }
 .language-typescript.named::before { content: attr(data-file); display: block; padding-top: 0.35rem; font: italic 0.95rem var(--serif); color: var(--soft); }
 .language-text::before { content: "Output"; display: block; margin: 0.5rem 0 -0.5rem; font-style: italic; font-size: 0.95rem; color: var(--soft); }
 .language-text.highlighter-rouge, .language-text { border-top: 1px solid var(--hair); }
 
 /* the lines that a drawing is showing */
-.line-mark { position: absolute; z-index: -1; left: 0; right: 0; top: calc(0.8rem + var(--line) * 23px + var(--below, 0px)); height: 23px; background: var(--pear-pale); }
+.line-mark { position: absolute; z-index: -1; left: 0; right: 0; top: calc(0.8rem + var(--line) * 23px); height: 23px; background: var(--pear-pale); }
 
 /* ---- controls */
 
