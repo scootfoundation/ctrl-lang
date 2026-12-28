@@ -1,3 +1,5 @@
+import { run as runProgram, stop as stopProgram, watch } from './runner.js';
+
 const source = document.getElementById('source');
 const output = document.getElementById('output');
 const status = document.getElementById('status');
@@ -77,43 +79,23 @@ example.onchange = () => {
   if (examples[example.value]) source.value = examples[example.value];
 };
 
-let worker;
-
-function finish(text) {
-  status.textContent = text;
-  run.disabled = false;
-  stop.disabled = true;
-}
+watch(running => {
+  run.disabled = running;
+  stop.disabled = !running;
+});
 
 function start() {
   try { localStorage.setItem('ctrl-source', source.value); } catch { /* not kept */ }
   output.textContent = '';
-  run.disabled = true;
-  stop.disabled = false;
-  worker ??= new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
-  worker.onmessage = ({ data }) => {
-    if (data.kind === 'status') status.textContent = data.text;
-    else if (data.kind === 'output') {
-      // a program that prints for ever must not fill the page
-      if (output.textContent.length < 100000) output.textContent += data.text;
-    } else if (data.kind === 'failed') {
-      output.textContent += data.text;
-      finish('Failed');
-    } else finish(data.text);
-  };
-  worker.onerror = event => {
-    worker = undefined;
-    finish('Could not start: ' + (event.message || 'this browser may be too old'));
-  };
-  worker.postMessage({ files: { 'main.ctrl': source.value } });
+  runProgram({ 'main.ctrl': source.value }, {
+    status: text => { status.textContent = text; },
+    output: text => { output.append(text); },
+    done: text => { status.textContent = text; },
+  });
 }
 
 run.onclick = start;
-stop.onclick = () => {
-  worker.terminate();
-  worker = undefined;
-  finish('Stopped');
-};
+stop.onclick = stopProgram;
 source.addEventListener('keydown', event => {
   if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !run.disabled) start();
 });

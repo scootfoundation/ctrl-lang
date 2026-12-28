@@ -2,7 +2,7 @@
 
 ctrl is a small, strict, immutable functional language where control flow is programmed with effect handlers. Its compiler is written in ctrl.
 
-These pages describe **what works today**. Every example on them is compiled and run as a test. The [language reference](https://github.com/scootfoundation/ctrl-lang/blob/main/docs/reference.md) is the design for the whole language, and much of it is not built yet.
+These pages describe **what works today**. Every example on them is compiled and run as a test. Press **Run** under an example to try it in your browser, or **Edit** to change it first. The first run downloads the compiler, about 25 MB. The [language reference](https://github.com/scootfoundation/ctrl-lang/blob/main/docs/reference.md) is the design for the whole language, and much of it is not built yet.
 
 - [Playground](playground.html): write and run ctrl in your browser
 - [Book search](books/): a small web app written in ctrl

@@ -1,7 +1,5 @@
 # Built-in functions and effects
 
-[Home](index.html)
-
 ## Always available
 
 | Function | What it gives |
