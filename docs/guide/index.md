@@ -1,8 +1,6 @@
 # What Trellis is for
 
-More and more code is written by LLMs. They produce it very quickly and often get it wrong: a case is missed, something is changed that should not have been, a failure is never handled. Trellis is designed so that the easiest program to write is a correct one, a pit of success. Types spell out every possible case, and a function's type lists every side effect it can cause. The compiler checks that all of them are dealt with.
-
-It also keeps deciding apart from doing. Pure code works out answers from what it is given. State code says which states a program can be in and how it moves between them. Neither can touch the outside world, so both can be tested exhaustively, and a thin shell does the rest.
+Code is increasingly being written by LLMs rather than humans. LLMs can produce large amounts of output incredibly quickly, but frequently hit correctness issues. Trellis attempts to introduce a 'pit of success' through language features that push towards exhaustiveness, by making functions declare and manage all their cases and side effects. It also separates pure from state: `pure` modules hold types and functions, `state` modules hold a program's states and the steps between them, and neither has side effects outside itself.
 
 ## 1. Pure functions {#pure-functions}
 A function with no `uses` in its type has no side effects: the same arguments give the same result. It can be tested by calling it, with nothing to set up. [Basics](basics.html)
