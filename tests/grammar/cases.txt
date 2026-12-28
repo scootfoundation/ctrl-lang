@@ -1,0 +1,85 @@
+# Rule | source                 must parse, in exactly one way
+# Rule | source ==> grouping    must also group its operators like this
+# Rule ! source                 must not parse
+
+# Precedence
+Expression | 1 + 2 * 3 ==> (1 + (2 * 3))
+Expression | a - b - c ==> (a - b - c)
+Expression | a || b && c == d ==> (a || (b && (c == d)))
+Expression | !a == b ==> ((! a) == b)
+Expression | -n + 1 ==> ((- n) + 1)
+Expression | a + b |> f ==> ((a + b) |> f)
+Expression | xs |> f(1) |> g ==> (xs |> f(1) |> g)
+Expression | -xs[0].size * 2 ==> ((- xs[0].size) * 2)
+Expression ! a < b < c
+Expression ! a == b != c
+Expression ! 1 + (n) => n
+Expression ! xs |> (n) => n
+
+# `[` after a space starts a new arm, and touching a value it is an index
+Expression | match list { [] then 0 [h, ...t] then h }
+Expression | match list { [] then rest [h, ...t] then h }
+Expression | match list { [] then rest[0] [h, ...t] then h }
+Expression | f(x)[0][1]
+Expression ! xs [0]
+
+# Blocks and records
+Expression | () => {}
+Expression | () => { a: 1 }
+Expression | () => { ...r, a: 1 }
+Expression | () => { a = 1; }
+Expression | f({ a: 1 })
+Expression ! f({})
+Expression ! { ...r }
+Expression ! { a: 1, ...r }
+Expression ! { a }
+
+# Lists and strings
+Expression | [...a, b, ...c]
+Expression ! [a, b,]
+Expression | "tab\t quote\" slash\\ line\n"
+Expression ! "\q"
+
+# Effects
+Expression | Store.get(id).items[0]
+Expression | x |> Log.log
+Expression ! Log.log
+Expression ! Some(1).x
+Expression | () => { x = 1; try { return f(x); } handle { on Fail.fail do (m) => 0; } }
+Expression ! () => { try { f(); } handle { on Fail.fail do (m) => {}; } g(); }
+Expression ! () => { if (a) { try { f(); } handle { on Fail.fail do (m) => {}; } } }
+Expression ! () => { try { f(); } handle { on Fail.fail do stop; } }
+
+# Statements and semicolons
+Statement | if (a) { return; } else if (b) { f(); } else { return 1; }
+Statement | mutable x = 1;
+Statement | match x { None then {} Some(y) then f(y) };
+Statement ! x = 1
+Statement ! x: number = 1;
+Declaration | effect Log { mutation log: (string) => void; }
+Declaration ! effect Log { mutation log: (string) => void }
+Declaration ! f: (number) => number; f = (n) => n;
+
+# Patterns
+Expression | match p { Pair(Some(a), _) then a Pair(_, [None, ..._]) then b }
+Expression ! match p { _ then 0 }
+Expression ! match p { other then 0 }
+Expression ! match p { 1 then 0 }
+Expression ! match p { [a] then 0 }
+Expression ! match p { [a, b, ...c] then 0 }
+Expression ! match p { }
+
+# Types
+Type | (A => B uses E, A) => B uses {E, Log}
+Type | (number) => (number => number)
+Type | Map<string, List<List<integer>>>
+Type ! (number) => number => number
+Type ! (...number) => number
+Type ! Integer<0, 5>
+Type ! (number)
+
+# Words outside the subset are not names
+Statement ! using file = open();
+Statement ! once = 1;
+Statement | state = pure;
+Statement | number = string;
