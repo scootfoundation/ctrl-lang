@@ -40,10 +40,21 @@ def run(modules, output, native):
         return None if ran.returncode == 0 and ran.stdout == output else f"printed {ran.stdout!r} {ran.stderr}"
 
 
+def unmatched(page):
+    """`<!-- vary: ... -->` comments whose text is not in the block after them."""
+    problems = []
+    for found in re.finditer(r"^<!-- vary: ([^\n]*?)«([^\n]*)»([^\n]*?) -->\n(?=(?:<!--[^\n]*-->\n|\n)*```(?:typescript|trellis)\n((?s:.*?))^```$)", page.read_text(), re.M):
+        before, choices, after, block = found.groups()
+        if before + choices.split("|")[0] + after not in block:
+            problems.append(f"{page.name}: nothing to vary for {before}{choices}{after}")
+    return problems
+
+
 def main():
     count, problems = 0, []
     for page in sorted((ROOT / "docs/guide").glob("*.md")):
         blocks = FENCE.findall(page.read_text())
+        problems += unmatched(page)
         modules, native = {}, []
         for at, (kind, body) in enumerate(blocks):
             if kind == "c":
