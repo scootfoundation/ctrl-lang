@@ -10,6 +10,7 @@ import await from pure module standard/task;
 // gives a list that reads by position the same way.
 
 type P: { at: integer, name: string };
+type V: { x: integer, y: integer };
 
 main: () => void uses Process
 main = () => {
@@ -36,6 +37,18 @@ main = () => {
   again = spawn total(made, 0, 0);
   Process.print(show(made) + " " + toString(await(again)) + " " + show([...made, 1]) + " "
     + show(made) + "\n");
+  // records side by side, read a number at a time
+  flat = map(named, (p) => { x: p.at, y: p.at * 2 });
+  there = spawn across(flat, 0, 0);
+  Process.print(toString(across(flat, 0, 0)) + " " + toString(await(there)) + "\n");
+  moved = set(flat, 1500, { x: -1, y: -2 });
+  more = [...flat, { x: 7, y: 8 }];
+  twice = [...flat, ...flat];
+  later = spawn across(flat, 0, 0);
+  Process.print(toString(across(moved, 0, 0)) + " " + toString(across(more, 0, 0)) + " "
+    + toString(across(twice, 0, 0)) + " " + toString(across(flat, 0, 0)) + " "
+    + toString(await(later)) + " " + toString(flat[1500].y) + " " + toString(moved[1500].y)
+    + "\n");
   Process.print(nested[0][1999].name + " " + toString(length(nested[1])) + "\n");
 };
 
@@ -49,6 +62,12 @@ total: (List<integer>, integer, integer) => integer
 total = (ns, i, sum) => {
   if (i == length(ns)) { return sum; }
   return total(ns, i + 1, sum + ns[i]);
+};
+
+across: (List<V>, integer, integer) => integer
+across = (vs, i, sum) => {
+  if (i == length(vs)) { return sum; }
+  return across(vs, i + 1, sum + vs[i].x * 3 + vs[i].y);
 };
 
 slow: (integer, integer) => integer
