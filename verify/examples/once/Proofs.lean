@@ -1337,6 +1337,30 @@ theorem matched_one (walk : W) (p : «typed».«TPattern») : ∀ (s t : σ) (S 
       simp only [bind_pure, pure_bind, pure_ok, Except.ok.injEq] at went
       cases run; subst went; exact inv
 
+/-! A run does not go on past a `try`. -/
+
+theorem leaving_leaves (o r : Run) (h : «claims».«leaving» o = some (.ok r)) : ∀ S, r.«end» ≠ .«Goes» S := by
+  intro S goes
+  obtain ⟨at', e⟩ := o
+  unfold «claims».«leaving» at h
+  cases e <;> simp only [bind_pure, pure_bind, pure_ok, Except.ok.injEq] at h <;> subst h <;> cases goes
+
+theorem try_leaves (tried : «typed».«TBlock») (clauses : List «typed».«TClause») (S ch : List _) (k : Int) (r : Run)
+    (run : «claims».«runTry» tried clauses S ch k = some (.ok r)) : ∀ S', r.«end» ≠ .«Goes» S' := by
+  rw [«claims».«runTry».eq_def] at run
+  obtain ⟨c, _, run⟩ := (bind_ok _ _ _).mp run
+  simp only [pure_bind] at run
+  repeat' (first
+    | exact leaving_leaves _ _ run
+    | (obtain ⟨_, _, run⟩ := (bind_ok _ _ _).mp run)
+    | (simp only [pure_bind] at run)
+    | split at run)
+  all_goals
+    simp only [pure_ok, Except.ok.injEq] at run
+    subst run
+    intro S' goes
+    simp_all
+
 /-! A run that goes on past an `if` came by a side the walk does not leave out. -/
 
 theorem block_falls (code : «typed».«TBlock») (S S' ch : List _) (k : Int) (r : Run)
@@ -1364,9 +1388,9 @@ theorem stmt_falls (one : TS) : ∀ (S S' : List Text) (ch : List Int) (k : Int)
     cases one with
     | «TLet» _ _ _ _ _ => rfl
     | «TExprStmt» _ _ => rfl
-    | «TTry» _ _ _ _ =>
-      simp only [bind_pure, pure_bind, pure_ok, Except.ok.injEq] at run
-      subst run; cases goes
+    | «TTry» _ tried clauses _ =>
+      simp only [bind_pure, pure_bind] at run
+      exact absurd goes (try_leaves tried clauses _ _ _ _ run S')
     | «TReturn» l value =>
       simp only [bind_pure, pure_bind] at run
       obtain ⟨o, _, run⟩ := (bind_ok _ _ _).mp run
@@ -2050,6 +2074,142 @@ theorem statements_fine (H : Handlers σ ε) (walk : W) (statements : List TS)
     have : next = ((n + 1 : Nat) : Int) := by have := add_ok _ _ _ add'; omega
     subst this
     exact more (n + 1) (by omega) _ _ _ _ _ _ rest run within
+/-! ## Bodies of their own -/
+
+/-- The walk of a function value or a clause leaves the names as they were, and
+walks the body from a state of its own. -/
+theorem function_walked (walk : W) (params : List Text) (body : TB) (s t : σ)
+    (h : («linear».«function» H.flow H.types H.abort walk params body : E σ ε Unit) s = some (.ok (), t)) :
+    H.view t = H.view s ∧ ∃ u v, («linear».«walkBody» H.flow H.types H.abort walk body : E σ ε Unit) u = some (.ok (), v) := by
+  rw [«linear».«function».eq_def] at h
+  try simp only [bind_pure, pure_bind] at h
+  obtain ⟨outer, s1, asked, h⟩ := then_ok h
+  rw [H.names] at asked
+  cases asked
+  try simp only [pure_bind] at h
+  obtain ⟨_, s2, _, h⟩ := then_ok h
+  obtain ⟨_, s3, _, h⟩ := then_ok h
+  obtain ⟨_, s4, walked, h⟩ := then_ok h
+  obtain ⟨_, s5, back, h⟩ := then_ok h
+  obtain ⟨_, rfl⟩ := pure_state h
+  obtain ⟨t', put, seen⟩ := H.setNames (H.view s) s4
+  rw [put] at back
+  cases back
+  exact ⟨seen, _, _, walked⟩
+
+def clauseBody : «typed».«TClause» → TB
+  | .«TClause» _ _ _ _ _ _ body _ _ => body
+
+theorem clauseBody_smaller (c : «typed».«TClause») : sizeOf (clauseBody c) < sizeOf c := by
+  cases c; simp [clauseBody]; omega
+
+theorem handlers_walked (walk : W) (clauses : List «typed».«TClause») : ∀ (n : Nat) (s t : σ),
+    («linear».«handlers» H.flow H.types H.abort walk clauses n : E σ ε Unit) s = some (.ok (), t) →
+    H.view t = H.view s ∧ ∀ c ∈ clauses.drop n, ∃ u v,
+      («linear».«walkBody» H.flow H.types H.abort walk (clauseBody c) : E σ ε Unit) u = some (.ok (), v) := by
+  intro n
+  induction m : clauses.length - n generalizing n with
+  | zero =>
+    intro s t h
+    have high : (n : Int) ≥ Trellis.length clauses := by
+      unfold Trellis.length; simp only [Int.ofNat_eq_natCast]; omega
+    have empty : clauses.drop n = [] := List.drop_eq_nil_of_le (by omega)
+    rw [«linear».«handlers».eq_def] at h
+    simp [high, pure_run] at h
+    subst h
+    exact ⟨rfl, fun c member => by rw [empty] at member; cases member⟩
+  | succ m more =>
+    intro s t h
+    have small : n < clauses.length := by omega
+    have high : ¬ (n : Int) ≥ Trellis.length clauses := by
+      unfold Trellis.length; simp only [Int.ofNat_eq_natCast]; omega
+    rw [«linear».«handlers».eq_def] at h
+    simp only [high, decide_false, Bool.false_eq_true, if_false, pure_bind, bind_pure,
+      index_of clauses n _ (List.getElem?_eq_getElem small), lifted_value] at h
+    rw [List.drop_eq_getElem_cons small]
+    cases shape : clauses[n] with
+    | «TClause» a b c kind e params body g i =>
+      rw [shape] at h
+      dsimp only at h
+      obtain ⟨_, s1, one, h⟩ := then_ok h
+      obtain ⟨n', s2, add, h⟩ := then_ok h
+      have keep := lift_state add
+      subst keep
+      have : n' = ((n + 1 : Nat) : Int) := by have := add_ok _ _ _ (lift_eq add); omega
+      subst this
+      have own : H.view s2 = H.view s ∧ ∃ u v,
+          («linear».«walkBody» H.flow H.types H.abort walk body : E σ ε Unit) u = some (.ok (), v) := by
+        rw [«linear».«handler».eq_def] at one
+        split at one
+        · try simp only [bind_pure, pure_bind] at one
+          obtain ⟨_, s3, f, one⟩ := then_ok one
+          obtain ⟨_, rfl⟩ := pure_state one
+          exact function_walked H walk _ _ _ _ f
+        · try simp only [bind_pure, pure_bind] at one
+          obtain ⟨_, s3, f, one⟩ := then_ok one
+          obtain ⟨_, rfl⟩ := pure_state one
+          exact function_walked H walk _ _ _ _ f
+      obtain ⟨_, s5, h, last⟩ := then_ok h
+      obtain ⟨_, rfl⟩ := pure_state last
+      have later := more (n + 1) (by omega) _ _ h
+      refine ⟨later.1.trans own.1, fun c' member => ?_⟩
+      rcases List.mem_cons.mp member with rfl | member
+      · exact own.2
+      · exact later.2 c' member
+
+theorem leaving_fine (o r : Run) (N : Names) (h : «claims».«leaving» o = some (.ok r)) (fine : Fine o.«end» N) :
+    Fine r.«end» N := by
+  obtain ⟨at', e⟩ := o
+  unfold «claims».«leaving» at h
+  cases e <;> simp only [bind_pure, pure_bind, pure_ok, Except.ok.injEq] at h <;> subst h
+  · exact fine_left _
+  · exact fine
+  · exact fine
+  · exact fine
+
+/-- A `try` is fine where its block is and each body of a clause is. -/
+theorem try_fine (walk : W) (tried : «typed».«TBlock») (clauses : List «typed».«TClause») (S ch : List _) (k : Int)
+    (r : Run) (N : Names)
+    (bodies : ∀ c ∈ clauses, ∀ (k : Int) (o : Run), «claims».«runBody» (clauseBody c) [] ch k = some (.ok o) →
+      o.«end» ≠ .«Twice»)
+    (block : ∀ (k : Int) (o : Run), «claims».«runBlock» tried S ch k = some (.ok o) → Fine o.«end» N)
+    (run : «claims».«runTry» tried clauses S ch k = some (.ok r)) : Fine r.«end» N := by
+  have through : ∀ (j : Int), («claims».«runBlock» tried S ch j >>= fun o => «claims».«leaving» o) = some (.ok r) →
+      Fine r.«end» N := by
+    intro j h
+    obtain ⟨o, ran, h⟩ := (bind_ok _ _ _).mp h
+    exact leaving_fine o r N h (block _ _ ran)
+  rw [«claims».«runTry».eq_def] at run
+  obtain ⟨chosen, _, run⟩ := (bind_ok _ _ _).mp run
+  simp only [pure_bind] at run
+  simp only [if_true] at run
+  split at run
+  · obtain ⟨j, _, run⟩ := (bind_ok _ _ _).mp run
+    exact through j run
+  split at run
+  · obtain ⟨j, _, run⟩ := (bind_ok _ _ _).mp run
+    exact through j run
+  obtain ⟨j, _, run⟩ := (bind_ok _ _ _).mp run
+  obtain ⟨c, at', run⟩ := (bind_ok _ _ _).mp run
+  have member : c ∈ clauses := by
+    unfold «index» at at'
+    split at at'
+    · cases at'
+    · split at at'
+      · cases at'
+        exact List.mem_of_getElem? (by assumption)
+      · cases at'
+  cases shape : c with
+  | «TClause» a b d kind e params body g i =>
+    rw [shape] at run member
+    dsimp only at run
+    obtain ⟨j', _, run⟩ := (bind_ok _ _ _).mp run
+    obtain ⟨o, ran, run⟩ := (bind_ok _ _ _).mp run
+    have clean := bodies _ member _ _ ran
+    cases e : o.«end» with
+    | «Twice» => exact absurd e clean
+    | _ => rw [e] at run; exact through _ run
+
 mutual
 
 theorem expr_fine (H : Handlers σ ε) : (x : TE) → ExprFine H x
@@ -2200,8 +2360,22 @@ theorem expr_fine (H : Handlers σ ε) : (x : TE) → ExprFine H x
       try simp only [bind_pure, pure_bind] at walked run
       rw [«claims».«runNode».eq_def] at run
       try simp only [bind_pure, pure_bind] at run
-      simp only [pure_ok, Except.ok.injEq] at run
-      subst run; exact fine_stopped _
+      obtain ⟨_, s1, f, walked⟩ := then_ok walked
+      obtain ⟨_, rfl⟩ := pure_state walked
+      obtain ⟨same, u, v, body⟩ := function_walked H walk _ _ _ _ f
+      obtain ⟨c, _, run⟩ := (bind_ok _ _ _).mp run
+      split at run
+      · obtain ⟨j, _, run⟩ := (bind_ok _ _ _).mp run
+        simp only [pure_ok, Except.ok.injEq] at run
+        subst run; exact fine_goes (same ▸ inv)
+      · obtain ⟨j, _, run⟩ := (bind_ok _ _ _).mp run
+        obtain ⟨o, ran, run⟩ := (bind_ok _ _ _).mp run
+        have part := body_fine H y walk _ _ _ _ _ _ body ran (fun _ m => by cases m)
+        cases e : o.«end» with
+        | «Twice» => exact absurd e part.1
+        | _ =>
+          rw [e] at run; simp only [pure_ok, Except.ok.injEq] at run
+          subst run; exact fine_goes (same ▸ inv)
     | «TLetIn» x y =>
       rw [shape] at walked run
       try simp only [bind_pure, pure_bind] at walked run
@@ -2473,9 +2647,17 @@ theorem stmt_fine (H : Handlers σ ε) : (one : TS) →
   rw [«linear».«statement».eq_def] at walked
   rw [«claims».«runStatement».eq_def] at run
   match shape : one with
-  | .«TTry» _ _ _ _ =>
-    simp only [bind_pure, pure_bind, pure_ok, Except.ok.injEq] at run
-    subst run; exact fine_stopped _
+  | .«TTry» line tried clauses names =>
+    simp only [bind_pure, pure_bind] at walked run
+    obtain ⟨_, s1, block, walked⟩ := then_ok walked
+    obtain ⟨_, s2, clause, walked⟩ := then_ok walked
+    obtain ⟨_, rfl⟩ := pure_state walked
+    have walkedAll := handlers_walked H walk clauses 0 _ _ clause
+    rw [walkedAll.1]
+    refine try_fine walk tried clauses S ch k r _ (fun c member j o ran => ?_)
+      (fun j o ran => block_fine H tried walk _ _ _ _ _ _ block ran inv) run
+    obtain ⟨u, v, body⟩ := walkedAll.2 c (by simpa using member)
+    exact (body_fine H (clauseBody c) walk _ _ _ _ _ _ body ran (fun _ m => by cases m)).1
   | .«TExprStmt» line value =>
     simp only [bind_pure, pure_bind] at walked run
     obtain ⟨spawn, s1, asked, walked⟩ := then_ok walked
@@ -2559,6 +2741,8 @@ decreasing_by
   all_goals try subst shape
   all_goals try subst hx
   all_goals try subst else_
+  all_goals try have := clauseBody_smaller c
+  all_goals try have := List.sizeOf_lt_of_mem member
   all_goals simp_wf
   all_goals omega
 

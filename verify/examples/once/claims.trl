@@ -18,7 +18,7 @@ import TExpr, TNode, TInt, TNum, TStr, TBool, TLocal, TBuiltin, TClosureCall, TF
   TIndex, TBinary, TNot, TChoose, TNegate, TExprBody, TDirect, TPerform, TConstruct, TRecordValue,
   TListValue, TItem, TFieldValue, TLiteral, TConstructValue, TNullary, TConstantRef,
   TFunctionRef, TResume, TResumeValue, TIs, TDecode, TEncode, TMatch, TArm, TPattern, TPName,
-  TPCons, TPCase, TPAny, TPNil, TBody, TBlockBody, TBlock, TStmt, TLet, TReturn, TIf, TExprStmt,
+  TPCons, TPCase, TPAny, TPNil, TBody, TBlockBody, TClause, TBlock, TStmt, TLet, TReturn, TIf, TExprStmt,
   TTry, TElse, TNoElse, TElseIf, TElseBlock from pure module typed;
 import Type, TCon from pure module shapes;
 import World, Abort from shell module world;
@@ -168,9 +168,13 @@ oneOf = (first, second) => match first {
 // between. A run goes left to right and takes any side of each `if` and any arm
 // of each `match`, as a list of choices says.
 //
+// A function value, when a run reaches it, may be called there and then, and a
+// `try` may run one of its clauses before its block. Either is a run of its own,
+// which may not read anything twice either.
+//
 // It trusts the mark on a block that says every path through it returns: a run
-// does not go past the end of such a block. It says nothing of a run once it
-// reaches a function value, a `try`, or a function named or called with types.
+// does not go past the end of such a block, or of a `try`. It says nothing of a run once it
+// reaches a function named or called with types.
 
 // where a run has got to: going on with the names read so far, out of the body
 // by `return`, stopped where the claim says no more, or a second read
@@ -322,6 +326,16 @@ runNode = (node, spent, choices, at) => match node {
   TConstantRef(_) then { end: Goes(spent), at: at }
   TConstructValue(_, _) then { end: Goes(spent), at: at }
   TNullary(_) then { end: Goes(spent), at: at }
+  TLambda(_, body, _) then {
+    if (pick(choices, at) == 0) { return { end: Goes(spent), at: at + 1 }; }
+    inner = runBody(body, [], choices, at + 1);
+    return match inner.end {
+      Twice then inner
+      Goes(_) then { end: Goes(spent), at: inner.at }
+      Left then { end: Goes(spent), at: inner.at }
+      Stopped then { end: Goes(spent), at: inner.at }
+    };
+  }
   _ then { end: Stopped, at: at }
 };
 
@@ -415,7 +429,34 @@ runStatement = (statement, spent, choices, at) => match statement {
     };
   }
   TExprStmt(_, value) then runExpr(value, spent, choices, at)
-  TTry(_, _, _, _) then { end: Stopped, at: at }
+  TTry(_, tried, clauses, _) then runTry(tried, clauses, spent, choices, at)
+};
+
+// the clause the next choice names, if any, and then the block, whose result is
+// the function's, so a run does not go on past a `try`
+runTry: (TBlock, List<TClause>, List<string>, List<integer>, integer) => Run
+runTry = (tried, clauses, spent, choices, at) => {
+  chosen = pick(choices, at);
+  if (chosen < 1 || chosen > length(clauses)) { return leaving(runBlock(tried, spent, choices, at + 1)); }
+  return match clauses[chosen - 1] {
+    TClause(_, _, _, _, _, _, body, _, _) then {
+      inner = runBody(body, [], choices, at + 1);
+      return match inner.end {
+        Twice then inner
+        Goes(_) then leaving(runBlock(tried, spent, choices, inner.at))
+        Left then leaving(runBlock(tried, spent, choices, inner.at))
+        Stopped then leaving(runBlock(tried, spent, choices, inner.at))
+      };
+    }
+  };
+};
+
+leaving: (Run) => Run
+leaving = (run) => match run.end {
+  Goes(_) then { end: Left, at: run.at }
+  Left then run
+  Stopped then run
+  Twice then run
 };
 
 runElse: (TElse, List<string>, List<integer>, integer) => Run
