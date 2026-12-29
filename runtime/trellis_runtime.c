@@ -1234,6 +1234,41 @@ __attribute__((always_inline)) value trellis_list_flat_fold_with(value l, value 
     return sofar;
 }
 
+// `filter` in the same way: the items it keeps go into a leaf of the same form as
+// the list, copied if it is flat.
+typedef value (*item_test)(value, value);
+
+__attribute__((always_inline)) value trellis_list_flat_filter(value l, value function, value with) {
+    list *from = PTR(list, l);
+    value size = size_of(from), count, found = 0;
+    if (!size) return 0;
+    int in = items_boxed(from);
+    value words = width(in);
+    if (size > FLAT / words) trellis_stop("list too long");
+    item_test keeps = (item_test)(uintptr_t)function;
+    list *made = new_leaf(size, in);
+    for (value at = 0; at < size; at += count) {
+        const value *items = run_at(from, at, &count);
+        for (value i = 0; i < count; i++) {
+            const value *item = items + i * words;
+            if (!keeps(in > 1 ? VAL(item) : *item, with)) continue;
+            if (in == 1) trellis_dup(*item);
+            memcpy(made->places + found * words, item, (size_t)words * sizeof(value));
+            found++;
+        }
+    }
+    if (found == size) return VAL(made);
+    // a leaf of the size it turned out to need, which takes over what was kept
+    list *fitted = NULL;
+    if (found) {
+        fitted = new_leaf(found, in);
+        memcpy(fitted->places, made->places, (size_t)(found * words) * sizeof(value));
+    }
+    made->size = 0;
+    trellis_drop(VAL(made));
+    return fitted ? VAL(fitted) : 0;
+}
+
 // kind: 0 compares words, 1 numbers, 2 strings
 static int equal(value a, value b, value kind) {
     if (kind == 1) return as_double(a) == as_double(b);

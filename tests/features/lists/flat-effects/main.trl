@@ -2,11 +2,11 @@ shell module main exports main;
 
 import Process from shell module standard/system;
 import toString from pure module standard/number;
-import map, fold from pure module standard/list;
+import length, map, fold, filter from pure module standard/list;
 
 type P: { x: integer, y: integer };
 
-// A function written in `map` or `fold` that has effects is given its handlers,
+// A function written in `map`, `fold` or `filter` that has effects is given its handlers,
 // and an operation that ends the run ends it at once.
 
 effect Config { query base: () => integer; }
@@ -38,7 +38,9 @@ run = () => {
   ps = [{ x: 1, y: 2 }, { x: 3, y: 4 }];
   moved = map(ps, (p) => mk(p.x + shift(p.y), p.y));
   total = fold(ps, 0, (sum, p) => sum + shift(p.x));
-  return toString(fold(moved, 0, (sum, p) => sum + p.x)) + " " + toString(total);
+  kept = filter(ps, (p) => shift(p.x) > 12);
+  return toString(fold(moved, 0, (sum, p) => sum + p.x)) + " " + toString(total) + " "
+    + toString(length(kept));
 };
 
 shift: (integer) => integer uses Config
