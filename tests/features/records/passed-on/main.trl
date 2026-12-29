@@ -1,0 +1,52 @@
+shell module main exports main;
+
+import Process from shell module standard/system;
+import toString from pure module standard/number;
+
+// A record a function hands on by name to a small function, whose body is
+// copied into it, is still passed as its fields, and reads the same.
+
+type P: { x: integer, y: integer };
+type Body: { at: P, speed: P };
+
+main: () => void uses Process
+main = () => {
+  body = { at: { x: 1, y: 2 }, speed: { x: 30, y: 40 } };
+  Process.print(show(between(body.at, body.speed)) + " " + show(between(body.speed, body.at))
+    + "\n");
+  Process.print(toString(turns(body.at, 3, 0)) + "\n");
+  mutable now = body.at;
+  before = apart(now, body.speed);
+  now = body.speed;
+  Process.print(show(before) + " " + show(apart(now, body.at)) + " " + show(body.at) + "\n");
+};
+
+between: (P, P) => P
+between = (start, end) => {
+  step = minus(end, start);
+  return { x: step.x * 2, y: step.y * 3 };
+};
+
+// the same record given twice, and again on the next turn
+turns: (P, integer, integer) => integer
+turns = (p, left, sum) => {
+  if (left == 0) { return sum; }
+  none = minus(p, p);
+  return turns(p, left - 1, sum + p.x + p.y + none.x + none.y);
+};
+
+// a name that is assigned before the call is read for what it was then
+apart: (P, P) => P
+apart = (first, second) => {
+  mutable one = first;
+  step = minus(one, second);
+  one = second;
+  again = minus(one, first);
+  return { x: step.x + again.x, y: step.y * 100 + again.y };
+};
+
+minus: (P, P) => P
+minus = (a, b) => ({ x: a.x - b.x, y: a.y - b.y });
+
+show: (P) => string
+show = (p) => toString(p.x) + "," + toString(p.y);
