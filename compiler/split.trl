@@ -46,7 +46,31 @@ type Plan: {
 };
 
 split: (Program) => Program uses Types
-split = (program) => fold(keys(program.definitions), program, (done, id) => attempt(done, id));
+split = (program) => {
+  looped = fold(keys(program.definitions), program, (done, id) => attempt(done, id));
+  return fold(keys(looped.definitions), looped, (done, id) => locals(done, id));
+};
+
+// In any function, a record that a statement writes out and binds to a name is
+// bound as its fields in the same way, so that a value used on the way to a
+// result is never built.
+locals: (Program, string) => Program uses Types
+locals = (program, id) => match get(program.definitions, id) {
+  Some(definition) then match definition {
+    FunctionDefinition(params, passed, body) then {
+      records = inBlocks(body, emptyMap());
+      if (length(keys(records)) == 0) { return program; }
+      plan = { id: "", worker: "", params: [], records: records, aliases: emptyMap() };
+      return match apartIn(plan, body) {
+        Some(rewritten) then { ...program, definitions:
+          set(program.definitions, id, FunctionDefinition(params, passed, rewritten)) }
+        None then program
+      };
+    }
+    _ then program
+  }
+  None then program
+};
 
 attempt: (Program, string) => Program uses Types
 attempt = (program, id) => match get(program.definitions, id) {
@@ -171,6 +195,38 @@ settled = (program, info, plan, passed, body, types, result, effects) => {
       loops = true;
       return resume();
     };
+    on Splitting.next do () => {
+      count = count + 1;
+      return resume(count);
+    };
+  }
+};
+
+// The body with the plan's records bound as their fields, leaving whole those
+// that are needed whole.
+apartIn: (Plan, TBody) => Option<TBody> uses Types
+apartIn = (plan, body) => {
+  if (length(keys(plan.records)) == 0) { return None; }
+  mutable needed = emptyMap();
+  mutable seen = emptyMap();
+  mutable count = 0;
+  try {
+    rewritten = inBody(plan, body);
+    if (length(keys(needed)) == 0) { return Some(rewritten); }
+    if (present(get(needed, "*"))) { return None; }
+    fewer = { ...plan, records: fold(keys(needed), plan.records, (table, name) => remove(table, name)) };
+    return apartIn(fewer, body);
+  } handle {
+    on Splitting.whole do (name) => {
+      needed = set(needed, name, true);
+      return resume();
+    };
+    on Splitting.bound do (name) => {
+      if (present(get(seen, name))) { needed = set(needed, name, true); }
+      seen = set(seen, name, true);
+      return resume();
+    };
+    on Splitting.looped do () => resume();
     on Splitting.next do () => {
       count = count + 1;
       return resume(count);
