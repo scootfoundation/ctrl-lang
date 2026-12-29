@@ -1,0 +1,21 @@
+shell module main exports main;
+
+import Process from shell module standard/system;
+
+effect Ask { pause ask: () => string; }
+
+main: () => void uses Process
+main = () => {
+  Process.print(run(true) + "\n");
+};
+
+run: (boolean) => string
+run = (yes) => {
+  try {
+    return "got " + Ask.ask();
+  } handle {
+    on Ask.ask do () => {
+      return resume;   // error: resume is not a string
+    };
+  }
+};

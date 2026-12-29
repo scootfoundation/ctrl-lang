@@ -1,0 +1,52 @@
+// `resume` given to a function that wants one using an effect is fitted to what
+// is wanted, as any function value is: it takes the handler it is called with.
+shell module main exports main;
+
+import Process from shell module standard/system;
+
+effect Ask { query ask: () => string; }
+effect Log { mutation note: (string) => void; }
+
+type Step = Later(once (string) => string uses Log);
+
+main: () => void uses Process
+main = () => {
+  try {
+    Process.print(run() + "\n");
+    Process.print(wrapped() + "\n");
+  } handle {
+    on Log.note do (text) => {
+      Process.print(text + "\n");
+      return resume();
+    };
+  }
+};
+
+run: () => string uses Log
+run = () => {
+  try {
+    return "got " + Ask.ask();
+  } handle {
+    on Ask.ask do () => use(resume);
+  }
+};
+
+wrapped: () => string uses Log
+wrapped = () => {
+  try {
+    return "got " + Ask.ask();
+  } handle {
+    on Ask.ask do () => open(Later(resume));
+  }
+};
+
+use: (once (string) => string uses Log) => string uses Log
+use = (work) => {
+  Log.note("using");
+  return work("it");
+};
+
+open: (Step) => string uses Log
+open = (step) => match step {
+  Later(work) then use(work)
+};
