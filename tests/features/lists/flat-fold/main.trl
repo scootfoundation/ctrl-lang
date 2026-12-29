@@ -1,0 +1,58 @@
+shell module main exports main;
+
+import Process from shell module standard/system;
+import toString from pure module standard/number;
+import toSingle, fromSingle from pure module standard/single;
+import map, fold from pure module standard/list;
+import length from pure module standard/string;
+
+type Point: { x: number, y: number, big: boolean };
+type Body: { at: { a: single, b: single, c: single }, id: integer };
+type Named: { name: string, weight: integer };
+
+// A `fold` with a function written where it is reads each item where it lies:
+// in a flat list or not, in one leaf or many, and with names from around it.
+
+main: () => void uses Process
+main = () => {
+  points = map(fill(100, none), (p) => { x: p.x, y: p.y, big: p.big });
+  k = 10.0;
+  Process.print(toString(fold(points, 0.0, (sum, p) => sum + p.x * k + p.y)) + "\n");
+  Process.print(toString(fold(points, 0, (n, p) => if (p.big) then n + 1 else n)) + "\n");
+  Process.print(toString(fold(fill(3, []), 1.0, (most, p) => most + p.y)) + "\n");
+  Process.print(toString(fold(none, 7.0, (sum, p) => sum + p.x)) + "\n");
+
+  // a flat list that something else holds, joined to another, is a tree
+  tree = [...points, ...points];
+  Process.print(toString(fold(tree, 0.0, (sum, p) => sum + p.x + p.y)) + " "
+    + toString(fold(points, 0, (n, p) => n + 1)) + "\n");
+
+  bodies = map(made(70, []), (b) => { at: { a: b.at.a, b: b.at.b, c: b.at.c }, id: b.id });
+  Process.print(toString(fold(bodies, 0.0, (sum, b) => sum + fromSingle(b.at.a) + fromSingle(b.at.c))) + " "
+    + toString(fold(bodies, 0, (sum, b) => sum + b.id)) + "\n");
+
+  // names that are objects, from around it, and a fold inside a fold
+  words = "three";
+  named = [{ name: "a", weight: 2 }, { name: "bb", weight: 3 }];
+  mutable bias = 100;
+  bias = bias + 1;
+  Process.print(toString(fold(named, 0, (n, item) => n + length(item.name) * item.weight + length(words) + bias)) + "\n");
+  Process.print(toString(fold(named, 0, (n, item) => n + fold(named, item.weight, (m, other) => m + other.weight + 2))) + "\n");
+  all = fold(points, true, (ok, p) => ok && p.y == 2.0);
+  Process.print((if (all) then "all" else "not all") + " " + words + " " + toString(fold(named, 0, (n, item) => n + 1)) + "\n");
+};
+
+none: List<Point>
+none = [];
+
+fill: (integer, List<Point>) => List<Point>
+fill = (n, done) => {
+  if (n == 0) { return done; }
+  return fill(n - 1, [...done, { x: 1.0, y: 2.0, big: n % 3 == 0 }]);
+};
+
+made: (integer, List<Body>) => List<Body>
+made = (n, done) => {
+  if (n == 0) { return done; }
+  return made(n - 1, [...done, { at: { a: toSingle(0.5), b: toSingle(1.0), c: toSingle(0.25) }, id: n }]);
+};
