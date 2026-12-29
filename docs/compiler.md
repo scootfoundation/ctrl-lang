@@ -93,7 +93,7 @@ A list of records of numbers and booleans can keep them side by side in its leav
 
 Where the function ends by calling another with no effects, that one gets a copy that writes its result into the list, so the call makes no record either (`intoCopy`).
 
-Reading an item of a flat list whole makes a copy, which a program cannot tell from the original. So that a program does not pay for that again and again, `map` makes a flat list only where no item of a list of such records is read by position, taken by a pattern, or given to a generic function (`keptWhole`). Records are told apart there by the names of their fields.
+Reading an item of a flat list whole makes a copy, which a program cannot tell from the original. So that a program does not pay for that again and again, `map` makes a flat list only where no item of a list of such records is read whole by position, taken by a pattern, or given to a generic function (`keptWhole`). Reading a number or boolean of an item by position (`all[i].at.x`) reads the word where it is, so it does not count. Records are told apart there by the names of their fields.
 
 ## Native code
 
