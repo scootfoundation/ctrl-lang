@@ -73,14 +73,18 @@ def ofInt (n : Int) : Text := text (toString n)
 
 -- These are abbreviations so that a function that recurses through one can be defined.
 
-abbrev map {α β : Type} (list : List α) (f : α → M β) : M (List β) := list.mapM f
+abbrev map {m : Type → Type} [Monad m] {α β : Type} (list : List α) (f : α → m β) : m (List β) :=
+  list.mapM f
 
-abbrev filter {α : Type} (list : List α) (keep : α → M Bool) : M (List α) := list.filterM keep
+abbrev filter {m : Type → Type} [Monad m] {α : Type} (list : List α) (keep : α → m Bool) : m (List α) :=
+  list.filterM keep
 
-abbrev fold {α β : Type} (list : List α) (start : β) (f : β → α → M β) : M β := list.foldlM f start
+abbrev fold {m : Type → Type} [Monad m] {α β : Type} (list : List α) (start : β) (f : β → α → m β) : m β :=
+  list.foldlM f start
 
 /-- Stops at the first value that fails the test. -/
-abbrev all {α : Type} (list : List α) (test : α → M Bool) : M Bool := list.allM test
+abbrev all {m : Type → Type} [Monad m] {α : Type} (list : List α) (test : α → m Bool) : m Bool :=
+  list.allM test
 
 /-!
 Effects. A computation that performs them runs over the state `σ` that its
