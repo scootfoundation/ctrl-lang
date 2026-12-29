@@ -157,6 +157,109 @@ theorem monotone_lifted {γ : Sort _} [PartialOrder γ] {σ ε α : Type} (x : �
     monotone (fun g => (liftM (x g) : E σ ε α)) := fun a b r _ => option_map_mono _ (h a b r)
 end
 
+/-!
+Maps. The entries are kept in the order of their keys, which `keys` gives them
+in: integers by size, strings by their bytes.
+-/
+
+structure Map (κ ν : Type) where
+  entries : List (κ × ν)
+
+namespace Map
+variable {κ ν : Type}
+
+def empty : Map κ ν := ⟨[]⟩
+
+/-- What every map a program makes meets, and what a claim assumes of one it is given. -/
+def valid [LT κ] (m : Map κ ν) : Prop := m.entries.Pairwise (fun a b => a.1 < b.1)
+
+def lookup [DecidableEq κ] (key : κ) : List (κ × ν) → Option ν
+  | [] => none
+  | (k, v) :: rest => if key = k then some v else lookup key rest
+
+def place [DecidableEq κ] [LT κ] [DecidableLT κ] (key : κ) (value : ν) : List (κ × ν) → List (κ × ν)
+  | [] => [(key, value)]
+  | (k, v) :: rest =>
+    if key = k then (key, value) :: rest
+    else if key < k then (key, value) :: (k, v) :: rest
+    else (k, v) :: place key value rest
+
+def get [DecidableEq κ] (m : Map κ ν) (key : κ) : Option ν := lookup key m.entries
+
+def set [DecidableEq κ] [LT κ] [DecidableLT κ] (m : Map κ ν) (key : κ) (value : ν) : Map κ ν :=
+  ⟨place key value m.entries⟩
+
+def remove [DecidableEq κ] (m : Map κ ν) (key : κ) : Map κ ν :=
+  ⟨m.entries.filter (fun entry => entry.1 ≠ key)⟩
+
+def keys (m : Map κ ν) : List κ := m.entries.map Prod.fst
+
+/-- So that what a value has to meet can be said of a value held in its own maps. -/
+theorem sizeOf_held [SizeOf κ] [SizeOf ν] {m : Map κ ν} {entry : κ × ν} (held : entry ∈ m.entries) :
+    sizeOf entry.2 < sizeOf m := by
+  have := List.sizeOf_lt_of_mem held
+  obtain ⟨_, _⟩ := entry
+  obtain ⟨_⟩ := m
+  simp at *
+  omega
+
+theorem get_empty [DecidableEq κ] (key : κ) : (empty : Map κ ν).get key = none := rfl
+
+theorem get_set_self [DecidableEq κ] [LT κ] [DecidableLT κ] (m : Map κ ν) (key : κ) (value : ν) :
+    (m.set key value).get key = some value := by
+  show lookup key (place key value m.entries) = some value
+  induction m.entries with
+  | nil => simp [place, lookup]
+  | cons entry rest ih =>
+    obtain ⟨k, v⟩ := entry
+    by_cases same : key = k
+    · simp [place, lookup, same]
+    · by_cases before : key < k <;> simp [place, lookup, same, before, ih]
+
+theorem get_set_other [DecidableEq κ] [LT κ] [DecidableLT κ] (m : Map κ ν) (key other : κ) (value : ν)
+    (differ : other ≠ key) : (m.set key value).get other = m.get other := by
+  show lookup other (place key value m.entries) = lookup other m.entries
+  induction m.entries with
+  | nil => simp [place, lookup, differ]
+  | cons entry rest ih =>
+    obtain ⟨k, v⟩ := entry
+    by_cases same : key = k
+    · subst same; simp [place, lookup, differ]
+    · by_cases before : key < k
+      · simp [place, lookup, same, before, differ]
+      · simp [place, lookup, same, before, ih]
+
+theorem get_remove_self [DecidableEq κ] (m : Map κ ν) (key : κ) : (m.remove key).get key = none := by
+  show lookup key (m.entries.filter _) = none
+  induction m.entries with
+  | nil => rfl
+  | cons entry rest ih =>
+    obtain ⟨k, v⟩ := entry
+    by_cases same : k = key
+    · rw [List.filter_cons_of_neg (by simp [same])]; exact ih
+    · rw [List.filter_cons_of_pos (by simp [same])]
+      simp only [lookup]
+      rw [ite_eq_right (Ne.symm same)]
+      exact ih
+
+theorem get_remove_other [DecidableEq κ] (m : Map κ ν) (key other : κ) (differ : other ≠ key) :
+    (m.remove key).get other = m.get other := by
+  show lookup other (m.entries.filter _) = lookup other m.entries
+  induction m.entries with
+  | nil => rfl
+  | cons entry rest ih =>
+    obtain ⟨k, v⟩ := entry
+    by_cases same : k = key
+    · rw [List.filter_cons_of_neg (by simp [same])]
+      simp only [lookup]
+      rw [ite_eq_right (same ▸ differ)]
+      exact ih
+    · rw [List.filter_cons_of_pos (by simp [same])]
+      simp only [lookup]
+      rw [ih]
+
+end Map
+
 /-! For proofs: what it takes for one step and then another to give a value. -/
 
 theorem bind_ok {α β : Type} (x : M α) (f : α → M β) (b : β) :
@@ -171,6 +274,9 @@ theorem bind_ok {α β : Type} (x : M α) (f : α → M β) (b : β) :
 
 theorem pure_ok {α : Type} (a b : α) : (pure a : M α) = some (.ok b) ↔ a = b :=
   ⟨fun h => by cases h; rfl, fun h => h ▸ rfl⟩
+
+/-- A step that gave a value, and what comes after it. -/
+theorem ok_bind {α β : Type} (a : α) (f : α → M β) : Bind.bind (m := M) (some (.ok a)) f = f a := rfl
 
 theorem checked_eq_ok (n v : Int) :
     checked n = some (.ok v) ↔ (smallest ≤ n ∧ n ≤ largest) ∧ n = v := by

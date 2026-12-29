@@ -118,11 +118,13 @@ A proof is checked by Lean's kernel, so a wrong step in it is not accepted. It s
 
 ## What can be translated
 
-`integer` and ranges such as `Integer<0, 100>`, `boolean`, `string`, lists, `Option`, records, unions, functions as values, `match`, `if`, `return`, `is`, `mutable`, and `map`, `filter`, `fold`, `all`, `sum` and `contains`. Effects and `try` are translated when every clause ends by resuming, or is for a `final` operation. Recursion needs no proof that it ends before something is proved about it.
+`integer` and ranges such as `Integer<0, 100>`, `boolean`, `string`, lists, maps, `Option`, records, unions, functions as values, `match`, `if`, `return`, `is`, `mutable`, and `map`, `filter`, `fold`, `all`, `sum` and `contains`. Effects and `try` are translated when every clause ends by resuming, or is for a `final` operation. Recursion needs no proof that it ends before something is proved about it.
 
-`tools/verify.py` says so when a claim reaches something else. Not yet translated: a clause that keeps `resume` or does work after it, function values that use effects (so `map` with a function that performs one), effects and operations with type parameters, generic effects, native effects, `number`, maps, tasks, `decode` and `encode`, the length or bytes of a `string`, a `where` type in a claim's inputs, a `mutable` of a `try` read inside a function value, and `return` inside a `match` that gives a value. There are no generated test inputs yet: a claim is proved or not, and is not first tried on examples.
+`tools/verify.py` says so when a claim reaches something else. Not yet translated: a clause that keeps `resume` or does work after it, function values that use effects (so `map` with a function that performs one), effects and operations with type parameters, generic effects, native effects, `number`, tasks, `decode` and `encode`, the length or bytes of a `string`, a `where` type in a claim's inputs, a `mutable` of a `try` read inside a function value, and `return` inside a `match` that gives a value. There are no generated test inputs yet: a claim is proved or not, and is not first tried on examples.
 
 A claim is itself about a function that uses no effects, which may call functions that handle their own.
+
+A map is a `Trellis.Map`, its entries in the order of their keys. A claim about a map it is given assumes `Trellis.Map.valid`, which every map a program makes meets. `get_set_self`, `get_set_other` and the lemmas beside them say what `get` finds after a change, and `verify/examples/register` proves claims with them.
 
 ## Effects in a proof
 
