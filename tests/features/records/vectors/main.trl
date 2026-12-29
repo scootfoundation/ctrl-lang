@@ -1,0 +1,49 @@
+shell module main exports main;
+
+// The vectors and matrices of `standard/vector`.
+
+import Process from shell module standard/system;
+import toString from pure module standard/number;
+import map, fold from pure module standard/list;
+import
+  Vec3, Vec4, Mat4, vec3, add, subtract, scale, dot, cross, magnitude, normalize,
+  vec4, add4, subtract4, scale4, dot4, matrix, identity, combine, transform
+  from pure module standard/vector;
+
+type Particle: { at: Vec3, speed: Vec3 };
+
+main: () => void uses Process
+main = () => {
+  a = vec3(1.0, 2.0, 2.0);
+  b = vec3(3.0, 0.0, 4.0);
+  Process.print(show(add(a, b)) + " " + show(subtract(a, b)) + " " + show(scale(a, 2.0)) + "\n");
+  Process.print(toString(dot(a, b)) + " " + show(cross(a, b)) + " " + toString(magnitude(a)) + "\n");
+  Process.print(toString(magnitude(normalize(b))) + "\n");
+
+  u = vec4(1.0, 2.0, 3.0, 4.0);
+  Process.print(show4(add4(u, u)) + " " + show4(subtract4(u, scale4(u, 0.5))) + " " + toString(dot4(u, u)) + "\n");
+
+  // move by (10, 20, 30), and double
+  move = matrix(identity.x, identity.y, identity.z, vec4(10.0, 20.0, 30.0, 1.0));
+  double = matrix(vec4(2.0, 0.0, 0.0, 0.0), vec4(0.0, 2.0, 0.0, 0.0), vec4(0.0, 0.0, 2.0, 0.0), identity.w);
+  point = vec4(1.0, 1.0, 1.0, 1.0);
+  Process.print(show4(transform(combine(move, double), point)) + " " + show4(transform(combine(double, move), point)) + "\n");
+
+  particles = map(map([a, b], start), step);
+  Process.print(toString(fold(particles, 0.0, height)) + "\n");
+};
+
+start: (Vec3) => Particle
+start = (at) => { at: at, speed: vec3(0.0, 1.0, 0.0) };
+
+step: (Particle) => Particle
+step = (p) => { at: add(p.at, p.speed), speed: p.speed };
+
+height: (number, Particle) => number
+height = (total, p) => total + p.at.y;
+
+show: (Vec3) => string
+show = (v) => "(" + toString(v.x) + "," + toString(v.y) + "," + toString(v.z) + ")";
+
+show4: (Vec4) => string
+show4 = (v) => "(" + toString(v.x) + "," + toString(v.y) + "," + toString(v.z) + "," + toString(v.w) + ")";
