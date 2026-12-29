@@ -1,9 +1,10 @@
-pure module layout exports Layout, Word, Pointed, Inline, letters, isPointer, widest;
+pure module layout exports Layout, Word, Pointed, Inline, letters, isPointer, widest, recordOf, placed, wordsIn, allWords,
+  size, offsetOf;
 
 // How a value of a type is held. Generic code is built once for each way of
 // holding its type parameters.
 
-import map from pure module standard/list;
+import length, map, fold from pure module standard/list;
 import join from pure module standard/string;
 
 // A `Word` is a number or a boolean, and `Pointed` an object. `Inline` is a
@@ -22,6 +23,43 @@ isPointer = (found) => match found {
   Word then false
   Pointed then true
   Inline(_) then true
+};
+
+// the words a value takes where it is held, and which of them are objects
+wordsIn: (Layout) => List<boolean>
+wordsIn = (found) => match found {
+  Word then [false]
+  Pointed then [true]
+  Inline(words) then words
+};
+
+size: (Layout) => integer
+size = (found) => length(wordsIn(found));
+
+allWords: (List<Layout>) => List<boolean>
+allWords = (fields) => fold(fields, [], (done, one) => [...done, ...wordsIn(one)]);
+
+// which word of a record its field number `at` starts at
+offsetOf: (List<Layout>, integer) => integer
+offsetOf = (fields, at) => if (at == 0) then 0 else offsetOf(fields, at - 1) + size(fields[at - 1]);
+
+// How the fields of a record are held in it, given how each would be. An object
+// says which of its words are objects in the bits of one word, so a record too
+// long for that lays nothing out inside itself.
+placed: (List<Layout>) => List<Layout>
+placed = (fields) => if (length(allWords(fields)) <= 60) then fields else map(fields, pointedAt);
+
+pointedAt: (Layout) => Layout
+pointedAt = (found) => match found {
+  Inline(_) then Pointed
+  _ then found
+};
+
+// how a record is held, given how each of its fields would be
+recordOf: (List<Layout>) => Layout
+recordOf = (fields) => {
+  words = allWords(placed(fields));
+  return if (length(words) == 0 || length(words) > widest) then Pointed else Inline(words);
 };
 
 // a layout as part of a name

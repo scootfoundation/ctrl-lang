@@ -1,0 +1,571 @@
+shell module unpack exports unpack;
+
+// A function that only reads the fields of a record it is given takes those
+// fields instead, so that a call given a record laid out inside another reads
+// the words where they are and makes no copy of it.
+//
+// Its body becomes a function of its own, which takes the fields, and the
+// function calls that. A call whose argument is a name, or a field of one, goes
+// straight to the new function.
+
+import Program, Definition, FunctionDefinition, ConstantDefinition from shell module check;
+import ValueInfo from shell module world;
+import Type, TFun, TRecord, Field, Effects from pure module shapes;
+import Types, prune from shell module types;
+import
+  TExpr, TNode, TLocal, TDirect, TClosureCall, TPerform, TField, TIndex, TRecordValue, TListValue,
+  TLambda, TMatch, TBinary, TNot, TChoose, TNegate, TLiteral, TConstruct, TBuiltin, TIs, TDecode,
+  TEncode, TResume, TLetIn, TFieldValue, TItem, TStmt, TLet, TReturn, TIf, TExprStmt, TTry, TBlock,
+  TElse, TNoElse, TElseIf, TElseBlock, TClause, TArm, TPattern, TPAny, TPName, TPNil, TPCons,
+  TPCase, TBody, TExprBody, TBlockBody from pure module typed;
+import length, map, fold, all, contains from pure module standard/list;
+import emptyMap, get, keys, set from pure module standard/map;
+
+// the most fields a record passed this way has
+widest: integer
+widest = 8;
+
+// a record in a record passed this way is passed this way in a later round
+rounds: integer
+rounds = 3;
+
+// a parameter that is needed whole
+effect Needs { mutation whole: (string) => void; }
+
+// a function's parameters, and the fields of each that can be passed as them
+type Plan: {
+  params: List<string>, types: List<Type>, records: List<Option<List<Field>>>,
+  result: Type, effects: Effects
+};
+
+unpack: (Program) => Program uses Types
+unpack = (program) => repeated(program, emptyMap(), 0);
+
+// `done` has the functions that already only pass their parameters on
+repeated: (Program, Map<string, boolean>, integer) => Program uses Types
+repeated = (program, done, round) => {
+  if (round >= rounds) { return program; }
+  plans = settled(program, fold(keys(program.definitions), emptyMap(),
+    (found, id) => planned(program, done, found, id)));
+  chosen = fold(keys(plans), emptyMap(), (found, id) => useful(plans, found, id));
+  if (length(keys(chosen)) == 0) { return program; }
+  rewritten = fold(keys(program.definitions), program,
+    (made, id) => rewrite(made, chosen, id));
+  wrapped = fold(keys(chosen), done, (table, id) => set(table, id, true));
+  return repeated(rewritten, wrapped, round + 1);
+};
+
+planned: (Program, Map<string, boolean>, Map<string, Plan>, string) => Map<string, Plan> uses Types
+planned = (program, done, found, id) => {
+  if (present(get(done, id))) { return found; }
+  return match get(program.definitions, id) {
+    Some(definition) then match definition {
+      FunctionDefinition(params, _, _) then match get(program.world.values, id) {
+        Some(info) then
+          if (length(info.typeParams) > 0) then found
+          else match info.annotation {
+            Some(annotation) then match annotation {
+              TFun(types, result, effects) then set(found, id, {
+                params: params, types: types, records: recordsOf(types),
+                result: result, effects: effects
+              })
+              _ then found
+            }
+            None then found
+          }
+        None then found
+      }
+      ConstantDefinition(_) then found
+    }
+    None then found
+  };
+};
+
+recordsOf: (List<Type>) => List<Option<List<Field>>> uses Types
+recordsOf = (types) => match types {
+  [] then []
+  [first, ...rest] then {
+    own = match prune(first) {
+      TRecord(fields) then
+        if (length(fields) > 0 && length(fields) <= widest) then Some(fields) else None
+      _ then None
+    };
+    return [own, ...recordsOf(rest)];
+  }
+};
+
+// takes away the parameters that are needed whole, until none is
+settled: (Program, Map<string, Plan>) => Map<string, Plan> uses Types
+settled = (program, plans) => {
+  next = fold(keys(plans), plans, (found, id) => checked(program, found, id));
+  return if (count(next) == count(plans)) then plans else settled(program, next);
+};
+
+count: (Map<string, Plan>) => integer
+count = (plans) => fold(keys(plans), 0, (total, id) => match get(plans, id) {
+  Some(plan) then fold(plan.records, total, (sum, one) => if (isSome(one)) then sum + 1 else sum)
+  None then total
+});
+
+isSome: (Option<List<Field>>) => boolean
+isSome = (found) => match found {
+  Some(_) then true
+  None then false
+};
+
+present: (Option<boolean>) => boolean
+present = (found) => match found {
+  Some(_) then true
+  None then false
+};
+
+checked: (Program, Map<string, Plan>, string) => Map<string, Plan> uses Types
+checked = (program, plans, id) => match get(plans, id) {
+  Some(plan) then {
+    names = namesOf(plan, 0);
+    if (length(keys(names)) == 0) { return plans; }
+    records = without(plan, neededWhole(program, plans, names, id), 0);
+    return set(plans, id, { ...plan, records: records });
+  }
+  None then plans
+};
+
+neededWhole: (Program, Map<string, Plan>, Map<string, List<Field>>, string) => Map<string, boolean>
+neededWhole = (program, plans, names, id) => {
+  mutable needed = emptyMap();
+  try {
+    match get(program.definitions, id) {
+      Some(definition) then match definition {
+        FunctionDefinition(_, _, body) then {
+          walkBody(body, (expr) => visit(plans, names, expr));
+        }
+        ConstantDefinition(_) then {}
+      }
+      None then {}
+    };
+    return needed;
+  } handle {
+    on Needs.whole do (name) => {
+      needed = set(needed, name, true);
+      return resume();
+    };
+  }
+};
+
+// the parameters passed as fields, by name
+namesOf: (Plan, integer) => Map<string, List<Field>>
+namesOf = (plan, at) => {
+  if (at >= length(plan.params)) { return emptyMap(); }
+  rest = namesOf(plan, at + 1);
+  return match plan.records[at] {
+    Some(fields) then set(rest, plan.params[at], fields)
+    None then rest
+  };
+};
+
+without: (Plan, Map<string, boolean>, integer) => List<Option<List<Field>>>
+without = (plan, needed, at) => {
+  if (at >= length(plan.params)) { return []; }
+  own = if (present(get(needed, plan.params[at]))) then None else plan.records[at];
+  return [own, ...without(plan, needed, at + 1)];
+};
+
+// says which of `names` an expression needs whole
+visit: (Map<string, Plan>, Map<string, List<Field>>, TExpr) => Option<TExpr> uses Needs
+visit = (plans, names, expr) => match expr {
+  TExpr(_, _, _, node) then match node {
+    TLocal(name) then {
+      if (isSome(get(names, name))) { Needs.whole(name); }
+      return Some(expr);
+    }
+    TField(record, _) then
+      if (isSome(get(names, localName(record)))) then Some(expr) else None
+    TDirect(id, _, args, _, _) then {
+      visitArgs(plans, names, id, args, 0);
+      return Some(expr);
+    }
+    // a function written here could keep a record
+    TLambda(_, body, _) then {
+      walkBody(body, (inner) => mentioned(names, inner));
+      return Some(expr);
+    }
+    TMatch(_, arms) then {
+      map(arms, (arm) => shadowed(names, arm));
+      return None;
+    }
+    _ then None
+  }
+};
+
+mentioned: (Map<string, List<Field>>, TExpr) => Option<TExpr> uses Needs
+mentioned = (names, expr) => match expr {
+  TExpr(_, _, _, node) then match node {
+    TLocal(name) then {
+      if (isSome(get(names, name))) { Needs.whole(name); }
+      return Some(expr);
+    }
+    _ then None
+  }
+};
+
+shadowed: (Map<string, List<Field>>, TArm) => boolean uses Needs
+shadowed = (names, arm) => match arm {
+  TArm(_, pattern, _) then { clear(names, pattern); return true; }
+};
+
+clear: (Map<string, List<Field>>, TPattern) => void uses Needs
+clear = (names, pattern) => {
+  match pattern {
+    TPName(name, _) then { if (isSome(get(names, name))) { Needs.whole(name); } }
+    TPCons(_, first, rest) then {
+      clear(names, first);
+      clear(names, rest);
+    }
+    TPCase(_, _, patterns) then { map(patterns, (one) => { clear(names, one); return true; }); }
+    TPAny then {}
+    TPNil then {}
+  };
+};
+
+// A record passed on to a parameter that takes fields is not needed whole, if
+// every argument that would be read in fields can be.
+visitArgs: (Map<string, Plan>, Map<string, List<Field>>, string, List<TExpr>, integer) => void uses Needs
+visitArgs = (plans, names, id, args, at) => {
+  if (at >= length(args)) { return; }
+  if (!(takesFields(plans, id, at) && isSome(get(names, localName(args[at]))) && allPaths(plans, id, args, 0))) {
+    walk(args[at], (inner) => visit(plans, names, inner));
+  }
+  visitArgs(plans, names, id, args, at + 1);
+};
+
+takesFields: (Map<string, Plan>, string, integer) => boolean
+takesFields = (plans, id, at) => match get(plans, id) {
+  Some(plan) then isSome(plan.records[at])
+  None then false
+};
+
+allPaths: (Map<string, Plan>, string, List<TExpr>, integer) => boolean
+allPaths = (plans, id, args, at) =>
+  at >= length(args)
+    || ((!takesFields(plans, id, at) || isPath(args[at])) && allPaths(plans, id, args, at + 1));
+
+// a name, or a field of one: reading it again, or in parts, changes nothing
+isPath: (TExpr) => boolean
+isPath = (expr) => match expr {
+  TExpr(_, _, coercion, node) then match coercion {
+    Some(_) then false
+    None then match node {
+      TLocal(_) then true
+      TField(record, _) then isPath(record)
+      _ then false
+    }
+  }
+};
+
+// the name an expression reads, or one that no local has
+localName: (TExpr) => string
+localName = (expr) => match expr {
+  TExpr(_, _, coercion, node) then match coercion {
+    Some(_) then ""
+    None then match node {
+      TLocal(name) then name
+      _ then ""
+    }
+  }
+};
+
+// only functions that pass some parameter as fields
+useful: (Map<string, Plan>, Map<string, Plan>, string) => Map<string, Plan>
+useful = (plans, found, id) => match get(plans, id) {
+  Some(plan) then
+    if (length(keys(namesOf(plan, 0))) == 0) then found else set(found, id, plan)
+  None then found
+};
+
+worker: (string) => string
+worker = (id) => id + ".unpacked";
+
+// Sends calls to the new functions, and makes the new function of one chosen.
+rewrite: (Program, Map<string, Plan>, string) => Program
+rewrite = (program, chosen, id) => match get(program.definitions, id) {
+  Some(definition) then match definition {
+    ConstantDefinition(value) then {
+      made = walk(value, (expr) => redirected(chosen, emptyMap(), expr));
+      return { ...program, definitions: set(program.definitions, id, ConstantDefinition(made)) };
+    }
+    FunctionDefinition(params, passed, body) then {
+      names = match get(chosen, id) {
+        Some(plan) then namesOf(plan, 0)
+        None then emptyMap()
+      };
+      made = walkBody(body, (expr) => redirected(chosen, names, expr));
+      return match get(chosen, id) {
+        Some(plan) then divided(program, id, plan, params, passed, made)
+        None then { ...program,
+          definitions: set(program.definitions, id, FunctionDefinition(params, passed, made)) }
+      };
+    }
+  }
+  None then program
+};
+
+// `names` are the parameters of this function that are now their fields
+redirected: (Map<string, Plan>, Map<string, List<Field>>, TExpr) => Option<TExpr>
+redirected = (chosen, names, expr) => match expr {
+  TExpr(line, kind, coercion, node) then match node {
+    TField(record, offset) then {
+      name = localName(record);
+      return match get(names, name) {
+        Some(fields) then
+          Some(TExpr(line, kind, coercion, TLocal(`${name}.${fieldName(fields[offset])}`)))
+        None then None
+      };
+    }
+    TDirect(id, typeArgs, args, passed, effects) then match get(chosen, id) {
+      Some(plan) then
+        if (!allPaths(chosen, id, args, 0)) then None
+        else Some(TExpr(line, kind, coercion, TDirect(worker(id), typeArgs,
+          spreadArgs(chosen, names, plan, args, 0), passed, effects)))
+      None then None
+    }
+    _ then None
+  }
+};
+
+fieldName: (Field) => string
+fieldName = (field) => match field {
+  Field(name, _) then name
+};
+
+spreadArgs: (Map<string, Plan>, Map<string, List<Field>>, Plan, List<TExpr>, integer) => List<TExpr>
+spreadArgs = (chosen, names, plan, args, at) => {
+  if (at >= length(args)) { return []; }
+  own = match plan.records[at] {
+    Some(fields) then match get(names, localName(args[at])) {
+      Some(_) then namedFields(args[at], localName(args[at]), fields)
+      None then readFields(walk(args[at], (expr) => redirected(chosen, names, expr)), fields, 0)
+    }
+    None then [walk(args[at], (expr) => redirected(chosen, names, expr))]
+  };
+  return [...own, ...spreadArgs(chosen, names, plan, args, at + 1)];
+};
+
+namedFields: (TExpr, string, List<Field>) => List<TExpr>
+namedFields = (whole, name, fields) => match whole {
+  TExpr(line, _, _, _) then map(fields, (field) => match field {
+    Field(own, kind) then TExpr(line, kind, None, TLocal(`${name}.${own}`))
+  })
+};
+
+readFields: (TExpr, List<Field>, integer) => List<TExpr>
+readFields = (whole, fields, at) => {
+  if (at >= length(fields)) { return []; }
+  return match fields[at] {
+    Field(_, kind) then match whole {
+      TExpr(line, _, _, _) then
+        [TExpr(line, kind, None, TField(whole, at)), ...readFields(whole, fields, at + 1)]
+    }
+  };
+};
+
+// the body as a function that takes the fields, and the function as a call of it
+divided: (Program, string, Plan, List<string>, List<string>, TBody) => Program
+divided = (program, id, plan, params, passed, body) => match get(program.world.values, id) {
+  Some(info) then {
+    wide = widened(plan, info.line, 0);
+    call = TExpr(info.line, plan.result, None,
+      TDirect(worker(id), [], map(wide, givenOf), passed, plan.effects));
+    definitions = set(
+      set(program.definitions, worker(id), FunctionDefinition(map(wide, nameOf), passed, body)),
+      id, FunctionDefinition(params, passed, TExprBody(call)));
+    made = { ...info, id: worker(id),
+      annotation: Some(TFun(map(wide, typeGiven), plan.result, plan.effects)) };
+    world = program.world;
+    scopes = match get(world.scopes, info.home) {
+      Some(scope) then
+        set(world.scopes, info.home, { ...scope, ownValues: [...scope.ownValues, worker(id)] })
+      None then world.scopes
+    };
+    return {
+      ...program,
+      world: { ...world, values: set(world.values, worker(id), made), scopes: scopes },
+      definitions: definitions
+    };
+  }
+  None then program
+};
+
+// one parameter of the new function, and what the old one gives for it
+type Wide: { name: string, kind: Type, given: TExpr };
+
+nameOf: (Wide) => string
+nameOf = (one) => one.name;
+
+typeGiven: (Wide) => Type
+typeGiven = (one) => one.kind;
+
+givenOf: (Wide) => TExpr
+givenOf = (one) => one.given;
+
+widened: (Plan, integer, integer) => List<Wide>
+widened = (plan, line, at) => {
+  if (at >= length(plan.params)) { return []; }
+  name = plan.params[at];
+  whole = TExpr(line, plan.types[at], None, TLocal(name));
+  own = match plan.records[at] {
+    Some(fields) then fieldParams(name, whole, fields, line, 0)
+    None then [{ name: name, kind: plan.types[at], given: whole }]
+  };
+  return [...own, ...widened(plan, line, at + 1)];
+};
+
+fieldParams: (string, TExpr, List<Field>, integer, integer) => List<Wide>
+fieldParams = (name, whole, fields, line, at) => {
+  if (at >= length(fields)) { return []; }
+  return match fields[at] {
+    Field(field, kind) then [
+      { name: `${name}.${field}`, kind: kind,
+        given: TExpr(line, kind, None, TField(whole, at)) },
+      ...fieldParams(name, whole, fields, line, at + 1)
+    ]
+  };
+};
+
+// ---- walking a tree
+//
+// `change` is asked about each expression, outermost first. What it gives takes
+// that one's place; where it gives nothing, the expressions inside are walked.
+
+walk<E>: (TExpr, (TExpr) => Option<TExpr> uses E) => TExpr uses E
+walk = (expr, change) => match change(expr) {
+  Some(made) then made
+  None then match expr {
+    TExpr(line, kind, coercion, node) then TExpr(line, kind, coercion, walkNode(node, change))
+  }
+};
+
+walkAll<E>: (List<TExpr>, (TExpr) => Option<TExpr> uses E) => List<TExpr> uses E
+walkAll = (items, change) => match items {
+  [] then []
+  [first, ...rest] then {
+    made = walk(first, change);
+    return [made, ...walkAll(rest, change)];
+  }
+};
+
+walkOption<E>: (Option<TExpr>, (TExpr) => Option<TExpr> uses E) => Option<TExpr> uses E
+walkOption = (found, change) => match found {
+  Some(one) then Some(walk(one, change))
+  None then None
+};
+
+walkNode<E>: (TNode, (TExpr) => Option<TExpr> uses E) => TNode uses E
+walkNode = (node, change) => match node {
+  TDirect(id, typeArgs, args, passed, effects) then
+    TDirect(id, typeArgs, walkAll(args, change), passed, effects)
+  TClosureCall(callee, args, passed, effects) then
+    TClosureCall(walk(callee, change), walkAll(args, change), passed, effects)
+  TPerform(owner, index, isFinal, args, typeArgs) then
+    TPerform(owner, index, isFinal, walkAll(args, change), typeArgs)
+  TBuiltin(name, args, about) then TBuiltin(name, walkAll(args, change), about)
+  TResume(value) then TResume(walkOption(value, change))
+  TIs(subject, target, check) then TIs(walk(subject, change), target, check)
+  TDecode(subject, wanted) then TDecode(walk(subject, change), wanted)
+  TEncode(subject, wanted) then TEncode(walk(subject, change), wanted)
+  TField(record, offset) then TField(walk(record, change), offset)
+  TIndex(items, at) then TIndex(walk(items, change), walk(at, change))
+  TRecordValue(spread, values, layout) then
+    TRecordValue(walkOption(spread, change), walkFields(values, change), layout)
+  TListValue(items) then TListValue(walkItems(items, change))
+  TLambda(params, body, passed) then TLambda(params, walkBody(body, change), passed)
+  TMatch(subject, arms) then TMatch(walk(subject, change), walkArms(arms, change))
+  TBinary(operator, left, right, about) then
+    TBinary(operator, walk(left, change), walk(right, change), about)
+  TNot(operand) then TNot(walk(operand, change))
+  TChoose(condition, yes, no) then
+    TChoose(walk(condition, change), walk(yes, change), walk(no, change))
+  TNegate(operand) then TNegate(walk(operand, change))
+  TLiteral(operand) then TLiteral(walk(operand, change))
+  TConstruct(tag, args) then TConstruct(tag, walkAll(args, change))
+  TLetIn(bindings, result) then TLetIn(walkFields(bindings, change), walk(result, change))
+  _ then node
+};
+
+walkFields<E>: (List<TFieldValue>, (TExpr) => Option<TExpr> uses E) => List<TFieldValue> uses E
+walkFields = (items, change) => match items {
+  [] then []
+  [TFieldValue(name, value), ...rest] then {
+    made = walk(value, change);
+    return [TFieldValue(name, made), ...walkFields(rest, change)];
+  }
+};
+
+walkItems<E>: (List<TItem>, (TExpr) => Option<TExpr> uses E) => List<TItem> uses E
+walkItems = (items, change) => match items {
+  [] then []
+  [TItem(spread, value), ...rest] then {
+    made = walk(value, change);
+    return [TItem(spread, made), ...walkItems(rest, change)];
+  }
+};
+
+walkArms<E>: (List<TArm>, (TExpr) => Option<TExpr> uses E) => List<TArm> uses E
+walkArms = (arms, change) => match arms {
+  [] then []
+  [TArm(line, pattern, body), ...rest] then {
+    made = walkBody(body, change);
+    return [TArm(line, pattern, made), ...walkArms(rest, change)];
+  }
+};
+
+walkBody<E>: (TBody, (TExpr) => Option<TExpr> uses E) => TBody uses E
+walkBody = (body, change) => match body {
+  TExprBody(result) then TExprBody(walk(result, change))
+  TBlockBody(code) then TBlockBody(walkBlock(code, change))
+};
+
+walkBlock<E>: (TBlock, (TExpr) => Option<TExpr> uses E) => TBlock uses E
+walkBlock = (code, change) => match code {
+  TBlock(line, statements, returns) then
+    TBlock(line, walkStatements(statements, change), returns)
+};
+
+walkStatements<E>: (List<TStmt>, (TExpr) => Option<TExpr> uses E) => List<TStmt> uses E
+walkStatements = (statements, change) => match statements {
+  [] then []
+  [first, ...rest] then {
+    made = walkStatement(first, change);
+    return [made, ...walkStatements(rest, change)];
+  }
+};
+
+walkStatement<E>: (TStmt, (TExpr) => Option<TExpr> uses E) => TStmt uses E
+walkStatement = (statement, change) => match statement {
+  TLet(line, name, value, isMutable, assigns) then
+    TLet(line, name, walk(value, change), isMutable, assigns)
+  TReturn(line, value) then TReturn(line, walkOption(value, change))
+  TIf(line, condition, yes, otherwise) then
+    TIf(line, walk(condition, change), walkBlock(yes, change), walkElse(otherwise, change))
+  TExprStmt(line, value) then TExprStmt(line, walk(value, change))
+  TTry(line, tried, clauses, handled) then
+    TTry(line, walkBlock(tried, change), walkClauses(clauses, change), handled)
+};
+
+walkElse<E>: (TElse, (TExpr) => Option<TExpr> uses E) => TElse uses E
+walkElse = (otherwise, change) => match otherwise {
+  TNoElse then TNoElse
+  TElseIf(statement) then TElseIf(walkStatement(statement, change))
+  TElseBlock(code) then TElseBlock(walkBlock(code, change))
+};
+
+walkClauses<E>: (List<TClause>, (TExpr) => Option<TExpr> uses E) => List<TClause> uses E
+walkClauses = (clauses, change) => match clauses {
+  [] then []
+  [TClause(line, owner, index, kind, resumes, params, body, kinds, given), ...rest] then {
+    made = walkBody(body, change);
+    return [
+      TClause(line, owner, index, kind, resumes, params, made, kinds, given),
+      ...walkClauses(rest, change)
+    ];
+  }
+};

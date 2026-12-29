@@ -19,6 +19,7 @@ python3 tools/run_tests.py                      # every program under tests/feat
 | `linear` | That a `once` value is used at most once, on the typed tree. A generic function is walked again for type parameters filled with `once` values. |
 | `inline` | Copies the bodies of small functions that call nothing into their callers, and does not build a record that such a body only reads fields of. Before that, makes one pass of a `map`, `filter`, `fold` or `sum` over what a `map` or `filter` gives, when the functions passed are pure |
 | `split` | Gives a function that calls itself in tail position a loop of its own, which takes a record as its fields, so that no turn of it builds the record. A record is passed this way when nothing needs it whole except what the function gives back |
+| `unpack` | Makes a function that only reads the fields of a record take those fields, so that a record laid out in another is not copied to be passed |
 | `lower` | The typed tree to LLVM IR |
 | `lean` | The typed tree to Lean, for [proofs](guide/proofs.md) |
 
@@ -63,6 +64,12 @@ The runtime's `_owned` functions and `trellis_string_append` change a part of a 
 `{ ...record, field: value }` changes the record where it is when nothing else holds it (`trellis_unshared`). Where the value is `record.field + more`, `more` is added to the string after that, when the field is its only holder, so that building a string in a record does not copy it at every step. An arm of a `match` that takes the fields of a case releases the subject once they are bound, not at the end of the match. If nothing else held it, the fields are then held by their names alone, and a case or record of the same size built in the arm takes its memory (`trellis_reuse`).
 
 For `[first, ...rest]` the arm takes the subject over once `first` is bound, and `rest` is the same list with its start moved on if nothing else held it (`trellis_list_tail_owned`).
+
+### Records within records
+
+A field that is a record of at most 16 words is laid out in the record that holds it, so the two are one object. A path such as `a.b.c` reads the word where it is. Reading `a.b` whole makes a copy, which a program cannot tell from the original, since records have no identity.
+
+`inline` reads the fields of a small function's argument through the path it was given (`p.at.x`), and `unpack` passes a function that only reads a record's fields those fields, so neither makes a copy. A record that is kept whole, in a list or a union case, is still copied out of the record that held it.
 
 ## Native code
 

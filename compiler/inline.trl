@@ -499,10 +499,85 @@ unbuilt = (bindings, result, at) => {
               else unbuilt(bindings, result, at + 1)
           }
         }
+        TField(_, _) then
+          if (isPath(value) && steady(bindings, at + 1)
+            && onlyRead(result, name) && all(bindings, (one) => onlyRead(fieldExpr(one), name)))
+          then unbuilt(withoutBinding(bindings, at, name, value, 0, []), put(result, name, value), at)
+          else unbuilt(bindings, result, at + 1)
         _ then unbuilt(bindings, result, at + 1)
       }
     }
   };
+};
+
+// A field of a local, or a field of one of those. Reading such a record whole
+// copies it where it is laid out inside another, so its fields are read through
+// the path instead, when nothing later can assign to the local first.
+isPath: (TExpr) => boolean
+isPath = (expr) => match expr {
+  TExpr(_, _, coercion, node) then match coercion {
+    Some(_) then false
+    None then match node {
+      TLocal(_) then true
+      TField(record, _) then isPath(record)
+      _ then false
+    }
+  }
+};
+
+// whether no binding from `at` on calls anything
+steady: (List<TFieldValue>, integer) => boolean
+steady = (bindings, at) =>
+  if (at >= length(bindings)) then true
+  else match size(fieldExpr(bindings[at])) {
+    Some(_) then steady(bindings, at + 1)
+    None then false
+  };
+
+withoutBinding: (List<TFieldValue>, integer, string, TExpr, integer, List<TFieldValue>) => List<TFieldValue>
+withoutBinding = (bindings, skipped, name, value, at, done) => {
+  if (at >= length(bindings)) { return done; }
+  if (at == skipped) { return withoutBinding(bindings, skipped, name, value, at + 1, done); }
+  next = putField(bindings[at], name, value);
+  return withoutBinding(bindings, skipped, name, value, at + 1, [...done, next]);
+};
+
+// `value` written wherever `wanted` is read
+put: (TExpr, string, TExpr) => TExpr
+put = (expr, wanted, value) => match expr {
+  TExpr(line, kind, coercion, node) then match node {
+    TLocal(name) then if (name == wanted) then value else expr
+    _ then TExpr(line, kind, coercion, putNode(node, wanted, value))
+  }
+};
+
+putNode: (TNode, string, TExpr) => TNode
+putNode = (node, wanted, value) => match node {
+  TField(record, offset) then TField(put(record, wanted, value), offset)
+  TIndex(items, at) then TIndex(put(items, wanted, value), put(at, wanted, value))
+  TBinary(operator, left, right, about) then
+    TBinary(operator, put(left, wanted, value), put(right, wanted, value), about)
+  TNot(operand) then TNot(put(operand, wanted, value))
+  TNegate(operand) then TNegate(put(operand, wanted, value))
+  TLiteral(operand) then TLiteral(put(operand, wanted, value))
+  TChoose(condition, yes, no) then
+    TChoose(put(condition, wanted, value), put(yes, wanted, value), put(no, wanted, value))
+  TConstruct(tag, args) then TConstruct(tag, map(args, (one) => put(one, wanted, value)))
+  TRecordValue(spread, values, order) then TRecordValue(
+    match spread {
+      Some(base) then Some(put(base, wanted, value))
+      None then None
+    },
+    map(values, (one) => putField(one, wanted, value)),
+    order)
+  TLetIn(bindings, result) then
+    TLetIn(map(bindings, (one) => putField(one, wanted, value)), put(result, wanted, value))
+  _ then node
+};
+
+putField: (TFieldValue, string, TExpr) => TFieldValue
+putField = (field, wanted, value) => match field {
+  TFieldValue(name, written) then TFieldValue(name, put(written, wanted, value))
 };
 
 // the record bound at `at` as one binding for each of its fields
