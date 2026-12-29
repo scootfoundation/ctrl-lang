@@ -1,0 +1,76 @@
+shell module main exports main;
+
+// A record bound to a name and only read, or put into another record, is never
+// built. These also use such names in every other way.
+
+import Process from shell module standard/system;
+import toString from pure module standard/number;
+
+type Vec: { x: number, y: number };
+type Body: { at: Vec, speed: Vec };
+type Tag: { name: string, sizes: List<integer> };
+
+effect Log { mutation log: (Vec) => void; }
+
+main: () => void uses Process
+main = () => {
+  b = move({ at: { x: 1.0, y: 2.0 }, speed: { x: 3.0, y: 4.0 } });
+  Process.print(show(b.at) + show(b.speed) + "\n");
+  Process.print(twice(5.0) + "\n");
+  Process.print(changed("a") + "\n");
+  Process.print(logged() + "\n");
+  Process.print(chosen(true) + chosen(false) + "\n");
+};
+
+move: (Body) => Body
+move = (b) => {
+  speed = { x: b.speed.x, y: b.speed.y - 1.0 };
+  at = { x: b.at.x + speed.x, y: b.at.y + speed.y };
+  return { at: at, speed: speed };
+};
+
+// whole more than once
+twice: (number) => string
+twice = (n) => {
+  v = { x: n, y: n + 1.0 };
+  pair = [v, v];
+  return show(pair[0]) + show(pair[1]) + toString(v.y);
+};
+
+// fields that are objects, and a record made from another
+changed: (string) => string
+changed = (prefix) => {
+  tag = { name: prefix + "b", sizes: [1, 2] };
+  other = { ...tag, name: tag.name + "c" };
+  return tag.name + other.name + toString(other.sizes[1]);
+};
+
+logged: () => string
+logged = () => {
+  mutable seen = "";
+  try {
+    v = { x: 1.0, y: 2.0 };
+    Log.log(v);
+    w = { x: v.x + 1.0, y: v.y };
+    Log.log(w);
+    return seen;
+  } handle {
+    on Log.log do (value) => {
+      seen = seen + show(value);
+      return resume();
+    };
+  }
+};
+
+chosen: (boolean) => string
+chosen = (first) => {
+  v = { x: 1.0, y: 2.0 };
+  if (first) {
+    w = { x: v.y, y: v.x };
+    return show(w);
+  }
+  return toString(v.x);
+};
+
+show: (Vec) => string
+show = (v) => `(${v.x},${v.y})`;
