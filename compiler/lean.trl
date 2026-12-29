@@ -81,7 +81,10 @@ lean = (program, asked) => {
     ...map(grouped(values, valuesIn), (group) => {
       held = isRecursive(values, group);
       text = mutually(recursive(textsOf(values, group), held));
-      after = written(() => monotonicity(context, group, held)).text;
+      // nothing says how a `try` answers functions that do more, so a function
+      // that has one and is only given functions with effects is left alone
+      left = length(split(text, "Trellis.handling")) > 1 && !anyGeneric(context, group);
+      after = if (left) then "" else written(() => monotonicity(context, group, held)).text;
       return if (after == "") then text else `${text}\n\n${after}`;
     }),
     ...filter(map(stated, (one) => one.text), (text) => text != "")
@@ -305,6 +308,17 @@ functionType = (context, params, result, effects) => match effects {
   }
 };
 
+// whether a function of this type uses effects, its own or ones it is given
+takesEffects: (Type) => boolean uses Types
+takesEffects = (kind) => isGeneric(kind) || length(takenBy(kind)) > 0;
+
+// whether a function of this type is given a function that uses effects
+givenEffects: (Type) => boolean uses Types
+givenEffects = (kind) => match prune(kind) {
+  TFun(params, _, _) then !all(params, (param) => !takesEffects(param))
+  _ then false
+};
+
 // whether a function of this type is generic over effects
 isGeneric: (Type) => boolean uses Types
 isGeneric = (kind) => match prune(kind) {
@@ -409,7 +423,6 @@ effectType = (context, id) => {
   info = effectInfo(context.world, id);
   inside = { ...context, name: info.name };
   notReserved(inside, split(id, ".")[0]);
-  if (info.isExternal) { unsupported(inside, `the effect ${info.name}, which native code handles,`); }
   if (length(info.params) > 0) { unsupported(inside, "an effect with type parameters"); }
   lines = map(info.operations, (one) => {
     if (length(one.typeParams) > 0) { unsupported(inside, "an operation with type parameters"); }
@@ -972,12 +985,13 @@ inputList = (context, params, types, at) => {
 
 type Generic: { id: string, params: List<Param>, generics: List<string> };
 
-// one input of a generic function, and whether it is a function it is given
-type Param: { name: string, kind: string, isCallback: boolean };
+// one input of a generic function, and whether it is a handler or a function it
+// is given
+type Param: { name: string, kind: string, isHandler: boolean, isCallback: boolean };
 
 monotonicity: (Context, List<string>, boolean) => string uses {Refers, Types, Abort}
 monotonicity = (context, group, isFixpoint) => {
-  if (!anyGeneric(context, group)) { return ""; }
+  if (!anyNeeds(context, group)) { return ""; }
   members = map(group, (id) => genericFunction(context, id));
   given = callbacks(members[0]);
   if (length(given) == 0) { return ""; }
@@ -1004,6 +1018,15 @@ anyGeneric = (context, group) => !all(group, (id) => match get(context.world.val
   None then true
 });
 
+anyNeeds: (Context, List<string>) => boolean uses {Types, Abort}
+anyNeeds = (context, group) => !all(group, (id) => match get(context.world.values, id) {
+  Some(info) then match info.annotation {
+    Some(kind) then !isGeneric(kind) && !givenEffects(kind)
+    None then true
+  }
+  None then true
+});
+
 genericFunction: (Context, string) => Generic uses {Refers, Types, Abort}
 genericFunction = (context, id) => {
   info = valueOf(context, id);
@@ -1012,8 +1035,8 @@ genericFunction = (context, id) => {
     Some(kind) then kind
     None then unsupported(inside, "functions generic over effects that call each other this way")
   };
-  if (!isGeneric(signature)) {
-    unsupported(inside, "a function that calls, and is called by, one generic over effects");
+  if (!isGeneric(signature) && !givenEffects(signature)) {
+    unsupported(inside, "a function that calls, and is called by, one given a function with effects");
   }
   names = match get(context.definitions, id) {
     Some(body) then match body {
@@ -1023,17 +1046,28 @@ genericFunction = (context, id) => {
     None then unsupported(inside, "this definition")
   };
   params = match prune(signature) {
-    TFun(kinds, _, _) then paramsFrom(inside, names, kinds, 0)
+    TFun(kinds, _, effects) then match effects {
+      Effects(passed, _, _, _) then [...handlerParams(inside, passed), ...paramsFrom(inside, names, kinds, 0)]
+    }
     _ then unsupported(inside, "this definition")
   };
   return { id: id, params: params, generics: map(info.typeParams, localName) };
 };
 
+handlerParams: (Context, List<string>) => List<Param> uses {Refers, Abort}
+handlerParams = (context, passed) => map(passed, (id) => {
+  checkEffect(context, id);
+  return {
+    name: handlerName(id), kind: `${opsName(id)} «σ» «ε»`, isHandler: true, isCallback: false
+  };
+});
+
 paramsFrom: (Context, List<string>, List<Type>, integer) => List<Param> uses {Refers, Types, Abort}
 paramsFrom = (context, names, kinds, at) => {
   if (at >= length(names)) { return []; }
   one = {
-    name: localName(names[at]), kind: typeText(context, kinds[at]), isCallback: isGeneric(kinds[at])
+    name: localName(names[at]), kind: typeText(context, kinds[at]), isHandler: false,
+    isCallback: takesEffects(kinds[at])
   };
   return [one, ...paramsFrom(context, names, kinds, at + 1)];
 };
@@ -1041,8 +1075,11 @@ paramsFrom = (context, names, kinds, at) => {
 callbacks: (Generic) => List<Param>
 callbacks = (one) => filter(one.params, (param) => param.isCallback);
 
+handlersOf: (Generic) => List<Param>
+handlersOf = (one) => filter(one.params, (param) => param.isHandler);
+
 others: (Generic) => List<Param>
-others = (one) => filter(one.params, (param) => !param.isCallback);
+others = (one) => filter(one.params, (param) => !param.isCallback && !param.isHandler);
 
 binder: (Param) => string
 binder = (param) => `(${param.name} : ${param.kind})`;
@@ -1050,15 +1087,16 @@ binder = (param) => `(${param.name} : ${param.kind})`;
 // the inputs in order, with `suffix` on the names of the functions given
 called: (Generic, string) => string
 called = (one, suffix) => join([leanName(one.id), ...map(one.params, (param) =>
-  if (param.isCallback) then tagged(param, suffix) else param.name)], " ");
+  if (param.isCallback) then ordered(param) + tagged(param, suffix) else param.name)], " ");
 
 // each does no less when it is given functions that do no less
 related: (List<Generic>, string, boolean) => string
 related = (members, types, isFixpoint) => {
   given = callbacks(members[0]);
   first = leanName(members[0].id);
-  inputs = map(given, (param) =>
-    `(${param.name} : ${param.kind}) (${tagged(param, "2")} : ${param.kind}) (${tagged(param, "more")} : ${param.name} ⊑ ${tagged(param, "2")})`);
+  // handlers are passed on as they are by every call
+  inputs = [...map(handlersOf(members[0]), binder), ...map(given, (param) =>
+    `(${param.name} : ${param.kind}) (${tagged(param, "2")} : ${param.kind}) (${tagged(param, "more")} : ${ordered(param)}${param.name} ⊑ ${ordered(param)}${tagged(param, "2")})`)];
   claims = map(members, (one) => {
     values = others(one);
     every = if (length(values) == 0) then "" else `∀ ${join(map(values, binder), " ")}, `;
@@ -1075,6 +1113,10 @@ related = (members, types, isFixpoint) => {
   ], "\n");
 };
 
+// one that takes handlers of its own is compared as it is, over every state
+ordered: (Param) => string
+ordered = (param) => if (startsWith(param.kind, "({")) then "@" else "";
+
 // another name made from a parameter's
 tagged: (Param, string) => string
 tagged = (param, tag) => if (tag == "") then param.name else replace(param.name, "»", `.${tag}»`);
@@ -1082,10 +1124,9 @@ tagged = (param, tag) => if (tag == "") then param.name else replace(param.name,
 // by induction on the recursion, with what is claimed of each about those it calls
 byInduction: (List<Generic>, string) => string
 byInduction = (members, unfolded) => {
-  fixed = join(map(callbacks(members[0]), nameOf), " ");
   induct = if (length(members) == 1) then "fixpoint_induct" else "mutual_fixpoint_induct";
   return join([
-    `  trellis_fixpoint ${leanName(members[0].id)}.${induct} ${fixed}`,
+    `  trellis_fixpoint ${leanName(members[0].id)}.${induct}`,
     "  all_goals first",
     "    | (trellis_admissible\n       done)",
     "    | (intros",
@@ -1106,14 +1147,15 @@ monotoneTheorems = (members, types, at) => {
   given = callbacks(one);
   values = others(one);
   inputs = [
+    ...map(handlersOf(one), binder),
     ...map(values, binder),
     ...map(given, (param) => `(${param.name} : «γ» → ${param.kind})`),
     ...map(given, (param) => `(${tagged(param, "more")} : monotone ${param.name})`)
   ];
   inside = join([leanName(one.id), ...map(one.params, (param) =>
     if (param.isCallback) then `(${param.name} x)` else param.name)], " ");
-  applied = join(map(given, (param) =>
-    `(${param.name} x) (${param.name} y) (${tagged(param, "more")} x y r)`), " ");
+  applied = join([...map(handlersOf(one), nameOf), ...map(given, (param) =>
+    `(${param.name} x) (${param.name} y) (${tagged(param, "more")} x y r)`)], " ");
   part = projection(at, length(members));
   text = join([
     "open Lean.Order in",
@@ -1693,14 +1735,17 @@ elseText = (context, other) => match other {
 // a `match` written as a statement can `return` from its arms
 discarded: (Context, TExpr) => string uses {Refers, Types, Abort}
 discarded = (context, tree) => match tree {
-  TExpr(line, _, _, node) then match node {
+  TExpr(line, kind, _, node) then match node {
     TMatch(subject, arms) then matchStatement({ ...context, line: line }, subject, arms)
     // the last thing a clause does, so what it gives the operation
     TResume(_) then `return ${expression(context, tree)}`
     TPerform(_, _, isLast, _, _) then
       if (isLast) then `let _ : Unit := ${expression(context, tree)}`
       else `let _ := ${expression(context, tree)}`
-    _ then `let _ := ${expression(context, tree)}`
+    // the type says nothing of a call such as of a function that only fails
+    _ then
+      if (typeText(context, kind) == "Unit") then `let _ : Unit := ${expression(context, tree)}`
+      else `let _ := ${expression(context, tree)}`
   }
 };
 

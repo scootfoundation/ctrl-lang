@@ -216,7 +216,31 @@ Induction on functions that call each other and are defined as fixpoints, for a
 goal that says of each, in any order, `∀ xs, f xs fixed ⊑ top`. Lean puts the
 motives of `fixpoint_induct` in an order of its own, so they are matched by name.
 -/
-elab "trellis_fixpoint " induct:ident fixed:(colGt ident)* : tactic => withMainContext do
+elab "trellis_fixpoint " induct:ident : tactic => withMainContext do
+  let start ← mkConstWithFreshMVarLevels (← realizeGlobalConstNoOverloadWithInfo induct)
+  -- What Lean holds fixed through the recursion are inputs that come before the
+  -- motives. Those the goal still says `∀` of are taken out of it.
+  let mut fixed : Array Name := #[]
+  let mut ahead ← inferType start
+  repeat
+    ahead ← whnfR ahead
+    let .forallE name domain body info := ahead | break
+    if ← forallTelescope domain fun _ result => pure result.isProp then break
+    if info.isExplicit then fixed := fixed.push name
+    ahead := body
+  let here ← getMainGoal >>= fun goal => goal.withContext getLCtx
+  if fixed.any (fun name => (here.findFromUserName? name).isNone) then
+    let mut goal ← getMainGoal
+    let mut inside : Array FVarId := #[]
+    while (← instantiateMVars (← goal.getType)).cleanupAnnotations.isForall do
+      let (one, next) ← goal.intro1P
+      inside := inside.push one
+      goal := next
+    let others ← goal.withContext do
+      inside.filterM fun one => do pure !(fixed.contains (← one.getUserName))
+    let (_, reverted) ← goal.revert others (preserveOrder := true)
+    replaceMainGoal [reverted]
+  withMainContext do
   let goal ← getMainGoal
   let mut claims : Array (Name × Expr) := #[]
   let mut rest ← instantiateMVars (← goal.getType)
@@ -227,9 +251,10 @@ elab "trellis_fixpoint " induct:ident fixed:(colGt ident)* : tactic => withMainC
     rest := rest.appArg!
   let name ← forallTelescope rest fun _ body => pure body.appFn!.appArg!.getAppFn.constName!
   claims := claims.push (name, rest)
-  let given ← fixed.mapM fun one => Term.elabTerm one none
-  let start ← mkAppOptM (← realizeGlobalConstNoOverloadWithInfo induct) #[]
-    <|> mkConstWithFreshMVarLevels (← realizeGlobalConstNoOverloadWithInfo induct)
+  let given ← fixed.mapM fun name => do
+    let some found := (← getLCtx).findFromUserName? name
+      | throwError "trellis_fixpoint: nothing is called {name}"
+    pure found.toExpr
   let mut type ← inferType start
   -- the implicit inputs and the fixed ones come first
   let mut applied := start
@@ -240,7 +265,7 @@ elab "trellis_fixpoint " induct:ident fixed:(colGt ident)* : tactic => withMainC
     if info.isExplicit then
       if used < given.size then
         unless ← isDefEq domain (← inferType given[used]!) do
-          throwError "a function generic over effects passes on an input other than a function unchanged, which is not yet supported"
+          throwError "trellis_fixpoint: what is held fixed has another type here"
         applied := mkApp applied given[used]!
         type := body.instantiate1 given[used]!
         used := used + 1
@@ -296,12 +321,23 @@ elab "trellis_fixpoint " induct:ident fixed:(colGt ident)* : tactic => withMainC
     hole.mvarId!.change (← Core.betaReduce (← instantiateMVars (← inferType hole)))
   replaceMainGoal left
 
+/--
+For a goal that one call does no more than another of the same function, which
+is given functions that do no less: what was proved of that function says so.
+-/
+elab "trellis_call" : tactic => withMainContext do
+  let type ← instantiateMVars (← (← getMainGoal).getType)
+  let some one := type.consumeMData.getAppArgs.reverse[1]? | throwError "trellis_call: not a comparison"
+  let some called := one.getAppFn.constName? | throwError "trellis_call: not a call"
+  evalTactic (← `(tactic| apply $(mkIdent (called ++ `rel))))
+
 end
 
 macro "trellis_rel" : tactic => `(tactic| repeat' (first
   | exact Lean.Order.PartialOrder.rel_refl
   | solve_by_elim (maxDepth := 2)
   | refine Trellis.rel_bind ?_ (fun _ => ?_)
+  | trellis_call
   | split))
 
 /-!

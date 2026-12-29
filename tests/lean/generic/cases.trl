@@ -9,7 +9,7 @@ type Tree = Leaf(integer) | Node(List<Tree>);
 effect Tally { mutation add: (integer) => void; }
 
 report: () => List<string>
-report = () => [counted(1), counted(10), both(), acted()];
+report = () => [counted(1), counted(10), both(), acted(), nested(), kept()];
 
 // a generic walk inside a recursion of its own, whose function recurses
 counted: (integer) => string
@@ -66,6 +66,56 @@ acted = () => {
       return resume();
     };
   }
+};
+
+// a function given one that takes handlers, inside a recursion that goes
+// through it, and passing on an input unchanged
+nested: () => string
+nested = () => {
+  mutable calls = 0;
+  try {
+    made = deep(3);
+    return `${toString(made)} ${toString(calls)}`;
+  } handle {
+    on Tally.add do (n) => {
+      calls = calls + n;
+      return resume();
+    };
+  }
+};
+
+deep: (integer) => integer uses Tally
+deep = (depth) => {
+  if (depth == 0) { return 1; }
+  return times(2, 0, (i) => { Tally.add(i); return deep(depth - 1); });
+};
+
+times: (integer, integer, (integer) => integer uses Tally) => integer uses Tally
+times = (count, total, one) => {
+  if (count == 0) { return total; }
+  return times(count - 1, total + one(count), one);
+};
+
+// a generic function that passes on unchanged an input that is not a function
+kept: () => string
+kept = () => {
+  mutable total = 0;
+  try {
+    done = repeated(3, 5, (n) => { Tally.add(n); });
+    return `${toString(done)} ${toString(total)}`;
+  } handle {
+    on Tally.add do (n) => {
+      total = total + n;
+      return resume();
+    };
+  }
+};
+
+repeated<E>: (integer, integer, (integer) => void uses E) => integer uses E
+repeated = (count, step, action) => {
+  if (count == 0) { return step; }
+  action(step);
+  return repeated(count - 1, step, action);
 };
 
 applied<E>: (integer, (integer) => integer uses E) => integer uses E
