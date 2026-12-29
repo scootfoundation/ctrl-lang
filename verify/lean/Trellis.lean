@@ -1,3 +1,5 @@
+import Lean.Elab.Tactic
+
 /-
 What a translated Trellis program is written over. Each function here has to do
 what the compiled program does.
@@ -178,6 +180,129 @@ theorem monotone_run {γ : Sort _} [PartialOrder γ] {α : Type} (x : γ → E U
 theorem monotone_lifted {γ : Sort _} [PartialOrder γ] {σ ε α : Type} (x : γ → M α) (h : monotone x) :
     monotone (fun g => (liftM (x g) : E σ ε α)) := fun a b r _ => option_map_mono _ (h a b r)
 end
+
+/-!
+So that a function generic over effects can stand inside a recursion, what is
+written from a program proves that it does no less when given functions that do
+no less. These are what those proofs use.
+-/
+
+section
+open Lean.Order
+
+theorem admissible_below {α : Sort _} {β : α → Sort _} [∀ a, CCPO (β a)] (top : ∀ a, β a) :
+    admissible (fun w : ∀ a, β a => ∀ a, w a ⊑ top a) :=
+  fun _ hc h => csup_le (α := ∀ a, β a) hc h
+
+theorem admissible_under {α : Sort _} [CCPO α] (top : α) : admissible (fun w : α => w ⊑ top) :=
+  fun _ hc h => csup_le hc h
+
+theorem rel_bind {m : Type → Type} [Monad m] [∀ α, PartialOrder (m α)] [MonoBind m] {α β : Type}
+    {x y : m α} {f g : α → m β} (h : x ⊑ y) (k : ∀ a, f a ⊑ g a) : (x >>= f) ⊑ (y >>= g) :=
+  PartialOrder.rel_trans (MonoBind.bind_mono_left h) (MonoBind.bind_mono_right k)
+
+end
+
+macro "trellis_admissible" : tactic => `(tactic| repeat' (first
+  | exact Trellis.admissible_below _
+  | exact Trellis.admissible_under _
+  | refine Lean.Order.admissible_pi_apply _ (fun _ => ?_)))
+
+section
+open Lean Meta Elab Tactic
+
+/--
+Induction on functions that call each other and are defined as fixpoints, for a
+goal that says of each, in any order, `∀ xs, f xs fixed ⊑ top`. Lean puts the
+motives of `fixpoint_induct` in an order of its own, so they are matched by name.
+-/
+elab "trellis_fixpoint " induct:ident fixed:(colGt ident)* : tactic => withMainContext do
+  let goal ← getMainGoal
+  let mut claims : Array (Name × Expr) := #[]
+  let mut rest ← instantiateMVars (← goal.getType)
+  while rest.isAppOfArity ``And 2 do
+    let one := rest.appFn!.appArg!
+    let name ← forallTelescope one fun _ body => pure body.appFn!.appArg!.getAppFn.constName!
+    claims := claims.push (name, one)
+    rest := rest.appArg!
+  let name ← forallTelescope rest fun _ body => pure body.appFn!.appArg!.getAppFn.constName!
+  claims := claims.push (name, rest)
+  let given ← fixed.mapM fun one => Term.elabTerm one none
+  let start ← mkAppOptM (← realizeGlobalConstNoOverloadWithInfo induct) #[]
+    <|> mkConstWithFreshMVarLevels (← realizeGlobalConstNoOverloadWithInfo induct)
+  let mut type ← inferType start
+  -- the implicit inputs and the fixed ones come first
+  let mut applied := start
+  let mut used := 0
+  repeat
+    type ← whnfR type
+    let .forallE _ domain body info := type | break
+    if info.isExplicit then
+      if used < given.size then
+        unless ← isDefEq domain (← inferType given[used]!) do
+          throwError "a function generic over effects passes on an input other than a function unchanged, which is not yet supported"
+        applied := mkApp applied given[used]!
+        type := body.instantiate1 given[used]!
+        used := used + 1
+      else break
+    else
+      let hole ← mkFreshExprMVar domain
+      applied := mkApp applied hole
+      type := body.instantiate1 hole
+  -- what each motive is of is read off the conclusion
+  let owners ← forallTelescope type fun args conclusion => do
+    let mut found : Array (Expr × Name) := #[]
+    let mut rest := conclusion
+    let owner (one : Expr) : MetaM (Expr × Name) := do
+      let of ← lambdaTelescope one.appArg! fun _ body => pure body.getAppFn.constName!
+      pure (one.appFn!, of)
+    while rest.isAppOfArity ``And 2 do
+      found := found.push (← owner rest.appFn!.appArg!)
+      rest := rest.appArg!
+    found := found.push (← owner rest)
+    pure (found.map fun (motive, of) => (args.idxOf motive, of))
+  for i in [0:claims.size] do
+    let .forallE _ domain body _ ← whnfR type | throwError "trellis_fixpoint: too few motives"
+    let some (_, of) := owners.find? (·.1 == i) | throwError "trellis_fixpoint: a motive of no function"
+    let some (_, claim) := claims.find? (·.1 == of) | throwError "trellis_fixpoint: no claim about {of}"
+    let motive ← withLocalDeclD `rec domain.bindingDomain! fun rec => do
+      let said ← forallTelescope claim fun xs body => do
+        let top := body.appArg!
+        mkForallFVars xs (mkApp (mkApp body.appFn!.appFn! (mkAppN rec xs)) top)
+      mkLambdaFVars #[rec] said
+    applied := mkApp applied motive
+    type := body.instantiate1 motive
+  let (holes, _, conclusion) ← forallMetaTelescope type
+  let proof := mkAppN applied holes
+  -- the conclusion is in Lean's order, so the goal is put together from its parts
+  let mut parts : Array (Name × Expr) := #[]
+  let mut proofRest := proof
+  let mut typeRest := conclusion
+  let nameOf (one : Expr) : MetaM Name :=
+    forallTelescope one.headBeta fun _ body => pure body.appFn!.appArg!.headBeta.getAppFn.constName!
+  while typeRest.isAppOfArity ``And 2 do
+    parts := parts.push (← nameOf typeRest.appFn!.appArg!, ← mkAppM ``And.left #[proofRest])
+    proofRest ← mkAppM ``And.right #[proofRest]
+    typeRest := typeRest.appArg!
+  parts := parts.push (← nameOf typeRest, proofRest)
+  let part (name : Name) : TacticM Expr := do
+    let some (_, found) := parts.find? (·.1 == name) | throwError "trellis_fixpoint: nothing about {name}"
+    pure found
+  let mut whole ← part claims.back!.1
+  for (name, _) in claims.pop.reverse do
+    whole ← mkAppM ``And.intro #[← part name, whole]
+  goal.assign (← instantiateMVars whole)
+  let left ← holes.toList.mapM fun hole => do
+    hole.mvarId!.change (← Core.betaReduce (← instantiateMVars (← inferType hole)))
+  replaceMainGoal left
+
+end
+
+macro "trellis_rel" : tactic => `(tactic| repeat' (first
+  | exact Lean.Order.PartialOrder.rel_refl
+  | solve_by_elim (maxDepth := 2)
+  | refine Trellis.rel_bind ?_ (fun _ => ?_)
+  | split))
 
 /-!
 Maps. The entries are kept in the order of their keys, which `keys` gives them

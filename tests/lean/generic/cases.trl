@@ -1,0 +1,103 @@
+pure module cases exports report;
+
+import toString from pure module standard/number;
+import join from pure module standard/string;
+import map from pure module standard/list;
+
+type Tree = Leaf(integer) | Node(List<Tree>);
+
+effect Tally { mutation add: (integer) => void; }
+
+report: () => List<string>
+report = () => [counted(1), counted(10), both(), acted()];
+
+// a generic walk inside a recursion of its own, whose function recurses
+counted: (integer) => string
+counted = (by) => {
+  mutable total = 0;
+  try {
+    made = deepened(Node([Leaf(1), Node([Leaf(2), Leaf(3)])]), by);
+    return `${shown(made)} ${toString(total)}`;
+  } handle {
+    on Tally.add do (n) => {
+      total = total + n;
+      return resume();
+    };
+  }
+};
+
+deepened: (Tree, integer) => Tree uses Tally
+deepened = (tree, by) => walk(tree, (found) => match found {
+  Leaf(n) then {
+    Tally.add(n);
+    return if (n < by) then Some(deepened(Leaf(n + by), by)) else None;
+  }
+  Node(_) then None
+});
+
+// a function by name that uses no effects, given where effects are
+both: () => string
+both = () => {
+  mutable calls = 0;
+  try {
+    first = applied(2, doubled);
+    second = applied(3, (n) => { Tally.add(n); return n + 100; });
+    return `${toString(first)} ${toString(second)}`;
+  } handle {
+    on Tally.add do (n) => {
+      calls = calls + n;
+      return resume();
+    };
+  }
+};
+
+doubled: (integer) => integer
+doubled = (n) => n * 2;
+
+acted: () => string
+acted = () => {
+  mutable calls = 0;
+  try {
+    given = twice(() => { Tally.add(1); });
+    return `${toString(calls)}`;
+  } handle {
+    on Tally.add do (n) => {
+      calls = calls + n;
+      return resume();
+    };
+  }
+};
+
+applied<E>: (integer, (integer) => integer uses E) => integer uses E
+applied = (value, change) => change(value);
+
+twice<E>: (() => void uses E) => boolean uses E
+twice = (action) => {
+  action();
+  action();
+  return true;
+};
+
+walk<E>: (Tree, (Tree) => Option<Tree> uses E) => Tree uses E
+walk = (tree, change) => match change(tree) {
+  Some(made) then made
+  None then match tree {
+    Leaf(n) then Leaf(n)
+    Node(items) then Node(walkAll(items, change))
+  }
+};
+
+walkAll<E>: (List<Tree>, (Tree) => Option<Tree> uses E) => List<Tree> uses E
+walkAll = (items, change) => match items {
+  [] then []
+  [first, ...rest] then {
+    made = walk(first, change);
+    return [made, ...walkAll(rest, change)];
+  }
+};
+
+shown: (Tree) => string
+shown = (tree) => match tree {
+  Leaf(n) then toString(n)
+  Node(items) then "(" + join(map(items, shown), " ") + ")"
+};
