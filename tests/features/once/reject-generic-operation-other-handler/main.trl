@@ -1,0 +1,43 @@
+// Every clause the program has for the operation counts, not only the one that
+// would answer: here the first uses the value twice and the second, once.
+shell module main exports main;
+
+effect Copy { query twice<T>: (T) => List<T>; }
+effect Yield { pause yield: () => void; }
+
+main: () => void
+main = () => {
+  plain();
+  try {
+    run();
+  } handle {
+    on Copy.twice do (value) => resume([value]);
+  }
+};
+
+plain: () => void
+plain = () => {
+  try {
+    words = Copy.twice("a");
+  } handle {
+    on Copy.twice do (value) => resume([value, value]);
+  }
+};
+
+run: () => void uses Copy
+run = () => {
+  try {
+    Yield.yield();
+  } handle {
+    on Yield.yield do () => { runAll(Copy.twice(resume)); };   // error: the other clause for Copy.twice
+  }
+};
+
+runAll<E>: (List<once () => void uses {E}>) => void uses {E}
+runAll = (actions) => match actions {
+  [] then {}
+  [head, ...rest] then {
+    head();
+    runAll(rest);
+  }
+};

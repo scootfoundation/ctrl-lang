@@ -200,6 +200,7 @@ A value that holds a `once` function, such as a list of paused tasks, also runs 
 - A function written inside cannot hold on to it.
 - It cannot be kept in a `mutable`.
 - A generic function can take one only if it uses its argument at most once. `map` and `filter` read their list repeatedly, so they cannot take a list of paused tasks.
+- An operation with type parameters can be given one only if every clause the program has for it uses that argument at most once, since where it is performed does not say which clause will answer.
 - An ordinary function can be passed where a `once` function is wanted, but not the other way round.
 
 ## Effects of functions passed in

@@ -1,0 +1,37 @@
+// A clause that hands what it is given to another operation is held to what that
+// one's clauses do with it.
+shell module main exports main;
+
+effect Copy { query twice<T>: (T) => List<T>; }
+effect Pass { query over<S>: (S) => List<S>; }
+effect Yield { pause yield: () => void; }
+
+main: () => void
+main = () => {
+  try {
+    pass();
+  } handle {
+    on Copy.twice do (value) => resume([value, value]);
+  }
+};
+
+pass: () => void uses Copy
+pass = () => {
+  try {
+    run();
+  } handle {
+    on Pass.over do (value) => resume(Copy.twice(value));   // error: its clause uses it twice
+  }
+};
+
+run: () => void uses Pass
+run = () => {
+  try {
+    Yield.yield();
+  } handle {
+    on Yield.yield do () => { drop(Pass.over(resume)); };
+  }
+};
+
+drop<E>: (List<once () => void uses {E}>) => void
+drop = (actions) => {};

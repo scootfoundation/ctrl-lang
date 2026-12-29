@@ -1,0 +1,35 @@
+shell module main exports main;
+
+effect Copy { query twice<T>: (T) => List<T>; }
+effect Yield { pause yield: () => void; }
+
+main: () => void
+main = () => {
+  try {
+    run();
+  } handle {
+    on Copy.twice do (value) => resume([value, value]);
+  }
+};
+
+run: () => void uses Copy
+run = () => {
+  try {
+    Yield.yield();
+  } handle {
+    on Yield.yield do () => { runAll(both(resume)); };
+  }
+};
+
+// the value is given through a generic function
+both<E>: (once () => void uses {E}) => List<once () => void uses {E}> uses Copy
+both = (action) => Copy.twice(action);   // error: the clause for Copy.twice uses it twice
+
+runAll<E>: (List<once () => void uses {E}>) => void uses {E}
+runAll = (actions) => match actions {
+  [] then {}
+  [head, ...rest] then {
+    head();
+    runAll(rest);
+  }
+};

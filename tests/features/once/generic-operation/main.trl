@@ -1,0 +1,41 @@
+// An operation with type parameters takes a once value where every clause uses
+// it at most once. One that uses a value twice still takes any other.
+shell module main exports main;
+
+import Process from shell module standard/system;
+
+effect Hold { query kept<T>: (T) => T; }
+effect Copy { query twice<T>: (T) => List<T>; }
+effect Yield { pause yield: () => void; }
+
+main: () => void uses Process
+main = () => {
+  try {
+    words = Copy.twice("a");
+    match words {
+      [] then {}
+      [first, ...rest] then { Process.print(first + "\n"); }
+    };
+    run();
+  } handle {
+    on Copy.twice do (value) => resume([value, value]);
+    on Hold.kept do (value) => resume(value);
+  }
+};
+
+run: () => void uses {Hold, Process}
+run = () => {
+  try {
+    Process.print("before\n");
+    Yield.yield();
+    Process.print("after\n");
+  } handle {
+    on Yield.yield do () => { runKept(resume); };
+  }
+};
+
+runKept<E>: (once () => void uses {E}) => void uses {Hold, E}
+runKept = (action) => {
+  work = Hold.kept(action);
+  work();
+};
