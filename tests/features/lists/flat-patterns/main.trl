@@ -1,0 +1,87 @@
+shell module main exports main;
+
+import Process from shell module standard/system;
+import toString, toNumber from pure module standard/number;
+import toSingle, fromSingle from pure module standard/single;
+import length, map, filter from pure module standard/list;
+import Vec3, vec3 from pure module standard/vector;
+
+type P: { at: Vec3, count: integer, live: boolean };
+
+// Patterns take items out of a flat list, and what is left of one, as of any
+// other list.
+
+main: () => void uses Process
+main = () => {
+  Process.print(every(0, 70, "") + "\n");
+  ps = made(5);
+  match ps {
+    [a, ...rest] then {
+      match rest {
+        [b, ...others] then {
+          Process.print(one(a) + " " + one(b) + " " + toString(length(others)) + " "
+            + toString(length(ps)) + "\n");
+          mutable held = [a, ...others];
+          held = [...held, b];
+          Process.print(walk(held, "") + "| " + walk(ps, "") + "\n");
+        }
+        [] then {}
+      };
+    }
+    _ then {}
+  };
+  match made(1) {
+    [only, ..._] then { Process.print(one(only) + "\n"); }
+    _ then {}
+  };
+  match filter(ps, (p) => p.live) {
+    [first, ..._] then { Process.print(walk([first, first], "") + "\n"); }
+    [] then {}
+  };
+};
+
+// one line for each size, short enough to read and long enough to have leaves
+every: (integer, integer, string) => string
+every = (n, most, done) => {
+  if (n > most) { return done; }
+  total = sum(made(n), 0.0);
+  lasting = last(made(n), 0);
+  return every(n + 1, most,
+    done + (if (n % 10 == 0) then toString(total) + "," + toString(lasting) + " " else ""));
+};
+
+sum: (List<P>, number) => number
+sum = (ps, sofar) => match ps {
+  [] then sofar
+  [p, ...rest] then sum(rest, sofar + fromSingle(p.at.x) + fromSingle(p.at.y))
+};
+
+// the item itself is held on to past the list it came from
+last: (List<P>, integer) => integer
+last = (ps, found) => match ps {
+  [] then found
+  [p, ...rest] then last(rest, p.count)
+};
+
+walk: (List<P>, string) => string
+walk = (ps, done) => match ps {
+  [] then done
+  [p, ...rest] then walk(rest, done + one(p) + " ")
+};
+
+one: (P) => string
+one = (p) => toString(fromSingle(p.at.z)) + "," + toString(p.count) + ","
+  + (if (p.live) then "live" else "not");
+
+made: (integer) => List<P>
+made = (n) => map(make(0, n, []), older);
+
+older: (P) => P
+older = (p) => { at: vec3(p.at.x, p.at.y, p.at.z), count: p.count + 1, live: !p.live };
+
+make: (integer, integer, List<P>) => List<P>
+make = (i, n, done) => {
+  if (i >= n) { return done; }
+  at = vec3(toSingle(toNumber(i)), 2.0, toSingle(toNumber(i)));
+  return make(i + 1, n, [...done, { at: at, count: i, live: i % 3 == 0 }]);
+};
