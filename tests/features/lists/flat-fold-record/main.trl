@@ -22,6 +22,8 @@ main = () => {
   Process.print(show(swapped(items)) + " " + crossed(items) + "\n");
   // these use the total as a whole, or keep it
   Process.print(show(largest(items)) + " " + show(counted(items)) + "\n");
+  // the next total comes of an `if`, or of a call that writes it into the held one
+  Process.print(show(chosen(items)) + " " + show(called(items)) + "\n");
   other = spawn sum(items, { x: 0, y: 0 });
   Process.print(show(await(other)) + " " + show(both(items)) + "\n");
 };
@@ -47,6 +49,22 @@ largest = (items) => fold(items, { x: 0, y: 0 },
 counted: (List<P>) => P
 counted = (items) => fold(items, { x: 0, y: 0 },
   (total, item) => ({ x: total.x + 1, y: fold([item.x], total.y, (most, one) => most + total.x) }));
+
+chosen: (List<P>) => P
+chosen = (items) => fold(items, { x: 0, y: 0 },
+  (total, item) => if (item.y > 3) then { x: total.x + item.x, y: total.y }
+    else { x: total.y, y: total.x });
+
+called: (List<P>) => P
+called = (items) => fold(items, { x: 0, y: 0 },
+  (total, item) => mixed(total.x, total.y, item.x, 3));
+
+// calls itself, so it is not copied over the call
+mixed: (integer, integer, integer, integer) => P
+mixed = (x, y, k, turns) => {
+  if (turns == 0) { return { x: y, y: (x + k) % 10007 }; }
+  return mixed(y, x, k + 1, turns - 1);
+};
 
 // one such `fold` in the function of another
 both: (List<P>) => P
