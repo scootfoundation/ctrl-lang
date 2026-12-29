@@ -163,20 +163,21 @@ opensRecord: () => boolean uses Cursor
 opensRecord = () => {
   following = Cursor.peek(1);
   return matches(following, "...") || following.kind == "lower" && matches(Cursor.peek(2), ":")
-    && !assignedSoon(following.text, 3, 0);
+    && !assignedSoon(3, 0);
 };
 
-// Whether `name =` follows soon: then `{ name:` opens a block with a type written
-// on a local name, which `statement` reports, and not a record. No record has one
-// there. Only so far is looked, so that records inside records cost no more.
-assignedSoon: (string, integer, integer) => boolean uses Cursor
-assignedSoon = (name, ahead, depth) => {
+// Whether `=` follows soon, outside any braces: then `{ name:` opens a block
+// with a type written on a local name, which `statement` reports, and not a
+// record. No record has one there. Only so far is looked, so that records
+// inside records cost no more.
+assignedSoon: (integer, integer) => boolean uses Cursor
+assignedSoon = (ahead, depth) => {
   token = Cursor.peek(ahead);
   if (ahead > 200 || token.kind == "end" || matches(token, ";")) { return false; }
-  if (matches(token, "{")) { return assignedSoon(name, ahead + 1, depth + 1); }
-  if (matches(token, "}")) { return depth > 0 && assignedSoon(name, ahead + 1, depth - 1); }
-  if (depth == 0 && token.text == name && matches(Cursor.peek(ahead + 1), "=")) { return true; }
-  return assignedSoon(name, ahead + 1, depth);
+  if (matches(token, "{")) { return assignedSoon(ahead + 1, depth + 1); }
+  if (matches(token, "}")) { return depth > 0 && assignedSoon(ahead + 1, depth - 1); }
+  if (depth == 0 && matches(token, "=")) { return true; }
+  return assignedSoon(ahead + 1, depth);
 };
 
 opensBlock: () => boolean uses Cursor
