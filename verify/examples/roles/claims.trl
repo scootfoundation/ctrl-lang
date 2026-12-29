@@ -1,12 +1,16 @@
-shell module claims exports importsObeyRoles;
+shell module claims exports importsObeyRoles, exportsLetOutNoEffect;
 
 // Claims about the compiler's check of module roles: what a module's role lets
-// it import.
+// it import and export.
 
-import Abort from shell module world;
-import checkImports from shell module roles;
-import Import from pure module syntax;
-import all from pure module standard/list;
+import Abort, World, Scope, CaseInfo, casesOf from shell module world;
+import checkImports, checkExports, ExportedType from shell module roles;
+import Types from shell module types;
+import Type, TCon, TFun, TRecord, Field, Argument, ArgumentType, ArgumentEffects, Effects
+  from pure module shapes;
+import Import, Name from pure module syntax;
+import hasDot from pure module util;
+import all, length from pure module standard/list;
 import get from pure module standard/map;
 
 // The compiler accepts a module's imports exactly when each says what kind of
@@ -42,4 +46,125 @@ roleOf: (Map<string, string>, string) => string
 roleOf = (roles, name) => match get(roles, name) {
   Some(found) then found
   None then "shell"
+};
+
+// one step from a type to a type that is part of it: a parameter or result of a
+// function type, a field of a record or a type argument, or a field of a case of
+// a union
+type Step = Part(integer) | CaseField(integer, integer);
+
+// Where the compiler accepts the exports of a pure or state module, no name it
+// offers is an effect, and no type that is part of an exported value's type, at
+// any depth and through the fields of any union, names one.
+exportsLetOutNoEffect:
+  (World, Scope, string, List<Name>, List<ExportedType>, integer, List<Step>) => boolean
+exportsLetOutNoEffect = (world, scope, role, offered, values, which, path) => {
+  if (role == "shell") { return true; }
+  if (!exportsAccepted(world, scope, role, offered, values)) { return true; }
+  if (!all(offered, (one) => isNoEffect(scope, one))) { return false; }
+  if (which < 0 || which >= length(values)) { return true; }
+  return match follow(world, values[which].found, path, 0) {
+    Some(part) then !namesEffect(part)
+    None then true
+  };
+};
+
+// with no type variable filled in: exported types are written out in full
+exportsAccepted: (World, Scope, string, List<Name>, List<ExportedType>) => boolean
+exportsAccepted = (world, scope, role, offered, values) => {
+  try {
+    checkExports(world, scope, role, offered, values);
+    return true;
+  } handle {
+    on Abort.abort do (path, line, message) => false;
+    on Types.newVar do (allowed) => { return resume(0); };
+    on Types.variables do () => { return resume(0); };
+    on Types.variable do (at) => { return resume({ bound: None, allowed: [] }); };
+    on Types.setVariable do (at, state) => { return resume(); };
+    on Types.newMeta do () => { return resume(0); };
+    on Types.meta do (at) => { return resume([]); };
+    on Types.setMeta do (at, found) => { return resume(); };
+  }
+};
+
+isNoEffect: (Scope, Name) => boolean
+isNoEffect = (scope, offered) => match offered {
+  Name(_, name) then match get(scope.own.effects, name) {
+    Some(_) then false
+    None then true
+  }
+};
+
+// the part of a type that the steps of `path` from `at` on lead to
+follow: (World, Type, List<Step>, integer) => Option<Type>
+follow = (world, whole, path, at) => {
+  if (at < 0 || at >= length(path)) { return Some(whole); }
+  return match step(world, whole, path[at]) {
+    Some(next) then follow(world, next, path, at + 1)
+    None then None
+  };
+};
+
+step: (World, Type, Step) => Option<Type>
+step = (world, whole, taken) => match taken {
+  Part(index) then part(whole, index)
+  CaseField(which, field) then match whole {
+    TCon(name, _) then caseField(casesOf(world, name), which, field)
+    _ then None
+  }
+};
+
+part: (Type, integer) => Option<Type>
+part = (whole, index) => match whole {
+  TFun(params, result, _) then
+    if (index == length(params)) then Some(result) else typeAt(params, index)
+  TRecord(fields) then
+    if (index < 0 || index >= length(fields)) then None
+    else match fields[index] { Field(_, found) then Some(found) }
+  TCon(_, args) then
+    if (index < 0 || index >= length(args)) then None
+    else match args[index] {
+      ArgumentType(found) then Some(found)
+      ArgumentEffects(_) then None
+    }
+  _ then None
+};
+
+typeAt: (List<Type>, integer) => Option<Type>
+typeAt = (types, index) =>
+  if (index < 0 || index >= length(types)) then None else Some(types[index]);
+
+caseField: (List<CaseInfo>, integer, integer) => Option<Type>
+caseField = (cases, which, field) =>
+  if (which < 0 || which >= length(cases)) then None else typeAt(cases[which].fields, field);
+
+// whether a type names an effect itself: on a function type, or among the
+// arguments of a type
+namesEffect: (Type) => boolean
+namesEffect = (found) => match found {
+  TFun(_, _, effects) then dotted(effects)
+  TCon(_, args) then anyDotted(args, 0)
+  _ then false
+};
+
+anyDotted: (List<Argument>, integer) => boolean
+anyDotted = (args, at) => {
+  if (at < 0 || at >= length(args)) { return false; }
+  here = match args[at] {
+    ArgumentType(_) then false
+    ArgumentEffects(effects) then dotted(effects)
+  };
+  return here || anyDotted(args, at + 1);
+};
+
+// effects written by name have the name of their module in front
+dotted: (Effects) => boolean
+dotted = (effects) => match effects {
+  Effects(passed, held, _, _) then someDotted(passed, 0) || someDotted(held, 0)
+};
+
+someDotted: (List<string>, integer) => boolean
+someDotted = (names, at) => {
+  if (at < 0 || at >= length(names)) { return false; }
+  return hasDot(names[at]) || someDotted(names, at + 1);
 };

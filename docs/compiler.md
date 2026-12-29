@@ -12,7 +12,7 @@ python3 tools/run_tests.py                      # every program under tests/feat
 | `lexer`, `parser`, `syntax` | Source text to a syntax tree. `verify/examples/lexer` proves that the lexer never stops part way |
 | `load` | Finds the modules of a program, in its folder and the libraries it names, and orders them. `verify/examples/loading` proves that every module comes after those it imports, and once |
 | `world` | Module-level names, types and effects |
-| `roles` | What `pure`, `state` and `shell` modules may import and export. `verify/examples/roles` proves what it lets a module import |
+| `roles` | What `pure`, `state` and `shell` modules may import and export. `verify/examples/roles` proves what it lets a module import, and that a pure or state module's exported values name no effect |
 | `shapes` | What a type is |
 | `util` | Small helpers, sets of names among them. `verify/examples/sets` proves things of those |
 | `layout` | How a value of a type is held. `verify/examples/layout` proves things of it |
