@@ -4722,7 +4722,7 @@ addedTo = (first, parts) => fold(parts, first, (sofar, part) => {
 updateRecord: (Context, TExpr, List<TFieldValue>, List<string>, Type) => string uses {Code, Out, Types, Abort}
 updateRecord = (context, written, values, layout, found) => {
   depth = depthNow();
-  nameLast = readsLast(context, written);
+  nameLast = readsLast(context, written) && (isFixedName(context, written) || !hasBlockArm(values));
   early = tableOperand(context, written, !nameLast);
   // held until the values are done, which may not finish
   ownIf(!nameLast, early);
@@ -4736,6 +4736,43 @@ updateRecord = (context, written, values, layout, found) => {
   storeGiven(own, changes.given, fields, 0);
   appendAll(own, changes.appends, 0);
   return own;
+};
+
+// Whether a value has a `match` with a block for an arm, which is the one place
+// in an expression where a `mutable` can be assigned
+hasBlockArm: (List<TFieldValue>) => boolean
+hasBlockArm = (values) => match values {
+  [] then false
+  [TFieldValue(_, written), ...rest] then holdsBlockArm(written) || hasBlockArm(rest)
+};
+
+holdsBlockArm: (TExpr) => boolean
+holdsBlockArm = (written) => {
+  try {
+    walk(written, (inner) => blockArm(inner));
+    return false;
+  } handle {
+    on Apart.apart do () => true;
+  }
+};
+
+blockArm: (TExpr) => Option<TExpr> uses {Apart}
+blockArm = (expr) => match expr {
+  TExpr(_, _, _, node) then match node {
+    TMatch(_, arms) then {
+      if (length(filter(arms, (arm) => isBlockArm(arm))) > 0) { Apart.apart(); }
+      return None;
+    }
+    _ then None
+  }
+};
+
+isBlockArm: (TArm) => boolean
+isBlockArm = (arm) => match arm {
+  TArm(_, _, body) then match body {
+    TBlockBody(_) then true
+    TExprBody(_) then false
+  }
 };
 
 // what goes onto the string in one field
