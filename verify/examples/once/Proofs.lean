@@ -352,6 +352,107 @@ theorem expr_exprs (walk : _) (items : List TE) (each : ∀ e ∈ items, Walks H
     exact post_then (each _ (List.getElem_mem small) walk s _ A first asked)
       (more (n + 1) (by omega) _ _ B rest asked') from_
 
+theorem expr_fields (walk : _) (items : List «typed».«TFieldValue») (each : ∀ x ∈ items, ∀ n e, x = .«TFieldValue» n e → Walks H e) :
+    ∀ (n : Nat) (s t : σ) (P : Paths),
+      («linear».«fields» H.flow H.types H.abort walk items n : E σ ε Unit) s = some (.ok (), t) →
+      «claims».«inFields» items n = some (.ok (some P)) → Post (H.view s) (H.view t) P := by
+  intro n
+  induction k : items.length - n generalizing n with
+  | zero =>
+    intro s t P run found
+    have high : (n : Int) ≥ Trellis.length items := by
+      unfold Trellis.length; simp only [Int.ofNat_eq_natCast]; omega
+    rw [«linear».«fields».eq_def] at run
+    rw [«claims».«inFields».eq_def] at found
+    simp [high, pure_ok, pure_run] at run found
+    subst run found
+    exact post_nothing _
+  | succ k more =>
+    intro s t P run found
+    have small : n < items.length := by omega
+    have low : ¬ (n : Int) < 0 := by omega
+    have high : ¬ (n : Int) ≥ Trellis.length items := by
+      unfold Trellis.length; simp only [Int.ofNat_eq_natCast]; omega
+    rw [«linear».«fields».eq_def] at run
+    rw [«claims».«inFields».eq_def] at found
+    simp only [low, high, decide_false, Bool.false_eq_true, if_false, pure_bind, bind_pure,
+      index_of items n _ (List.getElem?_eq_getElem small), ok_bind] at run found
+    cases item : items[n] with
+    | _ tag value =>
+    rw [item] at run found
+    simp only [bind_pure, pure_bind] at run found
+    simp only [lifted_value, pure_bind] at run
+    obtain ⟨_, s1, first, run⟩ := then_ok run
+    obtain ⟨n', s2, add, run⟩ := then_ok run
+    obtain ⟨_, s3, rest, run⟩ := then_ok run
+    rw [pure_run] at run
+    cases run
+    have same := lift_state add
+    subst same
+    have := add_ok _ _ _ (lift_eq add)
+    have : n' = ((n + 1 : Nat) : Int) := by omega
+    subst this
+    obtain ⟨here, asked, found⟩ := (bind_ok _ _ _).mp found
+    obtain ⟨next, add', found⟩ := (bind_ok _ _ _).mp found
+    have : next = ((n + 1 : Nat) : Int) := by have := add_ok _ _ _ add'; omega
+    subst this
+    obtain ⟨later, asked', found⟩ := (bind_ok _ _ _).mp found
+    obtain ⟨A, B, hA, hB, from_⟩ := andThen_is _ _ _ found
+    subst hA hB
+    exact post_then (each _ (List.getElem_mem small) tag value item walk s _ A first asked)
+      (more (n + 1) (by omega) _ _ B rest asked') from_
+
+theorem expr_items (walk : _) (items : List «typed».«TItem») (each : ∀ x ∈ items, ∀ n e, x = .«TItem» n e → Walks H e) :
+    ∀ (n : Nat) (s t : σ) (P : Paths),
+      («linear».«listItems» H.flow H.types H.abort walk items n : E σ ε Unit) s = some (.ok (), t) →
+      «claims».«inItems» items n = some (.ok (some P)) → Post (H.view s) (H.view t) P := by
+  intro n
+  induction k : items.length - n generalizing n with
+  | zero =>
+    intro s t P run found
+    have high : (n : Int) ≥ Trellis.length items := by
+      unfold Trellis.length; simp only [Int.ofNat_eq_natCast]; omega
+    rw [«linear».«listItems».eq_def] at run
+    rw [«claims».«inItems».eq_def] at found
+    simp [high, pure_ok, pure_run] at run found
+    subst run found
+    exact post_nothing _
+  | succ k more =>
+    intro s t P run found
+    have small : n < items.length := by omega
+    have low : ¬ (n : Int) < 0 := by omega
+    have high : ¬ (n : Int) ≥ Trellis.length items := by
+      unfold Trellis.length; simp only [Int.ofNat_eq_natCast]; omega
+    rw [«linear».«listItems».eq_def] at run
+    rw [«claims».«inItems».eq_def] at found
+    simp only [low, high, decide_false, Bool.false_eq_true, if_false, pure_bind, bind_pure,
+      index_of items n _ (List.getElem?_eq_getElem small), ok_bind] at run found
+    cases item : items[n] with
+    | _ tag value =>
+    rw [item] at run found
+    simp only [bind_pure, pure_bind] at run found
+    simp only [lifted_value, pure_bind] at run
+    obtain ⟨_, s1, first, run⟩ := then_ok run
+    obtain ⟨n', s2, add, run⟩ := then_ok run
+    obtain ⟨_, s3, rest, run⟩ := then_ok run
+    rw [pure_run] at run
+    cases run
+    have same := lift_state add
+    subst same
+    have := add_ok _ _ _ (lift_eq add)
+    have : n' = ((n + 1 : Nat) : Int) := by omega
+    subst this
+    obtain ⟨here, asked, found⟩ := (bind_ok _ _ _).mp found
+    obtain ⟨next, add', found⟩ := (bind_ok _ _ _).mp found
+    have : next = ((n + 1 : Nat) : Int) := by have := add_ok _ _ _ add'; omega
+    subst this
+    obtain ⟨later, asked', found⟩ := (bind_ok _ _ _).mp found
+    obtain ⟨A, B, hA, hB, from_⟩ := andThen_is _ _ _ found
+    subst hA hB
+    exact post_then (each _ (List.getElem_mem small) tag value item walk s _ A first asked)
+      (more (n + 1) (by omega) _ _ B rest asked') from_
+
+
 theorem post_weaker {a b : Names} {P : Paths} (h : Post a b P) : Post a b [[]] :=
   ⟨h.1, h.2.1, fun p hp => by
     simp at hp
@@ -552,6 +653,33 @@ theorem walks (e : TE) : Walks H e := by
       | «TNum» _ => simp only [pure_run] at run; simp only [pure_ok] at found; cases run; cases found; exact post_nothing _
       | «TStr» _ => simp only [pure_run] at run; simp only [pure_ok] at found; cases run; cases found; exact post_nothing _
       | «TBool» _ => simp only [pure_run] at run; simp only [pure_ok] at found; cases run; cases found; exact post_nothing _
+      | «TNullary» _ => simp only [pure_run] at run; simp only [pure_ok] at found; cases run; cases found; exact post_nothing _
+      | «TConstructValue» _ _ => simp only [pure_run] at run; simp only [pure_ok] at found; cases run; cases found; exact post_nothing _
+      | «TConstantRef» _ => simp only [pure_run] at run; simp only [pure_ok] at found; cases run; cases found; exact post_nothing _
+      | «TFunctionRef» id types =>
+        try simp only at run found
+        cases types with
+        | cons first rest =>
+          have nonempty : (Trellis.length (first :: rest) == 0) = false := by
+            simp [Trellis.length]
+            omega
+          simp [nonempty, pure_ok] at found
+        | nil =>
+          have empty : (Trellis.length ([] : List «shapes».«Type») == 0) = true := rfl
+          simp only [empty, if_true, pure_ok, Except.ok.injEq, Option.some.injEq] at found
+          subst found
+          have silent : («linear».«instance» H.flow H.types H.abort walk line id [] : E σ ε Unit) = pure () := by
+            rw [«linear».«instance».eq_def]
+            simp [Trellis.map, Trellis.filter, Trellis.length, List.filterM, List.filterAuxM]
+          simp only [silent, pure_bind, bind_pure, pure_run] at run
+          cases run
+          exact post_nothing _
+      | «TLiteral» operand =>
+        try simp only at run found
+        obtain ⟨_, u, one, run⟩ := then_ok run
+        rw [pure_run] at run
+        cases run
+        exact sub operand (by simp; omega) _ _ _ _ one found
       | «TNot» operand =>
         try simp only at run found
         obtain ⟨_, u, one, run⟩ := then_ok run
@@ -613,6 +741,94 @@ theorem walks (e : TE) : Walks H e := by
         have := List.sizeOf_lt_of_mem member
         simp
         omega
+      | «TDirect» id types args passed effects =>
+        try simp only at run found
+        cases types with
+        | cons first rest =>
+          have nonempty : (Trellis.length (first :: rest) == 0) = false := by
+            simp [Trellis.length]
+            omega
+          simp [nonempty, pure_ok] at found
+        | nil =>
+          have empty : (Trellis.length ([] : List «shapes».«Type») == 0) = true := rfl
+          simp only [empty, if_true, bind_pure, pure_bind] at found
+          obtain ⟨_, u, one, run⟩ := then_ok run
+          have walked := expr_exprs H walk args (fun x member => sub x (by
+            have := List.sizeOf_lt_of_mem member
+            simp
+            omega)) 0 _ _ _ one found
+          have silent : («linear».«instance» H.flow H.types H.abort walk line id [] : E σ ε Unit) = pure () := by
+            rw [«linear».«instance».eq_def]
+            simp [Trellis.map, Trellis.filter, Trellis.length, List.filterM, List.filterAuxM]
+          have same : u = t := by
+            have none_ : Trellis.index ([] : List «shapes».«Type») (0 : Int) = some (.error .badIndex) := rfl
+            simp only [silent, pure_bind, bind_pure] at run
+            split at run
+            · rw [none_] at run
+              obtain ⟨x, v, impossible, _⟩ := then_ok run
+              cases impossible
+            · simp only [if_false, Bool.false_eq_true, pure_bind, bind_pure, pure_run] at run
+              cases run
+              rfl
+          subst same
+          exact walked
+      | «TPerform» effect index resumes args types =>
+        try simp only at run found
+        obtain ⟨_, u, one, run⟩ := then_ok run
+        rw [pure_run] at run
+        cases run
+        refine expr_exprs H walk args (fun x member => sub x ?_) 0 _ _ _ one found
+        have := List.sizeOf_lt_of_mem member
+        simp
+        omega
+      | «TConstruct» tag args =>
+        try simp only at run found
+        obtain ⟨_, u, one, run⟩ := then_ok run
+        rw [pure_run] at run
+        cases run
+        refine expr_exprs H walk args (fun x member => sub x ?_) 0 _ _ _ one found
+        have := List.sizeOf_lt_of_mem member
+        simp
+        omega
+      | «TListValue» items =>
+        try simp only at run found
+        obtain ⟨_, u, one, run⟩ := then_ok run
+        rw [pure_run] at run
+        cases run
+        refine expr_items H walk items (fun x member n e is => sub e ?_) 0 _ _ _ one found
+        have := List.sizeOf_lt_of_mem member
+        subst is
+        simp at this ⊢
+        omega
+      | «TRecordValue» spread values names =>
+        try simp only at run found
+        obtain ⟨_, u, one, run⟩ := then_ok run
+        obtain ⟨_, v, two, run⟩ := then_ok run
+        rw [pure_run] at run
+        cases run
+        obtain ⟨a, first, found⟩ := (bind_ok _ _ _).mp found
+        obtain ⟨b, second, found⟩ := (bind_ok _ _ _).mp found
+        obtain ⟨A, B, rfl, rfl, from_⟩ := andThen_is _ _ _ found
+        refine post_then (?_ : Post (H.view s) (H.view u) A) (expr_fields H walk values (fun x member n e is => sub e (by
+          have := List.sizeOf_lt_of_mem member
+          subst is
+          simp at this ⊢
+          omega)) 0 _ _ _ two second) from_
+        rw [«linear».«option».eq_def] at one
+        unfold «claims».«ifThere» at first
+        cases spread with
+        | none =>
+          simp only [bind_pure, pure_bind, pure_ok] at first
+          cases first
+          simp only [pure_run] at one
+          cases one
+          exact post_nothing _
+        | some given =>
+          simp only [bind_pure, pure_bind] at one first
+          obtain ⟨_, w, walked, one⟩ := then_ok one
+          rw [pure_run] at one
+          cases one
+          exact sub given (by simp; omega) _ _ _ _ walked first
       | «TChoose» condition yes no =>
         try simp only at run found
         obtain ⟨_, u, one, run⟩ := then_ok run
