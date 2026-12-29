@@ -1,0 +1,10 @@
+shell module claims exports droppedLength;
+
+import without from shell module specialize;
+import length from pure module standard/list;
+
+// Taking out the item at `skipped` leaves one item fewer when there is an item
+// there, and otherwise the list is left as it is.
+droppedLength: (List<string>, integer) => boolean
+droppedLength = (items, skipped) =>
+  length(without(items, skipped, 0)) == length(items) - (if (skipped >= 0 && skipped < length(items)) then 1 else 0);
