@@ -1221,6 +1221,21 @@ __attribute__((always_inline)) value trellis_list_flat_fold(value l, value funct
     return sofar;
 }
 
+typedef value (*item_function_adding)(value, value, value);
+
+__attribute__((always_inline)) value trellis_list_flat_fold_with(value l, value function, value sofar, value with) {
+    list *from = PTR(list, l);
+    value size = size_of(from), count;
+    int in = items_boxed(from);
+    item_function_adding each = (item_function_adding)(uintptr_t)function;
+    for (value at = 0; at < size; at += count) {
+        const value *items = run_at(from, at, &count);
+        for (value i = 0; i < count; i++)
+            sofar = each(in > 1 ? VAL(items + i * width(in)) : items[i], sofar, with);
+    }
+    return sofar;
+}
+
 // kind: 0 compares words, 1 numbers, 2 strings
 static int equal(value a, value b, value kind) {
     if (kind == 1) return as_double(a) == as_double(b);

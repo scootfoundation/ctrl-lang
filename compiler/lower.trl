@@ -226,7 +226,7 @@ runtimeNames = [
   "trellis_object/2", "trellis_object_reusing/3", "trellis_reuse/1", "trellis_unshared/2", "trellis_decode/2", "trellis_encode/2", "trellis_string_length/1", "trellis_string_byte_at/2", "trellis_list_leaf/2", "trellis_string_slice/3",
   "trellis_string_concat/2", "trellis_string_equal/2", "trellis_string_join/2",
   "trellis_integer_to_string/1", "trellis_number_to_string/1", "trellis_single_to_string/1", "trellis_truncate/1",
-  "trellis_list_flat_fold/3", "trellis_list_flat_map/3", "trellis_list_flat_map_with/4", "trellis_list_length/1", "trellis_list_get/2", "trellis_list_word/3", "trellis_list_update/4", "trellis_list_push/3",
+  "trellis_list_flat_fold/3", "trellis_list_flat_fold_with/4", "trellis_list_flat_map/3", "trellis_list_flat_map_with/4", "trellis_list_length/1", "trellis_list_get/2", "trellis_list_word/3", "trellis_list_update/4", "trellis_list_push/3",
   "trellis_list_concat/2", "trellis_list_concat_owned/2", "trellis_list_push_owned/3", "trellis_list_update_owned/4",
   "trellis_map_insert_owned/5", "trellis_string_append/2", "trellis_list_tail/1", "trellis_list_tail_owned/1", "trellis_list_contains/3",
   "trellis_list_sum_integer/1", "trellis_list_sum_number/1",
@@ -540,6 +540,42 @@ lambdaMap = (program, id, typeArgs, args, passed) => {
   };
 };
 
+// `fold` with a function written where it is that only reads fields of the item,
+// and adds them into a number or a boolean
+type LambdaFold: { sofar: string, item: string, result: TExpr, captured: List<string> };
+
+lambdaFold: (string, List<Type>, List<TExpr>, List<string>) => Option<LambdaFold> uses Types
+lambdaFold = (id, typeArgs, args, passed) => {
+  if (id != "standard/list.fold" || length(passed) > 0 || length(args) != 3) { return None; }
+  match prune(typeArgs[0]) {
+    TRecord(_) then {}
+    _ then { return None; }
+  };
+  total = typeName(typeArgs[1]);
+  if (total != "number" && total != "single" && total != "integer" && total != "boolean") { return None; }
+  return match args[2] {
+    TExpr(_, _, adaptation, node) then
+      if (isAdapted(adaptation)) then None
+      else match node {
+        TLambda(params, body, taken) then match body {
+          TExprBody(result) then
+            if (length(params) != 2 || length(taken) > 0 || !onlyFields(result, params[1])) then None
+            else Some({ sofar: params[0], item: params[1], result: result,
+              captured: filter(keys(freeExpr(result, emptyMap())),
+                (name) => name != params[0] && name != params[1]) })
+          TBlockBody(_) then None
+        }
+        _ then None
+      }
+  };
+};
+
+isSomeFoldLambda: (Option<LambdaFold>) => boolean
+isSomeFoldLambda = (found) => match found {
+  Some(_) then true
+  None then false
+};
+
 isSomeLambda: (Option<LambdaMap>) => boolean
 isSomeLambda = (found) => match found {
   Some(_) then true
@@ -616,6 +652,36 @@ itemCode = (context, name, plan, names, found) => {
     names: set(loaded, plan.item, Binding(Value, "%from", true)), sink: "%to", sinkWords: plan.width };
   tailExpr(inside, plan.result);
   return ["%from", "%to", "%env"];
+};
+
+// the list, the total so far, what the function takes from around it, and the loop
+foldCall: (Context, List<TExpr>, LambdaFold) => string uses {Code, Out, Types, Abort}
+foldCall = (context, args, plan) => {
+  item = `${context.name}$item.${Out.fresh()}`;
+  step = `${item}.step`;
+  given = handedOver(context, [args[0], args[1]]);
+  names = filter(keys(context.names), (one) => contains(plan.captured, one));
+  found = captureAll(context, names, false);
+  env = if (length(names) == 0) then "0" else blockOf(map(found, operandOf), map(found, keptObject));
+  build(step, () => foldItemCode(context, step, plan, names, found));
+  Out.define(`define internal i64 ${symbol(item)}(i64 %from, i64 %sofar, i64 %env) {\nentry:\n`
+    + `  %done = call tailcc i64 ${symbol(step)}(i64 %from, i64 %sofar, i64 %env)\n`
+    + `  ret i64 %done\n}\n`);
+  made = runtime("trellis_list_flat_fold_with",
+    [given[0], value(`add i64 ${codeAddress(item)}, 0`), given[1], env]);
+  drop(given[0]);
+  drop(env);
+  return made;
+};
+
+foldItemCode: (Context, string, LambdaFold, List<string>, List<Binding>) => List<string> uses {Code, Out, Types, Abort}
+foldItemCode = (context, name, plan, names, found) => {
+  loaded = borrowed("%env", names, found, 0, context.names);
+  total = set(loaded, plan.sofar, Binding(Value, "%sofar", false));
+  inside = { ...context, name: name, evidence: emptyMap(), spares: [], boxes: false, token: "",
+    names: set(total, plan.item, Binding(Value, "%from", true)), sink: "", sinkWords: 0 };
+  tailExpr(inside, plan.result);
+  return ["%from", "%sofar", "%env"];
 };
 
 borrowed: (string, List<string>, List<Binding>, integer, Map<string, Binding>) => Map<string, Binding> uses Code
@@ -922,7 +988,8 @@ readsWhole = (program, wanted, expr) => match expr {
       }
       TDirect(id, typeArgs, args, passed, _) then {
         if (hasSignature(typeArgs, 0, wanted) && !readsInPlace(program, id)
-          && !isSomeLambda(lambdaMap(program, id, typeArgs, args, passed))) { Whole.whole(); }
+          && !isSomeLambda(lambdaMap(program, id, typeArgs, args, passed))
+          && !isSomeFoldLambda(lambdaFold(id, typeArgs, args, passed))) { Whole.whole(); }
       }
       _ then {}
     };
@@ -3261,7 +3328,10 @@ nodeCode = (context, line, found, node, tail) => match node {
         if (keptWhole(context.program, signature(typeArgs[1]), keys(context.program.definitions), 0))
           then directCall(context, id, typeArgs, args, passed, effects, tail)
           else flatCall(context, args[0], plan)
-      None then directCall(context, id, typeArgs, args, passed, effects, tail)
+      None then match lambdaFold(id, typeArgs, args, passed) {
+        Some(plan) then foldCall(context, args, plan)
+        None then directCall(context, id, typeArgs, args, passed, effects, tail)
+      }
     }
   TClosureCall(callee, args, passed, effects) then
     closureCall(context, callee, args, passed, effects, tail)
