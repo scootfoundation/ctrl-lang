@@ -802,14 +802,17 @@ static list *built(const value *items, value count, int boxed) {
 // Turns a large leaf into a tree of small ones, without moving it, so that all
 // its holders see the tree. They cannot tell: the items are the same. The items
 // move to the new leaves, and the memory they were in stays with the node.
-static void split_up(list *n, int boxed) {
-    if (n->height != 1 || n->size <= CHUNK) return;
+static __attribute__((noinline)) void split_large(list *n, int boxed) {
     value half = n->size / 2;
     list *left = built(items_of(n), half, boxed);
     list *right = built(items_of(n) + half * width(boxed), n->size - half, boxed);
     n->left = left;
     n->right = right;
     n->height = (left->height > right->height ? left->height : right->height) + 1;
+}
+
+static inline void split_up(list *n, int boxed) {
+    if (__builtin_expect(n->height == 1 && n->size > CHUNK, 0)) split_large(n, boxed);
 }
 
 // A list with the same items, kept in the form `boxed` says.
@@ -841,8 +844,10 @@ static list *converted(list *l, int boxed) {
 static list *join_lists(list *a, list *b, int boxed) {
     if (!a) return b;
     if (!b) return a;
-    a = converted(a, boxed);
-    b = converted(b, boxed);
+    if (__builtin_expect(boxed > 1 || items_boxed(a) > 1 || items_boxed(b) > 1, 0)) {
+        a = converted(a, boxed);
+        b = converted(b, boxed);
+    }
     split_up(a, boxed);
     split_up(b, boxed);
     list *x, *y;
@@ -980,11 +985,7 @@ value trellis_list_push(value l, value item, value boxed) {
 
 static int alone(const void *object) { return COUNT(HEADER(VAL(object))) == 1; }
 
-static int full(list *leaf, int boxed) {
-    value places = (value)HEADER(VAL(leaf))->words - 3;
-    if (__builtin_expect(boxed <= 1, 1)) return leaf->start + leaf->size == places;
-    return (leaf->start + leaf->size + 1) * width(boxed) > places;
-}
+static value capacity(list *leaf) { return (value)HEADER(VAL(leaf))->words - 3; }
 
 // Puts `item`, already held, at the end of an unshared path, or gives NULL.
 static list *pushed_in_place(list *n, value item, value most, int boxed) {
@@ -997,30 +998,68 @@ static list *pushed_in_place(list *n, value item, value most, int boxed) {
         return n;
     }
     if (n->size >= most) return NULL;
-    if (full(n, boxed)) {
+    if (n->start + n->size == capacity(n)) {
         value room = n->size * 2 < most ? n->size * 2 : most;
         list *larger = new_leaf(room, boxed);
         larger->size = n->size;
-        memcpy(larger->places, items_of(n), (size_t)(n->size * width(boxed)) * sizeof(value));
+        memcpy(larger->places, n->places + n->start, (size_t)n->size * sizeof(value));
         // the items moved, so only the old leaf itself goes
         release(HEADER(VAL(n)));
         n = larger;
     }
-    if (__builtin_expect(boxed <= 1, 1)) n->places[n->start + n->size] = item;
-    else put_item(n->places + (n->start + n->size) * width(boxed), item, boxed);
-    n->size++;
+    n->places[n->start + n->size++] = item;
     return n;
 }
 
-__attribute__((always_inline)) value trellis_list_push_owned(value l, value item, value boxed) {
-    boxed = form_of(PTR(list, l), boxed);
-    value kept = held_item(item, (int)boxed);
-    list *n = PTR(list, l);
+// The same for a flat list, which copies the record's words in. Kept apart, so
+// that appending to any other list stays as small as it was.
+static list *pushed_flat_in_place(list *n, value item, value most, int boxed) {
+    if (!alone(n)) return NULL;
+    if (n->height > 1) {
+        list *right = pushed_flat_in_place(n->right, item, CHUNK, boxed);
+        if (!right) return NULL;
+        n->right = right;
+        n->size++;
+        return n;
+    }
+    if (n->size >= most) return NULL;
+    if ((n->start + n->size + 1) * width(boxed) > capacity(n)) {
+        value room = n->size * 2 < most ? n->size * 2 : most;
+        list *larger = new_leaf(room, boxed);
+        larger->size = n->size;
+        memcpy(larger->places, items_of(n), (size_t)(n->size * width(boxed)) * sizeof(value));
+        release(HEADER(VAL(n)));
+        n = larger;
+    }
+    put_item(n->places + (n->start + n->size++) * width(boxed), item, boxed);
+    return n;
+}
+
+static __attribute__((noinline)) value push_flat(list *n, value item, int boxed) {
     if (n) {
-        list *changed = pushed_in_place(n, kept, boxed > 1 ? FLAT / width((int)boxed) : FLAT, (int)boxed);
+        list *changed = pushed_flat_in_place(n, item, FLAT / width(boxed), boxed);
         if (changed) return VAL(changed);
     }
-    return VAL(join_lists(n, single(kept, (int)boxed), (int)boxed));
+    return VAL(join_lists(n, single(item, boxed), boxed));
+}
+
+// whether a list is flat, found with one load where it is not
+static int is_flat(const list *n) { return n && HEADER(VAL(n))->info > (1 << 2 | LIST); }
+
+__attribute__((always_inline)) value trellis_list_push_owned(value l, value item, value boxed) {
+    list *n = PTR(list, l);
+    if (__builtin_expect(boxed > 1 || is_flat(n), 0)) return push_flat(n, item, n ? items_boxed(n) : (int)boxed);
+    value kept = held(item, (int)boxed);
+    if (n) {
+        list *changed = pushed_in_place(n, kept, FLAT, (int)boxed);
+        if (changed) return VAL(changed);
+    }
+    // a leaf of its own for the item, joined on, where there was no room
+    list *one = (list *)allocate(4 * sizeof(value), LIST, (uint64_t)boxed);
+    one->size = one->height = 1;
+    one->start = 0;
+    one->places[0] = kept;
+    return VAL(join_lists(n, one, (int)boxed));
 }
 
 static list *replaced_owned(list *n, value index, value item, int boxed) {
