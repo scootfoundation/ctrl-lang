@@ -1,0 +1,23 @@
+// The base of a spread record is what its name held before the values were
+// worked out, even where one of them assigns the name.
+shell module main exports main;
+
+import Process from shell module standard/system;
+
+type R: { a: string, b: void, c: string };
+
+main: () => void uses Process
+main = () => {
+  mutable s = { a: "first", b: Process.print(""), c: "" };
+  other = Some(1);
+  made = { ...s, b: match other {
+    Some(x) then { s = { a: "second", b: Process.print(""), c: "" }; }
+    None then {}
+  } };
+  Process.print(`${made.a} ${s.a}\n`);
+  added = { ...s, c: s.c + "!", b: match other {
+    Some(x) then { s = { a: "third", b: Process.print(""), c: "?" }; }
+    None then {}
+  } };
+  Process.print(`${added.a}${added.c} ${s.a}${s.c}\n`);
+};

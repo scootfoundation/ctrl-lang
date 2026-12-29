@@ -1,4 +1,4 @@
-shell module reuse exports reuse;
+shell module reuse exports reuse, calling, arguments, over, notReturned, plainFields, Own, Names;
 
 // A function that calls itself in tail position may pass on a record that it
 // makes for the next turn, in place of one it was given: a running total that

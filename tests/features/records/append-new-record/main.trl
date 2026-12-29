@@ -1,0 +1,32 @@
+// Records built afresh from the fields of another, adding to its strings: two
+// fields, one field twice, a part that reads the same string, and a record that
+// is still held, whose string has to stay as it was, and a `mutable` record that
+// a later value assigns to, whose string is still read first.
+shell module main exports main;
+
+import Process from shell module standard/system;
+import fold from pure module standard/list;
+import toString from pure module standard/number;
+
+main: () => void uses Process
+main = () => {
+  made = fold([1, 2, 3], { a: "a", b: "b", n: 0 }, (s, i) =>
+    { a: s.a + toString(i), b: s.b + s.a + "-", n: s.n + 1 });
+  show(made.a, made.b);
+  first = { a: "x" + toString(made.n), b: "y" + toString(made.n), n: 1 };
+  twice = { a: first.a + "1", b: first.a + "2", n: first.n };
+  show(twice.a, twice.b);
+  again = { a: first.a + first.a, b: first.b + "!", n: 2 };
+  show(again.a, again.b);
+  show(first.a, first.b);
+  mutable last = { a: "old", b: Process.print("") };
+  other = Some(1);
+  kept = { a: last.a + "!", b: match other {
+    Some(x) then { last = { a: "new", b: Process.print("") }; }
+    None then {}
+  } };
+  show(kept.a, last.a);
+};
+
+show: (string, string) => void uses Process
+show = (a, b) => { Process.print(`${a} ${b}\n`); };

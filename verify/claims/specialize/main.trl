@@ -1,0 +1,53 @@
+shell module main exports main;
+
+// Runs each claim on sample inputs, so that a claim can be tried before it is
+// proved. It prints a claim once for each way it gave `false`.
+
+import Process from shell module standard/system;
+import removesThatItem, copyCallsGivenFunction, copyLeavesOtherCalls, wantedOnlyForPurePlainMaps, readingAsValueIsRefused, passingOnIsFollowed, firstKnownArgumentIsTaken, copyDropsOneParameter
+  from shell module claims;
+import length from pure module standard/list;
+
+main: () => void uses Process
+main = () => {
+  lists = [[], ["a"], ["a", "b"], ["b", "a", "b"], ["x", "y", "z", "w"]];
+  words = ["", "f", "a", "b"];
+  numbers = [0 - 1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40];
+  bools = [false, true];
+  for(lists, (items) => for(numbers, (i) =>
+    check("removesThatItem", removesThatItem(items, i))));
+  for(words, (name) => for(words, (given) => for(lists, (items) =>
+    check("copyCallsGivenFunction", copyCallsGivenFunction(name, given, items)))));
+  for(words, (name) => for(words, (callee) => for(lists, (items) =>
+    check("copyLeavesOtherCalls", copyLeavesOtherCalls(name, "g", callee, items)))));
+  shapes = [0, 1, 2, 3];
+  for([0, 1, 2, 3], (target) => for(bools, (a) => for(bools, (b) => for(bools, (c) =>
+    for(bools, (d) => for(bools, (e) => for(shapes, (total) => for(shapes, (result) =>
+      check("wantedOnlyForPurePlainMaps",
+        wantedOnlyForPurePlainMaps(target, a, b, c, d, e, total, result))))))))));
+  for(numbers, (kind) => check("readingAsValueIsRefused", readingAsValueIsRefused(kind)));
+  for(numbers, (count) => for(bools, (keeps) => for(bools, (loops) =>
+    check("passingOnIsFollowed", passingOnIsFollowed(count, keeps, loops)))));
+  kept = [[], [false], [true], [false, false], [true, false], [false, true, false],
+    [true, true, false], [false, false, false, false], [true, false, true, false]];
+  for(lists, (items) => for(kept, (keeps) => for(words, (gone) =>
+    check("firstKnownArgumentIsTaken", firstKnownArgumentIsTaken(items, keeps, gone)))));
+  for(lists, (items) => for(numbers, (i) =>
+    check("copyDropsOneParameter", copyDropsOneParameter(items, i))));
+  Process.print("done\n");
+};
+
+check: (string, boolean) => void uses Process
+check = (claim, holds) => {
+  if (!holds) { Process.print(`false: ${claim}\n`); }
+};
+
+for<A>: (List<A>, (A) => void uses Process) => void uses Process
+for = (items, action) => each(items, action, 0);
+
+each<A>: (List<A>, (A) => void uses Process, integer) => void uses Process
+each = (items, action, i) => {
+  if (i >= length(items)) { return; }
+  action(items[i]);
+  each(items, action, i + 1);
+};
