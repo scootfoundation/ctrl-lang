@@ -5,7 +5,9 @@
 Each program exports `report: () => List<string>`, as tools/check_translation.py
 expects. The compiled program and its Lean translation must print the same lines,
 or both must stop for the same reason. Results go to a JSON-lines file, one line
-per program, with the constructs that program uses. FUZZ_STOPS=1 makes programs
+per program, with the constructs in its generated text. The skeleton every program
+has (the handler functions, the effect uses and the describe template) puts some
+constructs in all of them, so only the others tell programs apart. FUZZ_STOPS=1 makes programs
 that stop more often: indexing out of range, overflow and division by zero.
 
 --mutate NAME breaks the translation on purpose, to check that a difference is
@@ -424,6 +426,7 @@ class Gen:
         exprs.append(f"showShape(Circle(total([{', '.join(str(r.randint(0,9)) for _ in range(3))}])))")
         exprs.append(f"toString(firstOr([{r.randint(0, 9)}], {r.randint(0, 9)}) + firstOr([], {r.randint(0, 9)}))")
         report = "report: () => List<string>\nreport = () => [\n  " + ",\n  ".join(exprs) + "\n];"
+        self.generated = "\n\n".join(out) + "\n\n" + report
         cases = ("pure module cases exports report;\n\n"
                  "import toString from pure module standard/number;\n"
                  "import map, filter, fold, all, length, contains from pure module standard/list;\n"
@@ -451,7 +454,7 @@ main = () => Process.print(join(report(), "\\n") + "\\n");
 def program(seed):
     g = Gen(seed)
     text = g.build()
-    return text, MAIN, g.features | scan(text)
+    return text, MAIN, g.features | scan(g.generated)
 
 
 # Constructs the programs use, found in the text. Used to say what is covered.
@@ -597,6 +600,9 @@ def break_translation(text):
     return MUTANTS[MUTANT](text)
 
 
+FAILURES = ("MISMATCH", "lean-rejects", "lean-run-failed", "compiled-crashed", "compiled-timeout")
+
+
 def main():
     global LEAN
     first, count = int(sys.argv[1]), int(sys.argv[2])
@@ -621,15 +627,18 @@ def main():
         sys.exit(ran.stdout + ran.stderr)
     started = time.time()
     counts = {}
+    failed = 0
     with open(out, "w") as f, Pool(jobs) as pool:
         for res in pool.imap_unordered(one, [(s, mutate) for s in range(first, first + count)]):
             counts[res["result"]] = counts.get(res["result"], 0) + 1
             f.write(json.dumps(res) + "\n")
             f.flush()
-            if res["result"] in ("MISMATCH", "lean-rejects", "lean-run-failed", "compiled-crashed"):
+            if res["result"] in FAILURES:
+                failed += 1
                 print(res["seed"], res["result"], res.get("detail", "")[:300].replace("\n", " | "), flush=True)
     print(json.dumps(counts), f"{time.time() - started:.0f}s", flush=True)
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
