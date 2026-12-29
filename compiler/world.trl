@@ -436,18 +436,12 @@ resolveArguments = (world, scope, args, kinds, params, busy, at) => {
 
 resolveArgument: (World, Scope, TypeExpr, boolean, Map<string, Parameter>, List<string>) => Argument uses {Types, Abort}
 resolveArgument = (world, scope, written, isEffects, params, busy) =>
-  if (isEffects) then ArgumentEffects(resolveEffects(world, scope, written, params))
+  if (isEffects) then ArgumentEffects(resolveEffects(world, scope, written, params, busy))
   else ArgumentType(resolve(world, scope, written, params, busy));
 
-resolveEffects: (World, Scope, TypeExpr, Map<string, Parameter>) => Effects uses Abort
-resolveEffects = (world, scope, written, params) => match written {
+resolveEffects: (World, Scope, TypeExpr, Map<string, Parameter>, List<string>) => Effects uses {Types, Abort}
+resolveEffects = (world, scope, written, params, busy) => match written {
   TypeName(line, name, args) then {
-    if (length(args) > 0) {
-      match get(scope.visible.effects, name) {
-        Some(id) then { return onlyPassed([id]); }
-        None     then {}
-      };
-    }
     if (length(args) == 0) {
       match get(params, name) {
         Some(found) then match found {
@@ -456,11 +450,11 @@ resolveEffects = (world, scope, written, params) => match written {
         }
         None then {}
       };
-      match get(scope.visible.effects, name) {
-        Some(id) then { return onlyPassed([id]); }
-        None     then {}
-      };
     }
+    match get(scope.visible.effects, name) {
+      Some(id) then { return usedEffect(world, scope, line, effectInfo(world, id), args, params, busy); }
+      None     then {}
+    };
     return Abort.abort(scope.path, line, "an effect goes here");
   }
   TypeFunction(line, _, _, _) then Abort.abort(scope.path, line, "an effect goes here")

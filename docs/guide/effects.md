@@ -209,7 +209,7 @@ A type parameter can stand for effects, as `E` does above. `map`, `filter`, `fol
 
 ## Effects with type parameters
 
-An effect can take types, so that one declaration and one handler serve any of them. A `uses` list names the types: `uses State<integer>`. Each `try` gives the effects it handles types of their own.
+An effect can take types, so that one declaration and one handler serve any of them. A `uses` list names the types: `uses State<integer>`. Each `try` gives the effects it handles types of their own. The types stay with the effect where it is a type's effect argument, as in `Task<State<integer>>`.
 
 ```typescript
 shell module state exports State, stateful;

@@ -557,8 +557,9 @@ addEffect: (Effects, string, Option<Effects>) => Effects
 addEffect = (done, item, meaning) => match done {
   Effects(passed, held, metas, args) then match meaning {
     Some(given) then match given {
-      Effects(theirPassed, theirHeld, theirMetas, _) then
-        Effects(passed, union(held, union(theirHeld, theirPassed)), [...metas, ...theirMetas], args)
+      Effects(theirPassed, theirHeld, theirMetas, theirArgs) then
+        Effects(passed, union(held, union(theirHeld, theirPassed)), [...metas, ...theirMetas],
+          [...args, ...theirArgs])
     }
     None then Effects(passed, union(held, [item]), metas, args)
   }

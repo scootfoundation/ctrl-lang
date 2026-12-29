@@ -1,0 +1,13 @@
+// The types given to an effect stay with it when it is a type's effect
+// argument: a task that uses `Cell<string>` is not run as using `Cell<integer>`.
+shell module main exports main;
+
+effect Cell<S> { query get: () => S; }
+
+type Task<E>: () => integer uses E;
+
+main: () => void
+main = () => {};
+
+number: (Task<Cell<string>>) => integer uses Cell<integer>
+number = (task) => task();   // error: Cell<string> is wanted

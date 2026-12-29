@@ -1,0 +1,20 @@
+shell module main exports main;
+
+effect Cell<S> { query get: () => S; }
+
+type Task<E>: () => integer uses E;
+
+main: () => void
+main = () => {};
+
+wrong: () => integer uses Cell<string>
+wrong = () => number(size);   // error: size uses Cell<string>
+
+number: (Task<Cell<integer>>) => integer uses Cell<integer>
+number = (task) => task();
+
+size: () => integer uses Cell<string>
+size = () => length(Cell.get());
+
+length: (string) => integer
+length = (text) => 1;
