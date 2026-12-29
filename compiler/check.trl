@@ -1166,7 +1166,8 @@ exprAnswer = (value) => match value {
 // what is sure to have happened once the node is worked out
 nodeAnswer: (TNode) => Answer uses Types
 nodeAnswer = (node) => match node {
-  TResume(_) then Answered
+  // the argument runs first, and can leave before `resume` is called
+  TResume(argument) then next(optionAnswer(argument), Answered)
   TResumeValue then Answered
   TIs(subject, _, _) then exprAnswer(subject)
   TDecode(subject, _) then exprAnswer(subject)
