@@ -33,13 +33,14 @@ import
   TElseBlock, TClause, TArm, TPattern, TPAny, TPName, TPNil, TPCons, TPCase, TBody, TExprBody,
   TBlockBody, typeOf from pure module typed;
 import length, contains, map, filter, fold from pure module standard/list;
+import Layout, Word, Pointed, Inline, letters, isPointer, widest from pure module layout;
 import byteAt, slice, join, startsWith from pure module standard/string;
 import emptyMap, get, remove, keys, set from pure module standard/map;
 
 // ---- the whole program
 
 // a generic function still to be built, for one choice of what is an object
-type Job: { name: string, id: string, flags: List<boolean> };
+type Job: { name: string, id: string, layouts: List<Layout> };
 
 effect Out {
   mutation global: (string) => void;
@@ -81,7 +82,7 @@ type Binding = Binding(Kind, string, boolean);
 
 // what is true where code is being built
 type Context: {
-  world: World, path: string, name: string, boxes: boolean, rigid: Map<string, boolean>,
+  world: World, path: string, name: string, boxes: boolean, rigid: Map<string, Layout>,
   // whether the program has tasks, and the handler note of the `try` being built
   tasks: boolean, token: string,
   names: Map<string, Binding>, evidence: Map<string, string>,
@@ -266,7 +267,7 @@ taskCall = join([
 emitJobs: (Program, integer) => void uses {Out, Types, Abort}
 emitJobs = (program, index) => match Out.job(index) {
   Some(job) then {
-    declaration(program, job.id, job.name, job.flags);
+    declaration(program, job.id, job.name, job.layouts);
     emitJobs(program, index + 1);
   }
   None then {}
@@ -314,18 +315,10 @@ paramsOf = (found) => match found {
 };
 
 // whether values of this type are objects, which have to be counted
-boxed: (Map<string, boolean>, Type) => boolean uses Types
-boxed = (rigid, found) => match widen(found) {
-  TCon(name, _) then
-    !(name == "integer" || name == "number" || name == "boolean" || name == "void" || name == "never"
-      || name == "Pointer")
-  TRigid(name)  then present(get(rigid, name))
-  TFun(_, _, _) then true
-  TRecord(_)    then true
-  TVar(_)       then false
-};
+boxed: (Map<string, Layout>, Type) => boolean uses Types
+boxed = (rigid, found) => isPointer(layoutOf(rigid, found));
 
-boxedAll: (Map<string, boolean>, List<Type>) => List<boolean> uses Types
+boxedAll: (Map<string, Layout>, List<Type>) => List<boolean> uses Types
 boxedAll = (rigid, types) => match types {
   [] then []
   [first, ...rest] then {
@@ -334,15 +327,61 @@ boxedAll = (rigid, types) => match types {
   }
 };
 
-rigidOf: (List<string>, List<boolean>, integer, Map<string, boolean>) => Map<string, boolean>
-rigidOf = (names, flags, at, done) => {
-  if (at >= length(names)) { return done; }
-  next = marked(done, names[at], flags[at]);
-  return rigidOf(names, flags, at + 1, next);
+// how a value of this type is held, given how the type parameters are
+layoutOf: (Map<string, Layout>, Type) => Layout uses Types
+layoutOf = (rigid, found) => match widen(found) {
+  TCon(name, _) then
+    if (name == "integer" || name == "number" || name == "boolean" || name == "void" || name == "never"
+      || name == "Pointer") then Word else Pointed
+  TRigid(name) then match get(rigid, name) {
+    Some(held) then held
+    None then Word
+  }
+  TFun(_, _, _) then Pointed
+  TRecord(fields) then recordLayout(rigid, fields)
+  TVar(_) then Word
 };
 
-marked: (Map<string, boolean>, string, boolean) => Map<string, boolean>
-marked = (table, name, flag) => if (flag) then set(table, name, true) else table;
+layoutsOf: (Map<string, Layout>, List<Type>) => List<Layout> uses Types
+layoutsOf = (rigid, types) => match types {
+  [] then []
+  [first, ...rest] then {
+    found = layoutOf(rigid, first);
+    return [found, ...layoutsOf(rigid, rest)];
+  }
+};
+
+// a record's words are those of its fields, which go in the order of their names
+recordLayout: (Map<string, Layout>, List<Field>) => Layout uses Types
+recordLayout = (rigid, fields) => {
+  if (length(fields) > widest) { return Pointed; }
+  table = fold(fields, emptyMap(), (done, field) => fieldEntry(done, field));
+  words = wordsOf(rigid, table, keys(table));
+  return if (length(words) > widest) then Pointed else Inline(words);
+};
+
+wordsOf: (Map<string, Layout>, Map<string, Type>, List<string>) => List<boolean> uses Types
+wordsOf = (rigid, fields, names) => match names {
+  [] then []
+  [first, ...rest] then {
+    own = match get(fields, first) {
+      Some(kind) then match layoutOf(rigid, kind) {
+        Word then [false]
+        Pointed then [true]
+        Inline(words) then words
+      }
+      None then []
+    };
+    return [...own, ...wordsOf(rigid, fields, rest)];
+  }
+};
+
+rigidOf: (List<string>, List<Layout>, integer, Map<string, Layout>) => Map<string, Layout>
+rigidOf = (names, layouts, at, done) => {
+  if (at >= length(names)) { return done; }
+  next = set(done, names[at], layouts[at]);
+  return rigidOf(names, layouts, at + 1, next);
+};
 
 flagLetters: (List<boolean>) => string
 flagLetters = (flags) => join(map(flags, flagLetter), "");
@@ -359,19 +398,19 @@ maskOf = (flags, bit, at) => {
   return rest;
 };
 
-declaration: (Program, string, string, List<boolean>) => boolean uses {Out, Types, Abort}
-declaration = (program, id, name, flags) => {
+declaration: (Program, string, string, List<Layout>) => boolean uses {Out, Types, Abort}
+declaration = (program, id, name, layouts) => {
   match get(program.definitions, id) {
-    Some(found) then { define(program.world, valueInfo(program.world, id), name, flags, found); }
+    Some(found) then { define(program.world, valueInfo(program.world, id), name, layouts, found); }
     None then {}
   };
   return true;
 };
 
-define: (World, ValueInfo, string, List<boolean>, Definition) => void uses {Out, Types, Abort}
-define = (world, info, name, flags, found) => {
+define: (World, ValueInfo, string, List<Layout>, Definition) => void uses {Out, Types, Abort}
+define = (world, info, name, layouts, found) => {
   scope = scopeOf(world, info.home);
-  rigid = rigidOf(info.typeParams, flags, 0, emptyMap());
+  rigid = rigidOf(info.typeParams, layouts, 0, emptyMap());
   // in a trusted module, a C effect that nothing handles goes to C
   native = if (scope.isTrusted) then nativeEvidence(world, keys(world.effects)) else emptyMap();
   context = { world: world, path: scope.path, name: name, boxes: false, rigid: rigid,
@@ -761,12 +800,12 @@ functionValue = (info, target) => {
   return cell(`${target}$cell`, [codeAddress(name)]);
 };
 
-// the name of a function for one choice of what is an object
-specialized: (World, string, List<boolean>) => string uses {Out, Abort}
-specialized = (world, id, flags) => {
+// the name of a function for one choice of how its type parameters are held
+specialized: (World, string, List<Layout>) => string uses {Out, Abort}
+specialized = (world, id, layouts) => {
   if (length(valueInfo(world, id).typeParams) == 0) { return id; }
-  name = `${id}$${flagLetters(flags)}`;
-  Out.request({ name: name, id: id, flags: flags });
+  name = `${id}$${join(map(layouts, letters), "")}`;
+  Out.request({ name: name, id: id, layouts: layouts });
   return name;
 };
 
@@ -1962,10 +2001,10 @@ variants = (context, clause, params, mask) => {
 powerOfTwo: (integer) => integer
 powerOfTwo = (count) => if (count == 0) then 1 else 2 * powerOfTwo(count - 1);
 
-spelled: (Map<string, boolean>, List<string>, integer, integer) => Map<string, boolean>
+spelled: (Map<string, Layout>, List<string>, integer, integer) => Map<string, Layout>
 spelled = (rigid, params, mask, at) =>
   if (at >= length(params)) then rigid
-  else spelled(marked(rigid, params[at], mask % 2 == 1), params, mask / 2, at + 1);
+  else spelled(set(rigid, params[at], if (mask % 2 == 1) then Pointed else Word), params, mask / 2, at + 1);
 
 guardedClause: (Context, TClause, string) => string uses {Code, Out, Types}
 guardedClause = (context, clause, operation) => match clause {
@@ -2415,7 +2454,7 @@ boundNames = (context, bindings, at) => {
 functionRef: (Context, string, List<Type>) => string uses {Out, Types, Abort}
 functionRef = (context, id, typeArgs) => {
   info = valueInfo(context.world, id);
-  target = specialized(context.world, id, boxedAll(context.rigid, typeArgs));
+  target = specialized(context.world, id, layoutsOf(context.rigid, typeArgs));
   return functionValue(info, target);
 };
 
@@ -2542,7 +2581,7 @@ directCall: (Context, string, List<Type>, List<TExpr>, List<string>, Effects, bo
 directCall = (context, id, typeArgs, args, passed, effects, tail) => {
   effectful = length(allEffects(effects)) > 0;
   operands = handedOver(context, args);
-  target = specialized(context.world, id, boxedAll(context.rigid, typeArgs));
+  target = specialized(context.world, id, layoutsOf(context.rigid, typeArgs));
   evidence = evidenceFor(context, passed);
   return callCode(symbol(target), [...evidence, ...operands], tail, effectful);
 };

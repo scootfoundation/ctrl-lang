@@ -1,0 +1,36 @@
+pure module layout exports Layout, Word, Pointed, Inline, letters, isPointer, widest;
+
+// How a value of a type is held. Generic code is built once for each way of
+// holding its type parameters.
+
+import map from pure module standard/list;
+import join from pure module standard/string;
+
+// A `Word` is a number or a boolean, and `Pointed` an object. `Inline` is a
+// record small enough to be laid out inside another one: for each of its words,
+// records within it included, whether it is an object.
+type Layout = Word | Pointed | Inline(List<boolean>);
+
+// The most words such a record has. A wider one is only ever pointed at, which
+// keeps the number of layouts finite, however a generic function calls itself.
+widest: integer
+widest = 16;
+
+// whether the value is itself an object, which has to be counted
+isPointer: (Layout) => boolean
+isPointer = (found) => match found {
+  Word then false
+  Pointed then true
+  Inline(_) then true
+};
+
+// a layout as part of a name
+letters: (Layout) => string
+letters = (found) => match found {
+  Word then "w"
+  Pointed then "o"
+  Inline(words) then `r${join(map(words, wordLetter), "")}.`
+};
+
+wordLetter: (boolean) => string
+wordLetter = (isObject) => if (isObject) then "o" else "w";
