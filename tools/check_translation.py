@@ -23,7 +23,7 @@ CASES = Lean.ROOT / "tests" / "lean"
 RUNNER = """import Model
 def main : IO Unit :=
   match («cases».«report» ()).run with
-  | some (.ok lines) => for line in lines do IO.println line
+  | some (.ok lines) => for line in lines do IO.println (String.fromUTF8! (ByteArray.mk line.toArray))
   | _ => IO.println "stopped"
 #eval main
 """

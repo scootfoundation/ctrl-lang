@@ -2,7 +2,7 @@ import Model
 
 open Trellis
 
-private theorem enrol_gives (roster : «record ages» (Trellis.Map String Int)) (name : String) (age : Int) :
+private theorem enrol_gives (roster : «record ages» (Trellis.Map Text Int)) (name : Text) (age : Int) :
     «register».«enrol» roster name age = some (.ok («record ages».mk (roster.«ages».set name age))) := rfl
 
 theorem Proof.«claims».«enrolled».always : Claim.«claims».«enrolled».always := by

@@ -260,7 +260,7 @@ namedType: (Context, string, List<Argument>) => string uses {Refers, Types, Abor
 namedType = (context, name, args) => {
   if (name == "integer" || startsWith(name, "range:")) { return "Int"; }
   if (name == "boolean") { return "Bool"; }
-  if (name == "string") { return "String"; }
+  if (name == "string") { return "Trellis.Text"; }
   if (name == "void" || name == "never") { return "Unit"; }
   if (startsWith(name, "where:")) { return typeText(context, argument(context, args[0])); }
   given = map(args, (one) => typeText(context, argument(context, one)));
@@ -984,7 +984,7 @@ referred = (context, id) => {
 stringText: (string) => string
 stringText = (text) => {
   escaped = replace(replace(replace(text, "\\", "\\\\"), "\"", "\\\""), "\n", "\\n");
-  return `"${replace(replace(escaped, "\t", "\\t"), "\r", "\\r")}"`;
+  return `(Trellis.text "${replace(replace(escaped, "\t", "\\t"), "\r", "\\r")}")`;
 };
 
 isKind: (Type, string) => boolean uses Types
@@ -1021,11 +1021,13 @@ builtin = (context, kind, name, args) => {
   if (name == "set" && isKind(typeOf(args[0]), "Map")) {
     return `(Trellis.Map.set ${written[0]} ${written[1]} ${written[2]})`;
   }
-  if (name == "length" && !isKind(typeOf(args[0]), "string")) { return `(Trellis.length ${written[0]})`; }
+  if (name == "length") { return `(Trellis.length ${written[0]})`; }
+  if (name == "byteAt") { return `(← Trellis.byteAt ${written[0]} ${written[1]})`; }
+  if (name == "slice") { return `(← Trellis.slice ${written[0]} ${written[1]} ${written[2]})`; }
   if (name == "sum" && !isKind(typeOf(args[0]), "number")) { return `(← Trellis.sum ${written[0]})`; }
   if (name == "contains") { return `(List.contains ${written[0]} ${written[1]})`; }
-  if (name == "join") { return `(String.intercalate ${written[1]} ${written[0]})`; }
-  if (name == "toString" && isKind(typeOf(args[0]), "integer")) { return `(ToString.toString ${written[0]})`; }
+  if (name == "join") { return `(Trellis.join ${written[0]} ${written[1]})`; }
+  if (name == "toString" && isKind(typeOf(args[0]), "integer")) { return `(Trellis.ofInt ${written[0]})`; }
   if (name == "set" && !isKind(typeOf(args[0]), "Map")) {
     return `(← Trellis.set ${written[0]} ${written[1]} ${written[2]})`;
   }

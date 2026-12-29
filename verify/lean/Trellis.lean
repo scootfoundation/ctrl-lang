@@ -53,6 +53,24 @@ def set {α : Type} (list : List α) (at' : Int) (value : α) : M (List α) :=
 
 def sum (list : List Int) : M Int := list.foldlM add 0
 
+/-- A `string` is bytes, which need not be UTF-8: `slice` can cut a letter. -/
+abbrev Text := List UInt8
+
+def text (written : String) : Text := written.toUTF8.toList
+
+def byteAt (value : Text) (at' : Int) : M Int := do
+  pure (Int.ofNat (← index value at').toNat)
+
+def slice (value : Text) (start stop : Int) : M Text :=
+  if 0 ≤ start ∧ start ≤ stop ∧ stop ≤ length value then
+    pure ((value.drop start.toNat).take (stop - start).toNat)
+  else throw .badIndex
+
+def join (parts : List Text) (between : Text) : Text := between.intercalate parts
+
+/-- What `toString` gives for an `integer`. -/
+def ofInt (n : Int) : Text := text (toString n)
+
 -- These are abbreviations so that a function that recurses through one can be defined.
 
 abbrev map {α β : Type} (list : List α) (f : α → M β) : M (List β) := list.mapM f
