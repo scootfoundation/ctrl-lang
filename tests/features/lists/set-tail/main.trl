@@ -1,0 +1,36 @@
+shell module main exports main;
+
+import Process from shell module standard/system;
+import toString from pure module standard/number;
+import length, set, sum from pure module standard/list;
+
+// `set` stores a number where it is in a list that nothing else holds. Such a
+// list may have had its head taken off, and may be one that another name holds.
+
+main: () => void uses Process
+main = () => {
+  Process.print(toString(sum(behead(make(0, 8, [])))) + "\n");
+  small = make(0, 100, []);
+  kept = small;
+  changed = set(small, 3, 1000);
+  again = set(changed, 4, 2000);
+  Process.print(toString(sum(kept)) + " " + toString(sum(again)) + "\n");
+  Process.print(toString(sum(all(make(0, 5000, []), 0))) + "\n");
+  Process.print(toString(sum(set(make(0, 10, []), 10, 1))) + "\n");
+};
+
+// the list after the head is the same one, with its start moved on
+behead: (List<integer>) => List<integer>
+behead = (xs) => match xs {
+  [] then []
+  [first, ...rest] then set(rest, 0, first + 100)
+};
+
+all: (List<integer>, integer) => List<integer>
+all = (xs, i) => if (i == length(xs)) then xs else all(set(xs, i, xs[i] * 2), i + 1);
+
+make: (integer, integer, List<integer>) => List<integer>
+make = (i, n, done) => {
+  if (i == n) { return done; }
+  return make(i + 1, n, [...done, i]);
+};
