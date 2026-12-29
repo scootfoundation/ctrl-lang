@@ -14,7 +14,8 @@ python3 tools/run_tests.py                      # every program under tests/feat
 | `world` | Module-level names, types and effects |
 | `roles` | What `pure`, `state` and `shell` modules may import and export |
 | `shapes` | What a type is |
-| `layout` | How a value of a type is held |
+| `util` | Small helpers, sets of names among them. `verify/examples/sets` proves things of those |
+| `layout` | How a value of a type is held. `verify/examples/layout` proves things of it |
 | `types`, `check`, `exhaust` | Types, effects and coverage of `match`, giving a `typed` tree |
 | `linear` | That a `once` value is used at most once, on the typed tree. A generic function is walked again for type parameters filled with `once` values. |
 | `inline` | Copies the bodies of small functions that call nothing into their callers, and does not build a record that such a body only reads fields of. Before that, makes one pass of a `map`, `filter`, `fold` or `sum` over what a `map` or `filter` gives, when the functions passed are pure |

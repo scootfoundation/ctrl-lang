@@ -1,0 +1,64 @@
+pure module claims exports unionHasBoth, withoutDrops, bothKeeps, withinMeansAll, sortedHasNoRepeats,
+  sameNamesSameSet, sortedKeepsNames, indexOfFinds;
+
+// Claims about the sets of names in `compiler/util.trl`, which the checker
+// keeps effects and type variables in.
+
+import sortedNames, union, without, within, both, indexOf from pure module util;
+import length, contains from pure module standard/list;
+
+// a union has what either has, and nothing else
+unionHasBoth: (List<string>, List<string>, string) => boolean
+unionHasBoth = (first, second, name) =>
+  contains(union(first, second), name) == (contains(first, name) || contains(second, name));
+
+withoutDrops: (List<string>, List<string>, string) => boolean
+withoutDrops = (first, second, name) =>
+  contains(without(first, second), name) == (contains(first, name) && !contains(second, name));
+
+bothKeeps: (List<string>, List<string>, string) => boolean
+bothKeeps = (first, second, name) =>
+  contains(both(first, second), name) == (contains(first, name) && contains(second, name));
+
+withinMeansAll: (List<string>, List<string>, string) => boolean
+withinMeansAll = (names, others, name) => {
+  if (!within(names, others)) { return true; }
+  return !contains(names, name) || contains(others, name);
+};
+
+// a set of names has none twice
+sortedHasNoRepeats: (List<string>, integer) => boolean
+sortedHasNoRepeats = (names, at) => {
+  found = sortedNames(names);
+  if (at < 0 || at >= length(found)) { return true; }
+  return !before(found, found[at], at);
+};
+
+// the same names make the same set, however they were listed, so two sets can
+// be compared with `==`
+sameNamesSameSet: (List<string>, List<string>) => boolean
+sameNamesSameSet = (first, second) => {
+  if (!within(first, second) || !within(second, first)) { return true; }
+  return alike(sortedNames(first), sortedNames(second), 0);
+};
+
+alike: (List<string>, List<string>, integer) => boolean
+alike = (one, other, at) => {
+  if (length(one) != length(other)) { return false; }
+  return if (at >= length(one)) then true else one[at] == other[at] && alike(one, other, at + 1);
+};
+
+sortedKeepsNames: (List<string>, string) => boolean
+sortedKeepsNames = (names, name) => contains(sortedNames(names), name) == contains(names, name);
+
+// `indexOf` gives the first place a name is, and -1 when it is nowhere
+indexOfFinds: (List<string>, string) => boolean
+indexOfFinds = (names, name) => {
+  at = indexOf(names, name);
+  if (!contains(names, name)) { return at == -1; }
+  return at >= 0 && at < length(names) && names[at] == name && !before(names, name, at);
+};
+
+before: (List<string>, string, integer) => boolean
+before = (names, name, at) =>
+  if (at <= 0) then false else names[at - 1] == name || before(names, name, at - 1);

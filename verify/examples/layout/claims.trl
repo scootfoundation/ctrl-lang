@@ -1,0 +1,31 @@
+pure module claims exports wordsWhereOffsetSays, recordHoldsItsWords, recordStaysSmall;
+
+// Claims about how `compiler/layout.trl` holds a record: the code generator
+// reads a field at the offset these give.
+
+import Layout, Word, Pointed, Inline, widest, recordOf, placed, wordsIn, allWords, size, offsetOf
+  from pure module layout;
+import length from pure module standard/list;
+
+// the words of field `at` are those of the record from its offset on
+wordsWhereOffsetSays: (List<Layout>, integer, integer) => boolean
+wordsWhereOffsetSays = (fields, at, word) => {
+  if (at < 0 || at >= length(fields)) { return true; }
+  if (word < 0 || word >= size(fields[at])) { return true; }
+  start = offsetOf(fields, at);
+  words = allWords(fields);
+  return start >= 0 && start + word < length(words) && words[start + word] == wordsIn(fields[at])[word];
+};
+
+// a record laid out inside another holds the words of its fields as placed
+recordHoldsItsWords: (List<Layout>) => boolean
+recordHoldsItsWords = (fields) => match recordOf(fields) {
+  Inline(words) then length(words) == length(allWords(placed(fields)))
+  _ then true
+};
+
+recordStaysSmall: (List<Layout>) => boolean
+recordStaysSmall = (fields) => match recordOf(fields) {
+  Inline(words) then length(words) > 0 && length(words) <= widest
+  _ then true
+};
