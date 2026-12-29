@@ -100,5 +100,11 @@
     "file": "specialize.trl",
     "old": "else if (!isRecord(params[0]) || !isRecord(result)) then false",
     "new": "else if (!isRecord(params[0])) then false"
+  },
+  {
+    "claim": "readingAsValueIsRefused",
+    "file": "specialize.trl",
+    "old": "    _ then None\n  }\n};\n\ninspectArgs",
+    "new": "    TField(_, _) then Some(expr)\n    _ then None\n  }\n};\n\ninspectArgs"
   }
 ]

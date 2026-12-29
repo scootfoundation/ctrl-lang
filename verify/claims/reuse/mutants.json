@@ -88,5 +88,23 @@
     "file": "lower.trl",
     "old": "    TField(record, _) then\n      if (!isAdapted(adaptation) && pathFrom(record) == name)",
     "new": "    TDirect(_, _, _, _, _) then Some(expr)\n    TField(record, _) then\n      if (!isAdapted(adaptation) && pathFrom(record) == name)"
+  },
+  {
+    "claim": "wholeReadsAreSeen",
+    "file": "lower.trl",
+    "old": "if (!isAdapted(adaptation) && pathFrom(record) == name) then Some(expr) else None",
+    "new": "Some(expr)"
+  },
+  {
+    "claim": "onlyThatNameIsHidden",
+    "file": "reuse.trl",
+    "old": "TInt(\"0\")) else expr\n    _ then expr",
+    "new": "TInt(\"0\")) else expr\n    TDirect(_, _, _, _, _) then TExpr(line, kind, coercion, TInt(\"0\"))\n    _ then expr"
+  },
+  {
+    "claim": "wholeReadsAreSeen",
+    "file": "lower.trl",
+    "old": "if (!isAdapted(adaptation) && pathFrom(record) == name)",
+    "new": "if (pathFrom(record) == name)"
   }
 ]

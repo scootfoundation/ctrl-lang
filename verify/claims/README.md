@@ -46,7 +46,7 @@ Easiest first:
 
 ## What the claims miss
 
-Passing all of these does not make either module right. A fault can get past them: each was tried against a few, and a first round of claims let eight through that a review then found.
+Passing all of these does not make either module right. A fault can get past them: each was tried against a few, and two reviews found twelve that earlier claims let through.
 
 - `redirect` is claimed for a call of a function value only. Nothing says what a call that names a function becomes: which copy it goes to, what it passes, or that the copy is asked for.
 - `withCopy` is claimed for the names and types of the parameters. Nothing says the copy's body is right, or what else it adds to the program.

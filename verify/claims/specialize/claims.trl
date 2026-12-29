@@ -56,7 +56,9 @@ import
   TNoElse,
   TNot,
   TPerform,
-  TResume from pure module typed;
+  TResume,
+  Coercion,
+  TField from pure module typed;
 import redirect, without, findKnown, wantsCopy, onlyCalls, withCopy, Wanted, Copy
   from shell module specialize;
 import length, map, fold, all from pure module standard/list;
@@ -172,7 +174,7 @@ shape = (which) =>
 // in those with more than one. A new kind of node needs a line here. `kind`
 // picks which.
 wrapperCount: integer
-wrapperCount = 39;
+wrapperCount = 41;
 
 readWhole: (integer, string) => TBody
 readWhole = (kind, name) => {
@@ -192,6 +194,14 @@ readWhole = (kind, name) => {
   if (kind == 9) { return TExprBody(at(TClosureCall(at(TLocal("other")), [read], [], none))); }
   if (kind == 10) { return TExprBody(at(TClosureCall(read, [read], [], none))); }
   if (kind == 11) { return TExprBody(at(TDirect("other", [], [read], [], none))); }
+  if (kind == 39) {
+    return TExprBody(at(TField(at(TListValue([TItem(false, read)])), 0)));
+  }
+  // a field read that is adapted to another type
+  if (kind == 40) {
+    adapted = Some(Coercion(plainType, plainType));
+    return TExprBody(TExpr(1, plainType, adapted, TField(read, 0)));
+  }
   if (kind == 38) {
     return TExprBody(at(TDirect("other", [], [at(TListValue([TItem(false, read)]))], [], none)));
   }

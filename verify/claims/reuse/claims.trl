@@ -55,7 +55,8 @@ import
   TNoElse,
   TNot,
   TPerform,
-  TResume from pure module typed;
+  TResume,
+  Coercion from pure module typed;
 import calling, arguments, over, notReturned, plainFields, Own, Names from shell module reuse;
 import onlyFieldsInBody from shell module lower;
 import length, map, all from pure module standard/list;
@@ -184,7 +185,9 @@ onlyThatNameIsHidden = (name, found) => {
   left = notReturned(name, at(TLocal(found)));
   // a read inside a larger expression is not the value returned, and stays
   inside = notReturned(name, at(TBinary("+", at(TLocal(found)), at(TLocal(name)), plainType)));
-  return isSum(inside, found, name)
+  // nor is one in the arguments of a call
+  call = notReturned(name, at(TDirect("f", [], [at(TLocal(found)), at(TLocal(name))], [], none)));
+  return isSum(inside, found, name) && isCall(call, found, name)
     && (if (found == name) then !isLocal(left, name) && !isLocal(left, found)
       else isLocal(left, found));
 };
@@ -193,6 +196,15 @@ isSum: (TExpr, string, string) => boolean
 isSum = (expr, one, other) => match expr {
   TExpr(_, _, _, node) then match node {
     TBinary(_, left, right, _) then isLocal(left, one) && isLocal(right, other)
+    _ then false
+  }
+};
+
+isCall: (TExpr, string, string) => boolean
+isCall = (expr, one, other) => match expr {
+  TExpr(_, _, _, node) then match node {
+    TDirect(_, _, args, _, _) then
+      length(args) == 2 && isLocal(args[0], one) && isLocal(args[1], other)
     _ then false
   }
 };
@@ -319,7 +331,7 @@ isBuild = (expr) => match expr {
 // in those with more than one. A new kind of node needs a line here. `kind`
 // picks which.
 wrapperCount: integer
-wrapperCount = 39;
+wrapperCount = 41;
 
 readWhole: (integer, string) => TBody
 readWhole = (kind, name) => {
@@ -339,6 +351,14 @@ readWhole = (kind, name) => {
   if (kind == 9) { return TExprBody(at(TClosureCall(at(TLocal("other")), [read], [], none))); }
   if (kind == 10) { return TExprBody(at(TClosureCall(read, [read], [], none))); }
   if (kind == 11) { return TExprBody(at(TDirect("other", [], [read], [], none))); }
+  if (kind == 39) {
+    return TExprBody(at(TField(at(TListValue([TItem(false, read)])), 0)));
+  }
+  // a field read that is adapted to another type
+  if (kind == 40) {
+    adapted = Some(Coercion(plainType, plainType));
+    return TExprBody(TExpr(1, plainType, adapted, TField(read, 0)));
+  }
   if (kind == 38) {
     return TExprBody(at(TDirect("other", [], [at(TListValue([TItem(false, read)]))], [], none)));
   }
