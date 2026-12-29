@@ -1,0 +1,21 @@
+// A field of a value that holds `resume` is not a use of it.
+shell module main exports main;
+
+effect Ask { query ask: () => string; }
+
+type Step = Later(once (string) => string) | Gone;
+
+main: () => void
+main = () => { x = run(); };
+
+run: () => string
+run = () => {
+  try {
+    return Ask.ask();
+  } handle {
+    on Ask.ask do () => {   // error: has to call or store resume on every path
+      k = { a: resume }.a;
+      return "left";
+    };
+  }
+};
