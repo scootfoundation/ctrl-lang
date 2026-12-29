@@ -12,10 +12,50 @@ import World from shell module world;
 import Type, TCon, TRecord, Field, Effects from pure module shapes;
 import Types from shell module types;
 import
-  TExpr, TInt, TLocal, TDirect, TClosureCall, TBuiltin, TRecordValue, TListValue, TBinary, TChoose,
-  TConstruct, TIndex, TField, TLambda, TLetIn, TMatch, TNode, TFieldValue, TItem, TStmt, TLet,
-  TReturn, TIf, TExprStmt, TTry, TBlock, TElseBlock, TClause, TArm, TPAny, TBody, TExprBody,
-  TBlockBody from pure module typed;
+  TExpr,
+  TInt,
+  TLocal,
+  TDirect,
+  TClosureCall,
+  TBuiltin,
+  TRecordValue,
+  TListValue,
+  TBinary,
+  TChoose,
+  TConstruct,
+  TIndex,
+  TField,
+  TLambda,
+  TLetIn,
+  TMatch,
+  TNode,
+  TFieldValue,
+  TItem,
+  TStmt,
+  TLet,
+  TReturn,
+  TIf,
+  TExprStmt,
+  TTry,
+  TBlock,
+  TElseBlock,
+  TClause,
+  TArm,
+  TPAny,
+  TBody,
+  TExprBody,
+  TBlockBody,
+  JInteger,
+  TDecode,
+  TElseIf,
+  TEncode,
+  TIs,
+  TLiteral,
+  TNegate,
+  TNoElse,
+  TNot,
+  TPerform,
+  TResume from pure module typed;
 import calling, arguments, over, notReturned, plainFields, Own, Names from shell module reuse;
 import onlyFieldsInBody from shell module lower;
 import length, map, all from pure module standard/list;
@@ -88,6 +128,9 @@ fieldsNamed = (names, i) =>
 
 // ---- no two records written over bind the same name
 
+// This is of `over`, given numbers that count up. That the handler in `reuse`
+// gives such numbers is not claimed.
+
 newNamesDiffer: (integer) => boolean
 newNamesDiffer = (before) => {
   if (before < 0 || before > 1000000) { return true; }
@@ -139,40 +182,88 @@ repeated = (count, i) =>
 onlyThatNameIsHidden: (string, string) => boolean
 onlyThatNameIsHidden = (name, found) => {
   left = notReturned(name, at(TLocal(found)));
-  return if (found == name) then !isLocal(left, name) && !isLocal(left, found)
-    else isLocal(left, found);
+  // a read inside a larger expression is not the value returned, and stays
+  inside = notReturned(name, at(TBinary("+", at(TLocal(found)), at(TLocal(name)), plainType)));
+  return isSum(inside, found, name)
+    && (if (found == name) then !isLocal(left, name) && !isLocal(left, found)
+      else isLocal(left, found));
+};
+
+isSum: (TExpr, string, string) => boolean
+isSum = (expr, one, other) => match expr {
+  TExpr(_, _, _, node) then match node {
+    TBinary(_, left, right, _) then isLocal(left, one) && isLocal(right, other)
+    _ then false
+  }
 };
 
 // ---- an argument is rewritten only for a record parameter given a built record
 
-// parameter i has a record that may be written over where `records[i]`, and is
-// given a call that writes its record out where `built[i]`
+// Parameter i has a record that may be written over where `records[i]`, and is
+// given a call that writes its record out where `built[i]`. Where both, what is
+// passed is that call written over that parameter; else it is the argument as
+// it was.
 onlyBuiltRecordsAreRewritten: (List<boolean>, List<boolean>) => boolean
 onlyBuiltRecordsAreRewritten = (records, built) => {
   if (length(records) != length(built) || length(records) > 100) { return true; }
   params = numbered(length(records), 0);
   own = { id: "f", params: params, records: chosen(records, 0, emptyMap()) };
-  args = map(built, (one) => at(TDirect(if (one) then "builds" else "passes", [], [], [], none)));
-  made = rewritten(program, own, args);
-  return length(made) == length(args) && rewrittenWhere(made, records, built, 0);
+  made = rewritten(program, own, given(built, 0));
+  return length(made) == length(records) && rewrittenWhere(made, records, built, 0);
+};
+
+// each argument is on a line of its own, so that they can be told apart
+given: (List<boolean>, integer) => List<TExpr>
+given = (built, i) => {
+  if (i >= length(built)) { return []; }
+  call = TDirect(if (built[i]) then "builds" else "passes", [], [], [], none);
+  return [TExpr(i, plainType, None, call), ...given(built, i + 1)];
 };
 
 rewrittenWhere: (List<TExpr>, List<boolean>, List<boolean>, integer) => boolean
 rewrittenWhere = (made, records, built, i) => {
   if (i >= length(made)) { return true; }
-  changed = match made[i] {
-    TExpr(_, _, _, node) then match node {
-      TLetIn(_, _) then true
-      _ then false
+  right = if (records[i] && built[i]) then isWritten(made[i], i) else isArgument(made[i], i, built[i]);
+  return right && rewrittenWhere(made, records, built, i + 1);
+};
+
+isArgument: (TExpr, integer, boolean) => boolean
+isArgument = (expr, i, builds) => match expr {
+  TExpr(line, _, _, node) then match node {
+    TDirect(id, _, _, _, _) then line == i && id == (if (builds) then "builds" else "passes")
+    _ then false
+  }
+};
+
+isWritten: (TExpr, integer) => boolean
+isWritten = (expr, i) => match expr {
+  TExpr(_, _, _, node) then match node {
+    TLetIn(bindings, result) then
+      if (length(bindings) != 1) then false
+      else match bindings[0] {
+        TFieldValue(_, value) then isArgument(value, i, true) && isOver(result, i)
+      }
+    _ then false
+  }
+};
+
+// over the parameter `i`, with its field
+isOver: (TExpr, integer) => boolean
+isOver = (expr, i) => match expr {
+  TExpr(_, _, _, node) then match node {
+    TRecordValue(spread, _, layout) then match spread {
+      Some(held) then
+        isLocal(held, toString(i)) && length(layout) == 1 && layout[0] == toString(i)
+      None then false
     }
-  };
-  return changed == (records[i] && built[i]) && rewrittenWhere(made, records, built, i + 1);
+    _ then false
+  }
 };
 
 chosen: (List<boolean>, integer, Map<string, List<Field>>) => Map<string, List<Field>>
 chosen = (records, i, found) => {
   if (i >= length(records)) { return found; }
-  next = if (records[i]) then set(found, toString(i), [Field("x", plainType)]) else found;
+  next = if (records[i]) then set(found, toString(i), [Field(toString(i), plainType)]) else found;
   return chosen(records, i + 1, next);
 };
 
@@ -223,10 +314,12 @@ isBuild = (expr) => match expr {
 // ---- a read of the whole record anywhere in a body is noticed
 
 // `reuse` writes over a record only where `onlyFieldsInBody` finds no other read
-// An expression or statement that reads `name` as a value, one for each place a
-// value can stand. `kind` picks which.
+// An expression or statement that reads `name` as a value, one for each kind of
+// node and statement in `typed` that can hold an expression, and each position
+// in those with more than one. A new kind of node needs a line here. `kind`
+// picks which.
 wrapperCount: integer
-wrapperCount = 20;
+wrapperCount = 39;
 
 readWhole: (integer, string) => TBody
 readWhole = (kind, name) => {
@@ -239,26 +332,47 @@ readWhole = (kind, name) => {
   }
   if (kind == 3) { return TExprBody(at(TRecordValue(Some(read), [], []))); }
   if (kind == 4) { return TExprBody(at(TBinary("+", one, read, plainType))); }
-  if (kind == 5) { return TExprBody(at(TChoose(one, one, read))); }
-  if (kind == 6) { return TExprBody(at(TClosureCall(at(TLocal("other")), [read], [], none))); }
-  if (kind == 7) { return TExprBody(at(TBuiltin("print", [read], plainType))); }
-  if (kind == 8) { return TExprBody(at(TConstruct(0, [read]))); }
-  if (kind == 9) { return TExprBody(at(TIndex(read, one))); }
-  if (kind == 10) { return TExprBody(at(TLambda([], TExprBody(read), []))); }
-  if (kind == 11) { return TExprBody(at(TLetIn([TFieldValue("y", read)], one))); }
-  if (kind == 12) { return TExprBody(at(TMatch(read, []))); }
-  if (kind == 13) {
+  if (kind == 5) { return TExprBody(at(TBinary("+", read, one, plainType))); }
+  if (kind == 6) { return TExprBody(at(TChoose(read, one, one))); }
+  if (kind == 7) { return TExprBody(at(TChoose(one, read, one))); }
+  if (kind == 8) { return TExprBody(at(TChoose(one, one, read))); }
+  if (kind == 9) { return TExprBody(at(TClosureCall(at(TLocal("other")), [read], [], none))); }
+  if (kind == 10) { return TExprBody(at(TClosureCall(read, [read], [], none))); }
+  if (kind == 11) { return TExprBody(at(TDirect("other", [], [read], [], none))); }
+  if (kind == 38) {
+    return TExprBody(at(TDirect("other", [], [at(TListValue([TItem(false, read)]))], [], none)));
+  }
+  if (kind == 12) { return TExprBody(at(TPerform("e", 0, false, [read], []))); }
+  if (kind == 13) { return TExprBody(at(TBuiltin("print", [read], plainType))); }
+  if (kind == 14) { return TExprBody(at(TResume(Some(read)))); }
+  if (kind == 15) { return TExprBody(at(TIs(read, plainType, "check"))); }
+  if (kind == 16) { return TExprBody(at(TDecode(read, JInteger))); }
+  if (kind == 17) { return TExprBody(at(TEncode(read, JInteger))); }
+  if (kind == 18) { return TExprBody(at(TConstruct(0, [read]))); }
+  if (kind == 19) { return TExprBody(at(TIndex(read, one))); }
+  if (kind == 20) { return TExprBody(at(TIndex(one, read))); }
+  if (kind == 21) { return TExprBody(at(TNot(read))); }
+  if (kind == 22) { return TExprBody(at(TNegate(read))); }
+  if (kind == 23) { return TExprBody(at(TLiteral(read))); }
+  if (kind == 24) { return TExprBody(at(TLambda([], TExprBody(read), []))); }
+  if (kind == 25) { return TExprBody(at(TLetIn([TFieldValue("y", read)], one))); }
+  if (kind == 26) { return TExprBody(at(TLetIn([TFieldValue("y", one)], read))); }
+  if (kind == 27) { return TExprBody(at(TMatch(read, []))); }
+  if (kind == 28) {
     return TExprBody(at(TMatch(one, [TArm(1, TPAny, TExprBody(read))])));
   }
-  if (kind == 14) { return block(TLet(1, "y", read, false, false)); }
-  if (kind == 15) { return block(TReturn(1, Some(read))); }
-  if (kind == 16) {
-    return block(TIf(1, one, TBlock(1, [], false), TElseBlock(TBlock(1, [TExprStmt(1, read)], false))));
-  }
-  if (kind == 17) { return block(TTry(1, TBlock(1, [TExprStmt(1, read)], false), [], [])); }
-  if (kind == 18) { return TExprBody(at(TClosureCall(read, [read], [], none))); }
+  if (kind == 29) { return block(TLet(1, "y", read, false, false)); }
+  if (kind == 30) { return block(TReturn(1, Some(read))); }
+  if (kind == 31) { return block(TExprStmt(1, read)); }
+  used = TBlock(1, [TExprStmt(1, read)], false);
+  empty = TBlock(1, [], false);
+  if (kind == 32) { return block(TIf(1, read, empty, TNoElse)); }
+  if (kind == 33) { return block(TIf(1, one, used, TNoElse)); }
+  if (kind == 34) { return block(TIf(1, one, empty, TElseBlock(used))); }
+  if (kind == 35) { return block(TIf(1, one, empty, TElseIf(TIf(1, read, empty, TNoElse)))); }
+  if (kind == 36) { return block(TTry(1, used, [], [])); }
   clause = TClause(1, "e", 0, "query", true, [], TExprBody(read), [], plainType);
-  return block(TTry(1, TBlock(1, [], false), [clause], []));
+  return block(TTry(1, empty, [clause], []));
 };
 
 block: (TStmt) => TBody

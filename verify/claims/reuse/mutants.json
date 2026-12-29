@@ -64,5 +64,29 @@
     "file": "lower.trl",
     "old": "      if (found == name) { Whole.whole(); }\n      return None;\n    }\n    TField(record, _) then",
     "new": "      return None;\n    }\n    TField(record, _) then"
+  },
+  {
+    "claim": "onlyThatNameIsHidden",
+    "file": "reuse.trl",
+    "old": "TInt(\"0\")) else expr\n    _ then expr",
+    "new": "TInt(\"0\")) else expr\n    _ then TExpr(line, kind, coercion, TInt(\"0\"))"
+  },
+  {
+    "claim": "onlyBuiltRecordsAreRewritten",
+    "file": "reuse.trl",
+    "old": "then over(own.params[at], args[at], fields)",
+    "new": "then over(own.params[0], args[at], fields)"
+  },
+  {
+    "claim": "onlyBuiltRecordsAreRewritten",
+    "file": "reuse.trl",
+    "old": "None then args[at]\n  };",
+    "new": "None then args[0]\n  };"
+  },
+  {
+    "claim": "wholeReadsAreSeen",
+    "file": "lower.trl",
+    "old": "    TField(record, _) then\n      if (!isAdapted(adaptation) && pathFrom(record) == name)",
+    "new": "    TDirect(_, _, _, _, _) then Some(expr)\n    TField(record, _) then\n      if (!isAdapted(adaptation) && pathFrom(record) == name)"
   }
 ]

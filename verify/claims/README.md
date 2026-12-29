@@ -11,10 +11,12 @@ The first needs no Lean. `verify.py` says `not proved` for each claim without a 
 
 ## Count
 
-| Module | Proved | Open | Cannot be written yet |
-| --- | --- | --- | --- |
-| `specialize.trl` | 0 | 8 | 4 |
-| `reuse.trl` | 0 | 9 | 4 |
+| Module | Proved | Open | Run on every input | Cannot be written yet |
+| --- | --- | --- | --- | --- |
+| `specialize.trl` | 0 | 5 | 3 | 4 |
+| `reuse.trl` | 0 | 8 | 1 | 5 |
+
+"Run on every input": the claim has only finitely many different cases, and `main.trl` runs them all, so a proof would add nothing. They are `wantedOnlyForPurePlainMaps`, `readingAsValueIsRefused`, `passingOnIsFollowed` (up to 8 functions) and `wholeReadsAreSeen`. That holds of the compiled claim, run by `check_claims.py`, not of Lean's translation of it.
 
 This counts claims, not how much of a module they cover. The claims about what each module is for, that the program does the same afterwards, are all in the last column, so a high share proved would not mean the module is right.
 
@@ -38,13 +40,20 @@ Easiest first:
 | reuse `onlyPlainRecordsAreWritten` | only records of at most 16 numbers and booleans are written over | induction over `scalars`'s index |
 | reuse `nestedFieldsAreCounted` | fields of records inside count too | the same, one level deeper |
 | reuse `onlyBuiltRecordsAreRewritten` | an argument changes only where its parameter has a record and it builds one | induction over `arguments`'s index, with `get_set_self` and `get_set_other` |
-| specialize `firstKnownArgumentIsTaken` | the first argument that is the parameter is chosen | induction over `findKnown`'s index; `onlyCalls` of a body `0` is true |
+| specialize `firstKnownArgumentIsTaken` | the first argument that is the parameter is chosen | induction over `findKnown`'s index, with `onlyCalls` of each parameter of `m` |
 | specialize `copyDropsOneParameter` | a copy has one parameter and one type fewer, and the original stays | `removesThatItem` first, then map lemmas |
-| specialize `wantedOnlyForPurePlainMaps` | a copy is wanted only for a pure named function over records, given to `map`, `spreadMap` or `fold` | cases on every input; no recursion over data |
 | reuse `captureIsSeen` | a function in the body that reads the record counts against it | unfold the walk on two fixed bodies |
-| reuse `wholeReadsAreSeen` | a read of the whole record is noticed wherever it stands | 20 cases of `kind`, each unfolding the walk |
-| specialize `readingAsValueIsRefused` | a function that keeps its parameter is not copied for it | 20 cases of `kind`, as above |
-| specialize `passingOnIsFollowed` | passing the parameter on is followed to where it ends, loops included | induction on the chain; the hardest, as `seen` grows |
+
+## What the claims miss
+
+Passing all of these does not make either module right. A fault can get past them: each was tried against a few, and a first round of claims let eight through that a review then found.
+
+- `redirect` is claimed for a call of a function value only. Nothing says what a call that names a function becomes: which copy it goes to, what it passes, or that the copy is asked for.
+- `withCopy` is claimed for the names and types of the parameters. Nothing says the copy's body is right, or what else it adds to the program.
+- `specialize` as a whole, `copies` and `any` have no claim.
+- `arguments` is claimed on calls given as arguments, and `over` on records of fields of one type.
+- `reuse` as a whole, `recordsOf`, `ownOf`, `inBody` and `builds` of other shapes of body have no claim.
+- The claims that look for a read try one level of nesting.
 
 ## Cannot be written yet
 
@@ -57,6 +66,7 @@ Easiest first:
 | `reuse` | a parameter is written over only where its record is not wanted again (`recordsOf`) | `verify.py` translates `recordsOf`, but Lean refuses it: `inBody` passes a function on to `map` |
 | `reuse` | no generic function is rewritten (`ownOf`) | `verify.py`: a `return` in a `match` used as a value cannot be translated |
 | `reuse` | writing over the record cannot be seen by the program | it rests on `lower` and on the reference counts in the runtime, which are C |
+| `reuse` | each record written over binds a new name | `over` is claimed for numbers that count up; the handler that gives them is inside `reuse`, which cannot be translated |
 | `reuse` | the program does the same afterwards | the evaluator above, with records |
 
 Not true as it could be written: in a copy, no read of the parameter that is gone is left. A copied function that passed it twice in one call would keep the second ([issue 220](https://github.com/scootfoundation/ctrl-lang/issues/220)). No library function does, so no program reaches it.

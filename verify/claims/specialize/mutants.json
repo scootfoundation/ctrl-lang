@@ -76,5 +76,29 @@
     "file": "specialize.trl",
     "old": "TFun(without(types, copy.at, 0), result, effects)",
     "new": "TFun(types, result, effects)"
+  },
+  {
+    "claim": "firstKnownArgumentIsTaken",
+    "file": "specialize.trl",
+    "old": "if (wantsCopy(program, id, args[at], name) && onlyCalls(program, id, at, emptyMap())) { return at; }",
+    "new": "if (wantsCopy(program, id, args[at], name)) { return at; }"
+  },
+  {
+    "claim": "readingAsValueIsRefused",
+    "file": "specialize.trl",
+    "old": "    walk(args[at], (one) => inspect(program, name, seen, one));\n  } else if",
+    "new": "  } else if"
+  },
+  {
+    "claim": "wantedOnlyForPurePlainMaps",
+    "file": "specialize.trl",
+    "old": "else if (isRecord(params[0]) || !isRecord(params[1])) then false\n        else plain(params[0]) && plain(result)",
+    "new": "else if (isRecord(params[0]) || !isRecord(params[1])) then false\n        else true"
+  },
+  {
+    "claim": "wantedOnlyForPurePlainMaps",
+    "file": "specialize.trl",
+    "old": "else if (!isRecord(params[0]) || !isRecord(result)) then false",
+    "new": "else if (!isRecord(params[0])) then false"
   }
 ]
