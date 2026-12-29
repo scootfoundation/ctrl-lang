@@ -1,0 +1,49 @@
+shell module claims exports loadOrdersModules;
+
+// A claim about `load`, which finds the modules of a program and puts them in
+// the order the checker takes them in. `load` is the compiler's own, its parser
+// with it. The files are any at all.
+//
+// The claim: where `load` gives an order, every module in it comes after all
+// the modules it imports, and no name comes twice. Where it gives up, as on an
+// import cycle, the claim says nothing.
+
+import load from shell module load;
+import Files from shell module standard/system;
+import Abort from shell module world;
+import Pair from shell module check;
+import Import, Module from pure module syntax;
+import length, contains from pure module standard/list;
+import emptyMap, get from pure module standard/map;
+
+loadOrdersModules: (Map<string, string>, string, string) => boolean
+loadOrdersModules = (files, library, root) => {
+  try {
+    return ordered(load(library, root), 0, []);
+  } handle {
+    on Files.read do (path) => { return resume(get(files, path)); };
+    on Files.write do (path, text) => { return resume(true); };
+    on Abort.abort do (path, line, message) => { return true; };
+  }
+};
+
+// whether each module from `at` on imports only modules already `seen`, and is
+// not itself one of them
+ordered: (List<Pair>, integer, List<string>) => boolean
+ordered = (order, at, seen) => {
+  if (at >= length(order)) { return true; }
+  return match order[at] {
+    Pair(tree, _) then match tree {
+      Module(_, _, name, _, imports, _, _) then
+        !contains(seen, name) && within(imports, seen) && ordered(order, at + 1, [...seen, name])
+    }
+  };
+};
+
+within: (List<Import>, List<string>) => boolean
+within = (imports, seen) => match imports {
+  [] then true
+  [first, ...rest] then match first {
+    Import(_, _, origin, _) then contains(seen, origin) && within(rest, seen)
+  }
+};
