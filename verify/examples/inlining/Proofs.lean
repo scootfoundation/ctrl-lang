@@ -3377,8 +3377,12 @@ theorem path_step (meaning : Meaning) (bindings : List Field) (result : TE) (at'
   dsimp only at hassumed hstep
   cases node
   all_goals dsimp only at hassumed hstep
-  case TField target offset =>
-    generalize hpathIs : typed.TExpr.TExpr line kind coercion (.TField target offset) = path at hassumed hstep got
+  case TField target offset | TLocal n =>
+    rw [«copy».«readThrough».eq_def] at hstep
+    dsimp only at hstep
+    generalize hpathIs : typed.TExpr.TExpr line kind coercion _ = path at hassumed hstep got
+    rw [«claims».«aloneAround».eq_def] at hassumed
+    dsimp only at hassumed
     -- what was assumed of the path and of the bindings around it
     rw [bind_ok] at hassumed
     obtain ⟨next1, hn1, hassumed⟩ := hassumed
@@ -3647,7 +3651,11 @@ theorem step_keeps (m : Meaning) (bindings : List Field) (result : TE) (at' : In
         simp [bind_ok, pure_ok] at hstep
         subst hstep
         exact kept rfl rfl
-  case TField target offset =>
+  case TField target offset | TLocal n =>
+    rw [«claims».«pathSafe».eq_def] at safe
+    dsimp only at safe
+    rw [«copy».«readThrough».eq_def] at hstep
+    dsimp only at hstep
     rw [bind_ok] at safe hstep
     obtain ⟨p, hp, safe⟩ := safe
     obtain ⟨p', hp', hstep⟩ := hstep
@@ -6178,7 +6186,9 @@ theorem step_tidy (bs : List Field) (result : TE) (at' : Int) (tidy : Tidy bs re
             rw [List.allM, h x (.head _), ok_bind]
             exact ih (fun y hy => h y (.tail _ hy))
         exact rest)) hr mapped hread
-  case TField target offset =>
+  case TField target offset | TLocal n =>
+    rw [«copy».«readThrough».eq_def] at hstep
+    dsimp only at hstep
     rw [bind_ok] at hstep
     obtain ⟨p, hp, hstep⟩ := hstep
     cases p with
@@ -6227,7 +6237,7 @@ theorem step_tidy (bs : List Field) (result : TE) (at' : Int) (tidy : Tidy bs re
     simp [pure_ok] at hstep
     subst hstep
     dsimp only
-    generalize hpathIs : typed.TExpr.TExpr line kind coercion (.TField target offset) = path at hothers hput split hp
+    generalize hpathIs : typed.TExpr.TExpr line kind coercion _ = path at hothers hput split hp
     obtain ⟨tail, eq, mapped⟩ := withoutBinding_ok bs at'.toNat name path 0 (by omega) [] others
       (by rw [show ((at'.toNat : Nat) : Int) = at' by omega]; exact hothers)
     rw [List.nil_append] at eq
@@ -6274,25 +6284,31 @@ theorem record_is (bs : List Field) (result : TE) (at' : Int) (name : Text) (lin
     if_bind]
 
 theorem path_is (bs : List Field) (result : TE) (at' : Int) (name : Text) (line : Int)
-    (kind : «shapes».«Type») (coercion : Option «typed».«Coercion») (target : TE) (offset : Int)
+    (kind : «shapes».«Type») (coercion : Option «typed».«Coercion») (node : «typed».«TNode»)
+    (shape : (∃ t o, node = .«TField» t o) ∨ (∃ n, node = .«TLocal» n))
     (hb : Trellis.index bs at' = some (.ok (.«TFieldValue» name
-      (.«TExpr» line kind coercion (.«TField» target offset))))) :
+      (.«TExpr» line kind coercion node)))) :
     «claims».«isPathToReplace» bs result at' = (do
       let next ← Trellis.add at' 1
       let after' ← «claims».«bindingsAfter» bs next []
       both (both (both
         («claims».«isSmall» result)
         (do pure (!(← «claims».«has» (after'.map fn) name 0))))
-        (do Trellis.all (m := M) (← «claims».«reads» (.«TExpr» line kind coercion (.«TField» target offset))) (fun r_ => do pure (!(← «claims».«has» (after'.map fn) r_ 0)))))
+        (do Trellis.all (m := M) (← «claims».«reads» (.«TExpr» line kind coercion node)) (fun r_ => do pure (!(← «claims».«has» (after'.map fn) r_ 0)))))
         (do Trellis.all (m := M) (← «claims».«bindingsBefore» bs at' 0 []) (fun one => do pure (!(← «claims».«has» (← «claims».«reads» (← «copy».«fieldExpr» one)) name 0))))) := by
-  rw [«claims».«isPathToReplace».eq_def, hb, ok_bind]
-  simp only [both, map_fieldName, pure_bind, bind_pure, Bool.false_eq_true, ite_false, bind_assoc,
-    if_bind]
+  rcases shape with ⟨t, o, rfl⟩ | ⟨n, rfl⟩
+  all_goals
+    rw [«claims».«isPathToReplace».eq_def, hb, ok_bind]
+    dsimp only
+    rw [«claims».«aloneAround».eq_def]
+    simp only [both, map_fieldName, pure_bind, bind_pure, Bool.false_eq_true, ite_false, bind_assoc,
+      if_bind]
 
 theorem path_true (bs : List Field) (result : TE) (at' : Int) (name : Text) (line : Int)
-    (kind : «shapes».«Type») (coercion : Option «typed».«Coercion») (target : TE) (offset : Int)
+    (kind : «shapes».«Type») (coercion : Option «typed».«Coercion») (node : «typed».«TNode»)
+    (shape : (∃ t o, node = .«TField» t o) ∨ (∃ n, node = .«TLocal» n))
     (hb : Trellis.index bs at' = some (.ok (.«TFieldValue» name
-      (.«TExpr» line kind coercion (.«TField» target offset)))))
+      (.«TExpr» line kind coercion node))))
     (tidy : Tidy bs result) (b : Bool)
     (h : «claims».«isPathToReplace» bs result at' = some (.ok b)) : b = true := by
   obtain ⟨hr, nodup, scope, apart⟩ := tidy
@@ -6302,7 +6318,7 @@ theorem path_true (bs : List Field) (result : TE) (at' : Int) (name : Text) (lin
   have within : at' ≤ bs.length := by
     have := (List.getElem?_eq_some_iff.mp got).1
     omega
-  rw [path_is bs result at' name line kind coercion target offset hb, bind_ok] at h
+  rw [path_is bs result at' name line kind coercion node shape hb, bind_ok] at h
   obtain ⟨next, hn, h⟩ := h
   have := add_ok _ _ _ hn
   subst this
@@ -6313,7 +6329,7 @@ theorem path_true (bs : List Field) (result : TE) (at' : Int) (name : Text) (lin
   subst after_is
   rw [split, List.map_append, List.map_cons] at nodup
   have scope' : Scoped (bs.map fn) [] (bs.take at'.toNat ++
-      .«TFieldValue» name (.«TExpr» line kind coercion (.«TField» target offset)) ::
+      .«TFieldValue» name (.«TExpr» line kind coercion node) ::
         bs.drop (at'.toNat + 1)) := by rw [← split]; exact scope
   obtain ⟨first, rest⟩ := (scoped_append _ _ (bs.take at'.toNat) _).mp scope'
   obtain ⟨atPath, _⟩ := rest
@@ -6507,8 +6523,11 @@ theorem safe_true (bs : List Field) (result : TE) (at' : Int) (tidy : Tidy bs re
     | true =>
       simp only [Bool.not_true, Bool.false_eq_true, ite_false] at h
       exact record_true bs result at' name line kind vals layout hb tidy b (by simpa [bind_pure] using h)
-  case TField target offset =>
-    have path := path_true bs result at' name line kind coercion target offset hb tidy
+  case TField target offset | TLocal n =>
+    rw [«claims».«pathSafe».eq_def] at h
+    dsimp only at h
+    have path := path_true bs result at' name line kind coercion _
+      (by first | exact .inl ⟨_, _, rfl⟩ | exact .inr ⟨_, rfl⟩) hb tidy
     rw [bind_ok] at h
     obtain ⟨p, _, h⟩ := h
     cases p with

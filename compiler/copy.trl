@@ -95,20 +95,25 @@ step = (bindings, result, at) => {
               else kept
           }
         }
-        TField(_, _) then
-          if (isPath(value) && steady(bindings, at + 1)
-            && onlyRead(result, name) && all(bindings, (one) => onlyRead(fieldExpr(one), name)))
-          then {
-            bindings: withoutBinding(bindings, at, name, value, 0, []),
-            result: put(result, name, value),
-            at: at
-          }
-          else kept
+        TLocal(_) then readThrough(bindings, result, at, name, value, kept)
+        TField(_, _) then readThrough(bindings, result, at, name, value, kept)
         _ then kept
       }
     }
   };
 };
+
+// the binding taken away, and its path written where its fields are read
+readThrough: (List<TFieldValue>, TExpr, integer, string, TExpr, Step) => Step
+readThrough = (bindings, result, at, name, value, kept) =>
+  if (isPath(value) && steady(bindings, at + 1)
+    && onlyRead(result, name) && all(bindings, (one) => onlyRead(fieldExpr(one), name)))
+  then {
+    bindings: withoutBinding(bindings, at, name, value, 0, []),
+    result: put(result, name, value),
+    at: at
+  }
+  else kept;
 
 // A field of a local, or a field of one of those. Reading such a record whole
 // copies it where it is laid out inside another, so its fields are read through
