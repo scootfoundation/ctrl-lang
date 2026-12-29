@@ -1,4 +1,4 @@
-shell module lower exports lower;
+shell module lower exports lower, listReport;
 
 // LLVM IR, as text, from a checked program.
 //
@@ -37,7 +37,8 @@ import length, contains, map, filter, fold, all from pure module standard/list;
 import
   Layout, Word, Single, Pointed, Inline, letters, isPointer, widest, recordOf, placed, wordsIn, allWords, size,
   offsetOf, halfOf from pure module layout;
-import byteAt, slice, join, startsWith from pure module standard/string;
+import toString from pure module standard/number;
+import byteAt, slice, join, startsWith, split, replace from pure module standard/string;
 import emptyMap, get, remove, keys, set from pure module standard/map;
 
 // ---- the whole program
@@ -840,7 +841,106 @@ type Words: { worker: string, offsets: List<integer> };
 // read whole again and again, a flat list costs more than it saves.
 isFlat: (Program, FlatMap) => boolean uses {Types, Abort}
 isFlat = (program, plan) =>
-  !keptWhole(program, resultOf(program, plan.given), true, keys(program.definitions), 0);
+  !isBlocked(keptWhole(program, resultOf(program, plan.given), true, keys(program.definitions), 0));
+
+// ---- which lists are flat
+//
+// A line for each `map` that gives records, saying whether the list it makes is
+// flat and, if not, what stops it. It asks what `declaration` and `nodeCode` ask.
+
+effect Listing { mutation listed: (string) => void; }
+
+listReport: (Program) => string uses {Types, Abort}
+listReport = (program) => {
+  mutable report = "";
+  mutable seen = emptyMap();
+  try {
+    reportFrom(program, keys(program.definitions), 0);
+    return report;
+  } handle {
+    on Listing.listed do (said) => {
+      // the copies of a function say the same as the function
+      if (!present(get(seen, said))) {
+        seen = set(seen, said, true);
+        report = `${report}${said}\n`;
+      }
+      return resume();
+    };
+  }
+};
+
+reportFrom: (Program, List<string>, integer) => void uses {Types, Abort, Listing}
+reportFrom = (program, ids, at) => {
+  if (at < length(ids)) {
+    id = ids[at];
+    if (!startsWith(id, "standard/")) {
+      match get(program.definitions, id) {
+        Some(definition) then match definition {
+          FunctionDefinition(_, _, body) then {
+            walkBody(body, (expr) => reportsOn(program, id, expr));
+          }
+          ConstantDefinition(value) then {
+            walk(value, (expr) => reportsOn(program, id, expr));
+          }
+        }
+        None then {}
+      };
+    }
+    reportFrom(program, ids, at + 1);
+  }
+};
+
+reportsOn: (Program, string, TExpr) => Option<TExpr> uses {Types, Abort, Listing}
+reportsOn = (program, inside, expr) => match expr {
+  TExpr(line, _, _, node) then {
+    match node {
+      TDirect(id, typeArgs, args, passed, _) then {
+        spread = startsWith(id, "standard/spread.spreadMap");
+        named = if (startsWith(id, mapPrefix)) then slice(id, length(mapPrefix), length(id))
+          else if (startsWith(id, `${spreadPrefix}`)) then slice(id, length(spreadPrefix), length(id))
+          else "";
+        spot = `${moduleOf(inside)}:${toString(line)}`;
+        if (named != "") {
+          wanted = resultOf(program, named);
+          if (wanted != "") {
+            said = match flatMapOf(program, mapPrefix + named) {
+              None then "not flat: its function keeps the item whole, or does not give numbers and booleans alone"
+              Some(_) then saysOf(keptWhole(program, wanted, true, keys(program.definitions), 0),
+                if (spread) then "flat, unless it runs long enough to be shared between threads" else "flat")
+            };
+            Listing.listed(`${spot} map to { ${replace(wanted, ",", ", ")} }: ${said}`);
+          }
+        } else if (id == "standard/list.map" || id == "standard/spread.spreadMap") {
+          wanted = signature(typeArgs[1]);
+          if (wanted != "") {
+            said = match lambdaMap(program, id, typeArgs, args, passed) {
+              None then "not flat: its function has effects, takes the item whole, or does not give numbers and booleans alone"
+              Some(_) then saysOf(
+                keptWhole(program, wanted, !spread, keys(program.definitions), 0), "flat")
+            };
+            Listing.listed(`${spot} map to { ${replace(wanted, ",", ", ")} }: ${said}`);
+          }
+        }
+      }
+      _ then {}
+    };
+    return None;
+  }
+};
+
+spreadPrefix: string
+spreadPrefix = "standard/spread.spreadMap@1=";
+
+saysOf: (Option<Blocker>, string) => string
+saysOf = (blocker, flat) => match blocker {
+  None then flat
+  Some(found) then
+    `not flat: ${moduleOf(found.id)}:${toString(found.line)} ${found.how}`
+};
+
+// the module a definition, or a copy of one, was written in
+moduleOf: (string) => string
+moduleOf = (id) => split(id, ".")[0];
 
 // whether some `map` makes a flat list of the records told apart by `wanted`
 anyFlat: (Program, string, List<string>, integer) => boolean uses {Types, Abort}
@@ -1018,19 +1118,33 @@ effect Whole { final whole: () => never; }
 // type. The maps and folds that read items in place do not count, and nor, where
 // `words` says so, do patterns and reading one number or boolean of an item by
 // position.
-keptWhole: (Program, string, boolean, List<string>, integer) => boolean uses {Types, Abort}
+keptWhole: (Program, string, boolean, List<string>, integer) => Option<Blocker> uses {Types, Abort}
 keptWhole = (program, wanted, words, ids, at) => {
-  if (at >= length(ids)) { return false; }
+  if (at >= length(ids)) { return None; }
   id = ids[at];
-  if (!isListCode(id) && definitionKeeps(program, wanted, words, id)) { return true; }
-  return keptWhole(program, wanted, words, ids, at + 1);
+  here = if (isListCode(id)) then None else definitionKeeps(program, wanted, words, id);
+  return match here {
+    Some(_) then here
+    None then keptWhole(program, wanted, words, ids, at + 1)
+  };
+};
+
+// where an item is read whole, and how
+type Blocker: { id: string, line: integer, how: string };
+
+effect Found { final found: (integer, string) => never; }
+
+isBlocked: (Option<Blocker>) => boolean
+isBlocked = (found) => match found {
+  Some(_) then true
+  None then false
 };
 
 // the list functions themselves, and the copies of them
 isListCode: (string) => boolean
 isListCode = (id) => startsWith(id, "standard/list.") || startsWith(id, "standard/spread.");
 
-definitionKeeps: (Program, string, boolean, string) => boolean uses {Types, Abort}
+definitionKeeps: (Program, string, boolean, string) => Option<Blocker> uses {Types, Abort}
 definitionKeeps = (program, wanted, words, id) => {
   try {
     match get(program.definitions, id) {
@@ -1044,15 +1158,15 @@ definitionKeeps = (program, wanted, words, id) => {
       }
       None then {}
     };
-    return false;
+    return None;
   } handle {
-    on Whole.whole do () => true;
+    on Found.found do (line, how) => Some({ id: id, line: line, how: how });
   }
 };
 
-readsWhole: (Program, string, boolean, TExpr) => Option<TExpr> uses {Types, Abort, Whole}
+readsWhole: (Program, string, boolean, TExpr) => Option<TExpr> uses {Types, Abort, Found}
 readsWhole = (program, wanted, words, expr) => match expr {
-  TExpr(_, found, _, node) then {
+  TExpr(line, found, _, node) then {
     match node {
       // a number or boolean of an item, read where it is
       TField(record, offset) then match indexedWord(emptyMap(), record, offset) {
@@ -1065,17 +1179,19 @@ readsWhole = (program, wanted, words, expr) => match expr {
         }
         None then {}
       }
-      TIndex(_, _) then { if (signature(found) == wanted) { Whole.whole(); } }
+      TIndex(_, _) then { if (signature(found) == wanted) { Found.found(line, "reads an item by position"); } }
       // A pattern copies each item it takes once, which the maps that make a
       // flat list have more than paid for.
       TMatch(_, arms) then {
-        if (!words && any(arms, 0, wanted)) { Whole.whole(); }
+        if (!words && any(arms, 0, wanted)) { Found.found(line, "takes an item with a pattern"); }
       }
       TDirect(id, typeArgs, args, passed, _) then {
         if (hasSignature(typeArgs, 0, wanted) && !readsInPlace(program, id)
           && !isSomeLambda(lambdaMap(program, id, typeArgs, args, passed))
           && !isSomeFoldLambda(lambdaFold(id, typeArgs, args, passed))
-          && !isSomeFilter(lambdaFilter(id, typeArgs, args, passed))) { Whole.whole(); }
+          && !isSomeFilter(lambdaFilter(id, typeArgs, args, passed))) {
+          Found.found(line, "gives the items to a function that takes any type");
+        }
       }
       _ then {}
     };
@@ -3414,8 +3530,8 @@ nodeCode = (context, line, found, node, tail) => match node {
         // A function written where it is that calls something is otherwise run on
         // several threads, which a flat list is not worth giving up for a read of
         // one word here and there.
-        if (keptWhole(context.program, signature(typeArgs[1]), !startsWith(id, "standard/spread."),
-          keys(context.program.definitions), 0))
+        if (isBlocked(keptWhole(context.program, signature(typeArgs[1]),
+          !startsWith(id, "standard/spread."), keys(context.program.definitions), 0)))
           then directCall(context, id, typeArgs, args, passed, effects, tail)
           else flatCall(context, args[0], plan)
       None then match lambdaFold(id, typeArgs, args, passed) {

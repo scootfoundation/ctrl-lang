@@ -58,6 +58,14 @@ def run_test(test, runtime, scratch):
         return None
     if compiled.returncode:
         return "did not compile: " + (errors + compiled.stderr).strip()[-2000:]
+    # which of its lists the program is said to keep flat
+    lists = test / "lists.txt"
+    if lists.exists():
+        said = subprocess.run(
+            [COMPILER, "lists", LIBRARY, test], capture_output=True, timeout=60
+        )
+        if said.returncode or said.stdout != lists.read_bytes():
+            return f"listed {said.stdout.decode(errors='replace')[:500]!r}"
     program = scratch / name
     # a test's C files are compiled first, as ./trellis does
     objects = []

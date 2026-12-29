@@ -1,0 +1,3 @@
+main:41 map to { at, speed }: flat
+main:16 map to { at, speed }: flat
+main:28 map to { x, y }: not flat: main:29 reads an item by position
