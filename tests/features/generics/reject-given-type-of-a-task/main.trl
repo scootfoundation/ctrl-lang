@@ -1,5 +1,5 @@
-// A task made from a function that uses `Cell<string>` is not one that uses
-// `Cell<integer>`.
+// A task made from a function that uses `Cell<string>` is not taken where the
+// written type is of one that uses `Cell<integer>`.
 shell module main exports main;
 
 effect Cell<S> { query get: () => S; }
@@ -10,7 +10,19 @@ main: () => void
 main = () => {};
 
 wrong: () => integer uses Cell<string>
-wrong = () => number(Task(size));   // error: Cell<string> where Cell<integer> is taken
+wrong = () => {
+  t = Task(size);
+  return handled(t);
+};
+
+handled: (Task<Cell<string>>) => integer uses Cell<string>
+handled = (task) => {
+  try {
+    return number(task);   // error: Cell<string> where Cell<integer> is taken
+  } handle {
+    on Cell.get do () => resume(1);
+  }
+};
 
 number: (Task<Cell<integer>>) => integer uses Cell<integer>
 number = (task) => 1;
