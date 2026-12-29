@@ -1,0 +1,265 @@
+shell module claims exports unpackingKeepsValue;
+
+// A claim about what `unpack` does to the body of a function that only reads
+// the fields of a record it is given. `visit` and `redirected` are the
+// compiler's own: the first says which parameters are needed whole, and the
+// second reads a field of the others from the name the field is passed under.
+//
+// The claim: where `visit` finds no need of the whole of `param`, the
+// rewritten expression, worked out with the fields of the record in hand under
+// their names, gives what the expression gave with the record.
+//
+// What an expression works out is said by `valueOf`, below, which is part of
+// the claim. It says how names, records and their fields, `&&`, `||`, a choice
+// and `TLetIn` work, and leaves every other operation to `apply`, which may be
+// anything. An expression it does not cover, such as a `match` or a function
+// written down, gives `None`, so the claim says nothing of one.
+
+import
+  TExpr, TNode, TInt, TNum, TStr, TBool, TLocal, TNullary, TField, TIndex, TRecordValue, TBinary,
+  TNot, TChoose, TNegate, TLiteral, TConstruct, TDirect, TLetIn, TFieldValue from pure module typed;
+import Type, Field from pure module shapes;
+import walk, Needs, visit, redirected from shell module unpack;
+import Types from shell module types;
+import fieldExpr from pure module copy;
+import length, map, all, contains from pure module standard/list;
+import emptyMap, set from pure module standard/map;
+
+type Value = Atom(string) | Group(List<Value>);
+type Named: { name: string, value: Value };
+
+// an operation that works on values: everything about a node but what is under it
+type Op = OInt(string) | ONum(string) | OStr(string) | OBool(boolean) | ONullary(integer)
+  | OIndex | OBinary(string, Type) | ONot | ONegate | OLiteral
+  | OConstruct(integer) | ORecord(List<string>, List<string>) | OCall(string);
+
+// what operations give, and what counts as true. `None` stops the program.
+type Meaning: { apply: (Op, List<Value>) => Option<Value>, truth: (Value) => Option<boolean> };
+
+// `outer` names whatever else the body can read, and `items` is what the record
+// named `param` holds, a value for each of its `fields`. Nothing in `expr`
+// reads or binds a name a field is passed under, or binds `param` again, and
+// `param` is a name, so not empty.
+unpackingKeepsValue: (Meaning, TExpr, string, List<Field>, List<Value>, List<Named>) => boolean
+unpackingKeepsValue = (meaning, expr, param, fields, items, outer) => {
+  if (length(items) != length(fields)) { return true; }
+  taken = map(fields, (field) => passedAs(param, field));
+  if (param == "" || !distinct(taken) || !keepsOff(expr, param, taken)) { return true; }
+  before = valueOf(meaning, expr, [...outer, { name: param, value: Group(items) }]);
+  if (!isSome(before)) { return true; }
+  given = [...outer, ...passed(param, fields, items, 0)];
+  records = set(emptyMap(), param, fields);
+  mutable whole = false;
+  try {
+    walk(expr, (inner) => visit(emptyMap(), records, inner));
+    if (whole) { return true; }
+    made = walk(expr, (inner) => redirected(emptyMap(), records, inner));
+    return same(valueOf(meaning, made, given), before);
+  } handle {
+    on Needs.whole do (name) => {
+      whole = true;
+      return resume();
+    };
+    on Types.newVar do (allowed) => { return resume(0); };
+    on Types.variables do () => { return resume(0); };
+    on Types.variable do (at) => { return resume({ bound: None, allowed: [] }); };
+    on Types.setVariable do (at, state) => { return resume(); };
+    on Types.newMeta do () => { return resume(0); };
+    on Types.meta do (at) => { return resume([]); };
+    on Types.setMeta do (at, found) => { return resume(); };
+  }
+};
+
+// the name a field of `param` is passed under
+passedAs: (string, Field) => string
+passedAs = (param, field) => match field {
+  Field(name, _) then `${param}.${name}`
+};
+
+// the fields, each naming its value
+passed: (string, List<Field>, List<Value>, integer) => List<Named>
+passed = (param, fields, items, at) =>
+  if (at >= length(fields) || at >= length(items)) then []
+  else [{ name: passedAs(param, fields[at]), value: items[at] }, ...passed(param, fields, items, at + 1)];
+
+isSome: (Option<Value>) => boolean
+isSome = (found) => match found {
+  Some(_) then true
+  None then false
+};
+
+same: (Option<Value>, Option<Value>) => boolean
+same = (one, other) => match one {
+  Some(first) then match other {
+    Some(second) then sameValue(first, second)
+    None then false
+  }
+  None then match other {
+    Some(_) then false
+    None then true
+  }
+};
+
+sameValue: (Value, Value) => boolean
+sameValue = (one, other) => match one {
+  Atom(text) then match other {
+    Atom(found) then text == found
+    Group(_) then false
+  }
+  Group(items) then match other {
+    Atom(_) then false
+    Group(found) then length(items) == length(found) && sameValues(items, found, 0)
+  }
+};
+
+sameValues: (List<Value>, List<Value>, integer) => boolean
+sameValues = (one, other, at) =>
+  if (at >= length(one)) then true
+  else sameValue(one[at], other[at]) && sameValues(one, other, at + 1);
+
+// a record has no two fields of one name
+distinct: (List<string>) => boolean
+distinct = (names) => match names {
+  [] then true
+  [first, ...rest] then !contains(rest, first) && distinct(rest)
+};
+
+// whether an expression reads none of the names `taken`, and binds neither one
+// of them nor `param`
+keepsOff: (TExpr, string, List<string>) => boolean
+keepsOff = (expr, param, taken) => match expr {
+  TExpr(_, _, _, node) then match node {
+    TLocal(name) then !contains(taken, name)
+    TField(record, _) then keepsOff(record, param, taken)
+    TIndex(items, at) then keepsOff(items, param, taken) && keepsOff(at, param, taken)
+    TBinary(_, left, right, _) then keepsOff(left, param, taken) && keepsOff(right, param, taken)
+    TNot(operand) then keepsOff(operand, param, taken)
+    TNegate(operand) then keepsOff(operand, param, taken)
+    TLiteral(operand) then keepsOff(operand, param, taken)
+    TChoose(condition, yes, no) then
+      keepsOff(condition, param, taken) && keepsOff(yes, param, taken) && keepsOff(no, param, taken)
+    TConstruct(_, args) then all(args, (one) => keepsOff(one, param, taken))
+    TDirect(_, _, args, _, _) then all(args, (one) => keepsOff(one, param, taken))
+    TRecordValue(spread, values, _) then
+      (match spread {
+        Some(base) then keepsOff(base, param, taken)
+        None then true
+      }) && all(values, (one) => keepsOff(fieldExpr(one), param, taken))
+    TLetIn(bindings, result) then
+      keepsOff(result, param, taken) && all(bindings, (one) => bindsOff(one, param, taken))
+    _ then true
+  }
+};
+
+bindsOff: (TFieldValue, string, List<string>) => boolean
+bindsOff = (binding, param, taken) => match binding {
+  TFieldValue(name, value) then name != param && !contains(taken, name) && keepsOff(value, param, taken)
+};
+
+// ---- what an expression works out
+
+valueOf: (Meaning, TExpr, List<Named>) => Option<Value>
+valueOf = (meaning, expr, names) => match expr {
+  TExpr(_, _, _, node) then match node {
+    TInt(text) then meaning.apply(OInt(text), [])
+    TNum(text) then meaning.apply(ONum(text), [])
+    TStr(text) then meaning.apply(OStr(text), [])
+    TBool(truth) then meaning.apply(OBool(truth), [])
+    TNullary(tag) then meaning.apply(ONullary(tag), [])
+    TLocal(name) then lookUp(names, name, length(names) - 1)
+    TField(record, offset) then match valueOf(meaning, record, names) {
+      Some(found) then match found {
+        Group(items) then
+          if (offset >= 0 && offset < length(items)) then Some(items[offset]) else None
+        Atom(_) then None
+      }
+      None then None
+    }
+    TIndex(items, at) then applied(meaning, OIndex, [items, at], names)
+    TNot(operand) then applied(meaning, ONot, [operand], names)
+    TNegate(operand) then applied(meaning, ONegate, [operand], names)
+    TLiteral(operand) then applied(meaning, OLiteral, [operand], names)
+    TConstruct(tag, args) then applied(meaning, OConstruct(tag), args, names)
+    TDirect(id, _, args, _, _) then applied(meaning, OCall(id), args, names)
+    TRecordValue(spread, values, layout) then {
+      fields = map(values, fieldExpr);
+      written = map(values, fieldName);
+      return match spread {
+        Some(base) then applied(meaning, ORecord(written, layout), [base, ...fields], names)
+        None then match valuesOf(meaning, fields, names, 0, []) {
+          Some(found) then
+            if (all(layout, (field) => place(written, field, 0) < length(found)))
+            then Some(Group(map(layout, (field) => found[place(written, field, 0)])))
+            else None
+          None then None
+        }
+      };
+    }
+    TBinary(operator, left, right, about) then
+      if (operator == "&&" || operator == "||") then
+        match valueOf(meaning, left, names) {
+          Some(first) then match meaning.truth(first) {
+            Some(held) then
+              if (held == (operator == "||")) then Some(first) else valueOf(meaning, right, names)
+            None then None
+          }
+          None then None
+        }
+      else applied(meaning, OBinary(operator, about), [left, right], names)
+    TChoose(condition, yes, no) then match valueOf(meaning, condition, names) {
+      Some(found) then match meaning.truth(found) {
+        Some(held) then valueOf(meaning, if (held) then yes else no, names)
+        None then None
+      }
+      None then None
+    }
+    TLetIn(bindings, result) then within(meaning, bindings, 0, result, names)
+    _ then None
+  }
+};
+
+applied: (Meaning, Op, List<TExpr>, List<Named>) => Option<Value>
+applied = (meaning, op, operands, names) => match valuesOf(meaning, operands, names, 0, []) {
+  Some(values) then meaning.apply(op, values)
+  None then None
+};
+
+// where a name is among others, or past the end of them
+place: (List<string>, string, integer) => integer
+place = (items, wanted, at) =>
+  if (at >= length(items) || items[at] == wanted) then at else place(items, wanted, at + 1);
+
+// each worked out in turn, from `at` on
+valuesOf: (Meaning, List<TExpr>, List<Named>, integer, List<Value>) => Option<List<Value>>
+valuesOf = (meaning, exprs, names, at, done) => {
+  if (at >= length(exprs)) { return Some(done); }
+  return match valueOf(meaning, exprs[at], names) {
+    Some(value) then valuesOf(meaning, exprs, names, at + 1, [...done, value])
+    None then None
+  };
+};
+
+// `result`, after the bindings from `at` on
+within: (Meaning, List<TFieldValue>, integer, TExpr, List<Named>) => Option<Value>
+within = (meaning, bindings, at, result, names) => {
+  if (at >= length(bindings)) { return valueOf(meaning, result, names); }
+  return match bindings[at] {
+    TFieldValue(name, value) then match valueOf(meaning, value, names) {
+      Some(found) then
+        within(meaning, bindings, at + 1, result, [...names, { name: name, value: found }])
+      None then None
+    }
+  };
+};
+
+lookUp: (List<Named>, string, integer) => Option<Value>
+lookUp = (names, wanted, at) => {
+  if (at < 0) { return None; }
+  if (names[at].name == wanted) { return Some(names[at].value); }
+  return lookUp(names, wanted, at - 1);
+};
+
+fieldName: (TFieldValue) => string
+fieldName = (field) => match field {
+  TFieldValue(name, _) then name
+};
