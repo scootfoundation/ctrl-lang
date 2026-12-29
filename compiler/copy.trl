@@ -1,4 +1,4 @@
-pure module copy exports bound, renamed, unbuilt, step, fieldExpr, size;
+pure module copy exports bound, renamed, unbuilt, step, onlyRead, isPath, steady, fieldExpr, size;
 
 // What `inline` puts where it copies a function's body over a call: the
 // arguments bound to names of this copy, the body with those names, and then

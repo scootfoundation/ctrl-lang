@@ -1,4 +1,4 @@
-pure module claims exports copyingKeepsValue, takingApartKeepsValue, replacingPathKeepsValue;
+pure module claims exports copyingKeepsValue, takingApartKeepsValue, replacingPathKeepsValue, unbuildingKeepsValue;
 
 // Claims about what `inline` does when it copies a small function's body over a
 // call to it. `copy` is the compiler's own module: `bound` makes the bindings
@@ -8,7 +8,8 @@ pure module claims exports copyingKeepsValue, takingApartKeepsValue, replacingPa
 // time: when it binds a record's fields apart instead of building the record,
 // what uses them works out as before. `replacingPathKeepsValue` is about its
 // other kind of step, which reads a path such as `p.at` wherever the name bound
-// to it was read.
+// to it was read. `unbuildingKeepsValue` is about `unbuilt` itself, which takes
+// steps to the last binding.
 //
 // What an expression works out is said by `valueOf`, below, which is part of
 // the claims. It says how names, records and their fields, `&&`, `||`, a choice
@@ -20,7 +21,7 @@ import
   TExpr, TNode, TInt, TNum, TStr, TBool, TLocal, TNullary, TField, TIndex, TRecordValue, TBinary,
   TNot, TChoose, TNegate, TLiteral, TConstruct, TDirect, TLetIn, TFieldValue from pure module typed;
 import Type from pure module shapes;
-import bound, renamed, step, size, fieldExpr from pure module copy;
+import bound, renamed, step, unbuilt, onlyRead, isPath, steady, size, fieldExpr from pure module copy;
 import length, map, all from pure module standard/list;
 import startsWith from pure module standard/string;
 
@@ -235,6 +236,66 @@ under = (node) => match node {
   }
   _ then []
 };
+
+// ---- the whole pass
+
+// Whatever the operations mean: if the bindings and what uses them work out a
+// value, what `unbuilt` makes of them works out the same one.
+//
+// `stagesWork` says what this takes it of the steps on the way: each that
+// changes something is one that the two claims above are about, and what it
+// leaves works out to some value, the same or not.
+unbuildingKeepsValue: (Meaning, List<TFieldValue>, TExpr, integer, List<Named>) => boolean
+unbuildingKeepsValue = (meaning, bindings, result, at, outer) => {
+  if (at < 0) { return true; }
+  if (!stagesWork(meaning, bindings, result, at, outer)) { return true; }
+  return match within(meaning, bindings, 0, result, outer) {
+    Some(value) then
+      same(valueOf(meaning, around(result, unbuilt(bindings, result, at)), outer), Some(value))
+    None then true
+  };
+};
+
+// the node in the place of `expr`
+around: (TExpr, TNode) => TExpr
+around = (expr, node) => match expr {
+  TExpr(line, kind, _, _) then TExpr(line, kind, None, node)
+};
+
+stagesWork: (Meaning, List<TFieldValue>, TExpr, integer, List<Named>) => boolean
+stagesWork = (meaning, bindings, result, at, outer) => {
+  if (at >= length(bindings)) { return true; }
+  if (!stepSafe(bindings, result, at)) { return false; }
+  next = step(bindings, result, at);
+  return match within(meaning, next.bindings, 0, next.result, outer) {
+    Some(_) then stagesWork(meaning, next.bindings, next.result, next.at, outer)
+    None then false
+  };
+};
+
+// whether the step at `at` either changes nothing or is one a claim above covers
+stepSafe: (List<TFieldValue>, TExpr, integer) => boolean
+stepSafe = (bindings, result, at) => match bindings[at] {
+  TFieldValue(name, value) then match value {
+    TExpr(_, _, coercion, node) then match node {
+      TRecordValue(spread, _, _) then match coercion {
+        Some(_) then true
+        None then match spread {
+          Some(_) then true
+          None then !usedInFields(bindings, result, name) || isRecordToTake(bindings, result, at)
+        }
+      }
+      TField(_, _) then !isPath(value) || !steady(bindings, at + 1)
+        || !usedInFields(bindings, result, name) || isPathToReplace(bindings, result, at)
+      _ then true
+    }
+  }
+};
+
+// whether `name` is never read whole
+usedInFields: (List<TFieldValue>, TExpr, string) => boolean
+usedInFields = (bindings, result, name) =>
+  onlyRead(result, name) && all(bindings, (one) => onlyRead(fieldExpr(one), name));
 
 // ---- what an expression works out
 
