@@ -79,7 +79,7 @@ if [ -n "$web" ]; then
 fi
 
 if [ "$1" != "--build" ]; then
-    "$compiler" build "$here/library" "$1" "$2.ll" >&2
+    "$compiler" native "$here/library" "$1" "$2.ll" >&2
     # The C files beside main.trl are the program's native code. They are
     # compiled first, so that the runtime is only joined to the Trellis program.
     # native.flags, if there, holds what else clang needs, such as -lsqlite3.

@@ -44,7 +44,7 @@ def run_test(test, runtime, scratch):
     name = f"{test.parent.name}-{test.name}"
     llvm = scratch / f"{name}.ll"
     compiled = subprocess.run(
-        [COMPILER, "build", LIBRARY, test, llvm], capture_output=True, text=True, timeout=60
+        [COMPILER, "native", LIBRARY, test, llvm], capture_output=True, text=True, timeout=60
     )
     # Trellis has no way to write to standard error, so compile errors are on standard output
     errors = compiled.stdout

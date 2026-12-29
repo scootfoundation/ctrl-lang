@@ -4,7 +4,8 @@
 Each ```typescript block is a module. Blocks gather until the `main` module,
 which makes a program with any blocks that follow it directly. A ```text block after them is what the program prints,
 and a `// error: message` comment says it must not compile. A ```c block before
-`main` is the program's native code. A program for a web page is only compiled.
+`main` is the program's native code. A program for a web page is only compiled,
+since `./trellis` refuses to build it as a native one.
 
 """
 
@@ -20,6 +21,11 @@ MODULE = re.compile(r"(?:trusted )?(?:pure|state|shell) module (\w+)")
 BETWEEN = re.compile(r"(?:\s|<!--[^\n]*-->)*")   # nothing that parts two blocks
 
 
+def compile_web(folder, out):
+    """What `./trellis --web` runs first: enough to check a program for a page."""
+    return [ROOT / "build" / "trellisc", "build", ROOT / "library", folder, f"{out}.ll"]
+
+
 def run(modules, output, native):
     with tempfile.TemporaryDirectory() as folder:
         for name, source in modules.items():
@@ -29,7 +35,9 @@ def run(modules, output, native):
         for at, source in enumerate(native):
             pathlib.Path(folder, f"native{at}.c").write_text(source)
         program = str(pathlib.Path(folder, "program"))
-        built = subprocess.run([ROOT / "trellis", folder, program], capture_output=True, text=True)
+        web = "module standard/browser" in "".join(modules.values())
+        built = subprocess.run(compile_web(folder, program) if web else [ROOT / "trellis", folder, program],
+                               capture_output=True, text=True)
         wanted = re.search(r"// error: (.*)", "".join(modules.values()))
         if wanted:
             said = built.stdout + built.stderr
@@ -42,9 +50,9 @@ def run(modules, output, native):
                                   capture_output=True, text=True)
             if said.returncode:
                 return "the claims did not check: " + said.stdout + said.stderr
-        ran = subprocess.run([program], capture_output=True, text=True, timeout=60)
-        if "module standard/browser" in "".join(modules.values()):
+        if web:
             return None   # it runs only on a web page
+        ran = subprocess.run([program], capture_output=True, text=True, timeout=60)
         if output is None:
             return "no ```text block says what it prints"
         return None if ran.returncode == 0 and ran.stdout == output else f"printed {ran.stdout!r} {ran.stderr}"
@@ -64,6 +72,7 @@ def unmatched(page):
 
 
 def main():
+    subprocess.run([ROOT / "trellis", "--build"], check=True)
     count, problems = 0, []
     for page in sorted((ROOT / "docs/guide").glob("*.md")):
         text = page.read_text()
@@ -101,7 +110,10 @@ def main():
     # the programs in examples/, some of which the site publishes
     for folder in sorted((ROOT / "examples").iterdir()):
         with tempfile.TemporaryDirectory() as out:
-            built = subprocess.run([ROOT / "trellis", folder, pathlib.Path(out, "program")], capture_output=True, text=True)
+            program = pathlib.Path(out, "program")
+            web = any("module standard/browser" in one.read_text() for one in folder.rglob("*.trl"))
+            built = subprocess.run(compile_web(folder, program) if web else [ROOT / "trellis", folder, program],
+                                   capture_output=True, text=True)
         if built.returncode:
             problems.append(f"examples/{folder.name}: {built.stdout}{built.stderr}")
     print("\n".join(problems + [f"{count} examples, {len(problems)} problems"]))
