@@ -163,30 +163,34 @@ oneOf = (first, second) => match first {
 
 // ---- statements, `if` and `match`
 //
-// The claim: where `checkOnce` accepts a function, no run of its body reads a
-// `once` value or `resume` a second time without its name being bound anew in
-// between. A run goes left to right and takes any side of each `if` and any arm
-// of each `match`, as a list of choices says.
+// The claim: where `checkOnce` accepts a function, every `once` value or
+// `resume` that a run of its body reads was bound by a parameter, a `let` or a
+// pattern, and has not been read since. So nothing is read twice, and a function
+// value or a clause takes nothing that runs once from around it. A run goes left
+// to right and takes any side of each `if` and any arm of each `match`, as a list
+// of choices says.
 //
 // A function value, when a run reaches it, may be called there and then, and a
 // `try` may run one of its clauses before its block. Either is a run of its own,
-// which may not read anything twice either.
+// which starts with its own parameters and nothing else, and `resume` too in a
+// clause that is not `final`.
 //
 // It trusts the mark on a block that says every path through it returns: a run
-// does not go past the end of such a block, or of a `try`. It says nothing of a run once it
-// reaches a function named or called with types.
+// does not go past the end of such a block, or of a `try`. It says nothing of a
+// run once it reaches a function named or called with types.
 
-// where a run has got to: going on with the names read so far, out of the body
-// by `return`, stopped where the claim says no more, or a second read
-type End = Goes(List<string>) | Left | Stopped | Twice;
+// where a run has got to: going on with the names it may still read, out of the
+// body by `return`, stopped where the claim says no more, or a read it may not
+// make
+type End = Goes(List<string>) | Left | Stopped | Barred;
 
 type Run: { end: End, at: integer };
 
 branchesReadOnce: (World, List<string>, TBody, List<integer>) => boolean
 branchesReadOnce = (world, params, body, choices) => {
   if (!acceptedBody(world, params, body)) { return true; }
-  return match runBody(body, [], choices, 0).end {
-    Twice then false
+  return match runBody(body, params, choices, 0).end {
+    Barred then false
     Goes(_) then true
     Left then true
     Stopped then true
@@ -215,38 +219,38 @@ pick: (List<integer>, integer) => integer
 pick = (choices, at) => if (at >= 0 && at < length(choices)) then choices[at] else 0;
 
 read: (string, List<string>, integer) => Run
-read = (name, spent, at) => {
-  if (contains(spent, name)) { return { end: Twice, at: at }; }
-  return { end: Goes([name, ...spent]), at: at };
+read = (name, held, at) => {
+  if (!contains(held, name)) { return { end: Barred, at: at }; }
+  return { end: Goes(filter(held, (other) => other != name)), at: at };
 };
 
-forget: (List<string>, string) => List<string>
-forget = (spent, name) => filter(spent, (other) => other != name);
+hold: (List<string>, string) => List<string>
+hold = (held, name) => [name, ...held];
 
 runExpr: (TExpr, List<string>, List<integer>, integer) => Run
-runExpr = (value, spent, choices, at) => match value {
+runExpr = (value, held, choices, at) => match value {
   TExpr(_, found, _, node) then match node {
-    TLocal(name) then if (isOnce(found)) then read(name, spent, at) else { end: Goes(spent), at: at }
-    _ then runNode(node, spent, choices, at)
+    TLocal(name) then if (isOnce(found)) then read(name, held, at) else { end: Goes(held), at: at }
+    _ then runNode(node, held, choices, at)
   }
 };
 
 runAll: (List<TExpr>, integer, List<string>, List<integer>, integer) => Run
-runAll = (values, start, spent, choices, at) => {
-  if (start < 0 || start >= length(values)) { return { end: Goes(spent), at: at }; }
-  run = runExpr(values[start], spent, choices, at);
+runAll = (values, start, held, choices, at) => {
+  if (start < 0 || start >= length(values)) { return { end: Goes(held), at: at }; }
+  run = runExpr(values[start], held, choices, at);
   return match run.end {
     Goes(now) then runAll(values, start + 1, now, choices, run.at)
     Left then run
     Stopped then run
-    Twice then run
+    Barred then run
   };
 };
 
 runOption: (Option<TExpr>, List<string>, List<integer>, integer) => Run
-runOption = (value, spent, choices, at) => match value {
-  Some(found) then runExpr(found, spent, choices, at)
-  None then { end: Goes(spent), at: at }
+runOption = (value, held, choices, at) => match value {
+  Some(found) then runExpr(found, held, choices, at)
+  None then { end: Goes(held), at: at }
 };
 
 fieldExpr: (TFieldValue) => TExpr
@@ -260,80 +264,80 @@ itemExpr = (item) => match item {
 };
 
 runNode: (TNode, List<string>, List<integer>, integer) => Run
-runNode = (node, spent, choices, at) => match node {
+runNode = (node, held, choices, at) => match node {
   TResume(argument) then {
-    run = runOption(argument, spent, choices, at);
+    run = runOption(argument, held, choices, at);
     return match run.end {
       Goes(now) then read("resume", now, run.at)
       Left then run
       Stopped then run
-      Twice then run
+      Barred then run
     };
   }
-  TResumeValue then read("resume", spent, at)
-  TIs(subject, _, _) then runExpr(subject, spent, choices, at)
-  TDecode(subject, _) then runExpr(subject, spent, choices, at)
-  TEncode(subject, _) then runExpr(subject, spent, choices, at)
-  TBuiltin(_, args, _) then runAll(args, 0, spent, choices, at)
+  TResumeValue then read("resume", held, at)
+  TIs(subject, _, _) then runExpr(subject, held, choices, at)
+  TDecode(subject, _) then runExpr(subject, held, choices, at)
+  TEncode(subject, _) then runExpr(subject, held, choices, at)
+  TBuiltin(_, args, _) then runAll(args, 0, held, choices, at)
   TDirect(_, typeArgs, args, _, _) then
-    if (length(typeArgs) == 0) then runAll(args, 0, spent, choices, at) else { end: Stopped, at: at }
-  TClosureCall(callee, args, _, _) then runAll([callee, ...args], 0, spent, choices, at)
-  TPerform(_, _, _, args, _) then runAll(args, 0, spent, choices, at)
-  TConstruct(_, args) then runAll(args, 0, spent, choices, at)
-  TField(record, _) then runExpr(record, spent, choices, at)
-  TIndex(items, index) then runAll([items, index], 0, spent, choices, at)
+    if (length(typeArgs) == 0) then runAll(args, 0, held, choices, at) else { end: Stopped, at: at }
+  TClosureCall(callee, args, _, _) then runAll([callee, ...args], 0, held, choices, at)
+  TPerform(_, _, _, args, _) then runAll(args, 0, held, choices, at)
+  TConstruct(_, args) then runAll(args, 0, held, choices, at)
+  TField(record, _) then runExpr(record, held, choices, at)
+  TIndex(items, index) then runAll([items, index], 0, held, choices, at)
   TRecordValue(whole, values, _) then {
-    run = runOption(whole, spent, choices, at);
+    run = runOption(whole, held, choices, at);
     return match run.end {
       Goes(now) then runAll(map(values, fieldExpr), 0, now, choices, run.at)
       Left then run
       Stopped then run
-      Twice then run
+      Barred then run
     };
   }
-  TListValue(items) then runAll(map(items, itemExpr), 0, spent, choices, at)
+  TListValue(items) then runAll(map(items, itemExpr), 0, held, choices, at)
   // the right side of `&&` and `||` too, which is the worst a run can do
-  TBinary(_, left, right, _) then runAll([left, right], 0, spent, choices, at)
-  TNot(operand) then runExpr(operand, spent, choices, at)
-  TNegate(operand) then runExpr(operand, spent, choices, at)
-  TLiteral(operand) then runExpr(operand, spent, choices, at)
+  TBinary(_, left, right, _) then runAll([left, right], 0, held, choices, at)
+  TNot(operand) then runExpr(operand, held, choices, at)
+  TNegate(operand) then runExpr(operand, held, choices, at)
+  TLiteral(operand) then runExpr(operand, held, choices, at)
   TChoose(condition, yes, no) then {
-    run = runExpr(condition, spent, choices, at);
+    run = runExpr(condition, held, choices, at);
     return match run.end {
       Goes(now) then
         if (pick(choices, run.at) == 0) then runExpr(yes, now, choices, run.at + 1)
         else runExpr(no, now, choices, run.at + 1)
       Left then run
       Stopped then run
-      Twice then run
+      Barred then run
     };
   }
   TMatch(subject, arms) then {
-    run = runExpr(subject, spent, choices, at);
+    run = runExpr(subject, held, choices, at);
     return match run.end {
       Goes(now) then runArm(arms, now, choices, run.at)
       Left then run
       Stopped then run
-      Twice then run
+      Barred then run
     };
   }
   TFunctionRef(_, typeArgs) then
-    if (length(typeArgs) == 0) then { end: Goes(spent), at: at } else { end: Stopped, at: at }
-  TInt(_) then { end: Goes(spent), at: at }
-  TNum(_) then { end: Goes(spent), at: at }
-  TStr(_) then { end: Goes(spent), at: at }
-  TBool(_) then { end: Goes(spent), at: at }
-  TConstantRef(_) then { end: Goes(spent), at: at }
-  TConstructValue(_, _) then { end: Goes(spent), at: at }
-  TNullary(_) then { end: Goes(spent), at: at }
-  TLambda(_, body, _) then {
-    if (pick(choices, at) == 0) { return { end: Goes(spent), at: at + 1 }; }
-    inner = runBody(body, [], choices, at + 1);
+    if (length(typeArgs) == 0) then { end: Goes(held), at: at } else { end: Stopped, at: at }
+  TInt(_) then { end: Goes(held), at: at }
+  TNum(_) then { end: Goes(held), at: at }
+  TStr(_) then { end: Goes(held), at: at }
+  TBool(_) then { end: Goes(held), at: at }
+  TConstantRef(_) then { end: Goes(held), at: at }
+  TConstructValue(_, _) then { end: Goes(held), at: at }
+  TNullary(_) then { end: Goes(held), at: at }
+  TLambda(params, body, _) then {
+    if (pick(choices, at) == 0) { return { end: Goes(held), at: at + 1 }; }
+    inner = runBody(body, params, choices, at + 1);
     return match inner.end {
-      Twice then inner
-      Goes(_) then { end: Goes(spent), at: inner.at }
-      Left then { end: Goes(spent), at: inner.at }
-      Stopped then { end: Goes(spent), at: inner.at }
+      Barred then inner
+      Goes(_) then { end: Goes(held), at: inner.at }
+      Left then { end: Goes(held), at: inner.at }
+      Stopped then { end: Goes(held), at: inner.at }
     };
   }
   _ then { end: Stopped, at: at }
@@ -341,127 +345,130 @@ runNode = (node, spent, choices, at) => match node {
 
 // the arm the next choice names, or the first; with no arm the run stops
 runArm: (List<TArm>, List<string>, List<integer>, integer) => Run
-runArm = (arms, spent, choices, at) => {
+runArm = (arms, held, choices, at) => {
   if (length(arms) == 0) { return { end: Stopped, at: at }; }
   chosen = pick(choices, at);
   index = if (chosen >= 0 && chosen < length(arms)) then chosen else 0;
   return match arms[index] {
-    TArm(_, pattern, body) then runBody(body, matched(pattern, spent), choices, at + 1)
+    TArm(_, pattern, body) then runBody(body, matched(pattern, held), choices, at + 1)
   };
 };
 
 // the names read once a pattern has bound its own anew
 matched: (TPattern, List<string>) => List<string>
-matched = (pattern, spent) => match pattern {
-  TPName(name, _) then forget(spent, name)
-  TPCons(_, head, tail) then matched(tail, matched(head, spent))
-  TPCase(_, _, parts) then matchedAll(parts, 0, spent)
-  TPAny then spent
-  TPNil then spent
+matched = (pattern, held) => match pattern {
+  TPName(name, _) then hold(held, name)
+  TPCons(_, head, tail) then matched(tail, matched(head, held))
+  TPCase(_, _, parts) then matchedAll(parts, 0, held)
+  TPAny then held
+  TPNil then held
 };
 
 matchedAll: (List<TPattern>, integer, List<string>) => List<string>
-matchedAll = (parts, start, spent) => {
-  if (start < 0 || start >= length(parts)) { return spent; }
-  return matchedAll(parts, start + 1, matched(parts[start], spent));
+matchedAll = (parts, start, held) => {
+  if (start < 0 || start >= length(parts)) { return held; }
+  return matchedAll(parts, start + 1, matched(parts[start], held));
 };
 
 runBody: (TBody, List<string>, List<integer>, integer) => Run
-runBody = (body, spent, choices, at) => match body {
-  TExprBody(value) then runExpr(value, spent, choices, at)
-  TBlockBody(code) then runBlock(code, spent, choices, at)
+runBody = (body, held, choices, at) => match body {
+  TExprBody(value) then runExpr(value, held, choices, at)
+  TBlockBody(code) then runBlock(code, held, choices, at)
 };
 
 runBlock: (TBlock, List<string>, List<integer>, integer) => Run
-runBlock = (code, spent, choices, at) => match code {
+runBlock = (code, held, choices, at) => match code {
   TBlock(_, statements, returns) then {
-    run = runStatements(statements, 0, spent, choices, at);
+    run = runStatements(statements, 0, held, choices, at);
     return match run.end {
       Goes(_) then if (returns) then { end: Stopped, at: run.at } else run
       Left then run
       Stopped then run
-      Twice then run
+      Barred then run
     };
   }
 };
 
 runStatements: (List<TStmt>, integer, List<string>, List<integer>, integer) => Run
-runStatements = (statements, start, spent, choices, at) => {
-  if (start < 0 || start >= length(statements)) { return { end: Goes(spent), at: at }; }
-  run = runStatement(statements[start], spent, choices, at);
+runStatements = (statements, start, held, choices, at) => {
+  if (start < 0 || start >= length(statements)) { return { end: Goes(held), at: at }; }
+  run = runStatement(statements[start], held, choices, at);
   return match run.end {
     Goes(now) then runStatements(statements, start + 1, now, choices, run.at)
     Left then run
     Stopped then run
-    Twice then run
+    Barred then run
   };
 };
 
 runStatement: (TStmt, List<string>, List<integer>, integer) => Run
-runStatement = (statement, spent, choices, at) => match statement {
+runStatement = (statement, held, choices, at) => match statement {
   TLet(_, name, value, _, _) then {
-    run = runExpr(value, spent, choices, at);
+    run = runExpr(value, held, choices, at);
     return match run.end {
-      Goes(now) then { end: Goes(forget(now, name)), at: run.at }
+      Goes(now) then { end: Goes(hold(now, name)), at: run.at }
       Left then run
       Stopped then run
-      Twice then run
+      Barred then run
     };
   }
   TReturn(_, value) then {
-    run = runOption(value, spent, choices, at);
+    run = runOption(value, held, choices, at);
     return match run.end {
       Goes(_) then { end: Left, at: run.at }
       Left then run
       Stopped then run
-      Twice then run
+      Barred then run
     };
   }
   TIf(_, condition, yes, otherwise) then {
-    run = runExpr(condition, spent, choices, at);
+    run = runExpr(condition, held, choices, at);
     return match run.end {
       Goes(now) then
         if (pick(choices, run.at) == 0) then runBlock(yes, now, choices, run.at + 1)
         else runElse(otherwise, now, choices, run.at + 1)
       Left then run
       Stopped then run
-      Twice then run
+      Barred then run
     };
   }
-  TExprStmt(_, value) then runExpr(value, spent, choices, at)
-  TTry(_, tried, clauses, _) then runTry(tried, clauses, spent, choices, at)
+  TExprStmt(_, value) then runExpr(value, held, choices, at)
+  TTry(_, tried, clauses, _) then runTry(tried, clauses, held, choices, at)
 };
 
 // the clause the next choice names, if any, and then the block, whose result is
 // the function's, so a run does not go on past a `try`
 runTry: (TBlock, List<TClause>, List<string>, List<integer>, integer) => Run
-runTry = (tried, clauses, spent, choices, at) => {
+runTry = (tried, clauses, held, choices, at) => {
   chosen = pick(choices, at);
-  if (chosen < 1 || chosen > length(clauses)) { return leaving(runBlock(tried, spent, choices, at + 1)); }
+  if (chosen < 1 || chosen > length(clauses)) { return leaving(runBlock(tried, held, choices, at + 1)); }
   return match clauses[chosen - 1] {
-    TClause(_, _, _, _, _, _, body, _, _) then {
-      inner = runBody(body, [], choices, at + 1);
+    TClause(_, _, _, kind, _, params, body, _, _) then {
+      inner = runBody(body, clauseNames(kind, params), choices, at + 1);
       return match inner.end {
-        Twice then inner
-        Goes(_) then leaving(runBlock(tried, spent, choices, inner.at))
-        Left then leaving(runBlock(tried, spent, choices, inner.at))
-        Stopped then leaving(runBlock(tried, spent, choices, inner.at))
+        Barred then inner
+        Goes(_) then leaving(runBlock(tried, held, choices, inner.at))
+        Left then leaving(runBlock(tried, held, choices, inner.at))
+        Stopped then leaving(runBlock(tried, held, choices, inner.at))
       };
     }
   };
 };
+
+clauseNames: (string, List<string>) => List<string>
+clauseNames = (kind, params) => if (kind == "final") then params else [...params, "resume"];
 
 leaving: (Run) => Run
 leaving = (run) => match run.end {
   Goes(_) then { end: Left, at: run.at }
   Left then run
   Stopped then run
-  Twice then run
+  Barred then run
 };
 
 runElse: (TElse, List<string>, List<integer>, integer) => Run
-runElse = (otherwise, spent, choices, at) => match otherwise {
-  TNoElse then { end: Goes(spent), at: at }
-  TElseIf(nested) then runStatement(nested, spent, choices, at)
-  TElseBlock(code) then runBlock(code, spent, choices, at)
+runElse = (otherwise, held, choices, at) => match otherwise {
+  TNoElse then { end: Goes(held), at: at }
+  TElseIf(nested) then runStatement(nested, held, choices, at)
+  TElseBlock(code) then runBlock(code, held, choices, at)
 };
