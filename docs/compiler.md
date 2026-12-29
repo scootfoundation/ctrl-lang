@@ -21,7 +21,7 @@ python3 tools/run_tests.py                      # every program under tests/feat
 | `inline` | Copies the bodies of small functions that call nothing into their callers, and does not build a record that such a body only reads fields of. Before that, makes one pass of a `map`, `filter`, `fold` or `sum` over what a `map` or `filter` gives, when the functions passed are pure. `verify/examples/fusion` proves that the one pass keeps the value |
 | `copy` | What `inline` puts where it copies a body: the arguments bound to names of the copy, and the body with those names. `verify/examples/inlining` proves things of it |
 | `split` | Gives a function that calls itself in tail position a loop of its own, which takes a record as its fields, so that no turn of it builds the record. A record is passed this way when nothing needs it whole except what the function gives back. In every function, a record that a statement writes out and names is bound as its fields in the same way, so a value used on the way to a result is not built |
-| `unpack` | Makes a function that only reads the fields of a record take those fields, so that a record laid out in another is not copied to be passed. `verify/examples/unpacking` proves that reading the fields in their place keeps the value |
+| `unpack` | Makes a function that only reads the fields of a record take those fields, so that a record laid out in another is not copied to be passed. `verify/examples/unpacking` proves that reading the fields in their place keeps the value, and `verify/examples/redirecting` that a call of the new function passes the right values |
 | `lower` | The typed tree to LLVM IR |
 | `lean` | The typed tree to Lean, for [proofs](guide/proofs.md) |
 

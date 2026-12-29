@@ -1,0 +1,170 @@
+shell module claims exports redirectingPassesTheFields;
+
+// A claim about the calls `unpack` sends to a function that takes the fields
+// of a record in place of the record. `redirected` is the compiler's own: it
+// rewrites a call, and says what to pass for each parameter.
+//
+// The claim: where the arguments of a call are names, what is passed after the
+// rewrite is, in order, the value of each argument, or for one whose fields are
+// taken, each field of its value. An argument may be a record the caller itself
+// was given as fields, which `redirected` then passes from the names they are
+// under. It says nothing of arguments other than names, nor of a call that
+// `redirected` leaves as it is.
+
+import TExpr, TNode, TLocal, TField, TDirect from pure module typed;
+import Type, Field, Effects from pure module shapes;
+import redirected, Plan from shell module unpack;
+import Types from shell module types;
+import length, map, contains from pure module standard/list;
+import get from pure module standard/map;
+
+type Value = Atom(string) | Group(List<Value>);
+type Named: { name: string, value: Value };
+
+// a call of `id` with the names `given`, where `env` says what each name holds.
+// `split` names the records the caller was given as fields, `chosen` what each
+// function that is rewritten takes.
+redirectingPassesTheFields:
+  (Map<string, Plan>, Map<string, List<Field>>, integer, Type, string, List<Type>, List<string>,
+    List<string>, Effects, List<Named>) => boolean
+redirectingPassesTheFields = (chosen, split, line, kind, id, typeArgs, given, passed, effects, env) => {
+  plan = match get(chosen, id) {
+    Some(found) then found
+    None then { return true; }
+  };
+  if (length(plan.records) != length(given)) { return true; }
+  wanted = match expected(plan.records, given, env, 0) {
+    Some(found) then found
+    None then { return true; }
+  };
+  if (!underNames(plan.records, split, given, env, 0)) { return true; }
+  args = map(given, (name) => TExpr(line, kind, None, TLocal(name)));
+  call = TExpr(line, kind, None, TDirect(id, typeArgs, args, passed, effects));
+  try {
+    return match redirected(chosen, split, call) {
+      Some(made) then passes(made, wanted, env)
+      None then true
+    };
+  } handle {
+    on Types.newVar do (allowed) => { return resume(0); };
+    on Types.variables do () => { return resume(0); };
+    on Types.variable do (at) => { return resume({ bound: None, allowed: [] }); };
+    on Types.setVariable do (at, state) => { return resume(); };
+    on Types.newMeta do () => { return resume(0); };
+    on Types.meta do (at) => { return resume([]); };
+    on Types.setMeta do (at, found) => { return resume(); };
+  }
+};
+
+// whether a call passes arguments that work out to `wanted`
+passes: (TExpr, List<Value>, List<Named>) => boolean
+passes = (made, wanted, env) => match made {
+  TExpr(_, _, _, node) then match node {
+    TDirect(_, _, args, _, _) then length(args) == length(wanted) && each(args, wanted, env, 0)
+    _ then false
+  }
+};
+
+each: (List<TExpr>, List<Value>, List<Named>, integer) => boolean
+each = (args, wanted, env, at) => {
+  if (at >= length(args)) { return true; }
+  return match valueOf(args[at], env) {
+    Some(found) then sameValue(found, wanted[at]) && each(args, wanted, env, at + 1)
+    None then false
+  };
+};
+
+valueOf: (TExpr, List<Named>) => Option<Value>
+valueOf = (expr, env) => match expr {
+  TExpr(_, _, _, node) then match node {
+    TLocal(name) then lookUp(env, name, length(env) - 1)
+    TField(record, offset) then match valueOf(record, env) {
+      Some(found) then match found {
+        Group(items) then
+          if (offset >= 0 && offset < length(items)) then Some(items[offset]) else None
+        Atom(_) then None
+      }
+      None then None
+    }
+    _ then None
+  }
+};
+
+lookUp: (List<Named>, string, integer) => Option<Value>
+lookUp = (env, wanted, at) => {
+  if (at < 0) { return None; }
+  if (env[at].name == wanted) { return Some(env[at].value); }
+  return lookUp(env, wanted, at - 1);
+};
+
+// what the new function is to be passed: from the value of each argument from
+// `at` on. `None` where a name is not there, or is not the record it should be.
+expected: (List<Option<List<Field>>>, List<string>, List<Named>, integer) => Option<List<Value>>
+expected = (records, given, env, at) => {
+  if (at >= length(given) || at >= length(records)) { return Some([]); }
+  return match lookUp(env, given[at], length(env) - 1) {
+    None then None
+    Some(value) then match expected(records, given, env, at + 1) {
+      None then None
+      Some(rest) then match records[at] {
+        None then Some([value, ...rest])
+        Some(fields) then match value {
+          Atom(_) then None
+          Group(items) then
+            if (length(items) == length(fields)) then Some([...items, ...rest]) else None
+        }
+      }
+    }
+  };
+};
+
+// whether, for each argument the caller holds as fields, the names they are
+// under hold the fields of the value of the argument
+underNames:
+  (List<Option<List<Field>>>, Map<string, List<Field>>, List<string>, List<Named>, integer) => boolean
+underNames = (records, split, given, env, at) => {
+  if (at >= length(given) || at >= length(records)) { return true; }
+  here = match records[at] {
+    None then true
+    Some(fields) then match get(split, given[at]) {
+      None then true
+      Some(_) then match lookUp(env, given[at], length(env) - 1) {
+        None then false
+        Some(value) then match value {
+          Atom(_) then false
+          Group(items) then
+            length(items) == length(fields) && named(given[at], fields, items, env, 0)
+        }
+      }
+    }
+  };
+  return here && underNames(records, split, given, env, at + 1);
+};
+
+named: (string, List<Field>, List<Value>, List<Named>, integer) => boolean
+named = (name, fields, items, env, at) => {
+  if (at >= length(fields) || at >= length(items)) { return true; }
+  return match fields[at] {
+    Field(field, _) then match lookUp(env, `${name}.${field}`, length(env) - 1) {
+      Some(found) then sameValue(found, items[at]) && named(name, fields, items, env, at + 1)
+      None then false
+    }
+  };
+};
+
+sameValue: (Value, Value) => boolean
+sameValue = (one, other) => match one {
+  Atom(text) then match other {
+    Atom(found) then text == found
+    Group(_) then false
+  }
+  Group(items) then match other {
+    Atom(_) then false
+    Group(found) then length(items) == length(found) && sameValues(items, found, 0)
+  }
+};
+
+sameValues: (List<Value>, List<Value>, integer) => boolean
+sameValues = (one, other, at) =>
+  if (at >= length(one)) then true
+  else sameValue(one[at], other[at]) && sameValues(one, other, at + 1);
