@@ -778,7 +778,7 @@ type Words: { worker: string, offsets: List<integer> };
 // read whole again and again, a flat list costs more than it saves.
 isFlat: (Program, FlatMap) => boolean uses {Types, Abort}
 isFlat = (program, plan) =>
-  !keptWhole(program, resultOf(program, plan.given), keys(program.definitions), 0);
+  !keptWhole(program, resultOf(program, plan.given), true, keys(program.definitions), 0);
 
 // whether some `map` makes a flat list of the records told apart by `wanted`
 anyFlat: (Program, string, List<string>, integer) => boolean uses {Types, Abort}
@@ -953,29 +953,30 @@ effect Whole { final whole: () => never; }
 
 // Whether an item of a list of these records is anywhere read as a whole value:
 // by position, by a pattern, or by a generic function that is given the record
-// type. The maps and folds that read items in place do not count.
-keptWhole: (Program, string, List<string>, integer) => boolean uses {Types, Abort}
-keptWhole = (program, wanted, ids, at) => {
+// type. The maps and folds that read items in place do not count, and nor, where
+// `words` says so, does reading one number or boolean of an item by position.
+keptWhole: (Program, string, boolean, List<string>, integer) => boolean uses {Types, Abort}
+keptWhole = (program, wanted, words, ids, at) => {
   if (at >= length(ids)) { return false; }
   id = ids[at];
-  if (!isListCode(id) && definitionKeeps(program, wanted, id)) { return true; }
-  return keptWhole(program, wanted, ids, at + 1);
+  if (!isListCode(id) && definitionKeeps(program, wanted, words, id)) { return true; }
+  return keptWhole(program, wanted, words, ids, at + 1);
 };
 
 // the list functions themselves, and the copies of them
 isListCode: (string) => boolean
 isListCode = (id) => startsWith(id, "standard/list.") || startsWith(id, "standard/spread.");
 
-definitionKeeps: (Program, string, string) => boolean uses {Types, Abort}
-definitionKeeps = (program, wanted, id) => {
+definitionKeeps: (Program, string, boolean, string) => boolean uses {Types, Abort}
+definitionKeeps = (program, wanted, words, id) => {
   try {
     match get(program.definitions, id) {
       Some(definition) then match definition {
         FunctionDefinition(_, _, body) then {
-          walkBody(body, (expr) => readsWhole(program, wanted, expr));
+          walkBody(body, (expr) => readsWhole(program, wanted, words, expr));
         }
         ConstantDefinition(value) then {
-          walk(value, (expr) => readsWhole(program, wanted, expr));
+          walk(value, (expr) => readsWhole(program, wanted, words, expr));
         }
       }
       None then {}
@@ -986,10 +987,21 @@ definitionKeeps = (program, wanted, id) => {
   }
 };
 
-readsWhole: (Program, string, TExpr) => Option<TExpr> uses {Types, Abort, Whole}
-readsWhole = (program, wanted, expr) => match expr {
+readsWhole: (Program, string, boolean, TExpr) => Option<TExpr> uses {Types, Abort, Whole}
+readsWhole = (program, wanted, words, expr) => match expr {
   TExpr(_, found, _, node) then {
     match node {
+      // a number or boolean of an item, read where it is
+      TField(record, offset) then match indexedWord(emptyMap(), record, offset) {
+        Some(word) then {
+          if (words) {
+            walk(word.items, (inner) => readsWhole(program, wanted, words, inner));
+            walk(word.index, (inner) => readsWhole(program, wanted, words, inner));
+            return Some(expr);
+          }
+        }
+        None then {}
+      }
       TIndex(_, _) then { if (signature(found) == wanted) { Whole.whole(); } }
       TMatch(_, arms) then {
         if (any(arms, 0, wanted)) { Whole.whole(); }
@@ -3333,7 +3345,11 @@ nodeCode = (context, line, found, node, tail) => match node {
   TDirect(id, typeArgs, args, passed, effects) then
     match lambdaMap(context.program, id, typeArgs, args, passed) {
       Some(plan) then
-        if (keptWhole(context.program, signature(typeArgs[1]), keys(context.program.definitions), 0))
+        // A function written where it is that calls something is otherwise run on
+        // several threads, which a flat list is not worth giving up for a read of
+        // one word here and there.
+        if (keptWhole(context.program, signature(typeArgs[1]), !startsWith(id, "standard/spread."),
+          keys(context.program.definitions), 0))
           then directCall(context, id, typeArgs, args, passed, effects, tail)
           else flatCall(context, args[0], plan)
       None then match lambdaFold(id, typeArgs, args, passed) {
@@ -3759,7 +3775,7 @@ keyKind = (table) => equalityKind(typeArgument(table, 0));
 // as `a.b.c` goes straight to the word, and copies nothing on the way.
 fieldCode: (Context, TExpr, integer) => string uses {Code, Out, Types, Abort}
 fieldCode = (context, record, offset) => {
-  match indexedWord(context, record, offset) {
+  match indexedWord(context.rigid, record, offset) {
     Some(word) then { return wordRead(context, word); }
     None then {}
   };
@@ -3777,23 +3793,23 @@ fieldCode = (context, record, offset) => {
 // a number or boolean in a record that is read from a list by position
 type Indexed: { items: TExpr, index: TExpr, at: integer, half: integer, held: Layout };
 
-indexedWord: (Context, TExpr, integer) => Option<Indexed> uses Types
-indexedWord = (context, record, offset) => {
-  found = fieldsOf(context.rigid, typeOf(record));
+indexedWord: (Map<string, Layout>, TExpr, integer) => Option<Indexed> uses Types
+indexedWord = (rigid, record, offset) => {
+  found = fieldsOf(rigid, typeOf(record));
   if (!isWord(found.layouts[offset])) { return None; }
   match prune(typeOf(record)) {
     TRecord(fields) then match fields[offset] {
-      Field(_, kind) then { if (boxed(context.rigid, kind)) { return None; } }
+      Field(_, kind) then { if (boxed(rigid, kind)) { return None; } }
     }
     _ then { return None; }
   };
-  return within(context, record, offsetOf(found.layouts, offset), halfOf(found.layouts, offset),
+  return within(rigid, record, offsetOf(found.layouts, offset), halfOf(found.layouts, offset),
     found.layouts[offset]);
 };
 
 // follows the records laid out inside one another out to the one that is indexed
-within: (Context, TExpr, integer, integer, Layout) => Option<Indexed> uses Types
-within = (context, record, at, half, held) => match record {
+within: (Map<string, Layout>, TExpr, integer, integer, Layout) => Option<Indexed> uses Types
+within = (rigid, record, at, half, held) => match record {
   TExpr(_, _, adaptation, node) then
     if (isAdapted(adaptation)) then None
     else match node {
@@ -3801,9 +3817,9 @@ within = (context, record, at, half, held) => match record {
         if (typeName(typeOf(items)) != "List") then None
         else Some({ items: items, index: index, at: at, half: half, held: held })
       TField(outer, inner) then
-        if (!isInline(context, outer, inner)) then None
-        else within(context, outer,
-          at + offsetOf(fieldsOf(context.rigid, typeOf(outer)).layouts, inner), half, held)
+        if (!isInline(rigid, outer, inner)) then None
+        else within(rigid, outer,
+          at + offsetOf(fieldsOf(rigid, typeOf(outer)).layouts, inner), half, held)
       _ then None
     }
 };
@@ -3833,7 +3849,7 @@ located = (context, record, offset) => {
   match record {
     TExpr(_, _, adaptation, node) then match node {
       TField(outer, inner) then {
-        if (!isAdapted(adaptation) && isInline(context, outer, inner)) {
+        if (!isAdapted(adaptation) && isInline(context.rigid, outer, inner)) {
           around = located(context, outer, inner);
           return { ...around, at: around.at + before, half: halfOf(layouts, offset), held: layouts[offset] };
         }
@@ -3887,8 +3903,8 @@ giveBack = (spot, depth) => {
   dropAndForget(depth);
 };
 
-isInline: (Context, TExpr, integer) => boolean uses Types
-isInline = (context, record, offset) => match fieldsOf(context.rigid, typeOf(record)).layouts[offset] {
+isInline: (Map<string, Layout>, TExpr, integer) => boolean uses Types
+isInline = (rigid, record, offset) => match fieldsOf(rigid, typeOf(record)).layouts[offset] {
   Inline(_) then true
   _ then false
 };
