@@ -21,6 +21,7 @@ import
 import Shape, Sibling, useful, render from pure module exhaust;
 import ExportedType, checkImports, checkExports, showsPointer from shell module roles;
 import checkOnce from shell module linear;
+import readingHeld from pure module held;
 import length, contains, map, filter, fold, all from pure module standard/list;
 import byteAt, slice, join, split, startsWith from pure module standard/string;
 import emptyMap, get, keys, set from pure module standard/map;
@@ -1007,7 +1008,8 @@ clauseBody = (context, info, chosen, result, used, line, names, code) => {
       "a clause for an operation with type parameters has to end by resuming");
   }
   if (!isDirect && (operation.kind == "query" || operation.kind == "mutation")) {
-    if (!alwaysAnswers(body)) {
+    // binding `resume` to a local is not keeping it
+    if (!alwaysAnswers(readingHeld(body, bodyResumes))) {
       Abort.abort(context.path, info.line,
         "a query or mutation clause must call or store resume on every path");
     }

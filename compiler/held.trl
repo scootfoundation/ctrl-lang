@@ -1,0 +1,179 @@
+pure module held exports readingHeld;
+
+// A local that holds `resume` neither calls it nor keeps it: it is gone when the
+// clause ends unless it is read. So that the check of a `query` or `mutation`
+// clause sees this, this gives the clause's body as that check reads it, where
+// naming such a local does not count and reading it does.
+
+import
+  TExpr, TNode, TInt, TNum, TStr, TBool, TLocal, TFunctionRef, TConstantRef, TResume,
+  TResumeValue, TIs, TDecode, TEncode, TBuiltin, TDirect, TClosureCall, TPerform, TField, TIndex,
+  TRecordValue, TListValue, TLambda, TMatch, TBinary, TNot, TChoose, TNegate, TLiteral,
+  TConstructValue, TNullary, TConstruct, TLetIn, TFieldValue, TItem, TStmt, TLet, TReturn, TIf,
+  TExprStmt, TTry, TBlock, TElse, TNoElse, TElseIf, TElseBlock, TClause, TArm, TBody, TExprBody,
+  TBlockBody from pure module typed;
+import map, all, contains from pure module standard/list;
+
+// `resumes` says whether a function value's body calls or keeps `resume`
+readingHeld: (TBody, (TBody) => boolean) => TBody
+readingHeld = (body, resumes) => inBody(body, [], resumes);
+
+inBody: (TBody, List<string>, (TBody) => boolean) => TBody
+inBody = (body, held, resumes) => match body {
+  TExprBody(value) then TExprBody(read(value, held, resumes))
+  TBlockBody(code) then TBlockBody(inBlock(code, held, resumes))
+};
+
+inBlock: (TBlock, List<string>, (TBody) => boolean) => TBlock
+inBlock = (code, held, resumes) => match code {
+  TBlock(line, statements, returns) then TBlock(line, inTurn(statements, held, resumes), returns)
+};
+
+// each statement knows the names bound to `resume` before it
+inTurn: (List<TStmt>, List<string>, (TBody) => boolean) => List<TStmt>
+inTurn = (statements, held, resumes) => match statements {
+  [] then []
+  [first, ...rest] then match first {
+    TLet(line, name, value, isMutable, assigns) then {
+      written = read(value, held, resumes);
+      if (!assigns && holds(written, resumes)) {
+        return [TLet(line, name, unheld(written, resumes), isMutable, assigns),
+          ...inTurn(rest, [...held, name], resumes)];
+      }
+      return [TLet(line, name, written, isMutable, assigns), ...inTurn(rest, held, resumes)];
+    }
+    _ then [statement(first, held, resumes), ...inTurn(rest, held, resumes)]
+  }
+};
+
+statement: (TStmt, List<string>, (TBody) => boolean) => TStmt
+statement = (one, held, resumes) => match one {
+  TLet(line, name, value, isMutable, assigns) then
+    TLet(line, name, read(value, held, resumes), isMutable, assigns)
+  TReturn(line, value) then TReturn(line, option(value, held, resumes))
+  TIf(line, condition, yes, otherwise) then TIf(line, read(condition, held, resumes),
+    inBlock(yes, held, resumes), elsePart(otherwise, held, resumes))
+  TExprStmt(line, value) then TExprStmt(line, read(value, held, resumes))
+  TTry(line, tried, clauses, used) then
+    TTry(line, inBlock(tried, held, resumes), clauses, used)
+};
+
+elsePart: (TElse, List<string>, (TBody) => boolean) => TElse
+elsePart = (otherwise, held, resumes) => match otherwise {
+  TNoElse then TNoElse
+  TElseIf(nested) then TElseIf(statement(nested, held, resumes))
+  TElseBlock(code) then TElseBlock(inBlock(code, held, resumes))
+};
+
+// whether the value only holds `resume`: it is it, or is built around it
+holds: (TExpr, (TBody) => boolean) => boolean
+holds = (value, resumes) => match value {
+  TExpr(_, _, _, node) then match node {
+    TResumeValue then true
+    TLambda(_, body, _) then resumes(body)
+    TConstruct(_, args) then !all(args, (one) => !holds(one, resumes))
+    TListValue(items) then !all(items, (item) => match item {
+      TItem(_, one) then !holds(one, resumes)
+    })
+    TRecordValue(spread, values, _) then holdsSpread(spread, resumes)
+      || !all(values, (field) => match field {
+        TFieldValue(_, one) then !holds(one, resumes)
+      })
+    _ then false
+  }
+};
+
+holdsSpread: (Option<TExpr>, (TBody) => boolean) => boolean
+holdsSpread = (spread, resumes) => match spread {
+  Some(base) then holds(base, resumes)
+  None then false
+};
+
+// the same value with nothing for what it holds, so that building it does not count
+unheld: (TExpr, (TBody) => boolean) => TExpr
+unheld = (value, resumes) => match value {
+  TExpr(line, kind, coercion, node) then TExpr(line, kind, coercion, match node {
+    TResumeValue then TInt("0")
+    TLambda(_, body, _) then if (resumes(body)) then TInt("0") else node
+    TConstruct(tag, args) then TConstruct(tag, map(args, (one) => unheld(one, resumes)))
+    TListValue(items) then TListValue(map(items, (item) => match item {
+      TItem(spread, one) then TItem(spread, unheld(one, resumes))
+    }))
+    TRecordValue(spread, values, layout) then TRecordValue(
+      match spread {
+        Some(base) then Some(unheld(base, resumes))
+        None then None
+      },
+      map(values, (field) => match field {
+        TFieldValue(name, one) then TFieldValue(name, unheld(one, resumes))
+      }),
+      layout)
+    _ then node
+  })
+};
+
+// the expression, with each read of a held name as `resume` itself
+read: (TExpr, List<string>, (TBody) => boolean) => TExpr
+read = (value, held, resumes) => match value {
+  TExpr(line, kind, coercion, node) then
+    TExpr(line, kind, coercion, readNode(node, held, resumes))
+};
+
+reads: (List<TExpr>, List<string>, (TBody) => boolean) => List<TExpr>
+reads = (values, held, resumes) => map(values, (one) => read(one, held, resumes));
+
+option: (Option<TExpr>, List<string>, (TBody) => boolean) => Option<TExpr>
+option = (value, held, resumes) => match value {
+  Some(found) then Some(read(found, held, resumes))
+  None then None
+};
+
+readNode: (TNode, List<string>, (TBody) => boolean) => TNode
+readNode = (node, held, resumes) => match node {
+  TLocal(name) then if (contains(held, name)) then TResumeValue else node
+  TResume(argument) then TResume(option(argument, held, resumes))
+  TIs(subject, wanted, check) then TIs(read(subject, held, resumes), wanted, check)
+  TDecode(subject, kind) then TDecode(read(subject, held, resumes), kind)
+  TEncode(subject, kind) then TEncode(read(subject, held, resumes), kind)
+  TBuiltin(name, args, kind) then TBuiltin(name, reads(args, held, resumes), kind)
+  TDirect(id, typeArgs, args, used, effects) then
+    TDirect(id, typeArgs, reads(args, held, resumes), used, effects)
+  TClosureCall(callee, args, used, effects) then
+    TClosureCall(read(callee, held, resumes), reads(args, held, resumes), used, effects)
+  TPerform(id, operation, isFinal, args, typeArgs) then
+    TPerform(id, operation, isFinal, reads(args, held, resumes), typeArgs)
+  TField(record, offset) then TField(read(record, held, resumes), offset)
+  TIndex(items, index) then TIndex(read(items, held, resumes), read(index, held, resumes))
+  TRecordValue(spread, values, layout) then TRecordValue(option(spread, held, resumes),
+    map(values, (field) => match field {
+      TFieldValue(name, one) then TFieldValue(name, read(one, held, resumes))
+    }),
+    layout)
+  TListValue(items) then TListValue(map(items, (item) => match item {
+    TItem(spread, one) then TItem(spread, read(one, held, resumes))
+  }))
+  TMatch(subject, arms) then TMatch(read(subject, held, resumes), map(arms, (arm) => match arm {
+    TArm(line, pattern, body) then TArm(line, pattern, inBody(body, held, resumes))
+  }))
+  TBinary(operator, left, right, about) then
+    TBinary(operator, read(left, held, resumes), read(right, held, resumes), about)
+  TNot(operand) then TNot(read(operand, held, resumes))
+  TChoose(condition, yes, no) then
+    TChoose(read(condition, held, resumes), read(yes, held, resumes), read(no, held, resumes))
+  TNegate(operand) then TNegate(read(operand, held, resumes))
+  TLiteral(operand) then TLiteral(read(operand, held, resumes))
+  TConstruct(tag, args) then TConstruct(tag, reads(args, held, resumes))
+  // a function value cannot read a once value from outside it
+  TLambda(_, _, _) then node
+  // made after this check, by `inline`
+  TLetIn(_, _) then node
+  TInt(_) then node
+  TNum(_) then node
+  TStr(_) then node
+  TBool(_) then node
+  TFunctionRef(_, _) then node
+  TConstantRef(_) then node
+  TResumeValue then node
+  TConstructValue(_, _) then node
+  TNullary(_) then node
+};

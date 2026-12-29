@@ -1,0 +1,32 @@
+// A local that holds `resume` counts where it is read, on every path.
+shell module main exports main;
+
+import Process from shell module standard/system;
+
+effect Ask { query ask: () => string; }
+
+type Step = Later(once (string) => string);
+
+main: () => void uses Process
+main = () => {
+  Process.print(run(true) + run(false) + "\n");
+};
+
+run: (boolean) => string
+run = (yes) => {
+  try {
+    return "got " + Ask.ask() + " ";
+  } handle {
+    on Ask.ask do () => {
+      k = resume;
+      step = Later(k);
+      if (yes) { return force(step); }
+      return force(step);
+    };
+  }
+};
+
+force: (Step) => string
+force = (step) => match step {
+  Later(work) then work("x")
+};

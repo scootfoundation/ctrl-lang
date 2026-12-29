@@ -13,7 +13,7 @@ Each operation is one of four kinds:
 
 A `try` must be the last thing in a function body, and it must have a clause for every operation of the effects it handles.
 
-Every path through a `query` or `mutation` clause has to call or keep `resume`. A `return` that does neither is refused wherever it is, and so is a `try` in the clause that has not resumed and whose own clauses can carry on. The right side of `&&` and `||` does not always run, so a `resume` there does not count.
+Every path through a `query` or `mutation` clause has to call or keep `resume`. Binding it to a local name is neither: the local has to be read on every path, as `resume` would be. A `return` that does neither is refused wherever it is, and so is a `try` in the clause that has not resumed and whose own clauses can carry on. The right side of `&&` and `||` does not always run, so a `resume` there does not count.
 
 ## Answering
 

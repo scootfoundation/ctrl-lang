@@ -1,0 +1,21 @@
+// Binding `resume` to a local that is never read neither calls nor keeps it.
+shell module main exports main;
+
+effect Ask { query ask: () => string; }
+
+main: () => void
+main = () => {
+  x = run();
+};
+
+run: () => string
+run = () => {
+  try {
+    return Ask.ask();
+  } handle {
+    on Ask.ask do () => {   // error: has to call or store resume on every path
+      kept = [resume];
+      return "left";
+    };
+  }
+};
