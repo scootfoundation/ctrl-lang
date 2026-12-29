@@ -138,7 +138,7 @@ A `final` operation such as `Fail.fail` unwinds from the `await`, and the tasks 
 
 `parallelMap` is `map` with the items shared out among the cores. The result is in the order of the list, and so is whatever the function performs.
 
-You do not need it for a function with no effects. A `map` over one times itself, and shares what is left of a long list among the cores when there is enough work left to be worth it. It gives the same result either way. Use `parallelMap` when the function performs something, or to share out a few long jobs: `map` leaves alone a list of 256 items or fewer, one whose first items are quick, and a function that calls nothing.
+You do not need it for a function with no effects. A `map` over one times itself, and shares what is left of a long list among the cores when there is enough work left to be worth it. It gives the same result either way. Use `parallelMap` when the function performs something, or to share out a few long jobs: `map` leaves alone a list of 256 items or fewer, one whose first items are quick or prove quick once a few hundred are done, and a function that calls nothing.
 
 ```typescript
 shell module main exports main;
