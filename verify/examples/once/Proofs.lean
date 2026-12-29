@@ -653,6 +653,33 @@ theorem walks (e : TE) : Walks H e := by
       | «TNum» _ => simp only [pure_run] at run; simp only [pure_ok] at found; cases run; cases found; exact post_nothing _
       | «TStr» _ => simp only [pure_run] at run; simp only [pure_ok] at found; cases run; cases found; exact post_nothing _
       | «TBool» _ => simp only [pure_run] at run; simp only [pure_ok] at found; cases run; cases found; exact post_nothing _
+      | «TNullary» _ => simp only [pure_run] at run; simp only [pure_ok] at found; cases run; cases found; exact post_nothing _
+      | «TConstructValue» _ _ => simp only [pure_run] at run; simp only [pure_ok] at found; cases run; cases found; exact post_nothing _
+      | «TConstantRef» _ => simp only [pure_run] at run; simp only [pure_ok] at found; cases run; cases found; exact post_nothing _
+      | «TFunctionRef» id types =>
+        try simp only at run found
+        cases types with
+        | cons first rest =>
+          have nonempty : (Trellis.length (first :: rest) == 0) = false := by
+            simp [Trellis.length]
+            omega
+          simp [nonempty, pure_ok] at found
+        | nil =>
+          have empty : (Trellis.length ([] : List «shapes».«Type») == 0) = true := rfl
+          simp only [empty, if_true, pure_ok, Except.ok.injEq, Option.some.injEq] at found
+          subst found
+          have silent : («linear».«instance» H.flow H.types H.abort walk line id [] : E σ ε Unit) = pure () := by
+            rw [«linear».«instance».eq_def]
+            simp [Trellis.map, Trellis.filter, Trellis.length, List.filterM, List.filterAuxM]
+          simp only [silent, pure_bind, bind_pure, pure_run] at run
+          cases run
+          exact post_nothing _
+      | «TLiteral» operand =>
+        try simp only at run found
+        obtain ⟨_, u, one, run⟩ := then_ok run
+        rw [pure_run] at run
+        cases run
+        exact sub operand (by simp; omega) _ _ _ _ one found
       | «TNot» operand =>
         try simp only at run found
         obtain ⟨_, u, one, run⟩ := then_ok run

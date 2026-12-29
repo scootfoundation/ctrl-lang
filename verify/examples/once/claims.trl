@@ -8,11 +8,13 @@ shell module claims exports onceIsReadOnce;
 // each that is read is one of the function's parameters. A path takes one side
 // of each `if`. The expressions are names, literals, operators, `if`, calls of a
 // function value, of a builtin and of a function by name that is given no types,
-// effect operations, constructors, records and lists, fields and indexing.
+// effect operations, constructors, records and lists, fields and indexing, and
+// the names of constants and of functions given no types.
 
 import TExpr, TNode, TInt, TNum, TStr, TBool, TLocal, TBuiltin, TClosureCall, TField,
   TIndex, TBinary, TNot, TChoose, TNegate, TExprBody, TDirect, TPerform, TConstruct, TRecordValue,
-  TListValue, TItem, TFieldValue from pure module typed;
+  TListValue, TItem, TFieldValue, TLiteral, TConstructValue, TNullary, TConstantRef,
+  TFunctionRef from pure module typed;
 import Type, TCon from pure module shapes;
 import World, Abort from shell module world;
 import checkOnce from shell module linear;
@@ -72,6 +74,11 @@ paths = (value) => match value {
     TNum(_) then Some([[]])
     TStr(_) then Some([[]])
     TBool(_) then Some([[]])
+    TNullary(_) then Some([[]])
+    TConstructValue(_, _) then Some([[]])
+    TConstantRef(_) then Some([[]])
+    TFunctionRef(_, typeArgs) then if (length(typeArgs) == 0) then Some([[]]) else None
+    TLiteral(operand) then paths(operand)
     TNot(operand) then paths(operand)
     TNegate(operand) then paths(operand)
     TField(record, _) then paths(record)
