@@ -1,0 +1,45 @@
+shell module claims exports importsObeyRoles;
+
+// Claims about the compiler's check of module roles: what a module's role lets
+// it import.
+
+import Abort from shell module world;
+import checkImports from shell module roles;
+import Import from pure module syntax;
+import all from pure module standard/list;
+import get from pure module standard/map;
+
+// The compiler accepts a module's imports exactly when each says what kind of
+// module it takes from, and, unless the module is trusted, its role allows it:
+// a pure module takes only from pure ones, and a state module from pure and
+// state ones.
+importsObeyRoles: (string, List<Import>, Map<string, string>, boolean) => boolean
+importsObeyRoles = (role, imports, roles, isTrusted) =>
+  accepted(role, imports, roles, isTrusted)
+    == all(imports, (one) => allowed(role, one, roles, isTrusted));
+
+accepted: (string, List<Import>, Map<string, string>, boolean) => boolean
+accepted = (role, imports, roles, isTrusted) => {
+  try {
+    checkImports("", role, imports, roles, isTrusted);
+    return true;
+  } handle {
+    on Abort.abort do (path, line, message) => false;
+  }
+};
+
+allowed: (string, Import, Map<string, string>, boolean) => boolean
+allowed = (role, imported, roles, isTrusted) => match imported {
+  Import(_, _, origin, written) then {
+    other = roleOf(roles, origin);
+    return written == other
+      && (isTrusted || role == "shell" || other == "pure" || (role == "state" && other == "state"));
+  }
+};
+
+// a module not yet known is taken to be a shell one
+roleOf: (Map<string, string>, string) => string
+roleOf = (roles, name) => match get(roles, name) {
+  Some(found) then found
+  None then "shell"
+};
