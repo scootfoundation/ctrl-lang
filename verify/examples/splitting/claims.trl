@@ -1,0 +1,231 @@
+shell module claims exports splittingKeepsFields;
+
+// A claim about what `split` binds in place of a record a statement writes out.
+// `apart` is the compiler's own: it gives what to work out first, and then what
+// each field of the record is.
+//
+// The claim: for a record written with names, over another record the function
+// holds as fields or not, working out the bindings and then each field gives
+// what was written for it, or else what the other record had there. Every name
+// bound is a new one, carrying the number given, and each value keeps the type
+// of its field where that is a basic type, a record's name or a type parameter.
+
+import TExpr, TNode, TLocal, TRecordValue, TFieldValue from pure module typed;
+import Type, TVar, TCon, TRigid, TRecord, Field from pure module shapes;
+import apart, Plan, Parts, Splitting from shell module split;
+import Types from shell module types;
+import length, map, all from pure module standard/list;
+import startsWith from pure module standard/string;
+import toString from pure module standard/number;
+import emptyMap, set from pure module standard/map;
+
+type Named: { name: string, value: string };
+
+// a record of `fields`, written with the names `written` over `base`, where
+// `env` says what each name holds; `number` is what the next new name is given
+splittingKeepsFields:
+  (List<Field>, List<TFieldValue>, Option<string>, integer, Type, integer, List<Named>) => boolean
+splittingKeepsFields = (fields, written, base, line, kind, number, env) => {
+  if (!all(written, (one) => isHeld(one, base, env))) { return true; }
+  // the checker lets no field be written twice
+  if (!differ(map(written, writtenName), 0)) { return true; }
+  if (!all(env, (one) => !startsWith(one.name, "#"))) { return true; }
+  wanted = match expected(fields, written, base, env, 0) {
+    Some(found) then found
+    None then { return true; }
+  };
+  records = match base {
+    Some(name) then set(emptyMap(), name, fields)
+    None then emptyMap()
+  };
+  plan = { id: "", worker: "", params: [], records: records, aliases: emptyMap() };
+  spread = match base {
+    Some(name) then Some(TExpr(line, kind, None, TLocal(name)))
+    None then None
+  };
+  record = TExpr(line, kind, None, TRecordValue(spread, written, map(fields, nameOf)));
+  try {
+    parts = apart(plan, record, fields);
+    return bindsNew(parts.bindings, `#s${toString(number)}.`, 0)
+      && keepsTypes(parts.values, fields, 0)
+      && gives(parts, wanted, env);
+  } handle {
+    on Splitting.whole do (name) => { return resume(); };
+    on Splitting.bound do (name) => { return resume(); };
+    on Splitting.looped do () => { return resume(); };
+    on Splitting.next do () => { return resume(number); };
+    on Types.newVar do (allowed) => { return resume(0); };
+    on Types.variables do () => { return resume(0); };
+    on Types.variable do (at) => { return resume({ bound: None, allowed: [] }); };
+    on Types.setVariable do (at, state) => { return resume(); };
+    on Types.newMeta do () => { return resume(0); };
+    on Types.meta do (at) => { return resume([]); };
+    on Types.setMeta do (at, found) => { return resume(); };
+  }
+};
+
+nameOf: (Field) => string
+nameOf = (field) => match field {
+  Field(name, _) then name
+};
+
+// a name the function has, written as it is
+isHeld: (TFieldValue, Option<string>, List<Named>) => boolean
+isHeld = (one, base, env) => match one {
+  TFieldValue(_, value) then match value {
+    TExpr(_, _, coercion, node) then match coercion {
+      Some(_) then false
+      None then match node {
+        TLocal(name) then match lookUp(env, name, length(env) - 1) {
+          Some(_) then match base {
+            // the record itself written inside is needed whole, so is not split
+            Some(other) then name != other
+            None then true
+          }
+          None then false
+        }
+        _ then false
+      }
+    }
+  }
+};
+
+lookUp: (List<Named>, string, integer) => Option<string>
+lookUp = (env, wanted, at) => {
+  if (at < 0 || at >= length(env)) { return None; }
+  if (env[at].name == wanted) { return Some(env[at].value); }
+  return lookUp(env, wanted, at - 1);
+};
+
+valueOf: (TExpr, List<Named>) => Option<string>
+valueOf = (expr, env) => match expr {
+  TExpr(_, _, _, node) then match node {
+    TLocal(name) then lookUp(env, name, length(env) - 1)
+    _ then None
+  }
+};
+
+writtenName: (TFieldValue) => string
+writtenName = (one) => match one {
+  TFieldValue(name, _) then name
+};
+
+differ: (List<string>, integer) => boolean
+differ = (names, at) => {
+  if (at < 0 || at >= length(names)) { return true; }
+  if (comesAgain(names, names[at], at + 1)) { return false; }
+  return differ(names, at + 1);
+};
+
+comesAgain: (List<string>, string, integer) => boolean
+comesAgain = (names, name, at) => {
+  if (at < 0 || at >= length(names)) { return false; }
+  return names[at] == name || comesAgain(names, name, at + 1);
+};
+
+// what was written for the field of this name
+writtenFor: (List<TFieldValue>, string, integer) => Option<TExpr>
+writtenFor = (written, field, at) => {
+  if (at < 0 || at >= length(written)) { return None; }
+  return match written[at] {
+    TFieldValue(name, value) then
+      if (name == field) then Some(value) else writtenFor(written, field, at + 1)
+  };
+};
+
+// what each field from `at` on is to hold. `None` where one is neither written
+// nor in the other record.
+expected: (List<Field>, List<TFieldValue>, Option<string>, List<Named>, integer) => Option<List<string>>
+expected = (fields, written, base, env, at) => {
+  if (at < 0 || at >= length(fields)) { return Some([]); }
+  here = match writtenFor(written, nameOf(fields[at]), 0) {
+    Some(value) then valueOf(value, env)
+    None then match base {
+      Some(name) then lookUp(env, `${name}.${nameOf(fields[at])}`, length(env) - 1)
+      None then None
+    }
+  };
+  return match here {
+    None then None
+    Some(value) then match expected(fields, written, base, env, at + 1) {
+      None then None
+      Some(rest) then Some([value, ...rest])
+    }
+  };
+};
+
+// every name bound starts with `prefix`, which no name in scope does
+bindsNew: (List<TFieldValue>, string, integer) => boolean
+bindsNew = (bindings, prefix, at) => {
+  if (at < 0 || at >= length(bindings)) { return true; }
+  if (!startsWith(writtenName(bindings[at]), prefix)) { return false; }
+  return bindsNew(bindings, prefix, at + 1);
+};
+
+keepsTypes: (List<TExpr>, List<Field>, integer) => boolean
+keepsTypes = (values, fields, at) => {
+  if (at < 0 || at >= length(values) || at >= length(fields)) { return true; }
+  if (!keepsType(values[at], fields[at])) { return false; }
+  return keepsTypes(values, fields, at + 1);
+};
+
+keepsType: (TExpr, Field) => boolean
+keepsType = (expr, field) => match expr {
+  TExpr(_, kind, coercion, _) then match coercion {
+    Some(_) then false
+    None then match field {
+      Field(_, wanted) then match wanted {
+        TVar(number) then isVariable(kind, number)
+        TCon(name, arguments) then length(arguments) != 0 || isNamed(kind, name)
+        TRigid(name) then isParameter(kind, name)
+        _ then true
+      }
+    }
+  }
+};
+
+isVariable: (Type, integer) => boolean
+isVariable = (kind, number) => match kind {
+  TVar(other) then other == number
+  _ then false
+};
+
+isNamed: (Type, string) => boolean
+isNamed = (kind, name) => match kind {
+  TCon(other, arguments) then other == name && length(arguments) == 0
+  _ then false
+};
+
+isParameter: (Type, string) => boolean
+isParameter = (kind, name) => match kind {
+  TRigid(other) then other == name
+  _ then false
+};
+
+// whether working out the bindings in turn, and then each value, gives `wanted`
+gives: (Parts, List<string>, List<Named>) => boolean
+gives = (parts, wanted, env) => match bindAll(parts.bindings, env, 0) {
+  None then false
+  Some(after) then length(parts.values) == length(wanted) && each(parts.values, wanted, after, 0)
+};
+
+bindAll: (List<TFieldValue>, List<Named>, integer) => Option<List<Named>>
+bindAll = (bindings, env, at) => {
+  if (at < 0 || at >= length(bindings)) { return Some(env); }
+  return match bindings[at] {
+    TFieldValue(name, value) then match valueOf(value, env) {
+      Some(found) then bindAll(bindings, [...env, { name: name, value: found }], at + 1)
+      None then None
+    }
+  };
+};
+
+each: (List<TExpr>, List<string>, List<Named>, integer) => boolean
+each = (values, wanted, env, at) => {
+  if (at < 0 || at >= length(values)) { return true; }
+  if (at >= length(wanted)) { return false; }
+  return match valueOf(values[at], env) {
+    Some(found) then found == wanted[at] && each(values, wanted, env, at + 1)
+    None then false
+  };
+};
