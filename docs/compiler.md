@@ -91,6 +91,8 @@ A list of records of numbers and booleans can keep them side by side in its leav
 
 `map` with a function written where it is makes a flat list too, where that function only reads fields of the item and gives a record of numbers and booleans, whatever names it uses from around it (`lambdaMap`, `trellis_list_flat_map_with`). A `fold` with such a function, adding into a number or a boolean, reads the items where they are too (`lambdaFold`, `trellis_list_flat_fold_with`). A flat `map` runs on one thread.
 
+`filter` with a function written where it is that only reads fields of the item tests the items where they are (`lambdaFilter`, `trellis_list_flat_filter`), and copies the ones it keeps into a list of the same form as the one it was given, so it does not stop a list being flat either.
+
 Where the function ends by calling another with no effects, that one gets a copy that writes its result into the list, so the call makes no record either (`intoCopy`).
 
 Reading an item of a flat list whole makes a copy, which a program cannot tell from the original. So that a program does not pay for that again and again, `map` makes a flat list only where no item of a list of such records is read whole by position, taken by a pattern, or given to a generic function (`keptWhole`). Reading a number or boolean of an item by position (`all[i].at.x`) reads the word where it is, so it does not count. It still counts against a `map` with a function written where it is that calls something, since that `map` would otherwise run on several threads and a flat one does not. Records are told apart there by the names of their fields.
