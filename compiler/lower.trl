@@ -100,7 +100,10 @@ type Context: {
   spares: List<Spare>,
   // where to write the words of the record returned, instead of making it, and
   // how many there are; "" if it is made as usual
-  sink: string, sinkWords: integer
+  sink: string, sinkWords: integer,
+  // the names declared `mutable` so far: what each holds can be assigned, by a
+  // handler or a `match`, while something else is being worked out
+  mutables: Map<string, boolean>
 };
 
 // the slot holding it, and its size in words
@@ -223,7 +226,7 @@ runtimeNames = [
   "trellis_object/2", "trellis_object_reusing/3", "trellis_reuse/1", "trellis_unshared/2", "trellis_decode/2", "trellis_encode/2", "trellis_string_length/1", "trellis_string_byte_at/2", "trellis_list_leaf/2", "trellis_string_slice/3",
   "trellis_string_concat/2", "trellis_string_equal/2", "trellis_string_join/2",
   "trellis_integer_to_string/1", "trellis_number_to_string/1", "trellis_single_to_string/1", "trellis_truncate/1",
-  "trellis_list_flat_fold/3", "trellis_list_flat_fold_with/4", "trellis_list_flat_map/3", "trellis_list_flat_map_with/4", "trellis_list_length/1", "trellis_list_get/2", "trellis_list_update/4", "trellis_list_push/3",
+  "trellis_list_flat_fold/3", "trellis_list_flat_fold_with/4", "trellis_list_flat_map/3", "trellis_list_flat_map_with/4", "trellis_list_length/1", "trellis_list_get/2", "trellis_list_word/3", "trellis_list_update/4", "trellis_list_push/3",
   "trellis_list_concat/2", "trellis_list_concat_owned/2", "trellis_list_push_owned/3", "trellis_list_update_owned/4",
   "trellis_map_insert_owned/5", "trellis_string_append/2", "trellis_list_tail/1", "trellis_list_tail_owned/1", "trellis_list_contains/3",
   "trellis_list_sum_integer/1", "trellis_list_sum_number/1",
@@ -1101,7 +1104,8 @@ intoCopy = (program, id, width) => {
         scope = scopeOf(program.world, info.home);
         inside = { world: program.world, program: program, path: scope.path, name: into,
           boxes: false, rigid: emptyMap(), tasks: hasTasks(program.world), token: "",
-          names: emptyMap(), evidence: emptyMap(), spares: [], sink: "%to", sinkWords: width };
+          names: emptyMap(), evidence: emptyMap(), spares: [], sink: "%to", sinkWords: width,
+          mutables: emptyMap() };
         build(into, () =>
           ["%to", ...functionCode(inside, params, paramsOf(info.annotation), passed, body)]);
       }
@@ -1167,7 +1171,8 @@ define = (program, info, name, layouts, found) => {
   native = if (scope.isTrusted) then nativeEvidence(world, keys(world.effects)) else emptyMap();
   context = { world: world, program: program, path: scope.path, name: name, boxes: false, rigid: rigid,
     tasks: hasTasks(world), token: "",
-    names: emptyMap(), evidence: native, spares: [], sink: "", sinkWords: 0 };
+    names: emptyMap(), evidence: native, spares: [], sink: "", sinkWords: 0,
+    mutables: emptyMap() };
   match found {
     FunctionDefinition(params, passed, body) then {
       inside = { ...context, boxes: present(get(freeBody(body, emptyMap()), "try")) };
@@ -2583,15 +2588,16 @@ letCode = (context, name, written, isMutable, assigns) => {
   if (!isMutable) {
     return named(context, name, holdingIf(isHeld, operand));
   }
+  declared = { ...context, mutables: set(context.mutables, name, true) };
   if (context.boxes) {
     box = blockOf([operand], [isHeld]);
     Code.own(Held(box));
-    return named(context, name, Binding(Box, box, isHeld));
+    return named(declared, name, Binding(Box, box, isHeld));
   }
   spot = resultSlot();
   store1(spot, operand);
   if (isHeld) { Code.own(InSlot(spot)); }
-  return named(context, name, Binding(Slot, spot, isHeld));
+  return named(declared, name, Binding(Slot, spot, isHeld));
 };
 
 named: (Context, string, Binding) => Context
@@ -3222,6 +3228,45 @@ keptAll = (context, items) => match items {
 };
 
 // values for something that takes them over
+// The arguments of a call, with those that are only names read after the others.
+// Nothing can tell, and a name that the others read too is then handed over at
+// its last use instead of being counted up for the call and down again after,
+// which costs dearly where threads share what it holds.
+namesLast: (Context, List<TExpr>) => List<string> uses {Code, Out, Types, Abort}
+namesLast = (context, items) => {
+  depth = depthNow();
+  others = keptWhere(context, items, false, 0, emptyMap());
+  all = keptWhere(context, items, true, 0, others);
+  Code.forget(depth);
+  return inOrder(all, 0, length(items));
+};
+
+keptWhere: (Context, List<TExpr>, boolean, integer, Map<integer, string>) => Map<integer, string>
+  uses {Code, Out, Types, Abort}
+keptWhere = (context, items, names, at, done) => {
+  if (at >= length(items)) { return done; }
+  next = if (isFixedName(context, items[at]) != names) then done
+    else set(done, at, kept(context, items[at]));
+  return keptWhere(context, items, names, at + 1, next);
+};
+
+inOrder: (Map<integer, string>, integer, integer) => List<string>
+inOrder = (found, at, count) =>
+  if (at >= count) then []
+  else match get(found, at) {
+    Some(operand) then [operand, ...inOrder(found, at + 1, count)]
+    None then inOrder(found, at + 1, count)
+  };
+
+// Whether an expression is the name of a local that nothing can assign, so that
+// it reads the same whenever it is read. A `mutable` can be assigned by a handler
+// that another expression's effect runs, or by a block inside a `match`.
+isFixedName: (Context, TExpr) => boolean
+isFixedName = (context, written) => match localName(written) {
+  Some(name) then !present(get(context.mutables, name))
+  None then false
+};
+
 handedOver: (Context, List<TExpr>) => List<string> uses {Code, Out, Types, Abort}
 handedOver = (context, items) => {
   depth = depthNow();
@@ -3314,10 +3359,24 @@ nodeCode = (context, line, found, node, tail) => match node {
 letInCode: (Context, List<TFieldValue>, TExpr, boolean) => string uses {Code, Out, Types, Abort}
 letInCode = (context, bindings, result, tail) => {
   depth = depthNow();
-  inside = boundNames(context, bindings, 0);
+  inside = boundNames(context, aliasesLast(context, bindings), 0);
   operand = expression(inside, result, tail);
   endScope(depth);
   return operand;
+};
+
+// As with the arguments of a call (`namesLast`): a binding that only names a
+// local again, and that the other bindings do not read, is made after them.
+aliasesLast: (Context, List<TFieldValue>) => List<TFieldValue>
+aliasesLast = (context, bindings) => [
+  ...filter(bindings, (one) => !isAlias(context, one, bindings)),
+  ...filter(bindings, (one) => isAlias(context, one, bindings))
+];
+
+isAlias: (Context, TFieldValue, List<TFieldValue>) => boolean
+isAlias = (context, binding, bindings) => match binding {
+  TFieldValue(name, written) then
+    isFixedName(context, written) && !present(get(freeFields(bindings, emptyMap()), name))
 };
 
 boundNames: (Context, List<TFieldValue>, integer) => Context uses {Code, Out, Types, Abort}
@@ -3493,7 +3552,7 @@ resumePaused = (context, argument, tail) => {
 directCall: (Context, string, List<Type>, List<TExpr>, List<string>, Effects, boolean) => string uses {Code, Out, Types, Abort}
 directCall = (context, id, typeArgs, args, passed, effects, tail) => {
   effectful = length(allEffects(effects)) > 0;
-  operands = handedOver(context, args);
+  operands = namesLast(context, args);
   target = specialized(context.world, id, layoutsOf(context.rigid, typeArgs));
   evidence = evidenceFor(context, passed);
   return callCode(symbol(target), [...evidence, ...operands], tail, effectful);
@@ -3533,10 +3592,52 @@ builtinCode: (Context, string, List<TExpr>, Type, Type) => string uses {Code, Ou
 builtinCode = (context, name, args, about, found) => {
   if (name == "set") { return updateCode(context, args, about); }
   depth = depthNow();
+  if (name == "length" && typeName(about) == "List") {
+    list = seen(context, args[0]);
+    size = runtime("trellis_list_length", [list.operand]);
+    doneWith(list, depth);
+    return size;
+  }
   operands = keptAll(context, args);
   result = builtinValue(context, name, operands, about);
   dropAndForget(depth);
   return result;
+};
+
+// An object that is only looked at. One named by a local is read where it is,
+// without a reference of its own, and `lent` is the stack slot that holds it, if
+// one does.
+type Seen: { operand: string, lent: Option<string> };
+
+seen: (Context, TExpr) => Seen uses {Code, Out, Types, Abort}
+seen = (context, written) => {
+  local = if (isFixedName(context, written)) then localObject(context, written) else None;
+  match local {
+    Some(found) then match found {
+      Binding(kind, operand, _) then match kind {
+        Slot then { return { operand: peek(found), lent: Some(operand) }; }
+        Value then { return { operand: peek(found), lent: None }; }
+        // what a box holds can be changed, and let go, before this is done
+        Box then {}
+      }
+    }
+    None then {}
+  };
+  return { operand: kept(context, written), lent: None };
+};
+
+// Ends a look at an object. One that was lent and is not read again is let go
+// here.
+doneWith: (Seen, integer) => void uses Code
+doneWith = (object, depth) => {
+  match object.lent {
+    Some(slot) then {
+      Code.flow(Lend(slot, object.operand, Code.here()));
+      Code.emit("; lent");
+    }
+    None then {}
+  };
+  dropAndForget(depth);
 };
 
 // `set` takes over the list or map it is given. The other arguments are worked
@@ -3650,6 +3751,10 @@ keyKind = (table) => equalityKind(typeArgument(table, 0));
 // as `a.b.c` goes straight to the word, and copies nothing on the way.
 fieldCode: (Context, TExpr, integer) => string uses {Code, Out, Types, Abort}
 fieldCode = (context, record, offset) => {
+  match indexedWord(context, record, offset) {
+    Some(word) then { return wordRead(context, word); }
+    None then {}
+  };
   depth = depthNow();
   spot = located(context, record, offset);
   field = match spot.held {
@@ -3659,6 +3764,53 @@ fieldCode = (context, record, offset) => {
   };
   giveBack(spot, depth);
   return field;
+};
+
+// a number or boolean in a record that is read from a list by position
+type Indexed: { items: TExpr, index: TExpr, at: integer, half: integer, held: Layout };
+
+indexedWord: (Context, TExpr, integer) => Option<Indexed> uses Types
+indexedWord = (context, record, offset) => {
+  found = fieldsOf(context.rigid, typeOf(record));
+  if (!isWord(found.layouts[offset])) { return None; }
+  match prune(typeOf(record)) {
+    TRecord(fields) then match fields[offset] {
+      Field(_, kind) then { if (boxed(context.rigid, kind)) { return None; } }
+    }
+    _ then { return None; }
+  };
+  return within(context, record, offsetOf(found.layouts, offset), halfOf(found.layouts, offset),
+    found.layouts[offset]);
+};
+
+// follows the records laid out inside one another out to the one that is indexed
+within: (Context, TExpr, integer, integer, Layout) => Option<Indexed> uses Types
+within = (context, record, at, half, held) => match record {
+  TExpr(_, _, adaptation, node) then
+    if (isAdapted(adaptation)) then None
+    else match node {
+      TIndex(items, index) then
+        if (typeName(typeOf(items)) != "List") then None
+        else Some({ items: items, index: index, at: at, half: half, held: held })
+      TField(outer, inner) then
+        if (!isInline(context, outer, inner)) then None
+        else within(context, outer,
+          at + offsetOf(fieldsOf(context.rigid, typeOf(outer)).layouts, inner), half, held)
+      _ then None
+    }
+};
+
+wordRead: (Context, Indexed) => string uses {Code, Out, Types, Abort}
+wordRead = (context, word) => {
+  depth = depthNow();
+  list = seen(context, word.items);
+  index = kept(context, word.index);
+  found = runtime("trellis_list_word", [list.operand, index, number(word.at)]);
+  doneWith(list, depth);
+  return match word.held {
+    Single then fromHalf(found, word.half)
+    _ then found
+  };
 };
 
 // Where a field is: an object, the word it starts at, and how it is held there.
@@ -3831,10 +3983,10 @@ givenWords = (context, values, fields, done) => match values {
 indexCode: (Context, TExpr, TExpr) => string uses {Code, Out, Types, Abort}
 indexCode = (context, items, index) => {
   depth = depthNow();
-  first = kept(context, items);
-  second = kept(context, index);
-  item = runtime("trellis_list_get", [first, second]);
-  dropAndForget(depth);
+  list = seen(context, items);
+  at = kept(context, index);
+  item = runtime("trellis_list_get", [list.operand, at]);
+  doneWith(list, depth);
   return item;
 };
 

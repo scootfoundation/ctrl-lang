@@ -1,0 +1,151 @@
+shell module main exports main;
+
+import Process from shell module standard/system;
+import toString from pure module standard/number;
+import length, map, fold from pure module standard/list;
+
+type P: { x: number, inner: { y: number, z: single }, name: string };
+type Choice = Keep | Change;
+
+// Threads that read one list by position, and the order in which a call takes
+// its arguments, which reading a name last must not change.
+
+main: () => void uses Process
+main = () => {
+  points = make(0, 600, []);
+  sums = map(points, (p) => near(p, points, 0, 0.0));
+  Process.print(toString(fold(sums, 0.0, (a, b) => a + b)) + "\n");
+  Process.print(assigned(Change) + " " + assigned(Keep) + "\n");
+  Process.print(toString(lastUses(make(0, 70, []))) + " " + lastItem(make(0, 70, [])).name + "\n");
+  Process.print(toString(length(make(0, 40, []))) + " " + toString(caught()) + "\n");
+  Process.print(byHandler() + "\n");
+  Process.print(toString(inLoop()) + " " + indexed() + "\n");
+  Process.print(both([points[1].name, "b"], points[1].name, points[3].inner.y) + "\n");
+};
+
+near: (P, List<P>, integer, number) => number
+near = (p, all, i, sum) => {
+  if (i == length(all)) { return sum; }
+  other = all[i];
+  return near(p, all, i + 1,
+    sum + (all[i].x - p.x) + all[i].inner.y + other.inner.y + all[length(all) - 1 - i].x);
+};
+
+// the last read of a list, by position or for its length, lets it go, after the
+// position is worked out from the same list
+lastUses: (List<P>) => integer
+lastUses = (all) => length(name(all[length(all) - 1])) + size(all);
+
+name: (P) => List<string>
+name = (p) => [p.name, p.name];
+
+size: (List<P>) => integer
+size = (all) => toCount(all[length(all) - 1].x, length(all));
+
+toCount: (number, integer) => integer
+toCount = (x, count) => if (x == 0.0) then count else 0;
+
+lastItem: (List<P>) => P
+lastItem = (all) => all[length(all) - 1];
+
+// a list that a function written here reads and another assigns
+caught: () => integer
+caught = () => {
+  mutable held = make(0, 5, []);
+  count = () => length(held) + length(held[length(held) - 1].name);
+  before = count();
+  held = make(0, 50, []);
+  return before * 1000 + count();
+};
+
+// an argument that runs a statement assigns to a name another argument reads
+assigned: (Choice) => string
+assigned = (choice) => {
+  mutable word = "before";
+  return join(word, match choice {
+    Change then {
+      word = "after";
+      return word;
+    }
+    Keep then word
+  });
+};
+
+effect Tally { mutation tick: () => integer; }
+
+// A name that a handler can assign is read in its turn, however the effect that
+// runs the handler comes about: performed where it is, in a function called, or
+// in a function held as a value.
+byHandler: () => string
+byHandler = () => {
+  mutable count = 1;
+  try {
+    direct = pairUp(count, Tally.tick());
+    called = pairUp(count, ticked(0));
+    through = ticked;
+    held = pairUp(count, through(0));
+    inside = pairUp(count, pairUp(count, Tally.tick()));
+    return toString(direct) + " " + toString(called) + " " + toString(held) + " "
+      + toString(inside);
+  } handle {
+    on Tally.tick do () => {
+      count = count + 100;
+      return resume(5);
+    };
+  }
+};
+
+ticked: (integer) => integer uses Tally
+ticked = (n) => if (n < 0) then ticked(n + 1) else Tally.tick();
+
+pairUp: (integer, integer) => integer
+pairUp = (a, b) => if (a < 0) then pairUp(a + 1, b) else a * 1000 + b;
+
+// the same where a function calls itself last
+inLoop: () => integer
+inLoop = () => {
+  mutable count = 1;
+  try {
+    return again(3, count, 0);
+  } handle {
+    on Tally.tick do () => {
+      count = count + 100;
+      return resume(count);
+    };
+  }
+};
+
+again: (integer, integer, integer) => integer uses Tally
+again = (n, seen, total) => {
+  if (n == 0) { return total + seen; }
+  return again(n - 1, seen, total + seen + Tally.tick());
+};
+
+// a list that is assigned while the position to read it at is worked out
+indexed: () => string
+indexed = () => {
+  mutable words = ["first", "second"];
+  try {
+    before = words[Tally.tick()];
+    sizes = words[Tally.tick() - 1] + words[Tally.tick()];
+    return before + " " + sizes;
+  } handle {
+    on Tally.tick do () => {
+      words = [...words, "more"];
+      return resume(1);
+    };
+  }
+};
+
+join: (string, string) => string
+join = (a, b) => a + "," + b;
+
+both: (List<string>, string, number) => string
+both = (names, one, y) => names[0] + one + names[1] + toString(y);
+
+make: (integer, integer, List<P>) => List<P>
+make = (i, n, done) => {
+  if (i == n) { return done; }
+  return make(i + 1, n, [...done,
+    { x: if (i % 2 == 0) then 1.0 else 0.0, inner: { y: 0.5, z: 1.5 }, name: "p" + toString(i) }]);
+};
