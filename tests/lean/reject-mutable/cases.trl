@@ -1,0 +1,8 @@
+pure module cases exports report;
+
+report: () => List<string>
+report = () => {
+  mutable text = "a";
+  text = "b";
+  return [text];
+};

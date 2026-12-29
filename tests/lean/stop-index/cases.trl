@@ -1,0 +1,9 @@
+pure module cases exports report;
+
+import toString from pure module standard/number;
+
+report: () => List<string>
+report = () => {
+  list = [1, 2];
+  return [toString(list[2])];
+};

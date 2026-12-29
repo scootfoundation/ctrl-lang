@@ -1,0 +1,9 @@
+pure module cases exports report;
+
+import toString from pure module standard/number;
+
+report: () => List<string>
+report = () => [toString(double(1, 70))];
+
+double: (integer, integer) => integer
+double = (n, times) => if (times <= 0) then n else double(n * 2, times - 1);

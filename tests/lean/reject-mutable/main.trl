@@ -1,0 +1,6 @@
+shell module main exports main;
+
+import report from pure module cases;
+
+main: () => void
+main = () => {};

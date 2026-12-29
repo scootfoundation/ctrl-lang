@@ -1,0 +1,7 @@
+pure module cases exports report;
+
+report: () => List<string>
+report = () => if (half(3.0) > 1.0) then [] else [];
+
+half: (number) => number
+half = (n) => n / 2.0;
