@@ -14,6 +14,7 @@ python3 tools/run_tests.py                      # every program under tests/feat
 | `world` | Module-level names, types and effects |
 | `roles` | What `pure`, `state` and `shell` modules may import and export |
 | `shapes` | What a type is |
+| `layout` | How a value of a type is held |
 | `types`, `check`, `exhaust` | Types, effects and coverage of `match`, giving a `typed` tree |
 | `linear` | That a `once` value is used at most once, on the typed tree. A generic function is walked again for type parameters filled with `once` values. |
 | `inline` | Copies the bodies of small functions that call nothing into their callers, and does not build a record that such a body only reads fields of. Before that, makes one pass of a `map`, `filter`, `fold` or `sum` over what a `map` or `filter` gives, when the functions passed are pure |
@@ -44,7 +45,7 @@ Memory is reference counted. Every object has a 16-byte header: the number of ho
 - Reading a name takes a new reference, except at the last read, which hands over the one the name holds. Passing a value on hands the reference over, so a called function owns its arguments, its handlers and its own function value.
 - The built-in operations borrow what they are given, except that `set`, `[...list, x]` and `+` on strings take over their first operand.
 - What a function still owns is released before it returns, before a tail call, and on the way out past a `final` operation. A value that is never handed over is therefore released when its scope ends, not straight after its last use.
-- A generic function is built once for each way of filling its type parameters with objects and plain words (numbers and booleans), so the compiler always knows which values are counted.
+- A generic function is built once for each layout of its type parameters (`layout.trl`), so the compiler always knows which values are counted. A layout is a plain word (a number or boolean), an object, or a record of at most 16 words, those of the records in it included, with which of them are objects. A wider record counts as any other object, so there are only so many layouts and a generic function that calls itself with an ever larger type is still built a fixed number of times. An operation with type parameters has its clause built only for objects and plain words so far.
 - Freed objects of up to 512 bytes are reused for new ones.
 
 A reference cycle is never freed. Only a `mutable` that a handler clause shares could form one, by holding a function that leads back to it. `TRELLIS_CHECK_MEMORY` reports what was left.

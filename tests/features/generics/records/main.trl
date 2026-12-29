@@ -1,0 +1,28 @@
+shell module main exports main;
+
+// Generic code is built for how a record is laid out, so records of different
+// shapes through one function, and a function that wraps its argument in a
+// longer record each time, both have to work.
+
+import Process from shell module standard/system;
+import toString from pure module standard/number;
+
+type Vec: { x: number, y: number };
+
+main: () => void uses Process
+main = () => {
+  one = wrap({ x: 1.5, y: 2.5 });
+  two = wrap({ name: "a", at: { x: 3.5, y: 4.5 } });
+  Process.print(toString(one.item.x + one.item.y) + " " + toString(one.count) + "\n");
+  Process.print(two.item.name + " " + toString(two.item.at.y) + "\n");
+  Process.print(toString(deep(40, 1)) + "\n");
+};
+
+wrap<T>: (T) => { item: T, count: integer }
+wrap = (item) => { item: item, count: 7 };
+
+deep<T>: (integer, T) => integer
+deep = (left, item) => {
+  if (left == 0) { return 0; }
+  return 1 + deep(left - 1, { inner: item, more: left });
+};
