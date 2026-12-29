@@ -5,6 +5,7 @@ shell module main exports main;
 import Process from shell module standard/system;
 import toString from pure module standard/number;
 import map, fold from pure module standard/list;
+import fromSingle from pure module standard/single;
 import
   Vec3, Vec4, Mat4, vec3, add, subtract, scale, dot, cross, magnitude, normalize,
   vec4, add4, subtract4, scale4, dot4, matrix, identity, combine, transform
@@ -40,7 +41,7 @@ step: (Particle) => Particle
 step = (p) => { at: add(p.at, p.speed), speed: p.speed };
 
 height: (number, Particle) => number
-height = (total, p) => total + p.at.y;
+height = (total, p) => total + fromSingle(p.at.y);
 
 show: (Vec3) => string
 show = (v) => "(" + toString(v.x) + "," + toString(v.y) + "," + toString(v.z) + ")";
