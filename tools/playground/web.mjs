@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runClang } from '@yowasp/clang';
-import { wasmify, clangFlags, irFlags, linkFlags } from '../../docs/guide/playground/wasmify.js';
+import { wasmify, optimise, clangFlags, irFlags, linkFlags } from '../../docs/guide/playground/wasmify.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, '../..');
@@ -19,6 +19,7 @@ const files = {
   'runtime.c': read(path.join(root, 'runtime/trellis_runtime.c')),
 };
 const runtime = await runClang(['clang', ...clangFlags, '-DTRELLIS_PAGE', '-c', 'runtime.c', '-o', 'runtime.o'], files);
+files['app.ll'] = await optimise(runClang, files['app.ll']);
 const built = await runClang(['clang', ...clangFlags, ...irFlags, ...linkFlags, 'app.ll', 'runtime.o', '-o', 'app.wasm'],
   { ...files, 'runtime.o': runtime['runtime.o'] });
 fs.writeFileSync(path.join(out, 'app.wasm'), built['app.wasm']);

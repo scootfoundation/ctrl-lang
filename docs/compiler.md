@@ -99,6 +99,10 @@ An operation of an external effect outside `standard/` is the C function of its 
 
 `./trellis` compiles the `.c` files on their own, so that the runtime is only joined to the Trellis program.
 
+### WebAssembly
+
+`docs/guide/playground/wasmify.js` turns the IR into what WebAssembly accepts: it has no `tailcc`, so calls in tail position are only marked `tail`. The program is then optimised with `-O2` and `-msimd128`. LLVM's optimiser makes one return out of several, which takes a call out of tail position, so `retail` gives each such call a return of its own again, and the last step generates code without running the passes a second time. The compiler that the playground runs is not optimised this way, because it is large and clang would take too long on it in WebAssembly.
+
 ## Building from the seed
 
 `seed/trellisc.ll` is the compiler as LLVM IR. `./trellis` links it with the runtime, uses it to compile `compiler/`, and keeps the result as `build/trellisc`.
