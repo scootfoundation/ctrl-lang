@@ -172,7 +172,7 @@ opensRecord = () => {
 assignedSoon: (string, integer, integer) => boolean uses Cursor
 assignedSoon = (name, ahead, depth) => {
   token = Cursor.peek(ahead);
-  if (ahead > 40 || token.kind == "end" || matches(token, ";")) { return false; }
+  if (ahead > 200 || token.kind == "end" || matches(token, ";")) { return false; }
   if (matches(token, "{")) { return assignedSoon(name, ahead + 1, depth + 1); }
   if (matches(token, "}")) { return depth > 0 && assignedSoon(name, ahead + 1, depth - 1); }
   if (depth == 0 && token.text == name && matches(Cursor.peek(ahead + 1), "=")) { return true; }
