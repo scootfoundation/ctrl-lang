@@ -2,6 +2,27 @@ import Model
 set_option linter.unusedSimpArgs false
 open Trellis
 
+theorem all_pure {α : Type} (p : α → Bool) (list : List α) :
+    Trellis.all (m := Trellis.M) list (fun x => pure (p x)) = pure (list.all p) := by
+  unfold Trellis.all
+  induction list with
+  | nil => rfl
+  | cons x rest ih => rw [List.allM_cons, pure_bind, List.all_cons]; cases p x <;> simp [ih]
+
+theorem filter_pure {α : Type} (p : α → Bool) (list : List α) :
+    Trellis.filter (m := Trellis.M) list (fun x => pure (p x)) = pure (list.filter p) := by
+  have aux : ∀ (rest done : List α), List.filterAuxM (m := Trellis.M) (fun x => pure (p x)) rest done =
+      pure ((rest.filter p).reverse ++ done) := by
+    intro rest
+    induction rest with
+    | nil => intro done; rfl
+    | cons x more ih =>
+      intro done
+      rw [List.filterAuxM, pure_bind, ih, List.filter_cons]
+      cases p x <;> simp
+  unfold Trellis.filter List.filterM
+  rw [aux, pure_bind, List.append_nil, List.reverse_reverse]
+
 abbrev Ty := «shapes».«Type»
 abbrev Arg := «shapes».«Argument»
 abbrev Fld := «shapes».«Field»
@@ -727,6 +748,395 @@ theorem unify_says : ∀ a b, Says (fun s m => Grows s m ∧ Alike (B m) (.ty a)
 
 end
 
+/-! ## A variable limited to some types stays so -/
+
+section
+variable {σ ε : Type} {h : «types».«Types».Ops σ ε} {look : σ → Int → Var} (store : Store h look)
+
+local notation "B" => binds look
+
+/-- The type a variable comes to is one of `A`, or a variable limited to some of them. -/
+def Fine (look : σ → Int → Var) (A : List Text) (s : σ) (t : Ty) : Prop :=
+  (∃ w, t = .«TVar» w ∧ (look s w).«allowed» ≠ [] ∧ ∀ n ∈ (look s w).«allowed», n ∈ A) ∨
+    (∃ n a, t = .«TCon» n a ∧ n ∈ A)
+
+def Inside (look : σ → Int → Var) (A : List Text) (x : Int) (s : σ) : Prop :=
+  ∃ t, Chain (binds look s) (.«TVar» x) t ∧ Fine look A s t
+
+/-- A run leaves the variable inside its limits if it was. -/
+def Holds {α : Type} (look : σ → Int → Var) (A : List Text) (x : Int) (run : E σ ε α) : Prop :=
+  ∀ s a m, run s = some (.ok a, m) → Inside look A x s → Inside look A x m
+
+variable {A : List Text} {x : Int}
+
+theorem Inside.same {s m : σ} (kept : look m = look s) (inside : Inside look A x s) : Inside look A x m := by
+  have binding : binds look m = binds look s := by funext v; simp [binds, kept]
+  obtain ⟨t, chain, fine⟩ := inside
+  refine ⟨t, by rw [binding]; exact chain, ?_⟩
+  unfold Fine at fine ⊢
+  rw [kept]
+  exact fine
+
+theorem Holds.keeps {α : Type} {r : E σ ε α} (same : ∀ s a m, r s = some (.ok a, m) → look m = look s) :
+    Holds look A x r := fun s a m run inside => inside.same (same s a m run)
+
+theorem Holds.pure {α : Type} (a : α) : Holds look A x (pure a : E σ ε α) :=
+  .keeps (fun s b m run => by rw [pure_gives] at run; rw [run.2])
+
+theorem Holds.lifted {α : Type} (v : M α) : Holds look A x (liftM v : E σ ε α) :=
+  .keeps (fun s b m run => by rw [lifted_gives] at run; rw [run.2])
+
+theorem Holds.bind {α β : Type} {r : E σ ε α} {f : α → E σ ε β} (first : Holds look A x r)
+    (later : ∀ a, Holds look A x (f a)) : Holds look A x (r >>= f) := by
+  intro s b m run inside
+  rw [bind_gives] at run
+  obtain ⟨a, n, one, two⟩ := run
+  exact later a _ _ _ two (first _ _ _ one inside)
+
+theorem Holds.ite {α : Type} {c : Prop} [Decidable c] {y z : E σ ε α} (a : Holds look A x y)
+    (b : Holds look A x z) : Holds look A x (if c then y else z) := by split <;> assumption
+
+/-- A chain goes on as it did when more is bound. -/
+theorem Chain.extend {C C' : Int → Option Ty} (more : Extends C C') {t u : Ty} (chain : Chain C t u) :
+    ∀ u', Chain C' u u' → Chain C' t u' := by
+  induction chain with
+  | other => exact fun _ h => h
+  | unbound => exact fun _ h => h
+  | bound some _ ih => exact fun u' h => .bound (more _ _ some) (ih u' h)
+
+/-- Binding an unbound variable `v` to `other`, where what `v` came to still ends in limits. -/
+theorem Inside.after {s m : σ} {v : Int} {other : Ty} (unbound : B s v = none)
+    (bound : B m v = some other) (rest : ∀ w, w ≠ v → B m w = B s w)
+    (ends : ∀ t, Fine look A s t → t ≠ .«TVar» v → Fine look A m t)
+    (here : Fine look A s (.«TVar» v) → ∃ u, Chain (B m) other u ∧ Fine look A m u)
+    (inside : Inside look A x s) : Inside look A x m := by
+  obtain ⟨t, chain, fine⟩ := inside
+  have more : Extends (B s) (B m) := by
+    intro w y was
+    have : w ≠ v := fun e => by rw [e, unbound] at was; cases was
+    rw [rest w this]; exact was
+  by_cases at_v : t = .«TVar» v
+  · subst at_v
+    obtain ⟨u, on, good⟩ := here fine
+    exact ⟨u, chain.extend more u (.bound bound on), good⟩
+  · refine ⟨t, chain.extend more t ?_, ends t fine at_v⟩
+    have root := chain.root
+    cases t with
+    | «TVar» w =>
+      have : w ≠ v := fun e => at_v (by rw [e])
+      exact .unbound (by rw [rest w this]; exact root w rfl)
+    | _ => exact .other (fun w => by simp)
+
+include store
+
+theorem unifyVars_holds (first second : Int) : ∀ s a m, B s first = none → B s second = none →
+    «types».«unifyVars» h first second s = some (.ok a, m) → Inside look A x s → Inside look A x m := by
+  intro s a m unbound1 unbound2 run inside
+  unfold «types».«unifyVars» at run
+  by_cases same : first = second
+  · subst same
+    simp only [beq_self_eq_true, ite_true, pure_gives] at run
+    rw [← run.2]; exact inside
+  · have differ : (first == second) = false := by simpa using same
+    simp only [differ, Bool.false_eq_true, ite_false, bind_pure, pure_bind, bind_gives, store.variable'] at run
+    obtain ⟨one, m1, got1, two, m2, got2, run⟩ := run
+    cases got1; cases got2
+    -- the first bound to the second, which is left limited to `limit`
+    have last : ∀ t (limit : List Text),
+        (∀ w, look t w = if w = first then ⟨(look s first).«allowed», some (.«TVar» second)⟩
+          else if w = second then ⟨limit, (look s second).«bound»⟩ else look s w) →
+        ((look s first).«allowed» ≠ [] → limit ≠ [] ∧ ∀ n ∈ limit, n ∈ (look s first).«allowed») →
+        ((look s second).«allowed» ≠ [] → ((∀ n ∈ (look s second).«allowed», n ∈ A) →
+          limit ≠ [] ∧ ∀ n ∈ limit, n ∈ A)) → Inside look A x t := by
+      intro t limit now from_first from_second
+      have other_ne : second ≠ first := fun e => same e.symm
+      have at_second : look t second = ⟨limit, (look s second).«bound»⟩ := by
+        rw [now]; simp [other_ne]
+      refine Inside.after (v := first) (other := .«TVar» second) unbound1 ?_ ?_ ?_ ?_ inside
+      · simp [binds, now]
+      · intro w ne
+        simp only [binds, now, ne, ite_false]
+        split
+        · rename_i e; rw [e]
+        · rfl
+      · intro u fine not_first
+        rcases fine with ⟨w, rfl, ne, sub⟩ | con
+        · have w_ne : w ≠ first := fun e => not_first (by rw [e])
+          refine Or.inl ⟨w, rfl, ?_⟩
+          by_cases e : w = second
+          · subst e
+            rw [at_second]
+            exact from_second ne sub
+          · simp only [now, w_ne, e, ite_false]; exact ⟨ne, sub⟩
+        · exact Or.inr con
+      · intro fine
+        rcases fine with ⟨w, is, ne, sub⟩ | ⟨n, a, is, _⟩
+        · cases is
+          refine ⟨.«TVar» second, .unbound ?_, Or.inl ⟨second, rfl, ?_⟩⟩
+          · simp only [binds, at_second]; exact unbound2
+          · rw [at_second]
+            have := from_first ne
+            exact ⟨this.1, fun n member => sub n (this.2 n member)⟩
+        · cases is
+    split at run
+    · simp only [bind_pure, pure_bind, bind_gives, lifted_gives] at run
+      obtain ⟨shared, m3, ⟨both, rfl⟩, run⟩ := run
+      split at run
+      · simp only [pure_gives] at run; rw [← run.2]; exact inside
+      · rename_i some_shared
+        simp only [bind_pure, pure_bind, bind_gives] at run
+        obtain ⟨_, m4, wrote, _, m5, wrote', run⟩ := run
+        rw [pure_gives] at run
+        obtain ⟨_, rfl⟩ := run
+        have now1 := store.set _ _ _ _ _ wrote
+        have now2 := store.set _ _ _ _ _ wrote'
+        have nonempty : shared ≠ [] := fun e => by
+          subst e; exact some_shared (by simp [Trellis.length])
+        have members : ∀ n ∈ shared, n ∈ (look s first).«allowed» ∧
+            ((look s second).«allowed» ≠ [] → n ∈ (look s second).«allowed») := by
+          unfold «types».«allowedBoth» at both
+          split at both
+          · rename_i none
+            simp only [bind_pure, pure_ok] at both
+            subst both
+            have : (look s second).«allowed» = [] := by
+              apply List.length_eq_zero_iff.1
+              have := beq_iff_eq.1 none
+              simp only [Trellis.length, Int.ofNat_eq_natCast] at this
+              omega
+            exact fun n member => ⟨member, fun ne => absurd this ne⟩
+          · simp only [bind_pure] at both
+            unfold «util».«both» at both
+            simp only [filter_pure, bind_pure, pure_ok] at both
+            subst both
+            intro n member
+            simp only [List.mem_filter, List.contains_iff_mem] at member
+            exact ⟨member.1, fun _ => member.2⟩
+        refine last m5 shared (fun w => ?_) (fun _ => ⟨nonempty, fun n m => (members n m).1⟩)
+          (fun ne sub => ⟨nonempty, fun n m => sub n ((members n m).2 ne)⟩)
+        rw [now2]
+        simp only [now1]
+    · rename_i unlimited
+      simp only [bind_pure, pure_bind, bind_gives] at run
+      obtain ⟨_, m3, wrote, run⟩ := run
+      rw [pure_gives] at run
+      obtain ⟨_, rfl⟩ := run
+      have now := store.set _ _ _ _ _ wrote
+      have empty : (look s first).«allowed» = [] := by
+        cases allowed : (look s first).«allowed» with
+        | nil => rfl
+        | cons n rest =>
+          refine absurd ?_ unlimited
+          rw [allowed]
+          apply decide_eq_true
+          simp only [Trellis.length, Int.ofNat_eq_natCast, List.length_cons]; omega
+      refine last m3 (look s second).«allowed» (fun w => ?_) (fun ne => absurd empty ne)
+        (fun ne sub => ⟨ne, sub⟩)
+      rw [now]
+      by_cases e1 : w = first
+      · simp only [e1, ite_true]
+      · by_cases e2 : w = second
+        · subst e2; simp only [e1, ite_false, ite_true]
+        · simp only [e1, e2, ite_false]
+
+theorem unifyVar_holds (no_blank : text "" ∉ A) (id : Int) (other : Ty) : ∀ s a m, B s id = none →
+    Root (B s) other → «types».«unifyVar» h id other s = some (.ok a, m) → Inside look A x s → Inside look A x m := by
+  intro s a m unbound root run inside
+  -- a type that is not a variable, whose name the check of the limits is given
+  have bind : ∀ name, (∀ n a, other = .«TCon» n a → name = n) → ((∀ n a, other ≠ .«TCon» n a) → name = text "") →
+      (∀ w, other ≠ .«TVar» w) → «types».«bindVar» h id other name s = some (.ok a, m) → Inside look A x m := by
+    intro name of_con of_else not_var run
+    unfold «types».«bindVar» at run
+    simp only [bind_pure, pure_bind, bind_gives, store.variable'] at run
+    obtain ⟨state, m1, got, run⟩ := run
+    cases got
+    have check : ∃ refused : Bool, (refused = false → (look s id).«allowed» ≠ [] → name ∈ (look s id).«allowed») ∧
+        (if refused = true then (pure false : E σ ε Bool)
+        else do
+          if (← «types».«occurs» h id other) = true then pure false
+          else do
+            h.«setVariable» id ⟨(look s id).«allowed», some other⟩
+            pure true) s = some (.ok a, m) := by
+      split at run
+      all_goals (try simp only [bind_pure, pure_bind] at run)
+      · refine ⟨_, fun allowed _ => ?_, run⟩
+        simpa using allowed
+      · rename_i unlimited
+        refine ⟨false, fun _ ne => absurd ?_ unlimited, run⟩
+        apply decide_eq_true
+        cases allowed : (look s id).«allowed» with
+        | nil => exact absurd allowed ne
+        | cons _ _ => simp only [Trellis.length, Int.ofNat_eq_natCast, List.length_cons]; omega
+    obtain ⟨refused, allows, run⟩ := check
+    cases refused with
+    | true =>
+      simp only [ite_true, pure_gives] at run
+      rw [← run.2]; exact inside
+    | false =>
+      simp only [Bool.false_eq_true, ite_false, bind_gives] at run
+      obtain ⟨found, m3, looked, run⟩ := run
+      have := occurs_keeps store id other _ _ _ looked
+      subst this
+      cases found with
+      | true =>
+        simp only [ite_true, pure_gives] at run
+        rw [← run.2]; exact inside
+      | false =>
+        simp only [Bool.false_eq_true, ite_false, bind_gives, pure_gives] at run
+        obtain ⟨_, m4, wrote, _, rfl⟩ := run
+        have now := store.set _ _ _ _ _ wrote
+        refine Inside.after (v := id) (other := other) unbound ?_ ?_ ?_ ?_ inside
+        · simp [binds, now]
+        · intro w ne; simp [binds, now, ne]
+        · intro u fine not_id
+          rcases fine with ⟨w, rfl, ne, sub⟩ | con
+          · have w_ne : w ≠ id := fun e => not_id (by rw [e])
+            refine Or.inl ⟨w, rfl, ?_⟩
+            simp only [now, w_ne, ite_false]; exact ⟨ne, sub⟩
+          · exact Or.inr con
+        · intro fine
+          rcases fine with ⟨w, is, ne, sub⟩ | ⟨n, a, is, _⟩
+          · cases is
+            have named : name ∈ A := sub _ (allows rfl ne)
+            refine ⟨other, .other not_var, Or.inr ?_⟩
+            by_cases con : ∃ n a, other = .«TCon» n a
+            · obtain ⟨n, a, is⟩ := con
+              exact ⟨n, a, is, of_con n a is ▸ named⟩
+            · have := of_else (fun n a e => con ⟨n, a, e⟩)
+              exact absurd (this ▸ named) no_blank
+          · cases is
+  unfold «types».«unifyVar» at run
+  cases other with
+  | «TVar» w =>
+    simp only [bind_pure] at run
+    exact unifyVars_holds store id w s a m unbound (root w rfl) run inside
+  | «TCon» n args =>
+    simp only [bind_pure] at run
+    exact bind n (fun n' a' e => by cases e; rfl) (fun no => absurd rfl (no _ _)) (fun w => by simp) run
+  | _ =>
+    simp only [bind_pure] at run
+    exact bind (text "") (fun n' a' e => by cases e) (fun _ => rfl) (fun w => by simp) run
+
+theorem allEffects_holds (e) : Holds look A x («types».«allEffects» h e) := by
+  intro s a m run inside
+  refine inside.same ?_
+  obtain ⟨passed, held, metas, args⟩ := e
+  unfold «types».«allEffects» at run
+  simp only [bind_pure, pure_bind, bind_gives, lifted_gives] at run
+  obtain ⟨first, n, ⟨_, rfl⟩, run⟩ := run
+  have all : ∀ (l : List Int) start s a m,
+      Trellis.fold (m := E σ ε) l start (fun found id => do
+        pure (← liftM («util».«union» found (← h.«meta» id)))) s = some (.ok a, m) → look m = look s := by
+    intro l
+    induction l with
+    | nil =>
+      intro start s a m run
+      simp only [Trellis.fold, List.foldlM_nil, pure_gives] at run
+      rw [run.2]
+    | cons y rest ih =>
+      intro start s a m run
+      simp only [Trellis.fold, List.foldlM_cons, bind_gives, lifted_gives] at run
+      obtain ⟨next, n, ⟨found, n2, got, _, rfl⟩, run⟩ := run
+      rw [ih _ _ _ _ run, store.meta' _ _ _ _ got]
+  exact all _ _ _ _ _ run
+
+theorem absorbInto_holds (extra : List Text) (metas : List Int) :
+    Holds look A x («types».«absorbInto» h extra metas) := by
+  unfold «types».«absorbInto»
+  refine Holds.keeps (fun s a m run => ?_)
+  split at run
+  · simp only [bind_pure, pure_gives] at run; rw [run.2]
+  · simp only [bind_pure, pure_bind] at run
+    split at run
+    · simp only [pure_gives] at run; rw [run.2]
+    · simp only [bind_pure, pure_bind, bind_gives, lifted_gives] at run
+      obtain ⟨i, k1, ⟨_, rfl⟩, j, k2, ⟨_, rfl⟩, held', k3, got, joined, k4, ⟨_, rfl⟩, _, k5, wrote, run⟩ := run
+      rw [pure_gives] at run
+      obtain ⟨_, rfl⟩ := run
+      rw [store.setMeta _ _ _ _ _ wrote, store.meta' _ _ _ _ got]
+
+set_option maxHeartbeats 4000000 in
+/-- No step of `unify` takes a limited variable outside its limits. -/
+theorem unify_holds (no_blank : text "" ∉ A) : ∀ a b, Holds look A x («types».«unify» h a b) := by
+  have adm1 : ∀ (α β : Type), Lean.Order.admissible (fun f : α → β → E σ ε Bool => ∀ a b, Holds look A x (f a b)) :=
+    fun α β => Lean.Order.admissible_pi_apply _ (fun a => Lean.Order.admissible_pi_apply _ (fun b =>
+      adm (fun s _ m => Inside look A x s → Inside look A x m)))
+  have adm3 : ∀ (α β γ : Type), Lean.Order.admissible
+      (fun f : α → β → γ → E σ ε Bool => ∀ a b c, Holds look A x (f a b c)) :=
+    fun α β γ => Lean.Order.admissible_pi_apply _ (fun a => Lean.Order.admissible_pi_apply _ (fun b =>
+      Lean.Order.admissible_pi_apply _ (fun c => adm (fun s _ m => Inside look A x s → Inside look A x m))))
+  have adm4 : ∀ (α β γ δ : Type), Lean.Order.admissible
+      (fun f : α → β → γ → δ → E σ ε Bool => ∀ a b c d, Holds look A x (f a b c d)) :=
+    fun α β γ δ => Lean.Order.admissible_pi_apply _ (fun a => Lean.Order.admissible_pi_apply _ (fun b =>
+      Lean.Order.admissible_pi_apply _ (fun c => Lean.Order.admissible_pi_apply _ (fun d =>
+        adm (fun s _ m => Inside look A x s → Inside look A x m)))))
+  have adm6 : Lean.Order.admissible (fun f : Ty → Ty → E σ ε Bool => ∀ a b s r m, f a b s = some (.ok r, m) →
+      Root (B s) a → Root (B s) b → Inside look A x s → Inside look A x m) :=
+    Lean.Order.admissible_pi_apply _ (fun a => Lean.Order.admissible_pi_apply _ (fun b =>
+      adm (fun s _ m => Root (B s) a → Root (B s) b → Inside look A x s → Inside look A x m)))
+  refine «types».«unify».fixpoint_induct h
+    (motive_1 := fun f => ∀ a b, Holds look A x (f a b))
+    (motive_2 := fun f => ∀ a b, Holds look A x (f a b))
+    (motive_3 := fun f => ∀ a b, Holds look A x (f a b))
+    (motive_4 := fun f => ∀ a b, Holds look A x (f a b))
+    (motive_5 := fun f => ∀ a b, Holds look A x (f a b))
+    (motive_6 := fun f => ∀ a b s r m, f a b s = some (.ok r, m) →
+      Root (B s) a → Root (B s) b → Inside look A x s → Inside look A x m)
+    (motive_7 := fun f => ∀ a b, Holds look A x (f a b))
+    (motive_8 := fun f => ∀ a b, Holds look A x (f a b))
+    (motive_9 := fun f => ∀ a b c d, Holds look A x (f a b c d))
+    (motive_10 := fun f => ∀ a b c, Holds look A x (f a b c))
+    (motive_11 := fun f => ∀ a b, Holds look A x (f a b))
+    (motive_12 := fun f => ∀ a b, Holds look A x (f a b))
+    (adm1 _ _) (adm1 _ _) (adm1 _ _) (adm1 _ _) (adm1 _ _) adm6 (adm1 _ _) (adm1 _ _)
+    (adm4 _ _ _ _) (adm3 _ _ _) (adm1 _ _) (adm1 _ _)
+    ?h1 ?h2 ?h3 ?h4 ?unify ?other ?h7 ?h8 ?h9 ?h10 ?h11 ?h12
+  case unify =>
+    intro unifyOther ih first second s a m run inside
+    simp only [bind_pure, pure_bind, bind_gives] at run
+    obtain ⟨a', n1, one, b', n2, two, run⟩ := run
+    obtain ⟨rfl, first'⟩ := prune_gives store _ _ _ _ one
+    obtain ⟨rfl, second'⟩ := prune_gives store _ _ _ _ two
+    cases a' with
+    | «TVar» id =>
+      simp only [bind_pure] at run
+      exact unifyVar_holds store no_blank id b' _ _ _ (first'.root id rfl) second'.root run inside
+    | _ =>
+      simp only [bind_pure] at run
+      exact ih _ _ _ _ _ run first'.root second'.root inside
+  case other =>
+    intro unifyRecord unifyFun unifyCon ih1 ih2 ih3 a b s r m run rootA rootB inside
+    cases b with
+    | «TVar» id =>
+      simp only [bind_pure] at run
+      exact unifyVar_holds store no_blank id a _ _ _ (rootB id rfl) rootA run inside
+    | «TCon» name args =>
+      simp only [bind_pure] at run
+      exact ih3 _ _ _ _ _ _ run inside
+    | «TRigid» name =>
+      simp only [bind_pure, lifted_gives] at run
+      rw [← run.2]; exact inside
+    | «TFun» params result effects =>
+      simp only [bind_pure] at run
+      exact ih2 _ _ _ _ _ _ _ run inside
+    | «TRecord» fields =>
+      simp only [bind_pure] at run
+      exact ih1 _ _ _ _ _ run inside
+  all_goals intros
+  all_goals with_reducible repeat' (first
+    | intro _
+    | dsimp only
+    | apply Holds.bind
+    | apply Holds.ite
+    | exact Holds.pure _
+    | exact Holds.lifted _
+    | exact allEffects_holds store _
+    | exact absorbInto_holds store _ _
+    | solve_by_elim (maxDepth := 2)
+    | split)
+
+end
+
 /-! ## Two types that are alike spell out the same -/
 
 /-- What following bound variables leaves of two alike types. -/
@@ -1048,6 +1458,98 @@ theorem Proof.«claims».«unifiedAreAlike».holds : Claim.«claims».«unifiedA
     cases r with
     | ok v =>
       have := goes _ _ _ ran
+      subst this
+      cases run
+    | error why =>
+      cases why with
+      | stop w => cases run
+      | raised w =>
+        cases w with
+        | inl e => cases e
+        | inr e => cases e
+
+theorem Proof.«claims».«limitsHold».holds : Claim.«claims».«limitsHold».holds := by
+  intro variables unknowns x first second _ _ run
+  have key : «claims».«stored» (variables.get x) = pure (look (((), variables, unknowns, 0, 0, ()) : Held) x) := by
+    rw [stored_is]; rfl
+  unfold «claims».«limitsHold» at run
+  rw [key] at run
+  simp only [bind_pure, pure_bind] at run
+  generalize start : look (((), variables, unknowns, 0, 0, ()) : Held) x = was at run
+  unfold «claims».«isLimited» at run
+  cases bound : was.«bound» with
+  | some t => simp [bound, pure_ok] at run
+  | none =>
+  by_cases some_allowed : decide (Trellis.length was.«allowed» > 0) = true
+  case neg => simp [bound, some_allowed, pure_ok] at run
+  by_cases blank : was.«allowed».contains (text "") = true
+  · have found : text "" ∈ was.«allowed» := by simpa using blank
+    simp [bound, some_allowed, found, pure_ok] at run
+  have no_blank : text "" ∉ was.«allowed» := by simpa using blank
+  simp only [bound, some_allowed, blank, bind_pure, pure_bind, Bool.not_true, Bool.false_eq_true, ite_false] at run
+  have inside : Inside look was.«allowed» x (((), variables, unknowns, 0, 0, ()) : Held) := by
+    refine ⟨.«TVar» x, .unbound (by simp [binds, start, bound]), Or.inl ⟨x, rfl, ?_⟩⟩
+    rw [start]
+    refine ⟨fun e => ?_, fun _ h => h⟩
+    rw [e] at some_allowed
+    simp [Trellis.length] at some_allowed
+  have goes : ∀ a m, («types».«unify» handler first second >>= fun ok =>
+      if (!ok) = true then pure true else «claims».«staysWithin» handler x was.«allowed»)
+        ((), variables, unknowns, 0, 0, ()) = some (.ok a, m) → a = true := by
+    intro a m ran
+    rw [bind_gives] at ran
+    obtain ⟨ok, n, unified, ran⟩ := ran
+    cases ok with
+    | false =>
+      simp only [Bool.not_false, ite_true, pure_gives] at ran
+      exact ran.1.symm
+    | true =>
+    simp only [Bool.not_true, Bool.false_eq_true, ite_false] at ran
+    obtain ⟨t, chain, fine⟩ := unify_holds handler_store no_blank first second _ _ _ unified inside
+    unfold «claims».«staysWithin» at ran
+    simp only [bind_pure, pure_bind, bind_gives] at ran
+    obtain ⟨u, n2, pruned, ran⟩ := ran
+    obtain ⟨same, chain'⟩ := prune_gives handler_store _ _ _ _ pruned
+    subst same
+    have := Chain.same chain' chain
+    subst this
+    rcases fine with ⟨w, is, ne, sub⟩ | ⟨name, args, is, member⟩
+    · subst is
+      simp only [bind_pure, pure_bind, bind_gives, handler_store.variable'] at ran
+      obtain ⟨now, n3, got, ran⟩ := ran
+      cases got
+      have more : decide (Trellis.length (look n2 w).«allowed» > 0) = true := by
+        apply decide_eq_true
+        cases allowed : (look n2 w).«allowed» with
+        | nil => exact absurd allowed ne
+        | cons _ _ => simp only [Trellis.length, Int.ofNat_eq_natCast, List.length_cons]; omega
+      have all : (look n2 w).«allowed».all (fun n => was.«allowed».contains n) = true := by
+        apply List.all_eq_true.2
+        intro n member
+        simpa using sub n member
+      unfold «util».«within» at ran
+      simp only [more, ite_true, all_pure, bind_pure, pure_bind, lifted_gives, pure_ok, pure_gives, bind_gives] at ran
+      rw [← ran.1]; exact all
+    · subst is
+      have : was.«allowed».contains name = true := by simpa using member
+      simp only [pure_gives] at ran
+      rw [← ran.1, this]
+  try simp only [if_neg no_blank] at run
+  change Trellis.run (handling (variables, unknowns, (0 : Int), (0 : Int), ())
+    («types».«unify» handler first second >>= fun ok =>
+      if (!ok) = true then pure true else «claims».«staysWithin» handler x was.«allowed») (fun x => nomatch x)) =
+    some (.ok false) at run
+  unfold Trellis.run handling at run
+  simp only [ExceptT.run, ExceptT.mk] at run
+  cases ran : («types».«unify» handler first second >>= fun ok =>
+      if (!ok) = true then pure true else «claims».«staysWithin» handler x was.«allowed») ((), variables, unknowns, 0, 0, ()) with
+  | none => rw [ran] at run; simp at run
+  | some r =>
+    obtain ⟨r, m⟩ := r
+    rw [ran] at run
+    cases r with
+    | ok v =>
+      have := goes _ _ ran
       subst this
       cases run
     | error why =>
