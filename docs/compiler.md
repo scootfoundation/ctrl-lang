@@ -135,7 +135,7 @@ A function type's effects come in two kinds, and they are passed differently.
 
 This is what makes a callback go to the handler around the place it was written, and not to one inside the function that runs it. Where a value of one shape is used as the other, the compiler wraps it.
 
-A handler is a block of one function per operation. A `final` operation runs its clause, sets a flag holding the result, and each caller returns until the `try` that owns the handler takes it. A `query` or `mutation` clause that only ends by calling `resume` is an ordinary call, which costs nothing extra.
+A handler is a block of one function per operation. A `final` operation runs its clause, sets a flag holding the result, and each caller returns until the `try` that owns the handler takes it. A `query` or `mutation` clause that only ends by calling `resume` is an ordinary call, which costs nothing extra. `verify/examples/resuming` proves that a clause made such a call does nothing with what `resume` gives but return it, and `verify/examples/answering` that a clause calls or keeps `resume` on every path.
 
 ### Paused code
 

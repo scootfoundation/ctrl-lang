@@ -1,0 +1,278 @@
+shell module claims exports directClausesEndByResuming;
+
+// A claim about which `query` and `mutation` clauses the compiler makes into
+// ordinary calls. In one, `resume(value)` gives back the value itself and the
+// code that asked does not run until the clause has returned. So such a clause
+// must hand what `resume` gives straight back, do nothing after it and never
+// keep `resume`. `endsByResuming` is the checker's own.
+//
+// Below is what running a clause can do: which way each condition goes, which
+// arm is taken and whether the right of `&&` or `||` runs are taken from a list
+// of choices, which may be anything. The claim: where the check accepts a body,
+// no choices make it do anything with `resume` but that. That every path does
+// call `resume`, or stops, is the other check, in `verify/examples/answering`.
+
+import
+  TExpr, TNode, TInt, TNum, TStr, TBool, TLocal, TFunctionRef, TConstantRef, TResume,
+  TResumeValue, TIs, TDecode, TEncode, TBuiltin, TDirect, TClosureCall, TPerform, TField, TIndex,
+  TRecordValue, TListValue, TLambda, TMatch, TBinary, TNot, TChoose, TNegate, TLiteral,
+  TConstructValue, TNullary, TConstruct, TLetIn, TFieldValue, TItem, TStmt, TLet, TReturn, TIf,
+  TExprStmt, TTry, TBlock, TElse, TNoElse, TElseIf, TElseBlock, TArm, TBody, TExprBody,
+  TBlockBody from pure module typed;
+import endsByResuming, bodyResumes, Context from shell module check;
+import Types, isNever from shell module types;
+import length, map from pure module standard/list;
+
+// How a path has got on. It `Goes` on or has `Left` the clause, and the flag says
+// whether the value in hand, or returned, is what `resume` gave. It has
+// `Stopped` for good. It has gone `Wrong`: something was done with what
+// `resume` gave, or after it, or `resume` was kept.
+type End = Goes(boolean) | Left(boolean) | Stopped | Wrong;
+
+// an end, and how many of the choices have been used
+type Run: { end: End, at: integer };
+
+directClausesEndByResuming: (Context, integer, TBody, List<integer>) => boolean
+directClausesEndByResuming = (context, line, body, choices) => {
+  try {
+    if (!endsByResuming(context, line, body)) { return true; }
+    return match runBody(body, choices, 0).end {
+      Goes(_) then true
+      Left(_) then true
+      Stopped then true
+      Wrong then false
+    };
+  } handle {
+    on Types.newVar do (allowed) => { return resume(0); };
+    on Types.variables do () => { return resume(0); };
+    on Types.variable do (at) => { return resume({ bound: None, allowed: [] }); };
+    on Types.setVariable do (at, state) => { return resume(); };
+    on Types.newMeta do () => { return resume(0); };
+    on Types.meta do (at) => { return resume([]); };
+    on Types.setMeta do (at, found) => { return resume(); };
+  }
+};
+
+// the choice at `at`, or 0 where they have run out
+pick: (List<integer>, integer) => integer
+pick = (choices, at) => if (at >= 0 && at < length(choices)) then choices[at] else 0;
+
+// a run whose value is about to be acted on, which what `resume` gave may not be
+used: (Run) => Run
+used = (run) => match run.end {
+  Goes(resumed) then if (resumed) then { end: Wrong, at: run.at } else run
+  Left(_) then run
+  Stopped then run
+  Wrong then run
+};
+
+runExpr: (TExpr, List<integer>, integer) => Run uses Types
+runExpr = (expr, choices, at) => match expr {
+  TExpr(_, found, _, node) then {
+    run = runNode(node, choices, at);
+    return match run.end {
+      // an expression that never gives a value stops the path
+      Goes(_) then if (isNever(found)) then { end: Stopped, at: run.at } else run
+      Left(_) then run
+      Stopped then run
+      Wrong then run
+    };
+  }
+};
+
+// each in turn, from `start` on, each value being one that is acted on
+runAll: (List<TExpr>, integer, List<integer>, integer) => Run uses Types
+runAll = (values, start, choices, at) => {
+  if (start < 0 || start >= length(values)) { return { end: Goes(false), at: at }; }
+  run = used(runExpr(values[start], choices, at));
+  return match run.end {
+    Goes(_) then runAll(values, start + 1, choices, run.at)
+    Left(_) then run
+    Stopped then run
+    Wrong then run
+  };
+};
+
+runOption: (Option<TExpr>, List<integer>, integer) => Run uses Types
+runOption = (value, choices, at) => match value {
+  Some(found) then runExpr(found, choices, at)
+  None then { end: Goes(false), at: at }
+};
+
+fieldExpr: (TFieldValue) => TExpr
+fieldExpr = (field) => match field {
+  TFieldValue(_, value) then value
+};
+
+itemExpr: (TItem) => TExpr
+itemExpr = (item) => match item {
+  TItem(_, value) then value
+};
+
+runNode: (TNode, List<integer>, integer) => Run uses Types
+runNode = (node, choices, at) => match node {
+  TResume(argument) then {
+    run = used(runOption(argument, choices, at));
+    return match run.end {
+      Goes(_) then { end: Goes(true), at: run.at }
+      Left(_) then run
+      Stopped then run
+      Wrong then run
+    };
+  }
+  // there is no `resume` to read in an ordinary call
+  TResumeValue then { end: Wrong, at: at }
+  TIs(subject, _, _) then used(runExpr(subject, choices, at))
+  TDecode(subject, _) then used(runExpr(subject, choices, at))
+  TEncode(subject, _) then used(runExpr(subject, choices, at))
+  TBuiltin(_, args, _) then runAll(args, 0, choices, at)
+  TDirect(_, _, args, _, _) then runAll(args, 0, choices, at)
+  TClosureCall(function, args, _, _) then runAll([function, ...args], 0, choices, at)
+  TPerform(_, _, _, args, _) then runAll(args, 0, choices, at)
+  TField(record, _) then used(runExpr(record, choices, at))
+  TIndex(items, index) then runAll([items, index], 0, choices, at)
+  TRecordValue(spread, values, _) then {
+    run = used(runOption(spread, choices, at));
+    return match run.end {
+      Goes(_) then runAll(map(values, fieldExpr), 0, choices, run.at)
+      Left(_) then run
+      Stopped then run
+      Wrong then run
+    };
+  }
+  TListValue(items) then runAll(map(items, itemExpr), 0, choices, at)
+  TMatch(subject, arms) then {
+    run = used(runExpr(subject, choices, at));
+    return match run.end {
+      Goes(_) then runArm(arms, choices, run.at)
+      Left(_) then run
+      Stopped then run
+      Wrong then run
+    };
+  }
+  TBinary(operator, left, right, _) then {
+    run = used(runExpr(left, choices, at));
+    return match run.end {
+      Goes(_) then
+        if ((operator == "&&" || operator == "||") && pick(choices, run.at) == 0)
+          then { end: Goes(false), at: run.at + 1 }
+          else used(runExpr(right, choices, run.at + 1))
+      Left(_) then run
+      Stopped then run
+      Wrong then run
+    };
+  }
+  TNot(operand) then used(runExpr(operand, choices, at))
+  TChoose(condition, yes, no) then {
+    run = used(runExpr(condition, choices, at));
+    return match run.end {
+      Goes(_) then
+        if (pick(choices, run.at) == 0) then runExpr(yes, choices, run.at + 1)
+        else runExpr(no, choices, run.at + 1)
+      Left(_) then run
+      Stopped then run
+      Wrong then run
+    };
+  }
+  TNegate(operand) then used(runExpr(operand, choices, at))
+  TLiteral(operand) then used(runExpr(operand, choices, at))
+  TConstruct(_, args) then runAll(args, 0, choices, at)
+  TLetIn(bindings, result) then {
+    run = runAll(map(bindings, fieldExpr), 0, choices, at);
+    return match run.end {
+      Goes(_) then runExpr(result, choices, run.at)
+      Left(_) then run
+      Stopped then run
+      Wrong then run
+    };
+  }
+  TInt(_) then { end: Goes(false), at: at }
+  TNum(_) then { end: Goes(false), at: at }
+  TStr(_) then { end: Goes(false), at: at }
+  TBool(_) then { end: Goes(false), at: at }
+  TLocal(_) then { end: Goes(false), at: at }
+  TFunctionRef(_, _) then { end: Goes(false), at: at }
+  TConstantRef(_) then { end: Goes(false), at: at }
+  // a function value that resumes keeps `resume`
+  TLambda(_, body, _) then
+    if (bodyResumes(body)) then { end: Wrong, at: at } else { end: Goes(false), at: at }
+  TConstructValue(_, _) then { end: Goes(false), at: at }
+  TNullary(_) then { end: Goes(false), at: at }
+};
+
+// the arm the next choice names, or the first; with no arm the path stops
+runArm: (List<TArm>, List<integer>, integer) => Run uses Types
+runArm = (arms, choices, at) => {
+  if (length(arms) == 0) { return { end: Stopped, at: at }; }
+  chosen = pick(choices, at);
+  index = if (chosen >= 0 && chosen < length(arms)) then chosen else 0;
+  return match arms[index] {
+    TArm(_, _, body) then runBody(body, choices, at + 1)
+  };
+};
+
+runBody: (TBody, List<integer>, integer) => Run uses Types
+runBody = (body, choices, at) => match body {
+  TExprBody(value) then runExpr(value, choices, at)
+  TBlockBody(code) then runBlock(code, choices, at)
+};
+
+runBlock: (TBlock, List<integer>, integer) => Run uses Types
+runBlock = (code, choices, at) => match code {
+  TBlock(_, statements, _) then runStatements(statements, 0, choices, at)
+};
+
+// the value of the last statement is the block's; after any other, something
+// more is done
+runStatements: (List<TStmt>, integer, List<integer>, integer) => Run uses Types
+runStatements = (statements, start, choices, at) => {
+  if (start < 0 || start >= length(statements)) { return { end: Goes(false), at: at }; }
+  run = runStatement(statements[start], choices, at);
+  if (start + 1 >= length(statements)) { return run; }
+  going = used(run);
+  return match going.end {
+    Goes(_) then runStatements(statements, start + 1, choices, going.at)
+    Left(_) then going
+    Stopped then going
+    Wrong then going
+  };
+};
+
+runStatement: (TStmt, List<integer>, integer) => Run uses Types
+runStatement = (statement, choices, at) => match statement {
+  TLet(_, _, value, _, _) then used(runExpr(value, choices, at))
+  TReturn(_, value) then {
+    run = runOption(value, choices, at);
+    return match run.end {
+      Goes(resumed) then { end: Left(resumed), at: run.at }
+      Left(_) then run
+      Stopped then run
+      Wrong then run
+    };
+  }
+  TIf(_, condition, yes, otherwise) then {
+    run = used(runExpr(condition, choices, at));
+    return match run.end {
+      Goes(_) then
+        if (pick(choices, run.at) == 0) then runBlock(yes, choices, run.at + 1)
+        else runElse(otherwise, choices, run.at + 1)
+      Left(_) then run
+      Stopped then run
+      Wrong then run
+    };
+  }
+  TExprStmt(_, value) then runExpr(value, choices, at)
+  // the clauses of a `try` here have a `resume` of their own
+  TTry(_, tried, _, _) then runBlock(tried, choices, at)
+};
+
+runElse: (TElse, List<integer>, integer) => Run uses Types
+runElse = (otherwise, choices, at) => match otherwise {
+  TNoElse then { end: Goes(false), at: at }
+  // an `else if` holds an `if`
+  TElseIf(nested) then match nested {
+    TIf(_, _, _, _) then runStatement(nested, choices, at)
+    _ then { end: Stopped, at: at }
+  }
+  TElseBlock(code) then runBlock(code, choices, at)
+};
