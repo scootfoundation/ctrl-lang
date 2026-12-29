@@ -1,8 +1,9 @@
-pure module claims exports specialiseKeepsMatches, noCaseMissed;
+pure module claims exports noCaseMissed, reportedIsMissing, specialiseKeepsMatches;
 
 // Claims about the compiler's check that a `match` covers every case.
 // `noCaseMissed` is what it is for: when `useful` finds no value that the rows
-// miss, there is none. `specialise` turns the rows of patterns that could match
+// miss, there is none. `reportedIsMissing` is the other way round: what it says
+// is missed, is. `specialise` turns the rows of patterns that could match
 // a case into rows about its arguments, and the algorithm rests on that losing
 // no match and adding none.
 
@@ -25,6 +26,22 @@ noCaseMissed = (types, columns, rows, vector, values) => {
   return match useful(rows, vector) {
     Some(_) then true
     None then anyMatches(rows, values)
+  };
+};
+
+// Whatever `useful` reports, the error message's `_` standing for anything: a
+// value of that form matches `vector`, and no row matches it. So no `match` is
+// turned away for a case that its arms cover.
+reportedIsMissing: (List<List<Case>>, List<integer>, List<List<Shape>>, List<Shape>, List<Shape>) => boolean
+reportedIsMissing = (types, columns, rows, vector, instance) => {
+  if (!distinctNames(types)) { return true; }
+  if (!rowsFit(types, rows, columns)) { return true; }
+  if (!patternsFit(types, vector, columns)) { return true; }
+  return match useful(rows, vector) {
+    None then true
+    Some(values) then
+      !rowMatches(values, instance)
+        || (rowMatches(vector, instance) && !anyMatches(rows, instance))
   };
 };
 
@@ -86,6 +103,25 @@ isEmpty = (values) => match values {
 };
 
 // ---- what it is for patterns and values to be of the types
+
+// that no type has two cases of one name
+distinctNames: (List<List<Case>>) => boolean
+distinctNames = (types) => match types {
+  [] then true
+  [cases, ...others] then distinctIn(cases) && distinctNames(others)
+};
+
+distinctIn: (List<Case>) => boolean
+distinctIn = (cases) => match cases {
+  [] then true
+  [first, ...rest] then !named(rest, first.name) && distinctIn(rest)
+};
+
+named: (List<Case>, string) => boolean
+named = (cases, name) => match cases {
+  [] then false
+  [first, ...rest] then first.name == name || named(rest, name)
+};
 
 casesOf: (List<List<Case>>, integer) => List<Case>
 casesOf = (types, at) => if (at >= 0 && at < length(types)) then types[at] else [];

@@ -1,4 +1,5 @@
 import Model
+set_option linter.unusedSimpArgs false
 open Trellis
 
 abbrev Shape := «exhaust».«Shape»
@@ -838,3 +839,794 @@ theorem Proof.«claims».«noCaseMissed».holds : Claim.«claims».«noCaseMisse
     simp only [bind_pure] at h
     rw [any_is, all, pure_ok] at h
     cases h
+
+/-! ## What `useful` reports is missed
+
+The other way round: a row of the answer stands for values that `vector` matches and no row does. -/
+
+def Distinct (types : Types) : Prop := ∀ column, ((casesAt types column).map (·.«name»)).Nodup
+
+def Missed (rows : List (List Shape)) (vector result : List Shape) : Prop :=
+  result.length = vector.length ∧
+    ∀ instance', row result instance' = true → row vector instance' = true ∧ any rows instance' = false
+
+theorem row_length : ∀ ps vs : List Shape, row ps vs = true → ps.length = vs.length
+  | [], vs, h => by cases vs <;> simp_all [row]
+  | p :: ps, [], h => by simp [row] at h
+  | p :: ps, v :: vs, h => by
+    simp only [row, Bool.and_eq_true] at h
+    simp [row_length ps vs h.2]
+
+theorem siblings_irrelevant (rows : List (List Shape)) (name : Text) (args vs : List Shape) (s t : List Sib) :
+    any rows (.«CaseShape» name args s :: vs) = any rows (.«CaseShape» name args t :: vs) := by
+  have alike : ∀ p : Shape, one p (.«CaseShape» name args s) = one p (.«CaseShape» name args t) := by
+    intro p; cases p <;> simp [one]
+  have rows_alike : ∀ r : List Shape,
+      row r (.«CaseShape» name args s :: vs) = row r (.«CaseShape» name args t :: vs) := by
+    intro r; cases r <;> simp [row, alike]
+  simp [any, rows_alike]
+
+theorem take_is (values : List Shape) (count : Int) : ∀ (n : Nat) (at' : Int), 0 ≤ at' → (count - at').toNat = n →
+    ∀ t, «exhaust».«take» values at' count = some (.ok t) → t = (values.drop at'.toNat).take n := by
+  intro n
+  induction n with
+  | zero =>
+    intro at' _ left t h
+    have done : at' ≥ count := by omega
+    rw [«exhaust».«take».eq_def] at h
+    simp [done, pure_ok] at h
+    simp [h]
+  | succ n ih =>
+    intro at' low left t h
+    have more : ¬ at' ≥ count := by omega
+    rw [«exhaust».«take».eq_def] at h
+    simp only [more, decide_false, Bool.false_eq_true, ite_false, bind_pure, pure_bind, bind_ok, pure_ok] at h
+    obtain ⟨first, hfirst, next, hnext, others, hothers, h⟩ := h
+    have nn : ¬ at' < 0 := by omega
+    unfold Trellis.index at hfirst
+    simp only [nn, ite_false] at hfirst
+    split at hfirst
+    · rename_i value same
+      simp [pure_ok] at hfirst
+      subst hfirst
+      simp only [Trellis.add, checked_eq_ok] at hnext
+      have rest_of := ih next (by omega) (by omega) others hothers
+      have inside : at'.toNat < values.length := by
+        rcases Nat.lt_or_ge at'.toNat values.length with less | ge
+        · exact less
+        · rw [List.getElem?_eq_none ge] at same; cases same
+      have step : next.toNat = at'.toNat + 1 := by omega
+      rw [List.drop_eq_getElem_cons inside, List.take_succ_cons, ← h, rest_of, step]
+      rw [List.getElem?_eq_getElem inside] at same
+      cases same
+      rfl
+    · cases hfirst
+
+theorem drop_is (values : List Shape) : ∀ (n : Nat) (count : Int), 0 ≤ count → values.length - count.toNat = n →
+    ∀ d, «exhaust».«drop» values count = some (.ok d) → d = values.drop count.toNat := by
+  intro n
+  induction n with
+  | zero =>
+    intro count low left d h
+    have done : count ≥ Trellis.length values := by
+      simp only [Trellis.length, Int.ofNat_eq_natCast]; omega
+    rw [«exhaust».«drop».eq_def] at h
+    simp [done, pure_ok] at h
+    rw [h, List.drop_eq_nil_of_le (by omega)]
+  | succ n ih =>
+    intro count low left d h
+    have inside : count.toNat < values.length := by omega
+    have more : ¬ count ≥ Trellis.length values := by
+      simp only [Trellis.length, Int.ofNat_eq_natCast]; omega
+    rw [«exhaust».«drop».eq_def] at h
+    simp only [more, decide_false, Bool.false_eq_true, ite_false, bind_pure, pure_bind, bind_ok, pure_ok] at h
+    obtain ⟨first, hfirst, next, hnext, others, hothers, h⟩ := h
+    have nn : ¬ count < 0 := by omega
+    unfold Trellis.index at hfirst
+    simp only [nn, ite_false, List.getElem?_eq_getElem inside, pure_ok] at hfirst
+    simp only [Trellis.add, checked_eq_ok] at hnext
+    have step : next.toNat = count.toNat + 1 := by omega
+    have rest_of := ih next (by omega) (by omega) others hothers
+    rw [List.drop_eq_getElem_cons inside, ← h, rest_of, step, hfirst]
+    rfl
+
+theorem rebuild_some (values result : List Shape) (name : Text) (n : Nat) (sibs : List Sib)
+    (h : «exhaust».«rebuild» (some values) name (Int.ofNat n) sibs = some (.ok (some result))) :
+    result = .«CaseShape» name (values.take n) sibs :: values.drop n := by
+  rw [«exhaust».«rebuild».eq_def] at h
+  simp only [bind_pure, pure_bind, bind_ok, pure_ok] at h
+  obtain ⟨front, hfront, back, hback, h⟩ := h
+  have f := take_is values (Int.ofNat n) n 0 (by omega) (by simp) front hfront
+  have b := drop_is values _ (Int.ofNat n) (by simp) rfl back hback
+  simp at f b
+  cases h
+  rw [f, b]
+  rfl
+
+theorem rebuild_from (found : Option (List Shape)) (name : Text) (arity : Int) (sibs : List Sib)
+    (result : List Shape) (h : «exhaust».«rebuild» found name arity sibs = some (.ok (some result))) :
+    ∃ values, found = some values := by
+  cases found with
+  | some values => exact ⟨values, rfl⟩
+  | none =>
+    rw [«exhaust».«rebuild».eq_def] at h
+    simp [pure_ok] at h
+
+/-- The step both a case in `vector` and a case tried for `_` come to. -/
+theorem missed_case (rows narrowed : List (List Shape)) (name : Text) (pre rest values : List Shape)
+    (types : Types) (column : Int) (cs : List Int) (k : Case) (sibs : List Sib)
+    (found : find (casesAt types column) name = some k)
+    (fit : Fit types rows (column :: cs))
+    (arity : pre.length = k.«takes».length)
+    (special : «exhaust».«specialise» rows name (Int.ofNat pre.length) = some (.ok narrowed))
+    (missed : Missed narrowed (pre ++ rest) values)
+    (instance' : List Shape)
+    (matched : row (.«CaseShape» name (values.take pre.length) sibs :: values.drop pre.length) instance' = true) :
+    ∃ inside s others, instance' = .«CaseShape» name inside s :: others ∧
+      row pre inside = true ∧ row rest others = true ∧ any rows instance' = false := by
+  cases instance' with
+  | nil => simp [row] at matched
+  | cons v others =>
+    simp only [row, Bool.and_eq_true] at matched
+    cases v with
+    | «AnyShape» => simp [one] at matched
+    | «CaseShape» other inside s =>
+      simp only [one, Bool.and_eq_true] at matched
+      have same : name = other := by simpa using matched.1.1
+      subst same
+      have long : pre.length ≤ values.length := by
+        rw [missed.1, List.length_append]; omega
+      have front_length : (values.take pre.length).length = pre.length := by
+        rw [List.length_take]; omega
+      have inside_length : inside.length = pre.length := by
+        rw [← row_length _ _ matched.1.2, front_length]
+      have whole : row values (inside ++ others) = true := by
+        have split := row_append (values.take pre.length) inside (values.drop pre.length) others
+          (by rw [front_length, inside_length])
+        rw [List.take_append_drop] at split
+        rw [split, matched.1.2, matched.2]; rfl
+      have both := missed.2 (inside ++ others) whole
+      have parts := both.1
+      rw [row_append pre inside rest others inside_length.symm, Bool.and_eq_true] at parts
+      have narrow := specialise_fit types name k column cs pre.length arity found rows fit narrowed special
+      have kept := specialise_keeps name inside others rows
+        (by simpa [Trellis.length, inside_length] using narrow.2)
+        narrowed (by simpa [Trellis.length, inside_length] using special)
+      refine ⟨inside, s, others, rfl, parts.1, parts.2, ?_⟩
+      rw [siblings_irrelevant rows name inside others s [], ← kept]
+      exact both.2
+
+theorem nodup_le {α : Type} [BEq α] [LawfulBEq α] : ∀ (l m : List α), l.Nodup → (∀ a ∈ l, a ∈ m) → l.length ≤ m.length := by
+  intro l
+  induction l with
+  | nil => intro m _ _; simp
+  | cons a l ih =>
+    intro m nodup sub
+    rw [List.nodup_cons] at nodup
+    have here : a ∈ m := sub a List.mem_cons_self
+    have rest : ∀ b ∈ l, b ∈ m.erase a := by
+      intro b member
+      have differ : b ≠ a := fun same => nodup.1 (same ▸ member)
+      exact (List.mem_erase_of_ne differ).2 (sub b (List.mem_cons_of_mem _ member))
+    have := ih (m.erase a) nodup.2 rest
+    rw [List.length_erase_of_mem here] at this
+    have : 0 < m.length := List.length_pos_of_mem here
+    simp only [List.length_cons]; omega
+
+/-! The names at the heads of the rows, as the map the compiler builds. -/
+
+theorem place_keys (key : Text) (value : Bool) : ∀ (entries : List (Text × Bool)) (k : Text),
+    k ∈ (Map.place key value entries).map Prod.fst ↔ k = key ∨ k ∈ entries.map Prod.fst := by
+  intro entries
+  induction entries with
+  | nil => intro k; simp [Map.place]
+  | cons entry rest ih =>
+    intro k
+    obtain ⟨a, v⟩ := entry
+    unfold Map.place
+    by_cases same : key = a
+    · simp [same]
+    · by_cases before : key < a
+      · simp [same, before]
+      · simp only [same, before, ite_false, List.map_cons, List.mem_cons, ih]
+        constructor
+        · rintro (h | h | h)
+          · exact Or.inr (Or.inl h)
+          · exact Or.inl h
+          · exact Or.inr (Or.inr h)
+        · rintro (h | h | h)
+          · exact Or.inr (Or.inl h)
+          · exact Or.inl h
+          · exact Or.inr (Or.inr h)
+
+theorem place_nodup (key : Text) (value : Bool) : ∀ entries : List (Text × Bool),
+    entries.Pairwise (fun a b => a.1 < b.1) →
+    (Map.place key value entries).Pairwise (fun a b => a.1 < b.1) := by
+  intro entries
+  induction entries with
+  | nil => intro _; simp [Map.place]
+  | cons entry rest ih =>
+    intro sorted
+    obtain ⟨a, v⟩ := entry
+    rw [List.pairwise_cons] at sorted
+    unfold Map.place
+    by_cases same : key = a
+    · simp only [same, ite_true, List.pairwise_cons]
+      exact sorted
+    · by_cases before : key < a
+      · simp only [same, before, ite_false, ite_true]
+        refine List.pairwise_cons.2 ⟨fun e member => ?_, List.pairwise_cons.2 sorted⟩
+        cases member with
+        | head => exact before
+        | tail _ later => exact List.lt_trans before (sorted.1 e later)
+      · simp only [same, before, ite_false]
+        refine List.pairwise_cons.2 ⟨fun e member => ?_, ih sorted.2⟩
+        have after : a < key := by
+          rcases List.le_iff_lt_or_eq.1 (List.not_lt.1 before) with less | equal
+          · exact less
+          · exact absurd equal.symm same
+        have key_of : e.1 ∈ (Map.place key value rest).map Prod.fst := List.mem_map.2 ⟨e, member, rfl⟩
+        rcases (place_keys key value rest e.1).1 key_of with is_key | old
+        · rw [is_key]; exact after
+        · obtain ⟨f, fm, fk⟩ := List.mem_map.1 old
+          rw [← fk]; exact sorted.1 f fm
+
+def headName : List Shape → Option Text
+  | .«CaseShape» name _ _ :: _ => some name
+  | _ => none
+
+def note (found : Map Text Bool) (r : List Shape) : Map Text Bool :=
+  match headName r with
+  | some name => found.set name true
+  | none => found
+
+theorem noteHead_is (found : Map Text Bool) (r : List Shape) :
+    «exhaust».«noteHead» found r = pure (note found r) := by
+  unfold «exhaust».«noteHead»
+  cases r with
+  | nil => simp [note, headName]
+  | cons head tail => cases head <;> simp [note, headName]
+
+theorem note_facts : ∀ (rows : List (List Shape)) (start : Map Text Bool),
+    start.entries.Pairwise (fun a b => a.1 < b.1) →
+    (rows.foldl note start).entries.Pairwise (fun a b => a.1 < b.1) ∧
+    ∀ k, k ∈ (rows.foldl note start).keys ↔ k ∈ start.keys ∨ ∃ r ∈ rows, headName r = some k := by
+  intro rows
+  induction rows with
+  | nil => intro start sorted; exact ⟨sorted, fun k => by simp⟩
+  | cons first others ih =>
+    intro start sorted
+    have sorted' : (note start first).entries.Pairwise (fun a b => a.1 < b.1) := by
+      unfold note
+      cases headName first with
+      | none => exact sorted
+      | some name => exact place_nodup name true _ sorted
+    have keys' : ∀ k, k ∈ (note start first).keys ↔ k ∈ start.keys ∨ headName first = some k := by
+      intro k
+      unfold note
+      cases headName first with
+      | none => simp
+      | some name =>
+        have := place_keys name true start.entries k
+        simp only [Map.keys, Map.set, this, Option.some.injEq]
+        constructor
+        · rintro (h | h)
+          · exact Or.inr h.symm
+          · exact Or.inl h
+        · rintro (h | h)
+          · exact Or.inr h
+          · exact Or.inl h.symm
+    have later := ih (note start first) sorted'
+    refine ⟨later.1, fun k => ?_⟩
+    rw [List.foldl_cons, later.2 k, keys' k]
+    simp only [List.mem_cons, exists_eq_or_imp, or_assoc]
+
+theorem fold_note (rows : List (List Shape)) (start seen : Map Text Bool)
+    (h : Trellis.fold (m := M) rows start (fun found r => do pure (← «exhaust».«noteHead» found r)) = some (.ok seen)) :
+    seen = rows.foldl note start := by
+  have step : (fun (found : Map Text Bool) (r : List Shape) => do pure (← «exhaust».«noteHead» found r)) =
+      fun found r => (pure (note found r) : M (Map Text Bool)) := by
+    funext found r; simp [noteHead_is]
+  rw [step] at h
+  have all : ∀ (rows : List (List Shape)) (start : Map Text Bool),
+      Trellis.fold (m := M) rows start (fun found r => pure (note found r)) = pure (rows.foldl note start) := by
+    intro rows
+    induction rows with
+    | nil => intro start; simp [Trellis.fold]
+    | cons first others ih => intro start; simpa [Trellis.fold] using ih (note start first)
+  rw [all, pure_ok] at h
+  exact h.symm
+
+theorem get_none_iff (m : Map Text Bool) (k : Text) : m.get k = none ↔ k ∉ m.keys := by
+  show Map.lookup k m.entries = none ↔ k ∉ m.entries.map Prod.fst
+  induction m.entries with
+  | nil => simp [Map.lookup]
+  | cons entry rest ih =>
+    obtain ⟨a, v⟩ := entry
+    by_cases same : k = a
+    · simp [Map.lookup, same]
+    · simp [Map.lookup, same, ih]
+
+theorem firstMissing_is (seen : Map Text Bool) (sibs : List Sib) : ∀ (rest : List Sib) (shape : Shape),
+    «exhaust».«firstMissing» seen rest sibs = some (.ok shape) →
+      (∃ one ∈ rest, seen.get one.«name» = none ∧ ∃ args, shape = .«CaseShape» one.«name» args sibs) ∨
+      (∀ one ∈ rest, one.«name» ∈ seen.keys) := by
+  intro rest
+  induction rest with
+  | nil => intro shape _; exact Or.inr (fun _ m => by cases m)
+  | cons first others ih =>
+    intro shape h
+    rw [«exhaust».«firstMissing».eq_def] at h
+    simp only [bind_pure, pure_bind] at h
+    cases looked : seen.get first.«name» with
+    | none =>
+      simp only [looked, bind_ok, pure_ok] at h
+      obtain ⟨args, _, h⟩ := h
+      exact Or.inl ⟨first, List.mem_cons_self, looked, args, h.symm⟩
+    | some b =>
+      simp only [looked, bind_pure] at h
+      rcases ih shape h with ⟨one', member, none', args, same⟩ | all
+      · exact Or.inl ⟨one', List.mem_cons_of_mem _ member, none', args, same⟩
+      · refine Or.inr (fun one' member => ?_)
+        cases member with
+        | head =>
+          rcases Classical.em (first.«name» ∈ seen.keys) with there | gone
+          · exact there
+          · rw [(get_none_iff _ _).2 gone] at looked; cases looked
+        | tail _ later => exact all one' later
+
+theorem lists_is : ∀ (cases : List Case) (sibs : List Sib),
+    «claims».«lists» sibs cases = some (.ok true) →
+    sibs.map (·.«name») = cases.map (·.«name») ∧
+    ∀ (i : Nat) (s : Sib), sibs[i]? = some s → ∃ k : Case, cases[i]? = some k ∧ s.«name» = k.«name» ∧
+      s.«arity» = Int.ofNat k.«takes».length := by
+  intro cases
+  induction cases with
+  | nil =>
+    intro sibs h
+    rw [«claims».«lists».eq_def] at h
+    cases sibs with
+    | nil => exact ⟨rfl, fun i s at_i => by simp at at_i⟩
+    | cons _ _ => simp [pure_ok] at h
+  | cons first rest ih =>
+    intro sibs h
+    rw [«claims».«lists».eq_def] at h
+    cases sibs with
+    | nil => simp [pure_ok] at h
+    | cons sibling more =>
+      simp only [bind_pure, pure_bind] at h
+      cases names : sibling.«name» == first.«name»
+      · simp [names, pure_ok] at h
+      · simp only [names, ite_true, bind_pure, pure_bind] at h
+        cases arities : sibling.«arity» == Trellis.length first.«takes»
+        · simp [arities, pure_ok] at h
+        · simp only [arities, ite_true, bind_pure, pure_bind] at h
+          have later := ih more h
+          have n1 : sibling.«name» = first.«name» := by simpa using names
+          refine ⟨by simp [n1, later.1], fun i s at_i => ?_⟩
+          cases i with
+          | zero =>
+            simp at at_i
+            subst at_i
+            exact ⟨first, rfl, n1, by simpa [Trellis.length] using arities⟩
+          | succ i => exact later.2 i s (by simpa using at_i)
+
+theorem find_at : ∀ (cases : List Case), (cases.map (·.«name»)).Nodup → ∀ (i : Nat) (k : Case),
+    cases[i]? = some k → find cases k.«name» = some k := by
+  intro cases
+  induction cases with
+  | nil => intro _ i k h; simp at h
+  | cons first rest ih =>
+    intro nodup i k h
+    rw [List.map_cons, List.nodup_cons] at nodup
+    cases i with
+    | zero => simp at h; subst h; simp [find]
+    | succ i =>
+      have at_i : rest[i]? = some k := by simpa using h
+      have member : k ∈ rest := List.mem_of_getElem? at_i
+      have differ : (first.«name» == k.«name») = false := by
+        simp only [beq_eq_false_iff_ne]
+        exact fun same => nodup.1 (List.mem_map.2 ⟨k, member, same.symm⟩)
+      have := ih nodup.2 i k at_i
+      simpa only [find, List.find?_cons, differ] using this
+
+theorem default_member (r : List Shape) : ∀ rows defaults,
+    «exhaust».«defaultRows» rows = some (.ok defaults) → (.«AnyShape» :: r) ∈ rows → r ∈ defaults := by
+  intro rows
+  induction rows with
+  | nil => intro _ _ member; cases member
+  | cons first others ih =>
+    intro defaults h member
+    rw [«exhaust».«defaultRows».eq_def] at h
+    cases first with
+    | nil =>
+      simp only [bind_pure, pure_bind] at h
+      cases member with
+      | tail _ later => exact ih defaults h later
+    | cons head tail =>
+      cases head with
+      | «AnyShape» =>
+        simp only [bind_pure, pure_bind, bind_ok, pure_ok] at h
+        obtain ⟨more, hmore, h⟩ := h
+        subst h
+        cases member with
+        | head => exact List.mem_cons_self
+        | tail _ later => exact List.mem_cons_of_mem _ (ih more hmore later)
+      | «CaseShape» name args sibs =>
+        simp only [bind_pure, pure_bind] at h
+        cases member with
+        | tail _ later => exact ih defaults h later
+
+theorem some_siblings (types : Types) (column : Int) (cs : List Int) (name : Text) (args tail : List Shape)
+    (found : List Sib) : ∀ rows, Fit types rows (column :: cs) → (.«CaseShape» name args found :: tail) ∈ rows →
+    ∀ sibs, «exhaust».«siblingsOf» rows = some (.ok sibs) → sibs ≠ [] := by
+  intro rows
+  induction rows with
+  | nil => intro _ member; cases member
+  | cons first others ih =>
+    intro fit member sibs h
+    have fitFirst := fit first List.mem_cons_self
+    have fitOthers : Fit types others (column :: cs) := fun r m => fit r (List.mem_cons_of_mem _ m)
+    cases first with
+    | nil => have := patternsFit_length types [] _ fitFirst; simp at this
+    | cons head rest =>
+      obtain ⟨c, cs', same, headFits, _⟩ := patternsFit_cons types head rest _ fitFirst
+      cases same
+      rw [«exhaust».«siblingsOf».eq_def] at h
+      cases head with
+      | «AnyShape» =>
+        simp only [bind_pure, pure_bind] at h
+        cases member with
+        | tail _ later => exact ih fitOthers later sibs h
+      | «CaseShape» other inside has =>
+        simp only [bind_pure, pure_bind, pure_ok] at h
+        subst h
+        intro empty
+        subst empty
+        obtain ⟨listing, k, found_k, _⟩ := caseFit types other inside [] _ headFits
+        have names := (lists_is _ _ listing).1
+        cases there : casesAt types column with
+        | nil => rw [there] at found_k; simp [find] at found_k
+        | cons _ _ => rw [there] at names; simp at names
+
+open Lean.Order in
+theorem admissible_some {α β : Type} (Q : α → β → List Shape → Prop) :
+    admissible (fun f : α → β → M (Option (List Shape)) =>
+      ∀ a b r, f a b = some (Except.ok (some r)) → Q a b r) :=
+  admissible_pi_apply (fun a (g : β → M (Option (List Shape))) => ∀ b r, g b = some (Except.ok (some r)) → Q a b r) (fun a =>
+    admissible_pi_apply (fun b (x : M (Option (List Shape))) => ∀ r, x = some (Except.ok (some r)) → Q a b r) (fun b =>
+      admissible_pi _ (fun r => Option.admissible_eq_some (Q a b r) (Except.ok (some r)))))
+
+open Lean.Order in
+theorem admissible_some_of_four {α β γ δ : Type} (Q : α → β → γ → δ → List Shape → Prop) :
+    admissible (fun f : α → β → γ → δ → M (Option (List Shape)) =>
+      ∀ a b c d r, f a b c d = some (Except.ok (some r)) → Q a b c d r) :=
+  admissible_pi_apply (fun a (g : β → γ → δ → M (Option (List Shape))) => ∀ b c d r, g b c d = some (Except.ok (some r)) → Q a b c d r) (fun a =>
+    admissible_pi_apply (fun b (g : γ → δ → M (Option (List Shape))) => ∀ c d r, g c d = some (Except.ok (some r)) → Q a b c d r) (fun b =>
+      admissible_pi_apply (fun c (g : δ → M (Option (List Shape))) => ∀ d r, g d = some (Except.ok (some r)) → Q a b c d r) (fun c =>
+        admissible_pi_apply (fun d (x : M (Option (List Shape))) => ∀ r, x = some (Except.ok (some r)) → Q a b c d r) (fun d =>
+          admissible_pi _ (fun r => Option.admissible_eq_some (Q a b c d r) (Except.ok (some r)))))))
+
+def Reports (rows : List (List Shape)) (vector result : List Shape) : Prop :=
+  ∀ (types : Types) (columns : List Int), Distinct types → Fit types rows columns →
+    «claims».«patternsFit» types vector columns = some (.ok true) → Missed rows vector result
+
+theorem useful_reports : ∀ rows vector result,
+    «exhaust».«useful» rows vector = some (.ok (some result)) → Reports rows vector result := by
+  refine «exhaust».«useful».fixpoint_induct
+    (motive_1 := fun tryEach => ∀ rows rest siblings at' result, tryEach rows rest siblings at' = some (.ok (some result)) →
+      ∀ (types : Types) (column : Int) (cs : List Int), Distinct types → Fit types rows (column :: cs) →
+        «claims».«patternsFit» types rest cs = some (.ok true) →
+        «claims».«lists» siblings (casesAt types column) = some (.ok true) →
+        Missed rows (.«AnyShape» :: rest) result)
+    (motive_2 := fun useful => ∀ rows vector result, useful rows vector = some (.ok (some result)) →
+      Reports rows vector result)
+    (motive_3 := fun usefulAny => ∀ rows rest result, usefulAny rows rest = some (.ok (some result)) →
+      Reports rows (.«AnyShape» :: rest) result)
+    (admissible_some_of_four _) (admissible_some _) (admissible_some _) ?tried ?vector ?wildcard
+  case tried =>
+    intro tryEach useful triedIH usefulIH rows rest siblings at' result h types column cs distinct fit restFits listing
+    cases done : decide (at' ≥ Trellis.length siblings) with
+    | true => simp [done, pure_ok] at h
+    | false =>
+    simp only [done, Bool.false_eq_true, ite_false, bind_pure, pure_bind, bind_ok] at h
+    obtain ⟨one', hone, narrowed, hnarrow, wild, hwild, found, hfound, h⟩ := h
+    have positive : 0 ≤ at' := by
+      rcases Int.lt_or_le at' 0 with neg | ok
+      · simp [Trellis.index, neg] at hone; cases hone
+      · exact ok
+    have this_one : siblings[at'.toNat]? = some one' := by
+      have nn : ¬ at' < 0 := by omega
+      unfold Trellis.index at hone
+      simp only [nn, ite_false] at hone
+      split at hone
+      · rename_i value same; rw [same]; simp [pure_ok] at hone; rw [hone]
+      · cases hone
+    cases found with
+    | none =>
+      simp only [bind_pure, pure_bind, bind_ok] at h
+      obtain ⟨next, _, h⟩ := h
+      exact triedIH rows rest siblings next result h types column cs distinct fit restFits listing
+    | some values =>
+      simp only [bind_pure] at h
+      obtain ⟨k, at_k, named, arity⟩ := (lists_is _ _ listing).2 _ _ this_one
+      have found_k : find (casesAt types column) one'.«name» = some k := by
+        rw [named]; exact find_at _ (distinct column) _ _ at_k
+      rw [arity] at hwild hnarrow h
+      have wild_is := anything_is k.«takes».length wild hwild
+      subst wild_is
+      have result_is := rebuild_some _ _ _ _ _ h
+      have narrow := specialise_fit types one'.«name» k column cs k.«takes».length rfl found_k rows fit narrowed hnarrow
+      have missed := usefulIH _ _ _ hfound types (k.«takes» ++ cs) distinct narrow.1
+        (patternsFit_append types rest cs restFits _ _ (wildcards_fit types k.«takes»))
+      subst result_is
+      refine ⟨?_, fun instance' matched => ?_⟩
+      · have := missed.1
+        simp only [List.length_append, List.length_replicate] at this
+        simp only [List.length_cons, List.length_drop]; omega
+      · obtain ⟨inside, s, others, same, _, rest_matched, unmatched⟩ :=
+          missed_case rows narrowed one'.«name» (List.replicate k.«takes».length .«AnyShape») rest values
+            types column cs k siblings found_k fit (by simp) (by simpa using hnarrow) missed instance'
+            (by simpa using matched)
+        refine ⟨?_, unmatched⟩
+        rw [same]; simp [row, one, rest_matched]
+  case vector =>
+    intro useful usefulAny usefulIH anyIH rows vector result h types columns distinct fit patterns
+    cases vector with
+    | nil =>
+      simp only [bind_pure] at h
+      rw [«exhaust».«emptyWhenNoRows».eq_def] at h
+      cases rows with
+      | cons first others =>
+        have some_row : decide (Trellis.length (first :: others) > 0) = true := by
+          apply decide_eq_true
+          simp only [Trellis.length, Int.ofNat_eq_natCast, List.length_cons]; omega
+        simp [some_row, pure_ok] at h
+      | nil =>
+        simp [Trellis.length, pure_ok] at h
+        subst h
+        exact ⟨rfl, fun instance' matched => ⟨matched, by simp [any]⟩⟩
+    | cons head rest =>
+      obtain ⟨column, cs, rfl, headFits, restFits⟩ := patternsFit_cons types head rest columns patterns
+      cases head with
+      | «AnyShape» =>
+        simp only [bind_pure] at h
+        exact anyIH rows rest result h types (column :: cs) distinct fit patterns
+      | «CaseShape» name args sibs =>
+        simp only [bind_pure, pure_bind, bind_ok] at h
+        obtain ⟨narrowed, hnarrow, found, hfound, h⟩ := h
+        obtain ⟨values, rfl⟩ := rebuild_from _ _ _ _ _ h
+        have result_is := rebuild_some values result name args.length sibs h
+        obtain ⟨_, k, found_k, argsFit_k⟩ := caseFit types name args sibs _ headFits
+        have arity := patternsFit_length types args _ argsFit_k
+        have narrow := specialise_fit types name k column cs args.length arity found_k rows fit narrowed hnarrow
+        have missed := usefulIH _ _ _ hfound types (k.«takes» ++ cs) distinct narrow.1
+          (patternsFit_append types rest cs restFits args _ argsFit_k)
+        subst result_is
+        refine ⟨?_, fun instance' matched => ?_⟩
+        · have := missed.1
+          simp only [List.length_append] at this
+          simp only [List.length_cons, List.length_drop]; omega
+        · obtain ⟨inside, s, others, same, args_matched, rest_matched, unmatched⟩ :=
+            missed_case rows narrowed name args rest values types column cs k sibs found_k fit arity
+              hnarrow missed instance' matched
+          refine ⟨?_, unmatched⟩
+          rw [same]; simp [row, one, args_matched, rest_matched]
+  case wildcard =>
+    intro tryEach useful triedIH usefulIH rows rest result h types columns distinct fit patterns
+    obtain ⟨column, cs, rfl, _, restFits⟩ := patternsFit_cons types _ rest columns patterns
+    simp only [bind_pure, pure_bind, bind_ok] at h
+    obtain ⟨seen, hseen, siblings, hsiblings, h⟩ := h
+    have seen_is := fold_note rows _ _ hseen
+    have facts := note_facts rows Map.empty List.Pairwise.nil
+    rw [← seen_is] at facts
+    have in_seen : ∀ k, k ∈ seen.keys ↔ ∃ r ∈ rows, headName r = some k := by
+      intro k; rw [facts.2 k]; simp [Map.keys, Map.empty]
+    have from_tried : length siblings > 0 → tryEach rows rest siblings 0 = some (Except.ok (some result)) →
+        Missed rows (.«AnyShape» :: rest) result := by
+      intro nonempty tried
+      have listing : «claims».«lists» siblings (casesAt types column) = some (.ok true) := by
+        rcases siblings_fit types column cs rows fit siblings hsiblings with empty | listing
+        · subst empty; simp [Trellis.length] at nonempty
+        · exact listing
+      exact triedIH rows rest siblings 0 result tried types column cs distinct fit restFits listing
+    -- only the rows that begin `_` were looked at, so no case of the rest may be reached
+    have from_defaults : ¬ (length siblings > 0 ∧ length seen.keys = length siblings) →
+        ∀ defaults, «exhaust».«defaultRows» rows = some (.ok defaults) →
+        ∀ values, useful defaults rest = some (Except.ok (some values)) →
+        ∀ shape, «exhaust».«missing» seen siblings = some (.ok shape) →
+        Missed rows (.«AnyShape» :: rest) (shape :: values) := by
+      intro untried defaults hdefaults values hfound shape hshape
+      have rest_of := default_rows types column cs [] .«AnyShape» rows fit defaults hdefaults
+      have missed := usefulIH _ _ _ hfound types cs distinct rest_of.1 restFits
+      refine ⟨by simp [missed.1], fun instance' matched => ?_⟩
+      cases instance' with
+      | nil => simp [row] at matched
+      | cons v others =>
+        simp only [row, Bool.and_eq_true] at matched
+        have later := missed.2 others matched.2
+        refine ⟨by simp [row, one, later.1], ?_⟩
+        cases found : any rows (v :: others) with
+        | false => rfl
+        | true =>
+          exfalso
+          simp only [any, List.any_eq_true] at found
+          obtain ⟨r, member, matches'⟩ := found
+          have fits := fit r member
+          cases r with
+          | nil => have := patternsFit_length types [] _ fits; simp at this
+          | cons p tail =>
+            simp only [row, Bool.and_eq_true] at matches'
+            cases p with
+            | «AnyShape» =>
+              have there := default_member tail rows defaults hdefaults member
+              have : any defaults others = true := by
+                simp only [any, List.any_eq_true]; exact ⟨tail, there, matches'.2⟩
+              rw [later.2] at this; cases this
+            | «CaseShape» name args has =>
+              obtain ⟨c, cs', same, headFits, _⟩ := patternsFit_cons types _ tail _ fits
+              cases same
+              have nonempty := some_siblings types column cs name args tail has rows fit member siblings hsiblings
+              have positive : length siblings > 0 := by
+                cases siblings with
+                | nil => exact absurd rfl nonempty
+                | cons _ _ => simp only [Trellis.length, Int.ofNat_eq_natCast, List.length_cons]; omega
+              have listing : «claims».«lists» siblings (casesAt types column) = some (.ok true) := by
+                rcases siblings_fit types column cs rows fit siblings hsiblings with empty | listing
+                · exact absurd empty nonempty
+                · exact listing
+              have named_in : name ∈ seen.keys := (in_seen name).2 ⟨_, member, rfl⟩
+              have first : «exhaust».«firstMissing» seen siblings siblings = some (.ok shape) := by
+                rw [«exhaust».«missing».eq_def] at hshape
+                cases siblings with
+                | nil => exact absurd rfl nonempty
+                | cons _ _ => simpa only [bind_pure] using hshape
+              rcases firstMissing_is seen siblings siblings shape first with ⟨one', _, unseen, inside, shape_is⟩ | all
+              · -- the value is of a case no row names, and this row names one
+                subst shape_is
+                cases v with
+                | «AnyShape» => simp [one] at matched
+                | «CaseShape» other vargs vsibs =>
+                  simp only [one, Bool.and_eq_true] at matched matches'
+                  have a : one'.«name» = other := by simpa using matched.1.1
+                  have b : name = other := by simpa using matches'.1.1
+                  exact (get_none_iff _ _).1 unseen (by rw [a, ← b]; exact named_in)
+              · -- every case is named by some row, so they would all have been tried
+                apply untried
+                refine ⟨positive, ?_⟩
+                have names := (lists_is _ _ listing).1
+                have nodup : (siblings.map (·.«name»)).Nodup := by rw [names]; exact distinct column
+                have keys_nodup : seen.keys.Nodup :=
+                  List.Pairwise.map Prod.fst (fun a b less => fun same => List.lt_irrefl _ (same ▸ less)) facts.1
+                have one_way : siblings.length ≤ seen.keys.length := by
+                  have := nodup_le _ seen.keys nodup (fun n member => by
+                    obtain ⟨s, sm, rfl⟩ := List.mem_map.1 member
+                    exact all s sm)
+                  simpa using this
+                have other_way : seen.keys.length ≤ siblings.length := by
+                  have := nodup_le seen.keys (siblings.map (·.«name»)) keys_nodup (fun n member => by
+                    obtain ⟨r', rm, head⟩ := (in_seen n).1 member
+                    have fits' := fit r' rm
+                    cases r' with
+                    | nil => simp [headName] at head
+                    | cons p' tail' =>
+                      cases p' with
+                      | «AnyShape» => simp [headName] at head
+                      | «CaseShape» name' args' has' =>
+                        simp only [headName, Option.some.injEq] at head
+                        subst head
+                        obtain ⟨c, cs', same, headFits', _⟩ := patternsFit_cons types _ tail' _ fits'
+                        cases same
+                        obtain ⟨_, k, found_k, _⟩ := caseFit types name' args' has' _ headFits'
+                        rw [names]
+                        have := List.find?_some found_k
+                        exact List.mem_map.2 ⟨k, List.mem_of_find?_eq_some found_k, by simpa using this⟩)
+                  simpa using this
+                simp only [Trellis.length, Int.ofNat_eq_natCast]; omega
+    split at h
+    all_goals (try simp only [bind_pure, pure_bind] at h)
+    all_goals (try split at h)
+    all_goals first
+      | contradiction
+      | exact from_tried (of_decide_eq_true ‹decide (length siblings > 0) = true›) h
+      | (simp only [bind_ok] at h
+         obtain ⟨defaults, hdefaults, found, hfound, h⟩ := h
+         cases found with
+         | none => simp [pure_ok] at h
+         | some values =>
+           simp only [bind_pure, pure_bind, bind_ok, pure_ok] at h
+           obtain ⟨shape, hshape, h⟩ := h
+           cases h
+           refine from_defaults (fun both => ?_) defaults hdefaults values hfound shape hshape
+           have p : decide (length siblings > 0) = true := decide_eq_true both.1
+           have q : (length seen.keys == length siblings) = true := by simp [both.2]
+           first | contradiction | exact absurd p ‹¬decide (length siblings > 0) = true›)
+
+theorem distinctIn_is : ∀ cases : List Case, «claims».«distinctIn» cases = some (.ok true) →
+    (cases.map (·.«name»)).Nodup := by
+  have named_is : ∀ (name : Text) (cases : List Case), «claims».«named» cases name = some (.ok false) →
+      name ∉ cases.map (·.«name») := by
+    intro name cases
+    induction cases with
+    | nil => intro _; simp
+    | cons first rest ih =>
+      intro h
+      rw [«claims».«named».eq_def] at h
+      simp only [bind_pure] at h
+      cases same : first.«name» == name
+      · simp only [same, Bool.false_eq_true, ite_false, bind_pure] at h
+        have differ : name ≠ first.«name» := fun e => by simp [e] at same
+        simp only [List.map_cons, List.mem_cons, not_or]
+        exact ⟨differ, ih h⟩
+      · simp [same, pure_ok] at h
+  intro cases
+  induction cases with
+  | nil => intro _; simp
+  | cons first rest ih =>
+    intro h
+    rw [«claims».«distinctIn».eq_def] at h
+    simp only [bind_pure, pure_bind, bind_ok] at h
+    obtain ⟨there, hthere, h⟩ := h
+    cases there with
+    | true => simp [pure_ok] at h
+    | false =>
+      simp only [Bool.not_false, ite_true, bind_pure] at h
+      rw [List.map_cons, List.nodup_cons]
+      exact ⟨named_is _ _ hthere, ih h⟩
+
+theorem distinct_is : ∀ types : Types, «claims».«distinctNames» types = some (.ok true) → Distinct types := by
+  have all : ∀ types : Types, «claims».«distinctNames» types = some (.ok true) →
+      ∀ cases ∈ types, (cases.map (·.«name»)).Nodup := by
+    intro types
+    induction types with
+    | nil => intro _ cases m; cases m
+    | cons first others ih =>
+      intro h cases member
+      rw [«claims».«distinctNames».eq_def] at h
+      simp only [bind_pure, pure_bind, bind_ok] at h
+      obtain ⟨d, hd, h⟩ := h
+      cases d with
+      | false => simp [pure_ok] at h
+      | true =>
+        simp only [ite_true, bind_pure] at h
+        cases member with
+        | head => exact distinctIn_is _ hd
+        | tail _ later => exact ih h cases later
+  intro types h column
+  unfold casesAt
+  split
+  · cases there : types[column.toNat]? with
+    | none => simp
+    | some cases => exact all types h cases (List.mem_of_getElem? there)
+  · simp
+
+theorem Proof.«claims».«reportedIsMissing».holds : Claim.«claims».«reportedIsMissing».holds := by
+  intro types columns rows vector instance' h
+  rw [«claims».«reportedIsMissing».eq_def] at h
+  simp only [bind_pure, pure_bind, bind_ok] at h
+  obtain ⟨distinct, hdistinct, h⟩ := h
+  cases distinct with
+  | false => simp [pure_ok] at h
+  | true =>
+  simp only [Bool.not_true, Bool.false_eq_true, ite_false, bind_pure, pure_bind, bind_ok] at h
+  obtain ⟨fit, hfit, h⟩ := h
+  cases fit with
+  | false => simp [pure_ok] at h
+  | true =>
+  simp only [Bool.not_true, Bool.false_eq_true, ite_false, bind_pure, pure_bind, bind_ok] at h
+  obtain ⟨patterns, hpatterns, h⟩ := h
+  cases patterns with
+  | false => simp [pure_ok] at h
+  | true =>
+  simp only [Bool.not_true, Bool.false_eq_true, ite_false, bind_pure, pure_bind, bind_ok] at h
+  obtain ⟨found, hfound, h⟩ := h
+  cases found with
+  | none => simp [pure_ok] at h
+  | some values =>
+    have missed := useful_reports rows vector values hfound types columns (distinct_is types hdistinct)
+      (rowsFit_is types columns rows hfit) hpatterns
+    simp only [bind_pure, pure_bind, bind_ok, row_is, any_is, ok_bind] at h
+    by_cases matched : row values instance' = true
+    · have both := missed.2 instance' matched
+      simp [matched, both.1, both.2, row_is, any_is, pure_ok, ok_bind] at h
+    · simp [matched, row_is, pure_ok] at h
