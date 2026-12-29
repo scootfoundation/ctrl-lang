@@ -1,0 +1,30 @@
+// A task kept in a value uses the effect with the types its type gives it.
+shell module main exports main;
+
+import Process from shell module standard/system;
+import toString from pure module standard/number;
+import length from pure module standard/string;
+
+effect Cell<S> { query get: () => S; }
+
+type Task<E> = Task(() => integer uses E);
+
+main: () => void uses Process
+main = () => {
+  try {
+    Process.print(toString(run(make())) + "\n");
+  } handle {
+    on Cell.get do () => resume("four");
+  }
+};
+
+make: () => Task<Cell<string>> uses Cell<string>
+make = () => Task(size);
+
+run: (Task<Cell<string>>) => integer uses Cell<string>
+run = (task) => match task {
+  Task(work) then work()
+};
+
+size: () => integer uses Cell<string>
+size = () => length(Cell.get());

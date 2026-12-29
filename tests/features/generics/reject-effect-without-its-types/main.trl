@@ -1,0 +1,12 @@
+// As in a `uses` list, an effect that takes types is not named without them.
+shell module main exports main;
+
+effect Cell<S> { query get: () => S; }
+
+type Task<E>: () => integer uses E;
+
+main: () => void
+main = () => {};
+
+number: (Task<Cell>) => integer   // error: Cell takes 1 type
+number = (task) => 1;

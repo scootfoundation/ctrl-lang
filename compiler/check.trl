@@ -1991,7 +1991,9 @@ applyCall = (context, line, target, name, args, params, result, effects) => {
   given = gathered(context, line, describe(name), args, params);
   trees = arguments(context, line, describe(name), given.args, given.params);
   require(context, line, allEffects(effects));
-  sameGiven(context, line, argsOf(effects), passedOf(effects));
+  // those a type parameter stood for too: the value has their handlers already,
+  // but the caller's `uses` accounts for them
+  sameGiven(context, line, argsOf(effects), allEffects(effects));
   return made(line, result, callNode(target.tree, trees, passedOf(effects), effects));
 };
 
