@@ -1,0 +1,263 @@
+shell module claims exports fusionKeepsValue;
+
+// A claim about the step of `inline` that makes one pass of a chain of list
+// functions: `fold`, `map`, `filter` and `sum` over what `map` or `filter` gave.
+// `fused` is the compiler's own.
+//
+// What an expression works out is said by `valueOf`, below, which is part of
+// the claim. It says what the list functions do, the ones `fused` writes among
+// them, and leaves every other expression to `meaning.other`, which may give
+// anything. A function it gives may do anything with what it is passed, but has
+// no effects: the claim takes that of every function in the chain, and it is
+// `fused` that has to see that it is so.
+
+import
+  TExpr, TNode, TInt, TNum, TFunctionRef, TDirect, TBuiltin from pure module typed;
+import Type from pure module shapes;
+import fused from shell module inline;
+import Types from shell module types;
+import length from pure module standard/list;
+
+// a list, a function the chain was given, or one `fused` wrote
+type Value = Data(string) | Items(List<Value>) | Mapped(Value, Value) | Filtered(Value, Value)
+  | Composed(Value, Value) | Adding;
+
+// `other` is what any other expression gives, `call` what a function gives for
+// its arguments, `truth` whether a value is true, `add` the sum of two numbers
+// and `zero` the number nothing sums to. `None` stops the program.
+type Meaning: {
+  other: (TExpr) => Option<Value>,
+  call: (Value, List<Value>) => Option<Value>,
+  truth: (Value) => Option<boolean>,
+  add: (Value, Value) => Option<Value>,
+  zero: Value
+};
+
+// Where the expression works a value out, what `fused` makes of it works out
+// the same one.
+fusionKeepsValue: (Meaning, integer, Type, TNode) => boolean
+fusionKeepsValue = (meaning, line, kind, node) => {
+  before = valueOf(meaning, TExpr(line, kind, None, node));
+  if (!isSome(before)) { return true; }
+  try {
+    made = fused(node);
+    return same(valueOf(meaning, TExpr(line, kind, None, made)), before);
+  } handle {
+    on Types.newVar do (allowed) => { return resume(0); };
+    on Types.variables do () => { return resume(0); };
+    on Types.variable do (at) => { return resume({ bound: None, allowed: [] }); };
+    on Types.setVariable do (at, state) => { return resume(); };
+    on Types.newMeta do () => { return resume(0); };
+    on Types.meta do (at) => { return resume([]); };
+    on Types.setMeta do (at, found) => { return resume(); };
+  }
+};
+
+valueOf: (Meaning, TExpr) => Option<Value>
+valueOf = (meaning, expr) => match expr {
+  TExpr(_, _, _, node) then match node {
+    TDirect(id, _, args, _, _) then
+      if (id == "standard/list.fold") then
+        if (length(args) != 3) then None
+        else folded(meaning, valueOf(meaning, args[0]), valueOf(meaning, args[1]),
+          valueOf(meaning, args[2]))
+      else if (id == "standard/list.map" || id == "standard/spread.spreadMap") then
+        if (length(args) != 2) then None
+        else mapped(meaning, valueOf(meaning, args[0]), valueOf(meaning, args[1]))
+      else if (id == "standard/list.filter") then
+        if (length(args) != 2) then None
+        else filtered(meaning, valueOf(meaning, args[0]), valueOf(meaning, args[1]))
+      else if (id == "standard/list.mapped") then
+        if (length(args) != 2) then None
+        else pair(valueOf(meaning, args[0]), valueOf(meaning, args[1]), (f, step) => Mapped(f, step))
+      else if (id == "standard/list.filtered") then
+        if (length(args) != 2) then None
+        else pair(valueOf(meaning, args[0]), valueOf(meaning, args[1]),
+          (keep, step) => Filtered(keep, step))
+      else if (id == "standard/list.composed") then
+        if (length(args) != 2) then None
+        else pair(valueOf(meaning, args[0]), valueOf(meaning, args[1]), (f, g) => Composed(f, g))
+      else meaning.other(expr)
+    TBuiltin(name, args, _) then
+      if (name != "sum") then meaning.other(expr)
+      else if (length(args) != 1) then None
+      else
+        match valueOf(meaning, args[0]) {
+          Some(list) then match list {
+            Items(items) then foldFrom(meaning, items, 0, meaning.zero, Adding)
+            _ then None
+          }
+          None then None
+        }
+    TInt(text) then if (text == "0") then Some(meaning.zero) else meaning.other(expr)
+    TNum(text) then if (text == "0.0") then Some(meaning.zero) else meaning.other(expr)
+    TFunctionRef(id, _) then
+      if (id == "standard/list.addInteger" || id == "standard/list.addNumber") then Some(Adding)
+      else meaning.other(expr)
+    _ then meaning.other(expr)
+  }
+};
+
+pair: (Option<Value>, Option<Value>, (Value, Value) => Value) => Option<Value>
+pair = (first, second, make) => match first {
+  Some(one) then match second {
+    Some(other) then Some(make(one, other))
+    None then None
+  }
+  None then None
+};
+
+// what calling a function gives
+apply: (Meaning, Value, List<Value>) => Option<Value>
+apply = (meaning, function, args) => match function {
+  Mapped(f, step) then
+    if (length(args) != 2) then None
+    else match apply(meaning, f, [args[1]]) {
+      Some(value) then apply(meaning, step, [args[0], value])
+      None then None
+    }
+  Filtered(keep, step) then
+    if (length(args) != 2) then None
+    else match apply(meaning, keep, [args[1]]) {
+      Some(kept) then match meaning.truth(kept) {
+        Some(held) then if (held) then apply(meaning, step, args) else Some(args[0])
+        None then None
+      }
+      None then None
+    }
+  Composed(f, g) then
+    if (length(args) != 1) then None
+    else match apply(meaning, f, args) {
+      Some(value) then apply(meaning, g, [value])
+      None then None
+    }
+  Adding then if (length(args) != 2) then None else meaning.add(args[0], args[1])
+  _ then meaning.call(function, args)
+};
+
+folded: (Meaning, Option<Value>, Option<Value>, Option<Value>) => Option<Value>
+folded = (meaning, list, start, step) => match list {
+  Some(found) then match found {
+    Items(items) then match start {
+      Some(first) then match step {
+        Some(f) then foldFrom(meaning, items, 0, first, f)
+        None then None
+      }
+      None then None
+    }
+    _ then None
+  }
+  None then None
+};
+
+foldFrom: (Meaning, List<Value>, integer, Value, Value) => Option<Value>
+foldFrom = (meaning, items, at, sofar, step) => {
+  if (at >= length(items)) { return Some(sofar); }
+  return match apply(meaning, step, [sofar, items[at]]) {
+    Some(next) then foldFrom(meaning, items, at + 1, next, step)
+    None then None
+  };
+};
+
+mapped: (Meaning, Option<Value>, Option<Value>) => Option<Value>
+mapped = (meaning, list, function) => match list {
+  Some(found) then match found {
+    Items(items) then match function {
+      Some(f) then match mapFrom(meaning, items, 0, f, []) {
+        Some(made) then Some(Items(made))
+        None then None
+      }
+      None then None
+    }
+    _ then None
+  }
+  None then None
+};
+
+mapFrom: (Meaning, List<Value>, integer, Value, List<Value>) => Option<List<Value>>
+mapFrom = (meaning, items, at, function, done) => {
+  if (at >= length(items)) { return Some(done); }
+  return match apply(meaning, function, [items[at]]) {
+    Some(value) then mapFrom(meaning, items, at + 1, function, [...done, value])
+    None then None
+  };
+};
+
+filtered: (Meaning, Option<Value>, Option<Value>) => Option<Value>
+filtered = (meaning, list, keep) => match list {
+  Some(found) then match found {
+    Items(items) then match keep {
+      Some(f) then match filterFrom(meaning, items, 0, f, []) {
+        Some(made) then Some(Items(made))
+        None then None
+      }
+      None then None
+    }
+    _ then None
+  }
+  None then None
+};
+
+filterFrom: (Meaning, List<Value>, integer, Value, List<Value>) => Option<List<Value>>
+filterFrom = (meaning, items, at, keep, done) => {
+  if (at >= length(items)) { return Some(done); }
+  return match apply(meaning, keep, [items[at]]) {
+    Some(kept) then match meaning.truth(kept) {
+      Some(held) then
+        filterFrom(meaning, items, at + 1, keep, if (held) then [...done, items[at]] else done)
+      None then None
+    }
+    None then None
+  };
+};
+
+isSome: (Option<Value>) => boolean
+isSome = (found) => match found {
+  Some(_) then true
+  None then false
+};
+
+same: (Option<Value>, Option<Value>) => boolean
+same = (one, other) => match one {
+  Some(first) then match other {
+    Some(second) then sameValue(first, second)
+    None then false
+  }
+  None then match other {
+    Some(_) then false
+    None then true
+  }
+};
+
+sameValue: (Value, Value) => boolean
+sameValue = (one, other) => match one {
+  Data(text) then match other {
+    Data(found) then text == found
+    _ then false
+  }
+  Items(items) then match other {
+    Items(found) then length(items) == length(found) && sameValues(items, found, 0)
+    _ then false
+  }
+  Mapped(f, g) then match other {
+    Mapped(h, i) then sameValue(f, h) && sameValue(g, i)
+    _ then false
+  }
+  Filtered(f, g) then match other {
+    Filtered(h, i) then sameValue(f, h) && sameValue(g, i)
+    _ then false
+  }
+  Composed(f, g) then match other {
+    Composed(h, i) then sameValue(f, h) && sameValue(g, i)
+    _ then false
+  }
+  Adding then match other {
+    Adding then true
+    _ then false
+  }
+};
+
+sameValues: (List<Value>, List<Value>, integer) => boolean
+sameValues = (one, other, at) =>
+  if (at >= length(one)) then true
+  else sameValue(one[at], other[at]) && sameValues(one, other, at + 1);

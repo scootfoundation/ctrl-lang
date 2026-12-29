@@ -1,4 +1,4 @@
-shell module inline exports inline;
+shell module inline exports inline, fused;
 
 // A `map` over a function with no effects is left to `standard/spread`, which
 // shares a long one among the threads (`spread`).
