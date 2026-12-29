@@ -524,8 +524,8 @@ lambdaMap = (program, id, typeArgs, args, passed) => {
   };
   if (length(words) == 0 || !all(words, isPlainWord)) { return None; }
   return match args[1] {
-    TExpr(_, _, adaptation, node) then
-      if (isAdapted(adaptation)) then None
+    TExpr(_, kind, adaptation, node) then
+      if (isAdapted(adaptation) || !needsNothing(kind)) then None
       else match node {
         TLambda(params, body, taken) then match body {
           TExprBody(result) then
@@ -554,8 +554,8 @@ lambdaFold = (id, typeArgs, args, passed) => {
   total = typeName(typeArgs[1]);
   if (total != "number" && total != "single" && total != "integer" && total != "boolean") { return None; }
   return match args[2] {
-    TExpr(_, _, adaptation, node) then
-      if (isAdapted(adaptation)) then None
+    TExpr(_, kind, adaptation, node) then
+      if (isAdapted(adaptation) || !needsNothing(kind)) then None
       else match node {
         TLambda(params, body, taken) then match body {
           TExprBody(result) then
@@ -582,8 +582,8 @@ lambdaFilter = (id, typeArgs, args, passed) => {
     _ then { return None; }
   };
   return match args[1] {
-    TExpr(_, _, adaptation, node) then
-      if (isAdapted(adaptation)) then None
+    TExpr(_, kind, adaptation, node) then
+      if (isAdapted(adaptation) || !needsNothing(kind)) then None
       else match node {
         TLambda(params, body, taken) then match body {
           TExprBody(result) then
@@ -601,6 +601,14 @@ isSomeFilter: (Option<LambdaFilter>) => boolean
 isSomeFilter = (found) => match found {
   Some(_) then true
   None then false
+};
+
+// Whether a function has no effects. The loop over a flat list hands the one for
+// an item no handlers, and does not look for an operation that ends the run.
+needsNothing: (Type) => boolean uses Types
+needsNothing = (found) => match prune(found) {
+  TFun(_, _, effects) then length(allEffects(effects)) == 0
+  _ then false
 };
 
 isSomeFoldLambda: (Option<LambdaFold>) => boolean

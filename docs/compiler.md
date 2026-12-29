@@ -12,16 +12,16 @@ python3 tools/run_tests.py                      # every program under tests/feat
 | `lexer`, `parser`, `syntax` | Source text to a syntax tree. `verify/examples/lexer` proves that the lexer never stops part way |
 | `load` | Finds the modules of a program, in its folder and the libraries it names, and orders them. `verify/examples/loading` proves that every module comes after those it imports, and once |
 | `world` | Module-level names, types and effects |
-| `roles` | What `pure`, `state` and `shell` modules may import and export. `verify/examples/roles` proves what it lets a module import |
+| `roles` | What `pure`, `state` and `shell` modules may import and export. `verify/examples/roles` proves what it lets a module import, and that a pure or state module's exported values name no effect |
 | `shapes` | What a type is |
 | `util` | Small helpers, sets of names among them. `verify/examples/sets` proves things of those |
 | `layout` | How a value of a type is held. `verify/examples/layout` proves things of it |
 | `types`, `check`, `exhaust` | Types, effects and coverage of `match`, giving a `typed` tree. `verify/examples/unify` proves that `unify` is sound, `verify/examples/effects` that `absorb` loses no effect, and `verify/examples/coverage` proves things of `exhaust` |
-| `linear` | That a `once` value is used at most once, on the typed tree. A generic function is walked again for type parameters filled with `once` values. |
+| `linear` | That a `once` value is used at most once, on the typed tree. A generic function is walked again for type parameters filled with `once` values. `verify/examples/once` proves that in an accepted expression no path reads one twice |
 | `inline` | Copies the bodies of small functions that call nothing into their callers, and does not build a record that such a body only reads fields of. Before that, makes one pass of a `map`, `filter`, `fold` or `sum` over what a `map` or `filter` gives, when the functions passed are pure. `verify/examples/fusion` proves that the one pass keeps the value |
 | `copy` | What `inline` puts where it copies a body: the arguments bound to names of the copy, and the body with those names. `verify/examples/inlining` proves things of it |
 | `split` | Gives a function that calls itself in tail position a loop of its own, which takes a record as its fields, so that no turn of it builds the record. A record is passed this way when nothing needs it whole except what the function gives back. In every function, a record that a statement writes out and names is bound as its fields in the same way, so a value used on the way to a result is not built |
-| `unpack` | Makes a function that only reads the fields of a record take those fields, so that a record laid out in another is not copied to be passed. `verify/examples/unpacking` proves that reading the fields in their place keeps the value |
+| `unpack` | Makes a function that only reads the fields of a record take those fields, so that a record laid out in another is not copied to be passed. `verify/examples/unpacking` proves that reading the fields in their place keeps the value, and `verify/examples/redirecting` that a call of the new function passes the right values |
 | `lower` | The typed tree to LLVM IR |
 | `lean` | The typed tree to Lean, for [proofs](guide/proofs.md) |
 
@@ -89,9 +89,9 @@ In a record, two `single`s next to each other share a word as two 32-bit floats,
 
 A list of records of numbers and booleans can keep them side by side in its leaves, with no object for each. Only `map` makes one: where its function is written by name, only reads the words of the record it is given (so `unpack` has taken it apart) and gives such a record, the loop hands the words over from where the item is, and the function writes its result straight into the new list (`flatMapOf` in `lower.trl`, `trellis_list_flat_map`). A `fold` over such records reads them in place in the same way. `specialize` makes the copies of `map`, `spreadMap` and `fold` that call the function directly.
 
-`map` with a function written where it is makes a flat list too, where that function only reads fields of the item and gives a record of numbers and booleans, whatever names it uses from around it (`lambdaMap`, `trellis_list_flat_map_with`). A `fold` with such a function, adding into a number or a boolean, reads the items where they are too (`lambdaFold`, `trellis_list_flat_fold_with`). A flat `map` runs on one thread.
+`map` with a function written where it is makes a flat list too, where that function has no effects, only reads fields of the item and gives a record of numbers and booleans, whatever names it uses from around it (`lambdaMap`, `trellis_list_flat_map_with`). A `fold` with such a function, adding into a number or a boolean, reads the items where they are too (`lambdaFold`, `trellis_list_flat_fold_with`). A flat `map` runs on one thread.
 
-`filter` with a function written where it is that only reads fields of the item tests the items where they are (`lambdaFilter`, `trellis_list_flat_filter`), and copies the ones it keeps into a list of the same form as the one it was given, so it does not stop a list being flat either.
+`filter` with a function written where it is that has no effects and only reads fields of the item tests the items where they are (`lambdaFilter`, `trellis_list_flat_filter`), and copies the ones it keeps into a list of the same form as the one it was given, so it does not stop a list being flat either.
 
 Where the function ends by calling another with no effects, that one gets a copy that writes its result into the list, so the call makes no record either (`intoCopy`).
 
