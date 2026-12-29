@@ -960,13 +960,11 @@ __attribute__((always_inline)) value trellis_list_get(value l, value index) {
 // One word of the record at `index`, which holds no object, read without taking
 // the record: nothing is copied from a flat list, and nothing is counted.
 __attribute__((always_inline)) value trellis_list_word(value l, value index, value at) {
-    list *n = PTR(list, l);
-    if (__builtin_expect(items_boxed(n) > 1, 0)) {
-        value count;
-        if (index < 0 || index >= size_of(n)) trellis_stop("list index out of range");
-        return run_at(n, index, &count)[at];
-    }
-    return PTR(value, borrowed_item(n, index))[at];
+    list *n = leaf_of(PTR(list, l), &index);
+    int boxed = items_boxed(n);
+    // neither form is the unlikely one: a loop may read every item of either
+    if (boxed > 1) return n->places[(n->start + index) * width(boxed) + at];
+    return PTR(value, n->places[n->start + index])[at];
 }
 
 // The leaf that holds the item at `index`, which is a list in its own right.
