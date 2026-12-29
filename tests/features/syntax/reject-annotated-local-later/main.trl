@@ -1,0 +1,8 @@
+shell module main exports main;
+
+main: () => void
+main = () => {
+  n = 1;
+  twice: (integer) => integer   // error: a type cannot be written on a local name
+  twice = (x) => x * n;
+};
