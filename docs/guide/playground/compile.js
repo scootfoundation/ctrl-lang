@@ -3,7 +3,7 @@
 // and the WASI shim.
 
 // from the same build of the site as this file: see worker.js
-const { wasmify, clangFlags, irFlags, linkFlags } = await import('./wasmify.js' + new URL(import.meta.url).search);
+const { wasmify, optimise, clangFlags, irFlags, linkFlags } = await import('./wasmify.js' + new URL(import.meta.url).search);
 
 const encode = text => new TextEncoder().encode(text);
 
@@ -45,7 +45,7 @@ export async function compile(tools, files) {
     text => { said += text; });
   const written = out.dir.contents.get('program.ll');
   if (status !== 0 || !written) return { errors: said.replaceAll('/source/', '') };
-  const ir = wasmify(new TextDecoder().decode(written.data));
+  const ir = await optimise(tools.runClang, wasmify(new TextDecoder().decode(written.data)));
   const built = await tools.runClang(
     ['clang', ...clangFlags, ...irFlags, ...linkFlags, 'program.ll', 'runtime.o', '-o', 'program.wasm'],
     { 'program.ll': ir, 'runtime.o': tools.runtime });

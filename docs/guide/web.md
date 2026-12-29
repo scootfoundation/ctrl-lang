@@ -7,7 +7,7 @@ A program can run on a web page. It shows a page, waits for something to happen,
 python3 -m http.server --directory out
 ```
 
-This needs Node as well as clang. The browser needs JSPI, which recent versions of the major browsers have.
+This needs Node as well as clang. The browser needs JSPI, which recent versions of the major browsers have. The program is optimised as a native one is, and uses SIMD.
 
 For an app, use the [web UI library](ui.md), where events are values of your own types. This page is what it is built on.
 

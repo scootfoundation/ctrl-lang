@@ -83,5 +83,21 @@ for (const page of fs.readdirSync(path.join(root, 'docs/guide')).filter(name => 
     }
   }
 }
+// calls in tail position millions deep, which `optimise` has to leave as such
+for (const name of ['tail-calls/loops', 'tail-calls/bounded-memory']) {
+  const folder = path.join(root, 'tests/features', name);
+  const result = await compile(tools, { 'main.trl': read(path.join(folder, 'main.trl')) });
+  let printed = '';
+  try {
+    if (result.program) await runProgram(tools, result.program, text => { printed += text; });
+  } catch (error) {
+    printed += error.message;
+  }
+  if (printed !== read(path.join(folder, 'expected.txt'))) {
+    failed++;
+    console.log(`${name}: ${result.errors ?? printed}`);
+  }
+}
+
 console.log(`${count} examples, ${failed} problems`);
 process.exit(failed ? 1 : 0);
