@@ -64,6 +64,12 @@ The runtime's `_owned` functions and `trellis_string_append` change a part of a 
 
 For `[first, ...rest]` the arm takes the subject over once `first` is bound, and `rest` is the same list with its start moved on if nothing else held it (`trellis_list_tail_owned`).
 
+### Records within records
+
+A field that is a record of at most 16 words is laid out in the record that holds it, so the two are one object. A path such as `a.b.c` reads the word where it is. Reading `a.b` whole makes a copy, which a program cannot tell from the original, since records have no identity.
+
+`inline` reads the fields of a small function's argument through the path it was given (`p.at.x`), so that no copy is made for it. A record passed whole to a function that is not copied in is still allocated at each call, which is the price of laying it out: in a loop that does little else, twice as slow as passing a pointer that was already there.
+
 ## Native code
 
 An operation of an external effect outside `standard/` is the C function of its name. `lower.trl` writes a function around each which converts the words Trellis passes to the C types and back, and releases the arguments. A `trusted` module's functions start with the handler of every such effect, so a call that no `uses` or `try` accounts for reaches C. The checker lets exactly those go unsaid.

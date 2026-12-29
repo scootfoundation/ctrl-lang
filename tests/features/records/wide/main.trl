@@ -1,0 +1,24 @@
+shell module main exports main;
+
+// A record of more than 16 words is pointed at from another, and one whose
+// records would make it too long points at all of them.
+
+import Process from shell module standard/system;
+
+type Eight: { a: string, b: string, c: string, d: string, e: string, f: string, g: string, h: string };
+type Seventeen: { first: Eight, second: Eight, third: string };
+type Long: { p0: Eight, p1: Eight, p2: Eight, p3: Eight, p4: Eight, p5: Eight, p6: Eight, p7: Eight, p8: Eight };
+
+main: () => void uses Process
+main = () => {
+  one = made("1");
+  held = { inner: { first: one, second: made("2"), third: "t" }, name: "n" };
+  changed = { ...held, inner: { ...held.inner, third: held.inner.first.h + held.inner.second.a } };
+  Process.print(changed.inner.third + " " + held.inner.third + "\n");
+  long = { p0: made("0"), p1: made("1"), p2: made("2"), p3: made("3"), p4: made("4"), p5: made("5"), p6: made("6"), p7: made("7"), p8: made("8") };
+  again = { ...long, p8: long.p0 };
+  Process.print(again.p8.a + long.p8.a + again.p7.h + "\n");
+};
+
+made: (string) => Eight
+made = (tag) => { a: tag + "a", b: tag + "b", c: tag + "c", d: tag + "d", e: tag + "e", f: tag + "f", g: tag + "g", h: tag + "h" };

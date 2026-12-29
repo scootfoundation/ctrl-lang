@@ -33,7 +33,9 @@ import
   TElseBlock, TClause, TArm, TPattern, TPAny, TPName, TPNil, TPCons, TPCase, TBody, TExprBody,
   TBlockBody, typeOf from pure module typed;
 import length, contains, map, filter, fold from pure module standard/list;
-import Layout, Word, Pointed, Inline, letters, isPointer, widest from pure module layout;
+import
+  Layout, Word, Pointed, Inline, letters, isPointer, widest, recordOf, placed, wordsIn, allWords, size,
+  offsetOf from pure module layout;
 import byteAt, slice, join, startsWith from pure module standard/string;
 import emptyMap, get, remove, keys, set from pure module standard/map;
 
@@ -52,7 +54,14 @@ effect Out {
   mutation intern: (string) => integer;
   mutation request: (Job) => void;
   query job: (integer) => Option<Job>;
+  // the records an operation is performed with, beyond objects and words: those
+  // found in the last pass over the program, and one found in this pass
+  query wider: (string) => List<Variant>;
+  mutation performed: (string, Variant) => void;
 }
+
+// one choice of how the type parameters of an operation are held
+type Variant: { name: string, layouts: List<Layout> };
 
 // ---- the function being built
 
@@ -110,7 +119,33 @@ parameters: (List<string>) => string
 parameters = (names) => join(map(names, typed), ", ");
 
 lower: (Program) => string uses {Types, Abort}
-lower = (program) => {
+lower = (program) => settled(program, emptyMap());
+
+// The handler of an operation with type parameters holds its clause built for
+// each way they can be filled. Which records it is given is only known once the
+// code that performs it is built, so the program is built again until no new
+// ones turn up.
+settled: (Program, Map<string, List<Variant>>) => string uses {Types, Abort}
+settled = (program, known) => {
+  built = lowered(program, known);
+  if (variantCount(built.found) == variantCount(known)) { return built.ir; }
+  return settled(program, built.found);
+};
+
+variantCount: (Map<string, List<Variant>>) => integer
+variantCount = (table) => fold(keys(table), 0, (total, key) => total + length(variantsAt(table, key)));
+
+variantsAt: (Map<string, List<Variant>>, string) => List<Variant>
+variantsAt = (table, key) => match get(table, key) {
+  Some(found) then found
+  None then []
+};
+
+type Built: { ir: string, found: Map<string, List<Variant>> };
+
+lowered: (Program, Map<string, List<Variant>>) => Built uses {Types, Abort}
+lowered = (program, known) => {
+  mutable found = known;
   mutable globals = [];
   mutable functions = [];
   mutable defined = emptyMap();
@@ -121,7 +156,8 @@ lower = (program) => {
   mutable requested = emptyMap();
   try {
     entry = emitProgram(program);
-    return join([...declarations(), "", ...globals, "", ...functions, entry], "\n");
+    ir = join([...declarations(), "", ...globals, "", ...functions, entry], "\n");
+    return { ir: ir, found: found };
   } handle {
     on Out.global do (text) => {
       globals = [...globals, text];
@@ -155,8 +191,19 @@ lower = (program) => {
       return resume();
     };
     on Out.job do (index) => resume(jobAt(jobs, index));
+    on Out.wider do (key) => resume(variantsAt(known, key));
+    on Out.performed do (key, variant) => {
+      before = variantsAt(found, key);
+      if (!contains(map(before, variantName), variant.name)) {
+        found = set(found, key, [...before, variant]);
+      }
+      return resume();
+    };
   }
 };
+
+variantName: (Variant) => string
+variantName = (variant) => variant.name;
 
 jobAt: (List<Job>, integer) => Option<Job>
 jobAt = (jobs, index) => if (index < length(jobs)) then Some(jobs[index]) else None;
@@ -316,7 +363,10 @@ paramsOf = (found) => match found {
 
 // whether values of this type are objects, which have to be counted
 boxed: (Map<string, Layout>, Type) => boolean uses Types
-boxed = (rigid, found) => isPointer(layoutOf(rigid, found));
+boxed = (rigid, found) => match widen(found) {
+  TRecord(_) then true
+  _ then isPointer(layoutOf(rigid, found))
+};
 
 boxedAll: (Map<string, Layout>, List<Type>) => List<boolean> uses Types
 boxedAll = (rigid, types) => match types {
@@ -351,29 +401,40 @@ layoutsOf = (rigid, types) => match types {
   }
 };
 
-// a record's words are those of its fields, which go in the order of their names
 recordLayout: (Map<string, Layout>, List<Field>) => Layout uses Types
-recordLayout = (rigid, fields) => {
-  if (length(fields) > widest) { return Pointed; }
-  table = fold(fields, emptyMap(), (done, field) => fieldEntry(done, field));
-  words = wordsOf(rigid, table, keys(table));
-  return if (length(words) > widest) then Pointed else Inline(words);
+recordLayout = (rigid, fields) =>
+  if (length(fields) > widest) then Pointed else recordOf(namedLayouts(rigid, fields).layouts);
+
+// a record's fields go in the order of their names
+type Fields: { names: List<string>, layouts: List<Layout> };
+
+// a record type lists its fields in the order of their names
+namedLayouts: (Map<string, Layout>, List<Field>) => Fields uses Types
+namedLayouts = (rigid, fields) =>
+  { names: map(fields, fieldName), layouts: layoutsFrom(rigid, fields) };
+
+layoutsFrom: (Map<string, Layout>, List<Field>) => List<Layout> uses Types
+layoutsFrom = (rigid, fields) => match fields {
+  [] then []
+  [Field(_, kind), ...rest] then {
+    own = layoutOf(rigid, kind);
+    return [own, ...layoutsFrom(rigid, rest)];
+  }
 };
 
-wordsOf: (Map<string, Layout>, Map<string, Type>, List<string>) => List<boolean> uses Types
-wordsOf = (rigid, fields, names) => match names {
-  [] then []
-  [first, ...rest] then {
-    own = match get(fields, first) {
-      Some(kind) then match layoutOf(rigid, kind) {
-        Word then [false]
-        Pointed then [true]
-        Inline(words) then words
-      }
-      None then []
-    };
-    return [...own, ...wordsOf(rigid, fields, rest)];
+fieldName: (Field) => string
+fieldName = (field) => match field {
+  Field(name, _) then name
+};
+
+// how a record of this type holds its fields
+fieldsOf: (Map<string, Layout>, Type) => Fields uses Types
+fieldsOf = (rigid, found) => match widen(found) {
+  TRecord(fields) then {
+    named = namedLayouts(rigid, fields);
+    return { ...named, layouts: placed(named.layouts) };
   }
+  _ then { names: [], layouts: [] }
 };
 
 rigidOf: (List<string>, List<Layout>, integer, Map<string, Layout>) => Map<string, Layout>
@@ -1976,7 +2037,7 @@ clauseValues: (Context, List<TClause>, string, integer) => List<string> uses {Co
 clauseValues = (context, clauses, effectName, index) => match clauseFor(clauses, effectName, index) {
   [] then []
   [first, ..._] then {
-    made = variants(context, first, typeParamsOf(context, effectName, index), 0);
+    made = allVariants(context, first, effectName, index);
     return [...made, ...clauseValues(context, clauses, effectName, index + 1)];
   }
 };
@@ -1988,6 +2049,23 @@ typeParamsOf: (Context, string, integer) => List<string> uses Abort
 typeParamsOf = (context, effectName, index) => {
   found = filter(effectInfo(context.world, effectName).operations, (one) => one.index == index);
   return found[0].typeParams;
+};
+
+// for each mix of objects and words, then for each record it is performed with
+allVariants: (Context, TClause, string, integer) => List<string> uses {Code, Out, Types, Abort}
+allVariants = (context, clause, effectName, index) => {
+  params = typeParamsOf(context, effectName, index);
+  plain = variants(context, clause, params, 0);
+  wider = widerVariants(context, clause, params, Out.wider(`${effectName}.${number(index)}`), 0);
+  return [...plain, ...wider];
+};
+
+widerVariants: (Context, TClause, List<string>, List<Variant>, integer) => List<string> uses {Code, Out, Types, Abort}
+widerVariants = (context, clause, params, wanted, at) => {
+  if (at >= length(wanted)) { return []; }
+  inside = { ...context, rigid: rigidOf(params, wanted[at].layouts, 0, context.rigid) };
+  made = guardedClause(inside, clause, clauseValue(inside, clause));
+  return [made, ...widerVariants(context, clause, params, wanted, at + 1)];
 };
 
 variants: (Context, TClause, List<string>, integer) => List<string> uses {Code, Out, Types, Abort}
@@ -2013,11 +2091,31 @@ guardedClause = (context, clause, operation) => match clause {
 };
 
 // where the clauses for an operation start in its handler, after those before it
-slotOf: (List<OperationInfo>, integer) => integer
-slotOf = (operations, index) => fold(operations, 0, (total, one) => {
+slotOf: (string, List<OperationInfo>, integer) => integer uses Out
+slotOf = (owner, operations, index) => fold(operations, 0, (total, one) => {
   if (one.index >= index) { return total; }
-  return total + powerOfTwo(length(one.typeParams));
+  wider = Out.wider(`${owner}.${number(one.index)}`);
+  return total + powerOfTwo(length(one.typeParams)) + length(wider);
 });
+
+// which of an operation's clauses is for type parameters filled like this
+variantOf: (string, List<Layout>) => integer uses Out
+variantOf = (key, layouts) => {
+  mask = maskOf(map(layouts, isPointer), 1, 0);
+  if (length(filter(layouts, isRecord)) == 0) { return mask; }
+  name = join(map(layouts, letters), "");
+  Out.performed(key, { name: name, layouts: layouts });
+  known = map(Out.wider(key), variantName);
+  // not known yet: this pass is thrown away
+  if (!contains(known, name)) { return mask; }
+  return powerOfTwo(length(layouts)) + placeOf(known, name, 0);
+};
+
+isRecord: (Layout) => boolean
+isRecord = (found) => match found {
+  Inline(_) then true
+  _ then false
+};
 
 clauseValue: (Context, TClause) => string uses {Code, Out, Types, Abort}
 clauseValue = (context, clause) => match clause {
@@ -2185,7 +2283,7 @@ pausingValues = (context, id, clauses, effectName, index, at) =>
         more = pausingValues(context, id, clauses, effectName, index + 1, at + 1);
         return { operations: [made, ...more.operations], next: more.next };
       }
-      made = variants(context, first, typeParamsOf(context, effectName, index), 0);
+      made = allVariants(context, first, effectName, index);
       more = pausingValues(context, id, clauses, effectName, index + 1, at);
       return { operations: [...made, ...more.operations], next: more.next };
     }
@@ -2411,7 +2509,7 @@ nodeCode = (context, line, found, node, tail) => match node {
     closureCall(context, callee, args, passed, effects, tail)
   TPerform(owner, index, isFinal, args, typeArgs) then
     perform(context, owner, index, isFinal, args, typeArgs, tail)
-  TField(record, offset) then fieldCode(context, record, offset, found)
+  TField(record, offset) then fieldCode(context, record, offset)
   TIndex(items, index) then indexCode(context, items, index)
   TRecordValue(spread, values, layout) then recordCode(context, spread, values, layout, found)
   TListValue(items) then listCode(context, items, "0", itemObject(context, found))
@@ -2511,22 +2609,49 @@ shapeData = (wanted) => match wanted {
   JRange(low, high) then shapeCell(["4", low, high])
   JWhere(id, name, base) then whereShape(id, name, base)
   JList(item) then shapeCell(["6", shapeData(item)])
-  JRecord(fields) then shapeCell(["7", number(length(fields)), ...fieldShapes(fields, 0)])
+  JRecord(fields) then {
+    layouts = placed(map(fields, fieldLayout));
+    return shapeCell(["7", number(length(fields)), ...fieldShapes(fields, layouts, 0)]);
+  }
 };
 
 shapeCell: (List<string>) => string uses Out
 shapeCell = (items) => cell(`shape.${Out.fresh()}`, items);
 
-fieldShapes: (List<JsonField>, integer) => List<string> uses Out
-fieldShapes = (fields, at) => {
+// for each field its name, its shape, and how many words it takes if it is
+// laid out in the record
+fieldShapes: (List<JsonField>, List<Layout>, integer) => List<string> uses Out
+fieldShapes = (fields, layouts, at) => {
   if (at >= length(fields)) { return []; }
   return match fields[at] {
     JsonField(name, wanted) then {
       label = intern(name);
       inner = shapeData(wanted);
-      return [label, inner, ...fieldShapes(fields, at + 1)];
+      words = match layouts[at] {
+        Inline(found) then length(found)
+        _ then 0
+      };
+      return [label, inner, number(words), ...fieldShapes(fields, layouts, at + 1)];
     }
   };
+};
+
+fieldLayout: (JsonField) => Layout
+fieldLayout = (field) => match field {
+  JsonField(_, wanted) then jsonLayout(wanted)
+};
+
+// the layout of what `decode` gives, as `layoutOf` has it for the type
+jsonLayout: (JsonType) => Layout
+jsonLayout = (wanted) => match wanted {
+  JInteger then Word
+  JNumber then Word
+  JBoolean then Word
+  JString then Pointed
+  JRange(_, _) then Word
+  JWhere(_, _, base) then jsonLayout(base)
+  JList(_) then Pointed
+  JRecord(fields) then recordOf(map(fields, fieldLayout))
 };
 
 // the runtime cannot make a `tailcc` call, so a check is called through this
@@ -2601,8 +2726,9 @@ perform: (Context, string, integer, boolean, List<TExpr>, List<Type>, boolean) =
 perform = (context, owner, index, isFinal, args, typeArgs, tail) => {
   handler = lookup(context.evidence, owner);
   operands = handedOver(context, args);
-  slot = slotOf(effectInfo(context.world, owner).operations, index);
-  operation = load(handler, 1 + slot + maskOf(boxedAll(context.rigid, typeArgs), 1, 0));
+  slot = slotOf(owner, effectInfo(context.world, owner).operations, index);
+  variant = variantOf(`${owner}.${number(index)}`, layoutsOf(context.rigid, typeArgs));
+  operation = load(handler, 1 + slot + variant);
   dup(operation);
   if (!isFinal) { return callValue(operation, operands, tail, true); }
   result = callValue(operation, operands, false, true);
@@ -2730,14 +2856,140 @@ equalityKind = (found) => {
 keyKind: (Type) => string uses Types
 keyKind = (table) => equalityKind(typeArgument(table, 0));
 
-fieldCode: (Context, TExpr, integer, Type) => string uses {Code, Out, Types, Abort}
-fieldCode = (context, record, offset, found) => {
+// A record laid out inside another is read as a copy of its words. A path such
+// as `a.b.c` goes straight to the word, and copies nothing on the way.
+fieldCode: (Context, TExpr, integer) => string uses {Code, Out, Types, Abort}
+fieldCode = (context, record, offset) => {
   depth = depthNow();
-  operand = kept(context, record);
-  field = load(operand, offset);
-  dupIf(boxed(context.rigid, found), field);
+  spot = located(context, record, offset);
+  field = match spot.held {
+    Inline(words) then copiedOut(spot.base, spot.at, words)
+    _ then loadWords(spot.base, spot.at, wordsIn(spot.held))[0]
+  };
   dropAndForget(depth);
   return field;
+};
+
+// where a field is: an object, the word it starts at, and how it is held there
+type Spot: { base: string, at: integer, held: Layout };
+
+located: (Context, TExpr, integer) => Spot uses {Code, Out, Types, Abort}
+located = (context, record, offset) => {
+  layouts = fieldsOf(context.rigid, typeOf(record)).layouts;
+  before = offsetOf(layouts, offset);
+  match record {
+    TExpr(_, _, adaptation, node) then match node {
+      TField(outer, inner) then {
+        if (!isAdapted(adaptation) && isInline(context, outer, inner)) {
+          around = located(context, outer, inner);
+          return { base: around.base, at: around.at + before, held: layouts[offset] };
+        }
+      }
+      _ then {}
+    }
+  };
+  return { base: kept(context, record), at: before, held: layouts[offset] };
+};
+
+isInline: (Context, TExpr, integer) => boolean uses Types
+isInline = (context, record, offset) => match fieldsOf(context.rigid, typeOf(record)).layouts[offset] {
+  Inline(_) then true
+  _ then false
+};
+
+// new references to the words from `at` on
+loadWords: (string, integer, List<boolean>) => List<string> uses Code
+loadWords = (base, at, words) => match words {
+  [] then []
+  [isHeld, ...rest] then {
+    word = load(base, at);
+    dupIf(isHeld, word);
+    return [word, ...loadWords(base, at + 1, rest)];
+  }
+};
+
+// a record of its own made of the words from `at` on
+copiedOut: (string, integer, List<boolean>) => string uses Code
+copiedOut = (base, at, words) => blockOf(loadWords(base, at, words), words);
+
+ownWords: (List<string>, List<boolean>) => void uses Code
+ownWords = (operands, words) => {
+  if (length(operands) == 0) { return; }
+  match operands {
+    [first, ...others] then match words {
+      [isHeld, ...rest] then {
+        ownIf(isHeld, first);
+        ownWords(others, rest);
+      }
+      [] then {}
+    }
+    [] then {}
+  };
+};
+
+// The words of a value to be stored where it is laid out as given, each owned
+// until handed over. A record written there is never built on its own.
+wordsCode: (Context, TExpr, Layout) => List<string> uses {Code, Out, Types, Abort}
+wordsCode = (context, written, layout) => match layout {
+  Inline(words) then match written {
+    TExpr(_, found, adaptation, node) then
+      if (isAdapted(adaptation)) then unpacked(context, written, words)
+      else match node {
+        TRecordValue(spread, values, names) then
+          if (isSpread(spread)) then unpacked(context, written, words)
+          else literalWords(context, values, names, found)
+        TField(record, offset) then readWords(context, record, offset, words)
+        TLetIn(bindings, result) then {
+          depth = depthNow();
+          inside = boundNames(context, bindings, 0);
+          mid = depthNow();
+          operands = wordsCode(inside, result, layout);
+          Code.forget(mid);
+          endScope(depth);
+          ownWords(operands, words);
+          return operands;
+        }
+        _ then unpacked(context, written, words)
+      }
+  }
+  _ then [kept(context, written)]
+};
+
+// the words of a record that has to be worked out first
+unpacked: (Context, TExpr, List<boolean>) => List<string> uses {Code, Out, Types, Abort}
+unpacked = (context, written, words) => {
+  depth = depthNow();
+  operand = kept(context, written);
+  operands = loadWords(operand, 0, words);
+  dropAndForget(depth);
+  ownWords(operands, words);
+  return operands;
+};
+
+readWords: (Context, TExpr, integer, List<boolean>) => List<string> uses {Code, Out, Types, Abort}
+readWords = (context, record, offset, words) => {
+  depth = depthNow();
+  spot = located(context, record, offset);
+  operands = loadWords(spot.base, spot.at, words);
+  dropAndForget(depth);
+  ownWords(operands, words);
+  return operands;
+};
+
+literalWords: (Context, List<TFieldValue>, List<string>, Type) => List<string> uses {Code, Out, Types, Abort}
+literalWords = (context, values, names, found) => {
+  fields = fieldsOf(context.rigid, found);
+  given = givenWords(context, values, fields, emptyMap());
+  return arranged(given, fields, 0);
+};
+
+givenWords: (Context, List<TFieldValue>, Fields, Map<string, List<string>>) => Map<string, List<string>> uses {Code, Out, Types, Abort}
+givenWords = (context, values, fields, done) => match values {
+  [] then done
+  [TFieldValue(name, written), ...rest] then {
+    operands = wordsCode(context, written, fields.layouts[placeOf(fields.names, name, 0)]);
+    return givenWords(context, rest, fields, set(done, name, operands));
+  }
 };
 
 indexCode: (Context, TExpr, TExpr) => string uses {Code, Out, Types, Abort}
@@ -2748,41 +3000,6 @@ indexCode = (context, items, index) => {
   item = runtime("trellis_list_get", [first, second]);
   dropAndForget(depth);
   return item;
-};
-
-givenValues: (Context, List<TFieldValue>, Map<string, string>) => Map<string, string> uses {Code, Out, Types, Abort}
-givenValues = (context, values, done) => match values {
-  [] then done
-  [TFieldValue(name, written), ...rest] then {
-    operand = kept(context, written);
-    return givenValues(context, rest, set(done, name, operand));
-  }
-};
-
-recordTypes: (Type) => Map<string, Type> uses Types
-recordTypes = (found) => match prune(found) {
-  TRecord(fields) then fold(fields, emptyMap(), (table, field) => fieldEntry(table, field))
-  _ then emptyMap()
-};
-
-fieldEntry: (Map<string, Type>, Field) => Map<string, Type>
-fieldEntry = (table, field) => match field {
-  Field(name, kind) then set(table, name, kind)
-};
-
-fieldObjects: (Context, Map<string, Type>, List<string>) => List<boolean> uses Types
-fieldObjects = (context, types, layout) => match layout {
-  [] then []
-  [first, ...rest] then {
-    flag = fieldObject(context, get(types, first));
-    return [flag, ...fieldObjects(context, types, rest)];
-  }
-};
-
-fieldObject: (Context, Option<Type>) => boolean uses Types
-fieldObject = (context, found) => match found {
-  Some(kind) then boxed(context.rigid, kind)
-  None then false
 };
 
 // A new object for a record or union case, in spare memory of its size if a
@@ -2804,11 +3021,10 @@ recordCode = (context, spread, values, layout, found) => match spread {
   Some(written) then updateRecord(context, written, values, layout, found)
   None then {
     depth = depthNow();
-    given = givenValues(context, values, emptyMap());
+    items = literalWords(context, values, layout, found);
     // the new record takes over what was given
     Code.forget(depth);
-    flags = fieldObjects(context, recordTypes(found), layout);
-    return newValue(context, layoutWords(given, layout, 0), flags);
+    return newValue(context, items, allWords(fieldsOf(context.rigid, found).layouts));
   }
 };
 
@@ -2829,47 +3045,46 @@ updateRecord = (context, written, values, layout, found) => {
   // held until the values are done, which may not finish
   ownIf(!nameLast, early);
   source = if (nameLast) then localName(written) else None;
-  changes = changedValues(context, source, values, layout, { given: emptyMap(), appends: [] });
+  fields = fieldsOf(context.rigid, found);
+  changes = changedValues(context, source, values, fields, { given: emptyMap(), appends: [] });
   base = tableOperand(context, written, nameLast) + early;
   Code.forget(depth);
-  replaced = map(layout, (field) => match get(changes.given, field) {
-    Some(_) then true
-    None then false
-  });
+  replaced = replacedWords(changes.given, fields, 0);
   own = runtime("trellis_unshared", [base, number(maskOf(replaced, 1, 0))]);
-  storeGiven(own, changes.given, layout, 0);
+  storeGiven(own, changes.given, fields, 0);
   appendAll(own, changes.appends, 0);
   return own;
 };
 
 // what goes onto the string in one field
 type Append: { at: integer, parts: List<string> };
-type Changes: { given: Map<string, string>, appends: List<Append> };
+type Changes: { given: Map<string, List<string>>, appends: List<Append> };
 
-changedValues: (Context, Option<string>, List<TFieldValue>, List<string>, Changes) => Changes uses {Code, Out, Types, Abort}
-changedValues = (context, source, values, layout, done) => match values {
+changedValues: (Context, Option<string>, List<TFieldValue>, Fields, Changes) => Changes uses {Code, Out, Types, Abort}
+changedValues = (context, source, values, fields, done) => match values {
   [] then done
   [TFieldValue(name, written), ...rest] then {
-    next = changedValue(context, source, name, written, layout, done);
-    return changedValues(context, source, rest, layout, next);
+    next = changedValue(context, source, name, written, fields, done);
+    return changedValues(context, source, rest, fields, next);
   }
 };
 
-changedValue: (Context, Option<string>, string, TExpr, List<string>, Changes) => Changes uses {Code, Out, Types, Abort}
-changedValue = (context, source, name, written, layout, done) => {
+changedValue: (Context, Option<string>, string, TExpr, Fields, Changes) => Changes uses {Code, Out, Types, Abort}
+changedValue = (context, source, name, written, fields, done) => {
+  at = placeOf(fields.names, name, 0);
   match source {
-    Some(base) then match appended(written, base, name, layout) {
+    Some(base) then match appended(written, base, name, fields.names) {
       Some(parts) then {
         operands = keptAll(context, parts);
-        one = { at: placeOf(layout, name, 0), parts: operands };
+        one = { at: offsetOf(fields.layouts, at), parts: operands };
         return { ...done, appends: [...done.appends, one] };
       }
       None then {}
     }
     None then {}
   };
-  operand = kept(context, written);
-  return { ...done, given: set(done.given, name, operand) };
+  operands = wordsCode(context, written, fields.layouts[at]);
+  return { ...done, given: set(done.given, name, operands) };
 };
 
 // the strings added to `base.name`, if `written` is that followed by `+`s
@@ -2927,25 +3142,40 @@ readsLast = (context, written) => match localName(written) {
   None then false
 };
 
-storeGiven: (string, Map<string, string>, List<string>, integer) => void uses Code
-storeGiven = (record, given, layout, at) => {
-  if (at >= length(layout)) { return; }
-  match get(given, layout[at]) {
-    Some(operand) then { store(record, at, operand); }
+// which words of a record are given new values
+replacedWords: (Map<string, List<string>>, Fields, integer) => List<boolean>
+replacedWords = (given, fields, at) => {
+  if (at >= length(fields.names)) { return []; }
+  isGiven = present(isGivenAt(given, fields.names[at]));
+  own = map(wordsIn(fields.layouts[at]), (word) => isGiven);
+  return [...own, ...replacedWords(given, fields, at + 1)];
+};
+
+isGivenAt: (Map<string, List<string>>, string) => Option<boolean>
+isGivenAt = (given, name) => match get(given, name) {
+  Some(_) then Some(true)
+  None then None
+};
+
+storeGiven: (string, Map<string, List<string>>, Fields, integer) => void uses Code
+storeGiven = (record, given, fields, at) => {
+  if (at >= length(fields.names)) { return; }
+  match get(given, fields.names[at]) {
+    Some(operands) then { storeFrom(record, operands, offsetOf(fields.layouts, at)); }
     None then {}
   };
-  storeGiven(record, given, layout, at + 1);
+  storeGiven(record, given, fields, at + 1);
 };
 
 // the words of a record written without a base, in the order of its type
-layoutWords: (Map<string, string>, List<string>, integer) => List<string>
-layoutWords = (given, layout, at) => {
-  if (at >= length(layout)) { return []; }
-  first = match get(given, layout[at]) {
-    Some(operand) then operand
-    None then "0"
+arranged: (Map<string, List<string>>, Fields, integer) => List<string>
+arranged = (given, fields, at) => {
+  if (at >= length(fields.names)) { return []; }
+  own = match get(given, fields.names[at]) {
+    Some(operands) then operands
+    None then map(wordsIn(fields.layouts[at]), (word) => "0")
   };
-  return [first, ...layoutWords(given, layout, at + 1)];
+  return [...own, ...arranged(given, fields, at + 1)];
 };
 
 listCode: (Context, List<TItem>, string, boolean) => string uses {Code, Out, Types, Abort}
@@ -3425,4 +3655,26 @@ matchField = (context, node, operand, otherwise, depth, at) => {
   if (isWild(node)) { return context; }
   part = load(operand, at + 1);
   return matching(context, node, part, otherwise, depth);
+};
+
+isAdapted: (Option<Coercion>) => boolean
+isAdapted = (found) => match found {
+  Some(_) then true
+  None then false
+};
+
+isSpread: (Option<TExpr>) => boolean
+isSpread = (found) => match found {
+  Some(_) then true
+  None then false
+};
+
+// stores the items into the words from `at` on
+storeFrom: (string, List<string>, integer) => void uses Code
+storeFrom = (record, items, at) => match items {
+  [] then {}
+  [first, ...rest] then {
+    store(record, at, first);
+    storeFrom(record, rest, at + 1);
+  }
 };

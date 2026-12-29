@@ -1,0 +1,84 @@
+shell module main exports main;
+
+// Records within records are laid out inside them. None of that can be seen:
+// reading one out, changing it, passing it on, or reading it from text.
+
+import Process from shell module standard/system;
+import length, map from pure module standard/list;
+import toString from pure module standard/number;
+import decode, encode from pure module standard/json;
+
+type Name: { first: string, last: string };
+type Vec: { x: number, y: number };
+type Body: { at: Vec, name: Name, parts: List<Vec> };
+type World: { body: Body, count: integer };
+type Range: { low: integer, high: integer } where ordered;
+type Span: { range: Range, label: Name };
+
+effect Keep { query kept<T>: (T) => { item: T, extra: integer }; }
+
+main: () => void uses Process
+main = () => {
+  world = start("Ada");
+  inner = world.body;
+  Process.print(show(world) + " " + world.body.name.first + " " + toString(world.body.at.y) + "\n");
+
+  renamed = { ...world, body: { ...world.body, name: { ...world.body.name, first: world.body.name.first + "!" } } };
+  Process.print(show(renamed) + " " + show(world) + " " + inner.name.first + "\n");
+
+  moved = steps(3, renamed);
+  Process.print(show(moved) + "\n");
+
+  both = map([inner, moved.body], (body) => body.name);
+  Process.print(both[0].first + both[1].first + " " + toString(length(moved.body.parts)) + "\n");
+
+  wrapped = wrap(world.body.name);
+  Process.print(wrapped.item.last + " " + toString(wrapped.extra) + " " + unwrap(wrapped).first + "\n");
+
+  read("{\"range\": {\"low\": 1, \"high\": 2}, \"label\": {\"first\": \"a\", \"last\": \"b\"}}");
+  read("{\"range\": {\"low\": 3, \"high\": 2}, \"label\": {\"first\": \"a\", \"first\": \"c\", \"last\": \"b\"}}");
+  try {
+    given = Keep.kept(world.body);
+    Process.print(given.item.name.first + " " + toString(given.extra) + "\n");
+    number = Keep.kept(2);
+    Process.print(toString(number.item + number.extra) + "\n");
+  } handle {
+    on Keep.kept do (item) => resume({ item: item, extra: 5 });
+  }
+};
+
+start: (string) => World
+start = (name) => {
+  body: { at: { x: 1.0, y: 2.0 }, name: { first: name, last: name + "son" }, parts: [{ x: 0.0, y: 0.0 }] },
+  count: 0
+};
+
+steps: (integer, World) => World
+steps = (left, world) => {
+  if (left == 0) { return world; }
+  body = world.body;
+  next = { ...body, at: add(body.at, { x: 1.0, y: 1.0 }), parts: [...body.parts, body.at] };
+  return steps(left - 1, { body: next, count: world.count + 1 });
+};
+
+add: (Vec, Vec) => Vec
+add = (a, b) => { x: a.x + b.x, y: a.y + b.y };
+
+show: (World) => string
+show = (world) =>
+  `${world.body.name.first} ${world.body.name.last} ${world.body.at.x} ${world.count}`;
+
+wrap<T>: (T) => { item: T, extra: integer }
+wrap = (item) => { item: item, extra: 1 };
+
+unwrap<T>: ({ item: T, extra: integer }) => T
+unwrap = (wrapped) => wrapped.item;
+
+ordered: ({ low: integer, high: integer }) => boolean
+ordered = (range) => range.low <= range.high;
+
+read: (string) => void uses Process
+read = (text) => match decode<Span>(text) {
+  Valid(span) then Process.print(encode(span) + "\n")
+  Invalid(problems) then Process.print(problems[0] + "\n")
+};

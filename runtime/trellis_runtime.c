@@ -1566,6 +1566,32 @@ static int holds_object(const value *shape) {
     return shape[0] == S_STRING || shape[0] == S_LIST || shape[0] == S_RECORD;
 }
 
+// A record's shape is its number of fields and then, for each, its name, its
+// shape, and the number of words it takes if it is laid out in the record, or 0.
+static const value *record_shape(const value *shape) {
+    while (shape[0] == S_WHERE) shape = PTR(value, shape[3]);
+    return shape;
+}
+
+// how many words a record of this shape has, and which of them are objects
+static value record_words(const value *shape, value *mask) {
+    value at = 0;
+    *mask = 0;
+    for (value i = 0; i < shape[1]; i++) {
+        const value *field = PTR(value, shape[3 + 3 * i]);
+        if (shape[4 + 3 * i]) {
+            value inner;
+            value words = record_words(record_shape(field), &inner);
+            *mask |= inner << at;
+            at += words;
+        } else {
+            if (holds_object(field)) *mask |= (value)1 << at;
+            at++;
+        }
+    }
+    return at;
+}
+
 static int expected(reader *r, const char *what) {
     problem(r, "expected ", what);
     skip(r, 0);
@@ -1660,14 +1686,13 @@ static int decode_value(reader *r, const value *shape, value *out) {
     }
     case S_RECORD: {
         if (first != '{') return expected(r, "an object");
-        value count = shape[1], mask = 0;
-        for (value i = 0; i < count; i++)
-            if (holds_object(PTR(value, shape[3 + 2 * i]))) mask |= (value)1 << i;
-        value record = trellis_object(8 * count, mask);
+        value count = shape[1], mask;
+        value total = record_words(shape, &mask);
+        value record = trellis_object(8 * total, mask);
         value *fields = PTR(value, record);
         char *seen = calloc((size_t)count + 1, 1);
         if (!seen) trellis_stop("out of memory");
-        for (value i = 0; i < count; i++) fields[i] = 0;
+        for (value i = 0; i < total; i++) fields[i] = 0;
         int ok = 1;
         r->at++;
         if (!eat(r, '}')) {
@@ -1681,18 +1706,31 @@ static int decode_value(reader *r, const value *shape, value *out) {
                 eat(r, ':');
                 value i = 0;
                 for (; i < count; i++) {
-                    string *name = PTR(string, shape[2 + 2 * i]);
+                    string *name = PTR(string, shape[2 + 3 * i]);
                     if ((size_t)name->length == n && memcmp(name->bytes, key, n) == 0) break;
                 }
                 free(key);
                 if (i == count) { skip(r, 0); continue; }   // a field T lacks
-                const value *wanted = PTR(value, shape[3 + 2 * i]);
-                size_t before = path_add(r, r->path_length ? ".%s" : "%s", PTR(string, shape[2 + 2 * i])->bytes, 0);
+                const value *wanted = PTR(value, shape[3 + 3 * i]);
+                size_t before = path_add(r, r->path_length ? ".%s" : "%s", PTR(string, shape[2 + 3 * i])->bytes, 0);
                 value found;
                 if (!decode_value(r, wanted, &found)) ok = 0;
                 else {
-                    if (holds_object(wanted)) trellis_drop(fields[i]);   // written twice
-                    fields[i] = found;
+                    value at = 0;
+                    for (value j = 0; j < i; j++) at += shape[4 + 3 * j] ? shape[4 + 3 * j] : 1;
+                    value words = shape[4 + 3 * i] ? shape[4 + 3 * i] : 1;
+                    // the field may have been written twice
+                    for (value j = at; j < at + words; j++)
+                        if (mask >> j & 1) trellis_drop(fields[j]);
+                    if (!shape[4 + 3 * i]) {
+                        fields[at] = found;
+                    } else {
+                        // the record read for the field is taken apart
+                        memcpy(fields + at, PTR(value, found), (size_t)words * sizeof(value));
+                        for (value j = at; j < at + words; j++)
+                            if (mask >> j & 1) trellis_dup(fields[j]);
+                        trellis_drop(found);
+                    }
                 }
                 seen[i] = 1;
                 path_back(r, before);
@@ -1701,7 +1739,7 @@ static int decode_value(reader *r, const value *shape, value *out) {
         }
         for (value i = 0; i < count; i++) {
             if (seen[i]) continue;
-            size_t before = path_add(r, r->path_length ? ".%s" : "%s", PTR(string, shape[2 + 2 * i])->bytes, 0);
+            size_t before = path_add(r, r->path_length ? ".%s" : "%s", PTR(string, shape[2 + 3 * i])->bytes, 0);
             problem(r, "is missing", "");
             path_back(r, before);
             ok = 0;
@@ -1775,6 +1813,27 @@ static void put_string(writer *w, value text) {
     put(w, "\"", 1);
 }
 
+static void encode_value(writer *w, value found, const value *shape);
+
+// `fields` is where the record's words are, on their own or inside another
+static void encode_record(writer *w, const value *fields, const value *shape) {
+    value at = 0;
+    put(w, "{", 1);
+    for (value i = 0; i < shape[1]; i++) {
+        const value *field = PTR(value, shape[3 + 3 * i]);
+        if (i) put(w, ",", 1);
+        put_string(w, shape[2 + 3 * i]);
+        put(w, ":", 1);
+        if (shape[4 + 3 * i]) {
+            encode_record(w, fields + at, record_shape(field));
+            at += shape[4 + 3 * i];
+        } else {
+            encode_value(w, fields[at++], field);
+        }
+    }
+    put(w, "}", 1);
+}
+
 static void encode_value(writer *w, value found, const value *shape) {
     switch (shape[0]) {
     case S_INTEGER:
@@ -1807,18 +1866,9 @@ static void encode_value(writer *w, value found, const value *shape) {
         put(w, "]", 1);
         return;
     }
-    case S_RECORD: {
-        value *fields = PTR(value, found);
-        put(w, "{", 1);
-        for (value i = 0; i < shape[1]; i++) {
-            if (i) put(w, ",", 1);
-            put_string(w, shape[2 + 2 * i]);
-            put(w, ":", 1);
-            encode_value(w, fields[i], PTR(value, shape[3 + 2 * i]));
-        }
-        put(w, "}", 1);
+    case S_RECORD:
+        encode_record(w, PTR(value, found), shape);
         return;
-    }
     }
     trellis_stop("unknown shape");
 }
