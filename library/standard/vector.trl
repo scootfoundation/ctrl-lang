@@ -1,0 +1,86 @@
+pure module standard/vector exports
+  Vec3, Vec4, Mat4, vec3, add, subtract, scale, dot, cross, magnitude, normalize,
+  vec4, add4, subtract4, scale4, dot4, matrix, identity, combine, transform;
+
+// Vectors of three and four numbers, and 4 by 4 matrices, for work in space.
+// They are records, so a program may also write them out and read their fields.
+
+import sqrt from pure module standard/math;
+
+type Vec3: { x: number, y: number, z: number };
+type Vec4: { x: number, y: number, z: number, w: number };
+// the four columns of a matrix
+type Mat4: { x: Vec4, y: Vec4, z: Vec4, w: Vec4 };
+
+vec3: (number, number, number) => Vec3
+vec3 = (x, y, z) => { x: x, y: y, z: z };
+
+add: (Vec3, Vec3) => Vec3
+add = (a, b) => { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z };
+
+subtract: (Vec3, Vec3) => Vec3
+subtract = (a, b) => { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z };
+
+scale: (Vec3, number) => Vec3
+scale = (a, by) => { x: a.x * by, y: a.y * by, z: a.z * by };
+
+dot: (Vec3, Vec3) => number
+dot = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z;
+
+cross: (Vec3, Vec3) => Vec3
+cross = (a, b) => {
+  x: a.y * b.z - a.z * b.y,
+  y: a.z * b.x - a.x * b.z,
+  z: a.x * b.y - a.y * b.x
+};
+
+magnitude: (Vec3) => number
+magnitude = (a) => sqrt(dot(a, a));
+
+// the vector of length 1 that points the same way; the zero vector points none
+normalize: (Vec3) => Vec3
+normalize = (a) => scale(a, 1.0 / magnitude(a));
+
+vec4: (number, number, number, number) => Vec4
+vec4 = (x, y, z, w) => { x: x, y: y, z: z, w: w };
+
+add4: (Vec4, Vec4) => Vec4
+add4 = (a, b) => { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z, w: a.w + b.w };
+
+subtract4: (Vec4, Vec4) => Vec4
+subtract4 = (a, b) => { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z, w: a.w - b.w };
+
+scale4: (Vec4, number) => Vec4
+scale4 = (a, by) => { x: a.x * by, y: a.y * by, z: a.z * by, w: a.w * by };
+
+dot4: (Vec4, Vec4) => number
+dot4 = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
+
+matrix: (Vec4, Vec4, Vec4, Vec4) => Mat4
+matrix = (x, y, z, w) => { x: x, y: y, z: z, w: w };
+
+identity: Mat4
+identity = {
+  x: { x: 1.0, y: 0.0, z: 0.0, w: 0.0 },
+  y: { x: 0.0, y: 1.0, z: 0.0, w: 0.0 },
+  z: { x: 0.0, y: 0.0, z: 1.0, w: 0.0 },
+  w: { x: 0.0, y: 0.0, z: 0.0, w: 1.0 }
+};
+
+// the matrix times the vector
+transform: (Mat4, Vec4) => Vec4
+transform = (m, v) => {
+  x: m.x.x * v.x + m.y.x * v.y + m.z.x * v.z + m.w.x * v.w,
+  y: m.x.y * v.x + m.y.y * v.y + m.z.y * v.z + m.w.y * v.w,
+  z: m.x.z * v.x + m.y.z * v.y + m.z.z * v.z + m.w.z * v.w,
+  w: m.x.w * v.x + m.y.w * v.y + m.z.w * v.z + m.w.w * v.w
+};
+
+// the matrix that does what `second` does and then what `first` does
+combine: (Mat4, Mat4) => Mat4
+combine = (first, second) => {
+  x: transform(first, second.x),
+  y: transform(first, second.y),
+  z: transform(first, second.z),
+  w: transform(first, second.w)
+};

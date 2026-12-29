@@ -21,6 +21,7 @@ No function is available without an import. The ones that come with Trellis are 
 | `standard/json` | `encode(value)`, `decode<T>(text)` | [Writing](basics.md#writing-json) and [reading](basics.md#reading-json) JSON |
 | `standard/claim` | `EveryState(start, step, holds)` | A claim about a state machine, for [proofs](proofs.md#claims-about-a-state-machine) |
 | `standard/math` | `sqrt`, `sin`, `log` and the like | [Mathematics](#mathematics) on `number` |
+| `standard/vector` | `add`, `dot`, `transform` and the like | [Vectors and matrices](#vectors-and-matrices) |
 | `standard/crypto` | `sha256`, `hmacSha256` and the like | [Hashing](#hashing) |
 | `standard/random` | `Random` | [Secure random numbers](#random-numbers-and-time) |
 | `standard/time` | `Clock` | [The time, and waiting](#random-numbers-and-time) |
@@ -121,6 +122,40 @@ main = () => {
 ```text
 5
 3141
+```
+
+## Vectors and matrices
+
+These are in `standard/vector`, for work in space. `Vec3`, `Vec4` and `Mat4` are records of numbers, so a program can also write them out and read their fields. A `Mat4` holds its four columns as `x`, `y`, `z` and `w`. Import the types you name.
+
+| Functions | What they give |
+| --- | --- |
+| `vec3(x, y, z)`, `add`, `subtract`, `scale(v, by)`, `cross`, `normalize` | `Vec3`. `normalize` gives the vector of length 1 that points the same way; for the zero vector its fields are not numbers. |
+| `dot`, `magnitude` | `number` |
+| `vec4(x, y, z, w)`, `add4`, `subtract4`, `scale4` | `Vec4` |
+| `dot4` | `number` |
+| `matrix(x, y, z, w)`, `identity`, `combine(first, second)` | `Mat4`. `matrix` takes columns, and `combine` does `second` and then `first`. |
+| `transform(m, v)` | The `Vec4` that is `m` times `v` |
+
+```typescript
+shell module main exports main;
+
+import Process from shell module standard/system;
+import toString from pure module standard/number;
+import Vec3, vec3, add, scale, dot from pure module standard/vector;
+
+main: () => void uses Process
+main = () => {
+  at = after(vec3(0.0, 10.0, 0.0), vec3(3.0, 0.0, 4.0), 0.5);
+  Process.print(toString(dot(at, at)) + "\n");
+};
+
+after: (Vec3, Vec3, number) => Vec3
+after = (at, speed, seconds) => add(at, scale(speed, seconds));
+```
+
+```text
+106.25
 ```
 
 ## Hashing
