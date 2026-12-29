@@ -4625,12 +4625,90 @@ recordCode = (context, spread, values, layout, found) => match spread {
   Some(written) then updateRecord(context, written, values, layout, found)
   None then {
     depth = depthNow();
-    items = literalWords(context, values, layout, found);
+    items = builtWords(context, values, fieldsOf(context.rigid, found));
     // the new record takes over what was given
     Code.forget(depth);
     return newValue(context, items, allWords(fieldsOf(context.rigid, found).layouts));
   }
 };
+
+// The words of a new record. A value such as `name.field + more` has its field
+// read after every other value, so that where that is the last read of the name,
+// the string has one holder and `more` is added where it is. Reading it in turn
+// would copy the string at each step of building one in a record.
+builtWords: (Context, List<TFieldValue>, Fields) => List<string> uses {Code, Out, Types, Abort}
+builtWords = (context, values, fields) => {
+  built = builtValues(context, values, fields, { given: emptyMap(), late: [] });
+  read = map(built.late, (one) => kept(context, one.first));
+  return arranged(addedLate(built.given, built.late, read, 0), fields, 0);
+};
+
+// the string of one field, to be added to once its first part has been read
+type Late: { name: string, first: TExpr, parts: List<string> };
+type Making: { given: Map<string, List<string>>, late: List<Late> };
+
+builtValues: (Context, List<TFieldValue>, Fields, Making) => Making uses {Code, Out, Types, Abort}
+builtValues = (context, values, fields, done) => match values {
+  [] then done
+  [TFieldValue(name, written), ...rest] then {
+    next = builtValue(context, name, written, fields, done);
+    return builtValues(context, rest, fields, next);
+  }
+};
+
+builtValue: (Context, string, TExpr, Fields, Making) => Making uses {Code, Out, Types, Abort}
+builtValue = (context, name, written, fields, done) => {
+  match onField(context, written) {
+    Some(found) then {
+      one = { name: name, first: found.first, parts: keptAll(context, found.parts) };
+      return { ...done, late: [...done.late, one] };
+    }
+    None then {}
+  };
+  operands = wordsCode(context, written, fields.layouts[placeOf(fields.names, name, 0)]);
+  return { ...done, given: set(done.given, name, operands) };
+};
+
+type Added: { first: TExpr, parts: List<TExpr> };
+
+// `name.field` and what is added to it, if `written` is those joined by `+`
+onField: (Context, TExpr) => Option<Added> uses Types
+onField = (context, written) => match written {
+  TExpr(_, _, _, node) then match node {
+    TBinary(operator, left, right, operand) then
+      if (operator != "+" || typeName(operand) != "string") then None
+      else if (isFieldOfName(context, left)) then Some({ first: left, parts: [right] })
+      else match onField(context, left) {
+        Some(found) then Some({ first: found.first, parts: [...found.parts, right] })
+        None then None
+      }
+    _ then None
+  }
+};
+
+isFieldOfName: (Context, TExpr) => boolean
+isFieldOfName = (context, written) => match written {
+  TExpr(_, _, _, node) then match node {
+    TField(record, _) then isFixedName(context, record)
+    _ then false
+  }
+};
+
+addedLate: (Map<string, List<string>>, List<Late>, List<string>, integer) => Map<string, List<string>> uses Code
+addedLate = (given, late, read, at) => {
+  if (at >= length(late)) { return given; }
+  one = late[at];
+  result = addedTo(read[at], one.parts);
+  return addedLate(set(given, one.name, [result]), late, read, at + 1);
+};
+
+// the append takes over the string, and gives what it is now
+addedTo: (string, List<string>) => string uses Code
+addedTo = (first, parts) => fold(parts, first, (sofar, part) => {
+  longer = runtime("trellis_string_append", [sofar, part]);
+  drop(part);
+  return longer;
+});
 
 // `{ ...base, field: value }` changes the base where it is if nothing else
 // holds it, and a copy of it otherwise. A base that is a name is read after the
@@ -4724,12 +4802,7 @@ appendAll: (string, List<Append>, integer) => void uses Code
 appendAll = (record, appends, at) => {
   if (at >= length(appends)) { return; }
   one = appends[at];
-  // the append takes over what the field held, and gives what it holds now
-  result = fold(one.parts, load(record, one.at), (sofar, part) => {
-    longer = runtime("trellis_string_append", [sofar, part]);
-    drop(part);
-    return longer;
-  });
+  result = addedTo(load(record, one.at), one.parts);
   store(record, one.at, result);
   appendAll(record, appends, at + 1);
 };
