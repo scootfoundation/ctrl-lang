@@ -2849,17 +2849,91 @@ stackCall = (context, written) => {
 
 // Whether every value the function gives is written out where it is given. One
 // that is instead what another call returns would, written to the frame, no
-// longer be a tail call.
-buildsResult: (Program, string) => boolean
+// longer be a tail call. A `return` in an arm of a `match` gives one too.
+buildsResult: (Program, string) => boolean uses Types
 buildsResult = (program, id) => match get(program.definitions, id) {
   Some(definition) then match definition {
-    FunctionDefinition(_, _, body) then match body {
-      TExprBody(result) then builds(result)
-      TBlockBody(code) then blockBuilds(code)
-    }
+    FunctionDefinition(_, _, body) then
+      if (!armsBuild(body)) then false
+      else match body {
+        TExprBody(result) then builds(result)
+        TBlockBody(code) then blockBuilds(code)
+      }
     ConstantDefinition(_) then false
   }
   None then false
+};
+
+effect Arms { final other: () => never; }
+
+// whether every `return` in an arm of a `match` in the body writes its record out
+armsBuild: (TBody) => boolean uses Types
+armsBuild = (body) => {
+  try {
+    walkBody(body, (expr) => armReturns(expr));
+    return true;
+  } handle {
+    on Arms.other do () => false;
+  }
+};
+
+armReturns: (TExpr) => Option<TExpr> uses Arms
+armReturns = (expr) => match expr {
+  TExpr(_, _, _, node) then match node {
+    TMatch(_, arms) then {
+      map(arms, (arm) => returnsInArm(arm));
+      return None;
+    }
+    // a `return` in a function written here is that function's
+    TLambda(_, _, _) then Some(expr)
+    _ then None
+  }
+};
+
+returnsInArm: (TArm) => boolean uses Arms
+returnsInArm = (arm) => match arm {
+  TArm(_, _, body) then {
+    match body {
+      TExprBody(_) then {}
+      TBlockBody(code) then returnsInBlock(code)
+    };
+    return true;
+  }
+};
+
+returnsInBlock: (TBlock) => void uses Arms
+returnsInBlock = (code) => {
+  match code {
+    TBlock(_, statements, _) then {
+      map(statements, (statement) => { returnsInStatement(statement); return true; });
+    }
+  };
+};
+
+returnsInStatement: (TStmt) => void uses Arms
+returnsInStatement = (statement) => {
+  match statement {
+    TReturn(_, written) then match written {
+      Some(found) then { if (!builds(found)) { Arms.other(); } }
+      None then Arms.other()
+    }
+    TIf(_, _, yes, otherwise) then {
+      returnsInBlock(yes);
+      returnsInElse(otherwise);
+    }
+    TLet(_, _, _, _, _) then {}
+    TExprStmt(_, _) then {}
+    TTry(_, _, _, _) then Arms.other()
+  };
+};
+
+returnsInElse: (TElse) => void uses Arms
+returnsInElse = (otherwise) => {
+  match otherwise {
+    TNoElse then {}
+    TElseIf(statement) then returnsInStatement(statement)
+    TElseBlock(code) then returnsInBlock(code)
+  };
 };
 
 builds: (TExpr) => boolean

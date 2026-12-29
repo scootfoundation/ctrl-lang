@@ -17,6 +17,7 @@ main = () => {
   Process.print(toString(read(3)) + " " + toString(deep(100000, 0)) + " " + toString(both(5)) + "\n");
   Process.print(show(kept(7)) + " " + show(inner(4)) + " " + show(held(9)[0]) + " " + show(held(9)[1]) + " "
     + toString(captured(2)) + "\n");
+  Process.print(toString(picked(4)) + " " + toString(picked(5)) + "\n");
   other = spawn read(1000);
   Process.print(toString(await(other)) + " " + toString(length(many(0, 300, []))) + " "
     + show(many(0, 300, [])[299]) + "\n");
@@ -70,6 +71,35 @@ captured = (n) => {
   return map([1, 2, 3], (k) => k * made.x)[2];
 };
 
+// a `return` in an arm gives what a function handed in returns, so these are not
+// written to the frame
+onward: (integer, (integer) => P) => P
+onward = (left, again) => {
+  match every(left, 3) {
+    Some(_) then { return again(left); }
+    None then {}
+  };
+  return { x: left, y: 7 };
+};
+
+picked: (integer) => integer
+picked = (n) => {
+  one = onward(n * 3, (k) => twice(k).two);
+  two = onward(n * 3 + 1, (k) => twice(k).two);
+  three = chosen(n);
+  return one.x + one.y * 100 + two.x * 10000 + two.y * 1000000 + three.x * 7 + three.y;
+};
+
+// every `return` in this one's arms writes its record out, so it is
+chosen: (integer) => P
+chosen = (n) => {
+  match every(n, 2) {
+    Some(k) then { return { x: climb(k, 0).x, y: 1 }; }
+    None then {}
+  };
+  return { x: n, y: 2 };
+};
+
 many: (integer, integer, List<P>) => List<P>
 many = (i, n, done) => {
   if (i == n) { return done; }
@@ -93,6 +123,9 @@ twice = (n) => {
   first = step(n, 1);
   return { one: { x: first.x, y: n }, two: { x: first.y, y: n + 2 } };
 };
+
+every: (integer, integer) => Option<integer>
+every = (n, step) => if (n % step == 0) then Some(n) else None;
 
 show: (P) => string
 show = (p) => toString(p.x) + "," + toString(p.y);
