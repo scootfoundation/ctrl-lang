@@ -1,0 +1,84 @@
+shell module main exports main;
+
+import Process from shell module standard/system;
+import toString, toNumber from pure module standard/number;
+import length, map, set from pure module standard/list;
+import await from pure module standard/task;
+
+// A list long enough to be many leaves is read by position from tasks, and
+// changed by its holders afterwards. `map` over it, shared between the threads,
+// gives a list that reads by position the same way.
+
+type P: { at: integer, name: string };
+type V: { x: integer, y: integer };
+
+main: () => void uses Process
+main = () => {
+  numbers = count(0, 2000, []);
+  words = count(0, 2000, []);
+  named = map(numbers, (n) => { at: n, name: toString(n) });
+  nested = [named, named];
+
+  one = spawn total(numbers, 0, 0);
+  two = spawn total(map(nested[1], (p) => p.at), 0, 0);
+  Process.print(toString(total(numbers, 0, 0)) + " " + toString(await(one)) + " "
+    + toString(await(two)) + "\n");
+
+  // each change to the shared list leaves it as it was
+  changed = set(numbers, 1500, -1);
+  longer = [...numbers, 7];
+  front = [9, ...numbers];
+  both = [...numbers, ...words];
+  Process.print(show(numbers) + "; " + show(changed) + "; " + show(longer) + "; " + show(front)
+    + "; " + show(both) + "; " + show(rest(numbers)) + "\n");
+
+  // long enough per item to be shared between the threads
+  made = map(numbers, (n) => slow(n, 3000));
+  again = spawn total(made, 0, 0);
+  Process.print(show(made) + " " + toString(await(again)) + " " + show([...made, 1]) + " "
+    + show(made) + "\n");
+  // records side by side, read a number at a time
+  flat = map(named, (p) => { x: p.at, y: p.at * 2 });
+  there = spawn across(flat, 0, 0);
+  Process.print(toString(across(flat, 0, 0)) + " " + toString(await(there)) + "\n");
+  moved = set(flat, 1500, { x: -1, y: -2 });
+  more = [...flat, { x: 7, y: 8 }];
+  twice = [...flat, ...flat];
+  later = spawn across(flat, 0, 0);
+  Process.print(toString(across(moved, 0, 0)) + " " + toString(across(more, 0, 0)) + " "
+    + toString(across(twice, 0, 0)) + " " + toString(across(flat, 0, 0)) + " "
+    + toString(await(later)) + " " + toString(flat[1500].y) + " " + toString(moved[1500].y)
+    + "\n");
+  Process.print(nested[0][1999].name + " " + toString(length(nested[1])) + "\n");
+};
+
+count: (integer, integer, List<integer>) => List<integer>
+count = (i, n, done) => {
+  if (i >= n) { return done; }
+  return count(i + 1, n, [...done, i]);
+};
+
+total: (List<integer>, integer, integer) => integer
+total = (ns, i, sum) => {
+  if (i == length(ns)) { return sum; }
+  return total(ns, i + 1, sum + ns[i]);
+};
+
+across: (List<V>, integer, integer) => integer
+across = (vs, i, sum) => {
+  if (i == length(vs)) { return sum; }
+  return across(vs, i + 1, sum + vs[i].x * 3 + vs[i].y);
+};
+
+slow: (integer, integer) => integer
+slow = (n, left) => {
+  if (left == 0) { return n; }
+  return slow((n * 7 + 1) % 10007, left - 1);
+};
+
+show: (List<integer>) => string
+show = (ns) => toString(length(ns)) + " " + toString(ns[0]) + " " + toString(ns[33]) + " "
+  + toString(ns[1500]) + " " + toString(ns[length(ns) - 1]) + " " + toString(total(ns, 0, 0));
+
+rest: (List<integer>) => List<integer>
+rest = (ns) => match ns { [_, ...others] then others [] then [] };
