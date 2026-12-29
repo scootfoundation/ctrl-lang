@@ -2315,35 +2315,15 @@ theorem lacks (list : List Text) (name : Text)
   | true => cases no
   | false => simpa using has_ok _ _ 0 (by omega) false hb
 
-theorem Proof.«claims».«takingApartKeepsValue».holds : Claim.«claims».«takingApartKeepsValue».holds := by
-  intro meaning bindings result at' outer h
-  rw [«claims».«takingApartKeepsValue».eq_def] at h
-  dsimp only at h
-  by_cases below : at' < 0
-  · simp [below, bind_ok, pure_ok] at h
-  by_cases beyond : at' ≥ Trellis.length bindings
-  · simp [below, beyond, bind_ok, pure_ok] at h
-  have low : 0 ≤ at' := by omega
-  simp only [below, beyond, decide_false, Bool.false_eq_true, ite_false, pure_bind] at h
-  rw [bind_ok] at h
-  obtain ⟨record, hrecord, h⟩ := h
-  cases record with
-  | false => simp [pure_ok] at h
-  | true =>
-  simp only [Bool.not_true, Bool.false_eq_true, ite_false] at h
-  rw [bind_ok] at h
-  obtain ⟨o, ho, h⟩ := h
-  cases o with
-  | none => simp [pure_ok] at h
-  | some value =>
-  dsimp only at h
-  rw [bind_ok] at h
-  obtain ⟨next, hstep, h⟩ := h
-  rw [bind_ok] at h
-  obtain ⟨worked, hw, hsame⟩ := h
-  suffices worked = some value by
-    subst this
-    exact same_self _ hsame
+theorem takes_step (meaning : Meaning) (bindings : List Field) (result : TE) (at' : Int)
+    (outer : List Named) (low : 0 ≤ at') (beyond : ¬ at' ≥ Trellis.length bindings)
+    (hyes : «claims».«isRecordToTake» bindings result at' = some (.ok true)) (value : Value)
+    (ho : «claims».«within» meaning bindings 0 result outer = some (.ok (some value)))
+    (next : «record at bindings result» Int (List Field) TE)
+    (hstep : «copy».«step» bindings result at' = some (.ok next)) (worked : Option Value)
+    (hw : «claims».«within» meaning next.«bindings» 0 next.«result» outer = some (.ok worked)) :
+    worked = some value := by
+  have hrecord := hyes
   have original := within_ok meaning bindings result 0 outer _ (by omega) ho
   have changed := within_ok meaning next.«bindings» next.«result» 0 outer _ (by omega) hw
   simp only [Int.toNat_zero, List.drop_zero] at original changed
@@ -2617,6 +2597,36 @@ theorem Proof.«claims».«takingApartKeepsValue».holds : Claim.«claims».«ta
     exact this.symm
   all_goals
     exact Bool.noConfusion ((pure_ok _ _).mp hrecord)
+
+theorem Proof.«claims».«takingApartKeepsValue».holds : Claim.«claims».«takingApartKeepsValue».holds := by
+  intro meaning bindings result at' outer h
+  rw [«claims».«takingApartKeepsValue».eq_def] at h
+  dsimp only at h
+  by_cases below : at' < 0
+  · simp [below, bind_ok, pure_ok] at h
+  by_cases beyond : at' ≥ Trellis.length bindings
+  · simp [below, beyond, bind_ok, pure_ok] at h
+  have low : 0 ≤ at' := by omega
+  simp only [below, beyond, decide_false, Bool.false_eq_true, ite_false, pure_bind] at h
+  rw [bind_ok] at h
+  obtain ⟨record, hrecord, h⟩ := h
+  cases record with
+  | false => simp [pure_ok] at h
+  | true =>
+  simp only [Bool.not_true, Bool.false_eq_true, ite_false] at h
+  rw [bind_ok] at h
+  obtain ⟨o, ho, h⟩ := h
+  cases o with
+  | none => simp [pure_ok] at h
+  | some value =>
+  dsimp only at h
+  rw [bind_ok] at h
+  obtain ⟨next, hstep, h⟩ := h
+  rw [bind_ok] at h
+  obtain ⟨worked, hw, hsame⟩ := h
+  have := takes_step meaning bindings result at' outer low beyond hrecord value ho next hstep worked hw
+  subst this
+  exact same_self _ hsame
 
 /-! A path read where the name bound to it was. -/
 
@@ -3308,35 +3318,15 @@ theorem put_elsewhere (name : Text) (path : TE) (first : List Field)
       rw [label, this]
     rw [same, more (fun x h => each x (.tail _ h)) gs (by simpa using hgs)]
 
-theorem Proof.«claims».«replacingPathKeepsValue».holds : Claim.«claims».«replacingPathKeepsValue».holds := by
-  intro meaning bindings result at' outer h
-  rw [«claims».«replacingPathKeepsValue».eq_def] at h
-  dsimp only at h
-  by_cases below : at' < 0
-  · simp [below, bind_ok, pure_ok] at h
-  by_cases beyond : at' ≥ Trellis.length bindings
-  · simp [below, beyond, bind_ok, pure_ok] at h
-  have low : 0 ≤ at' := by omega
-  simp only [below, beyond, decide_false, Bool.false_eq_true, ite_false, pure_bind] at h
-  rw [bind_ok] at h
-  obtain ⟨assumed, hassumed, h⟩ := h
-  cases assumed with
-  | false => simp [pure_ok] at h
-  | true =>
-  simp only [Bool.not_true, Bool.false_eq_true, ite_false] at h
-  rw [bind_ok] at h
-  obtain ⟨o, ho, h⟩ := h
-  cases o with
-  | none => simp [pure_ok] at h
-  | some value =>
-  dsimp only at h
-  rw [bind_ok] at h
-  obtain ⟨next, hstep, h⟩ := h
-  rw [bind_ok] at h
-  obtain ⟨worked, hw, hsame⟩ := h
-  suffices worked = some value by
-    subst this
-    exact same_self _ hsame
+theorem path_step (meaning : Meaning) (bindings : List Field) (result : TE) (at' : Int)
+    (outer : List Named) (low : 0 ≤ at') (beyond : ¬ at' ≥ Trellis.length bindings)
+    (hyes : «claims».«isPathToReplace» bindings result at' = some (.ok true)) (value : Value)
+    (ho : «claims».«within» meaning bindings 0 result outer = some (.ok (some value)))
+    (next : «record at bindings result» Int (List Field) TE)
+    (hstep : «copy».«step» bindings result at' = some (.ok next)) (worked : Option Value)
+    (hw : «claims».«within» meaning next.«bindings» 0 next.«result» outer = some (.ok worked)) :
+    worked = some value := by
+  have hassumed := hyes
   have original := within_ok meaning bindings result 0 outer _ (by omega) ho
   have changed := within_ok meaning next.«bindings» next.«result» 0 outer _ (by omega) hw
   simp only [Int.toNat_zero, List.drop_zero] at original changed
@@ -3516,3 +3506,289 @@ theorem Proof.«claims».«replacingPathKeepsValue».holds : Claim.«claims».«
         fun _ _ => rfl⟩ (some value) worked original changed
     exact same.symm
   all_goals exact Bool.noConfusion ((pure_ok _ _).mp hassumed)
+
+theorem Proof.«claims».«replacingPathKeepsValue».holds : Claim.«claims».«replacingPathKeepsValue».holds := by
+  intro meaning bindings result at' outer h
+  rw [«claims».«replacingPathKeepsValue».eq_def] at h
+  dsimp only at h
+  by_cases below : at' < 0
+  · simp [below, bind_ok, pure_ok] at h
+  by_cases beyond : at' ≥ Trellis.length bindings
+  · simp [below, beyond, bind_ok, pure_ok] at h
+  have low : 0 ≤ at' := by omega
+  simp only [below, beyond, decide_false, Bool.false_eq_true, ite_false, pure_bind] at h
+  rw [bind_ok] at h
+  obtain ⟨assumed, hassumed, h⟩ := h
+  cases assumed with
+  | false => simp [pure_ok] at h
+  | true =>
+  simp only [Bool.not_true, Bool.false_eq_true, ite_false] at h
+  rw [bind_ok] at h
+  obtain ⟨o, ho, h⟩ := h
+  cases o with
+  | none => simp [pure_ok] at h
+  | some value =>
+  dsimp only at h
+  rw [bind_ok] at h
+  obtain ⟨next, hstep, h⟩ := h
+  rw [bind_ok] at h
+  obtain ⟨worked, hw, hsame⟩ := h
+  have := path_step meaning bindings result at' outer low beyond hassumed value ho next hstep worked hw
+  subst this
+  exact same_self _ hsame
+
+/-! The whole pass: one step after another. -/
+
+theorem used_parts (bindings : List Field) (result : TE) (name : Text) (u : Bool)
+    (h : «claims».«usedInFields» bindings result name = some (.ok u)) :
+    ∃ r, «copy».«onlyRead» result name = some (.ok r) ∧
+      ((r = false ∧ u = false) ∨ (r = true ∧ Trellis.all (m := M) bindings (fun one => do
+        let e ← «copy».«fieldExpr» one
+        «copy».«onlyRead» e name) = some (.ok u))) := by
+  rw [«claims».«usedInFields».eq_def] at h
+  dsimp only at h
+  rw [bind_ok] at h
+  obtain ⟨r, hr, h⟩ := h
+  refine ⟨r, hr, ?_⟩
+  cases r
+  · simp [pure_ok] at h
+    exact .inl ⟨rfl, h⟩
+  · exact .inr ⟨rfl, by simpa only [if_true, bind_pure] using h⟩
+
+/-- A step at what is neither a record nor a field changes nothing that matters. -/
+theorem step_keeps (m : Meaning) (bindings : List Field) (result : TE) (at' : Int) (outer : List Named)
+    (low : 0 ≤ at') (more : ¬ at' ≥ Trellis.length bindings)
+    (safe : «claims».«stepSafe» bindings result at' = some (.ok true)) (value : Value)
+    (ho : «claims».«within» m bindings 0 result outer = some (.ok (some value)))
+    (next : «record at bindings result» Int (List Field) TE)
+    (hstep : «copy».«step» bindings result at' = some (.ok next)) (worked : Option Value)
+    (hw : «claims».«within» m next.«bindings» 0 next.«result» outer = some (.ok worked)) :
+    worked = some value := by
+  have original := within_ok m bindings result 0 outer _ (by omega) ho
+  have changed := within_ok m next.«bindings» next.«result» 0 outer _ (by omega) hw
+  simp only [Int.toNat_zero, List.drop_zero] at original changed
+  have kept : next.«bindings» = bindings → next.«result» = result → worked = some value := by
+    intro a b
+    rw [a, b, original] at changed
+    cases changed; rfl
+  have whole := hstep
+  rw [«copy».«step».eq_def] at hstep
+  dsimp only at hstep
+  rw [bind_ok] at hstep
+  obtain ⟨plus, _, hstep⟩ := hstep
+  rw [pure_bind, bind_ok] at hstep
+  obtain ⟨binding, hb, hstep⟩ := hstep
+  rw [«claims».«stepSafe».eq_def] at safe
+  dsimp only at safe
+  rw [hb, ok_bind] at safe
+  obtain ⟨name, ⟨line, kind, coercion, node⟩⟩ := binding
+  dsimp only at safe hstep
+  cases node
+  all_goals dsimp only at safe hstep
+  case TRecordValue spread vals layout =>
+    cases coercion with
+    | some c =>
+      simp [bind_ok, pure_ok] at hstep
+      subst hstep
+      exact kept rfl rfl
+    | none =>
+    cases spread with
+    | some base =>
+      simp [bind_ok, pure_ok] at hstep
+      subst hstep
+      exact kept rfl rfl
+    | none =>
+    rw [bind_ok] at safe
+    obtain ⟨u, hu, safe⟩ := safe
+    cases u with
+    | true =>
+      exact takes_step m bindings result at' outer low more (by simpa [bind_pure] using safe)
+        value ho next whole worked hw
+    | false =>
+      obtain ⟨r, hr, h⟩ := used_parts _ _ _ _ hu
+      rw [hr, ok_bind] at hstep
+      rcases h with ⟨rfl, _⟩ | ⟨rfl, hall⟩
+      · simp [bind_ok, pure_ok] at hstep
+        subst hstep
+        exact kept rfl rfl
+      · simp only [if_true, bind_pure] at hstep
+        rw [hall, ok_bind] at hstep
+        simp [bind_ok, pure_ok] at hstep
+        subst hstep
+        exact kept rfl rfl
+  case TField target offset =>
+    rw [bind_ok] at safe hstep
+    obtain ⟨p, hp, safe⟩ := safe
+    obtain ⟨p', hp', hstep⟩ := hstep
+    rw [hp] at hp'
+    cases hp'
+    cases p with
+    | false =>
+      simp [bind_ok, pure_ok] at hstep
+      subst hstep
+      exact kept rfl rfl
+    | true =>
+    simp only [Bool.not_true, Bool.false_eq_true, if_false, if_true] at safe hstep
+    rw [bind_ok] at safe hstep
+    obtain ⟨n1, hn1, safe⟩ := safe
+    obtain ⟨n2, hn2, hstep⟩ := hstep
+    rw [hn1] at hn2
+    cases hn2
+    rw [bind_ok] at safe hstep
+    obtain ⟨st, hst, safe⟩ := safe
+    obtain ⟨st', hst', hstep⟩ := hstep
+    rw [hst] at hst'
+    cases hst'
+    rw [pure_bind] at safe hstep
+    cases st with
+    | false =>
+      simp [bind_ok, pure_ok] at hstep
+      subst hstep
+      exact kept rfl rfl
+    | true =>
+    simp only [Bool.not_true, Bool.false_eq_true, if_false, if_true] at safe hstep
+    rw [bind_ok] at safe
+    obtain ⟨u, hu, safe⟩ := safe
+    cases u with
+    | true =>
+      exact path_step m bindings result at' outer low more (by simpa [bind_pure] using safe)
+        value ho next whole worked hw
+    | false =>
+      obtain ⟨r, hr, h⟩ := used_parts _ _ _ _ hu
+      rw [hr, ok_bind] at hstep
+      rcases h with ⟨rfl, _⟩ | ⟨rfl, hall⟩
+      · simp [bind_ok, pure_ok] at hstep
+        subst hstep
+        exact kept rfl rfl
+      · simp only [if_true, pure_bind] at hstep
+        rw [hall, ok_bind] at hstep
+        simp [bind_ok, pure_ok] at hstep
+        subst hstep
+        exact kept rfl rfl
+  all_goals
+    simp [bind_ok, pure_ok] at hstep
+    subst hstep
+    exact kept rfl rfl
+
+theorem step_low (bindings : List Field) (result : TE) (at' : Int)
+    (next : «record at bindings result» Int (List Field) TE)
+    (h : «copy».«step» bindings result at' = some (.ok next)) : 0 ≤ at' := by
+  rw [«copy».«step».eq_def] at h
+  dsimp only at h
+  rw [bind_ok] at h
+  obtain ⟨plus, _, h⟩ := h
+  rw [pure_bind, bind_ok] at h
+  obtain ⟨binding, hb, _⟩ := h
+  exact (index_ok _ _ _ hb).1
+
+/-- The pass, from any binding on. -/
+theorem pass (m : Meaning) (outer : List Named) (value : Value) (bindings : List Field) (result : TE)
+    (at' : Int) (node : «typed».«TNode») (h : «copy».«unbuilt» bindings result at' = some (.ok node))
+    (safe : «claims».«stagesWork» m bindings result at' outer = some (.ok true))
+    (ho : «claims».«within» m bindings 0 result outer = some (.ok (some value))) :
+    ∃ bs r, node = .«TLetIn» bs r ∧ letIn m bs r outer = some (.ok (some value)) := by
+  revert bindings result at' node
+  have all : ∀ (bindings : List Field) (result : TE) (at' : Int) (node : «typed».«TNode»),
+      «copy».«unbuilt» bindings result at' = some (.ok node) →
+      «claims».«stagesWork» m bindings result at' outer = some (.ok true) →
+      «claims».«within» m bindings 0 result outer = some (.ok (some value)) →
+      ∃ bs r, node = .«TLetIn» bs r ∧ letIn m bs r outer = some (.ok (some value)) := by
+    refine «copy».«unbuilt».fixpoint_induct (motive := fun f => ∀ bindings result at' node,
+      f bindings result at' = some (.ok node) →
+      «claims».«stagesWork» m bindings result at' outer = some (.ok true) →
+      «claims».«within» m bindings 0 result outer = some (.ok (some value)) →
+      ∃ bs r, node = .«TLetIn» bs r ∧ letIn m bs r outer = some (.ok (some value))) ?_ ?_
+    · refine Lean.Order.admissible_pi_apply (fun bindings (g : TE → Int → M «typed».«TNode») => ∀ result at' node,
+        g result at' = some (.ok node) →
+        «claims».«stagesWork» m bindings result at' outer = some (.ok true) →
+        «claims».«within» m bindings 0 result outer = some (.ok (some value)) →
+        ∃ bs r, node = .«TLetIn» bs r ∧ letIn m bs r outer = some (.ok (some value))) (fun bindings => ?_)
+      refine Lean.Order.admissible_pi_apply (fun result (g : Int → M «typed».«TNode») => ∀ at' node,
+        g at' = some (.ok node) →
+        «claims».«stagesWork» m bindings result at' outer = some (.ok true) →
+        «claims».«within» m bindings 0 result outer = some (.ok (some value)) →
+        ∃ bs r, node = .«TLetIn» bs r ∧ letIn m bs r outer = some (.ok (some value))) (fun result => ?_)
+      refine Lean.Order.admissible_pi_apply (fun at' (x : M «typed».«TNode») => ∀ node,
+        x = some (.ok node) →
+        «claims».«stagesWork» m bindings result at' outer = some (.ok true) →
+        «claims».«within» m bindings 0 result outer = some (.ok (some value)) →
+        ∃ bs r, node = .«TLetIn» bs r ∧ letIn m bs r outer = some (.ok (some value))) (fun at' => ?_)
+      refine Lean.Order.admissible_pi _ (fun node => ?_)
+      exact Lean.Order.Option.admissible_eq_some _ _
+    · intro f ih bindings result at' node h safe ho
+      by_cases done : at' ≥ Trellis.length bindings
+      · simp [done, pure_ok] at h
+        refine ⟨bindings, result, h.symm, ?_⟩
+        have := within_ok m bindings result 0 outer _ (by omega) ho
+        simpa using this
+      simp only [done, decide_false, Bool.false_eq_true, if_false] at h
+      rw [bind_ok] at h
+      obtain ⟨next, hstep, h⟩ := h
+      rw [pure_bind] at h
+      rw [«claims».«stagesWork».eq_def] at safe
+      simp only [done, decide_false, Bool.false_eq_true, if_false] at safe
+      try rw [pure_bind] at safe
+      rw [bind_ok] at safe
+      obtain ⟨here, hhere, safe⟩ := safe
+      cases here with
+      | false => simp [pure_ok] at safe
+      | true =>
+      simp only [Bool.not_true, Bool.false_eq_true, if_false] at safe
+      try rw [pure_bind] at safe
+      rw [bind_ok] at safe
+      obtain ⟨next', hnext, safe⟩ := safe
+      rw [hstep] at hnext
+      cases hnext
+      try rw [pure_bind] at safe
+      rw [bind_ok] at safe
+      obtain ⟨w, hw, safe⟩ := safe
+      cases w with
+      | none => simp [pure_ok] at safe
+      | some w =>
+      have same := step_keeps m bindings result at' outer (step_low _ _ _ _ hstep) done hhere value ho next hstep _ hw
+      cases same
+      exact ih next.«bindings» next.«result» next.«at» node h (by simpa [bind_pure] using safe) hw
+  intro bindings result at' node h safe ho
+  exact all bindings result at' node h safe ho
+
+theorem Proof.«claims».«unbuildingKeepsValue».holds : Claim.«claims».«unbuildingKeepsValue».holds := by
+  intro meaning bindings result at' outer h
+  rw [«claims».«unbuildingKeepsValue».eq_def] at h
+  try dsimp only at h
+  by_cases below : at' < 0
+  · simp [below, bind_ok, pure_ok] at h
+  have low : 0 ≤ at' := by omega
+  simp only [below, decide_false, Bool.false_eq_true, ite_false] at h
+  try rw [pure_bind] at h
+  rw [bind_ok] at h
+  obtain ⟨works, hworks, h⟩ := h
+  cases works with
+  | false => simp [pure_ok] at h
+  | true =>
+  simp only [Bool.not_true, Bool.false_eq_true, ite_false] at h
+  try rw [pure_bind] at h
+  rw [bind_ok] at h
+  obtain ⟨o, ho, h⟩ := h
+  cases o with
+  | none => simp [pure_ok] at h
+  | some value =>
+  dsimp only at h
+  try simp only [bind_pure] at h
+  rw [bind_ok] at h
+  obtain ⟨built, hbuilt, h⟩ := h
+  rw [bind_ok] at h
+  obtain ⟨around, haround, h⟩ := h
+  rw [bind_ok] at h
+  obtain ⟨worked, hw, hsame⟩ := h
+  obtain ⟨bs, r, rfl, gives⟩ := pass meaning outer value bindings result at' built hbuilt hworks ho
+  obtain ⟨line, kind, coercion, node⟩ := result
+  rw [«claims».«around».eq_def] at haround
+  simp [pure_ok] at haround
+  subst haround
+  rw [«claims».«valueOf».eq_def] at hw
+  dsimp only at hw
+  have inside := within_ok meaning bs r 0 outer worked (by omega) (by simpa only [bind_pure] using hw)
+  simp only [Int.toNat_zero, List.drop_zero] at inside
+  rw [gives] at inside
+  cases inside
+  exact same_self _ hsame
