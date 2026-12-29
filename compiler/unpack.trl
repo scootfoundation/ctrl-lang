@@ -1,4 +1,4 @@
-shell module unpack exports unpack, walk, walkBody, walkAll, Needs, visit, redirected;
+shell module unpack exports unpack, walk, walkBody, walkAll, Needs, visit, redirected, Plan;
 
 // A function that only reads the fields of a record it is given takes those
 // fields instead, so that a call given a record laid out inside another reads
