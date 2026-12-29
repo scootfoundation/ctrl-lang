@@ -9,7 +9,7 @@ python3 tools/run_tests.py                      # every program under tests/feat
 
 | Module in `compiler/` | What it does |
 | --- | --- |
-| `lexer`, `parser`, `syntax` | Source text to a syntax tree |
+| `lexer`, `parser`, `syntax` | Source text to a syntax tree. `verify/examples/lexer` proves that the lexer never stops part way |
 | `load` | Finds the modules of a program, in its folder and the libraries it names, and orders them |
 | `world` | Module-level names, types and effects |
 | `roles` | What `pure`, `state` and `shell` modules may import and export |

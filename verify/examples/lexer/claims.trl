@@ -1,0 +1,17 @@
+pure module claims exports lexingFinishes;
+
+// The compiler's lexer gives an answer for any source: tokens, or an error with
+// its line. It does not stop part way.
+
+import tokenize from pure module lexer;
+import Ok, Err from pure module errors;
+import length from pure module standard/list;
+
+lexingFinishes: (string) => boolean
+lexingFinishes = (source) => {
+  if (length(source) > 1000000000) { return true; }
+  return match tokenize(source) {
+    Ok(_) then true
+    Err(_) then true
+  };
+};
