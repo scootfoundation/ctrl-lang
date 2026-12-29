@@ -10,6 +10,7 @@ shell module types exports
   noEffects,
   onlyPassed,
   onlyHeld,
+  writtenOut,
   onlyMeta,
   passedWith,
   argsOf,
@@ -550,7 +551,37 @@ substituteGiven = (one, types, effects) => match one {
 substituteHeld: (List<string>, Map<string, Effects>, Effects) => Effects
 substituteHeld = (items, effects, done) => match items {
   [] then done
-  [item, ...rest] then substituteHeld(rest, effects, addEffect(done, item, get(effects, item)))
+  [item, ...rest] then {
+    meaning = get(effects, item);
+    // An alias is written out, so an effect given to it by name is passed, as
+    // where it is written. `writtenOut` marks the meanings of an alias.
+    next = if (ofAlias(get(effects, writtenOut)))
+      then addWritten(done, item, meaning)
+      else addEffect(done, item, meaning);
+    return substituteHeld(rest, effects, next);
+  }
+};
+
+ofAlias: (Option<Effects>) => boolean
+ofAlias = (marked) => match marked {
+  Some(_) then true
+  None then false
+};
+
+// no effect parameter has this name
+writtenOut: string
+writtenOut = "=";
+
+addWritten: (Effects, string, Option<Effects>) => Effects
+addWritten = (done, item, meaning) => match meaning {
+  Some(given) then match given {
+    Effects(theirPassed, theirHeld, theirMetas, theirArgs) then match done {
+      Effects(passed, held, metas, args) then
+        Effects(union(passed, theirPassed), union(held, theirHeld), [...metas, ...theirMetas],
+          [...args, ...theirArgs])
+    }
+  }
+  None then addEffect(done, item, None)
 };
 
 addEffect: (Effects, string, Option<Effects>) => Effects

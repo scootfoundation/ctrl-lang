@@ -1,0 +1,12 @@
+say
+say
+lambda
+lambda
+say
+say
+say
+outer
+outer
+a1
+a2
+b
