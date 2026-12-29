@@ -105,7 +105,7 @@ step = (count, event) => match event {
 0
 ```
 
-`verify/examples/vault` has a claim like this and its proof. `verify/examples/simplify` proves that simplifying an expression keeps its value, and `verify/examples/coverage` proves a property of the compiler's check that a `match` covers every case.
+`verify/examples/vault` has a claim like this and its proof. `verify/examples/simplify` proves that simplifying an expression keeps its value, and `verify/examples/coverage` proves that the compiler's check that a `match` covers every case misses none: where it finds no value left over, every value of the types is matched. The proof is about `compiler/exhaust.trl` itself, and takes it that the compiler gives that check patterns that fit the types.
 
 ## What a proof is worth
 
