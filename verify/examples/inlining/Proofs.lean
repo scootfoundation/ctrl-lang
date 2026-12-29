@@ -130,6 +130,28 @@ theorem drop_of_get {α : Type} (list : List α) (n : Nat) (v : α) (h : list[n]
 theorem add_ok (a b v : Int) (h : Trellis.add a b = some (.ok v)) : v = a + b :=
   ((checked_eq_ok _ _).mp h).2.symm
 
+/-- Reading a field gives what is there, if anything is. -/
+theorem read_field (items : List Value) (offset : Int) (x : Option Value)
+    (h : ((do
+      if (← if decide (offset ≥ 0) then do pure (decide (offset < Trellis.length items)) else pure false) then do
+        pure (some (← Trellis.index items offset))
+      else do pure none) : M (Option Value)) = some (.ok x)) :
+    x = if 0 ≤ offset then items[offset.toNat]? else none := by
+  by_cases low : 0 ≤ offset
+  · unfold Trellis.length at h
+    by_cases high : offset < Int.ofNat items.length
+    · simp only [ge_iff_le, low, decide_true, if_true, high, pure_bind, bind_ok, pure_ok] at h ⊢
+      obtain ⟨v, hv, h⟩ := h
+      rw [← h, (index_ok _ _ _ hv).2]
+    · have big : items.length ≤ offset.toNat := by simp only [Int.ofNat_eq_natCast] at high; omega
+      simp only [ge_iff_le, low, decide_true, if_true, high, decide_false, pure_bind,
+        Bool.false_eq_true, if_false, pure_ok] at h ⊢
+      cases h
+      rw [List.getElem?_eq_none big]
+  · simp only [ge_iff_le, low, decide_false, Bool.false_eq_true, if_false, pure_bind, pure_ok] at h ⊢
+    cases h
+    rfl
+
 theorem valuesOf_ok (m : Meaning) (es : List TE) (env : List Named) (at' : Int) (done : List Value)
     (r : Option (List Value)) (low : 0 ≤ at')
     (h : «claims».«valuesOf» m es env at' done = some (.ok r)) :
@@ -1733,11 +1755,14 @@ theorem takes (m : Meaning) (name : Text) (layout : List Text) (items : List Val
         rw [rel.1] at hu
         subst hu
         dsimp only at hx
-        rw [bind_ok] at hx
-        obtain ⟨v, hv, hx⟩ := hx
-        rw [pure_ok] at hx
+        replace hx := read_field _ _ _ hx
+        rw [if_pos (index_ok _ _ _ hf).1] at hx
+        have inside : offset.toNat < items.length := by
+          rw [rel.2.2.1]
+          exact (List.getElem?_eq_some_iff.mp (index_ok _ _ _ hf).2).1
+        have hv := List.getElem?_eq_getElem inside
         have hy := local_ok parts (name ++ text "." ++ field) y (by simpa using hy)
-        rw [hy, ← hx, rel.2.1 offset.toNat field v (index_ok _ _ _ hf).2 (index_ok _ _ _ hv).2]
+        rw [hy, hx, hv, rel.2.1 offset.toNat field _ (index_ok _ _ _ hf).2 hv]
       · by_cases isLocal : ∃ v, inner = .«TLocal» v
         · obtain ⟨v, rfl⟩ := isLocal
           have other : v ≠ name := fun e => isName (by rw [e])
@@ -2485,6 +2510,12 @@ theorem takes_step (meaning : Meaning) (bindings : List Field) (result : TE) (at
     | none => cases (pure_ok _ _).mp hrec
     | some vs =>
     dsimp only at hrec
+    rw [bind_ok] at hrec
+    obtain ⟨all_there, _, hrec⟩ := hrec
+    cases all_there with
+    | false => cases (pure_ok _ _).mp hrec
+    | true =>
+    simp only [if_true] at hrec
     rw [bind_ok] at hrec
     obtain ⟨items, hitems, hrec⟩ := hrec
     cases (pure_ok _ _).mp hrec
@@ -6596,11 +6627,9 @@ theorem pass (m : Meaning) (outer : List Named) (value : Value) (bindings : List
       try rw [pure_bind] at safe
       rw [bind_ok] at safe
       obtain ⟨w, hw, safe⟩ := safe
-      cases w with
-      | none => simp [pure_ok] at safe
-      | some w =>
       have same := step_keeps m bindings result at' outer (step_low _ _ _ _ hstep) done hhere value ho next hstep _ hw
-      cases same
+      subst same
+      dsimp only at safe
       exact ih next.«bindings» next.«result» next.«at» node h (by simpa [bind_pure] using safe) hw
   intro bindings result at' node h safe ho
   exact all bindings result at' node h safe ho

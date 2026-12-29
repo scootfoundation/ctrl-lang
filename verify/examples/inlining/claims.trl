@@ -17,6 +17,7 @@ pure module claims exports copyingKeepsValue, takingApartKeepsValue, replacingPa
 // and `TLetIn` work, and leaves every other operation to `apply`, which may be anything.
 // An expression it does not cover, such as a `match` or a function written
 // down, gives `None`, so the claim says nothing of an argument that holds one.
+// Reading a field that is not there gives `None` too.
 
 import
   TExpr, TNode, TInt, TNum, TStr, TBool, TLocal, TNullary, TField, TIndex, TRecordValue, TBinary,
@@ -349,8 +350,8 @@ allWellWritten = (exprs, at) =>
 // value, what `unbuilt` makes of them works out the same one.
 //
 // `stagesWork` says what this takes it of the steps on the way: each that
-// changes something is one that the two claims above are about, and what it
-// leaves works out to some value, the same or not.
+// changes something is one that the two claims above are about, and working out
+// what it leaves does not stop.
 unbuildingKeepsValue: (Meaning, List<TFieldValue>, TExpr, integer, List<Named>) => boolean
 unbuildingKeepsValue = (meaning, bindings, result, at, outer) => {
   if (at < 0) { return true; }
@@ -375,7 +376,7 @@ stagesWork = (meaning, bindings, result, at, outer) => {
   next = step(bindings, result, at);
   return match within(meaning, next.bindings, 0, next.result, outer) {
     Some(_) then stagesWork(meaning, next.bindings, next.result, next.at, outer)
-    None then false
+    None then stagesWork(meaning, next.bindings, next.result, next.at, outer)
   };
 };
 
@@ -416,7 +417,8 @@ valueOf = (meaning, expr, names) => match expr {
     TLocal(name) then lookUp(names, name, length(names) - 1)
     TField(record, offset) then match valueOf(meaning, record, names) {
       Some(found) then match found {
-        Group(items) then Some(items[offset])
+        Group(items) then
+          if (offset >= 0 && offset < length(items)) then Some(items[offset]) else None
         Atom(_) then None
       }
       None then None
@@ -434,7 +436,9 @@ valueOf = (meaning, expr, names) => match expr {
         Some(base) then applied(meaning, ORecord(written, layout), [base, ...fields], names)
         None then match valuesOf(meaning, fields, names, 0, []) {
           Some(found) then
-            Some(Group(map(layout, (field) => found[place(written, field, 0)])))
+            if (all(layout, (field) => place(written, field, 0) < length(found)))
+            then Some(Group(map(layout, (field) => found[place(written, field, 0)])))
+            else None
           None then None
         }
       };
