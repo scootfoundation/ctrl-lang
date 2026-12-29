@@ -162,7 +162,21 @@ bareLambda = () => Cursor.peek(0).kind == "lower" && matches(Cursor.peek(1), "=>
 opensRecord: () => boolean uses Cursor
 opensRecord = () => {
   following = Cursor.peek(1);
-  return matches(following, "...") || following.kind == "lower" && matches(Cursor.peek(2), ":");
+  return matches(following, "...") || following.kind == "lower" && matches(Cursor.peek(2), ":")
+    && !assignedSoon(following.text, 3, 0);
+};
+
+// Whether `name =` follows soon: then `{ name:` opens a block with a type written
+// on a local name, which `statement` reports, and not a record. No record has one
+// there. Only so far is looked, so that records inside records cost no more.
+assignedSoon: (string, integer, integer) => boolean uses Cursor
+assignedSoon = (name, ahead, depth) => {
+  token = Cursor.peek(ahead);
+  if (ahead > 40 || token.kind == "end" || matches(token, ";")) { return false; }
+  if (matches(token, "{")) { return assignedSoon(name, ahead + 1, depth + 1); }
+  if (matches(token, "}")) { return depth > 0 && assignedSoon(name, ahead + 1, depth - 1); }
+  if (depth == 0 && token.text == name && matches(Cursor.peek(ahead + 1), "=")) { return true; }
+  return assignedSoon(name, ahead + 1, depth);
 };
 
 opensBlock: () => boolean uses Cursor
@@ -486,6 +500,9 @@ statement = () => {
   }
   if (next("if")) { return ifStatement(); }
   isMutable = take("mutable");
+  if (current().kind == "lower" && matches(Cursor.peek(1), ":")) {
+    return failHere("a type cannot be written on a local name");
+  }
   if (isMutable || current().kind == "lower" && matches(Cursor.peek(1), "=")) {
     title = lower();
     expect("=");

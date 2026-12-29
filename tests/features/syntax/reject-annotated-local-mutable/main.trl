@@ -1,0 +1,7 @@
+shell module main exports main;
+
+main: () => void
+main = () => {
+  mutable xs: List<integer>   // error: a type cannot be written on a local name
+  = [1];
+};
