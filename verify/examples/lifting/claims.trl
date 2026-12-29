@@ -1,0 +1,251 @@
+shell module claims exports liftingKeepsValues;
+
+// A claim about the step `inline` takes before it copies a call: `lift` binds
+// each number made another kind of number before the copy, ahead of the
+// arguments before it. `lift` is the compiler's own.
+//
+// The claim: working out what was lifted and then the arguments left gives the
+// values the arguments gave, and leaves every name of the source the same.
+//
+// What an argument works out is said by `valueOf`, below, which is part of the
+// claim. A number written, a name, a conversion, `-` and an operator on two
+// values have values and assign nothing. A call, of a function or another
+// builtin, sees only the names of the source, may give anything, and may assign
+// to any of them. A `TLetIn`, as an inner copy leaves, binds in turn, and the
+// names of copies it binds end with it. Of an argument that holds anything else
+// the claim says nothing.
+
+import TExpr, TNode, TInt, TNum, TLocal, TBuiltin, TDirect, TNegate, TBinary, TLetIn, TFieldValue
+  from pure module typed;
+import lift, Lifted, Copies from shell module inline;
+import length, map, fold, all from pure module standard/list;
+import startsWith from pure module standard/string;
+import toString from pure module standard/number;
+
+type Named: { name: string, value: string };
+
+// what a call gives, and what it assigns
+type Outcome: { value: string, assigned: List<Named> };
+
+// what operations give, and what calls do. `None` stops the program.
+type Meaning: {
+  apply: (string, List<string>) => Option<string>,
+  call: (string, List<string>, List<Named>) => Option<Outcome>
+};
+
+// a value, and the names as they are after it
+type State: { value: string, env: List<Named> };
+
+// the values of expressions in turn, and the names after them
+type States: { values: List<string>, env: List<Named> };
+
+// `env` is what the names in scope hold, and `start` how many copies were named
+// before this one
+liftingKeepsValues: (Meaning, List<TExpr>, List<Named>, integer) => boolean
+liftingKeepsValues = (meaning, args, env, start) => {
+  if (start < 0) { return true; }
+  inner = fold(args, [], (names, arg) => boundBy(arg, names));
+  // the names an argument binds are those of copies, each made once
+  if (!all(inner, (name) => startsWith(name, "#"))) { return true; }
+  if (!differ(inner, 0)) { return true; }
+  // the names `lift` is about to make are not among them
+  if (!unused(inner, start, length(args))) { return true; }
+  // nor are two of those alike
+  if (!differ(nextNames(start, length(args), []), 0)) { return true; }
+  if (!all(env, (one) => !has(inner, one.name, 0) && !isNext(one.name, start, length(args)))) {
+    return true;
+  }
+  before = match valuesOf(meaning, args, env, 0, []) {
+    Some(found) then found
+    None then { return true; }
+  };
+  mutable count = start;
+  try {
+    lifted = fold(args, { first: [], args: [], quiet: true }, (done, arg) => lift(done, arg));
+    return match bind(meaning, lifted.first, env, 0) {
+      None then false
+      Some(named) then match valuesOf(meaning, lifted.args, named, 0, []) {
+        None then false
+        Some(after) then
+          sameTexts(after.values, before.values, 0)
+          && sameNamed(source(after.env, 0, []), source(before.env, 0, []), 0)
+      }
+    };
+  } handle {
+    on Copies.next do () => {
+      count = count + 1;
+      return resume(count);
+    };
+  }
+};
+
+// the name `lift` gives what it binds, for the copy numbered `number`
+liftedName: (integer) => string
+liftedName = (number) => `#${toString(number)}.number`;
+
+// the next `left` names `lift` may make
+nextNames: (integer, integer, List<string>) => List<string>
+nextNames = (at, left, done) => {
+  if (left <= 0) { return done; }
+  return nextNames(at + 1, left - 1, [...done, liftedName(at + 1)]);
+};
+
+// whether `name` is one of the next `left` names `lift` may make
+isNext: (string, integer, integer) => boolean
+isNext = (name, at, left) => {
+  if (left <= 0) { return false; }
+  return name == liftedName(at + 1) || isNext(name, at + 1, left - 1);
+};
+
+unused: (List<string>, integer, integer) => boolean
+unused = (names, at, left) => {
+  if (left <= 0) { return true; }
+  if (has(names, liftedName(at + 1), 0)) { return false; }
+  return unused(names, at + 1, left - 1);
+};
+
+has: (List<string>, string, integer) => boolean
+has = (names, name, at) => {
+  if (at < 0 || at >= length(names)) { return false; }
+  return names[at] == name || has(names, name, at + 1);
+};
+
+differ: (List<string>, integer) => boolean
+differ = (names, at) => {
+  if (at < 0 || at >= length(names)) { return true; }
+  if (has(names, names[at], at + 1)) { return false; }
+  return differ(names, at + 1);
+};
+
+// `names` and every name an expression binds
+boundBy: (TExpr, List<string>) => List<string>
+boundBy = (expr, names) => match expr {
+  TExpr(_, _, _, node) then match node {
+    TBuiltin(_, args, _) then fold(args, names, (found, arg) => boundBy(arg, found))
+    TDirect(_, _, args, _, _) then fold(args, names, (found, arg) => boundBy(arg, found))
+    TNegate(operand) then boundBy(operand, names)
+    TBinary(_, left, right, _) then boundBy(right, boundBy(left, names))
+    TLetIn(bindings, result) then
+      boundBy(result, fold(bindings, names, (found, one) => boundByBinding(one, found)))
+    _ then names
+  }
+};
+
+boundByBinding: (TFieldValue, List<string>) => List<string>
+boundByBinding = (binding, names) => match binding {
+  TFieldValue(name, value) then [...boundBy(value, names), name]
+};
+
+lookUp: (List<Named>, string, integer) => Option<string>
+lookUp = (env, wanted, at) => {
+  if (at < 0 || at >= length(env)) { return None; }
+  if (env[at].name == wanted) { return Some(env[at].value); }
+  return lookUp(env, wanted, at - 1);
+};
+
+isNumberKind: (string) => boolean
+isNumberKind = (name) => name == "toSingle" || name == "fromSingle" || name == "toNumber";
+
+pure: (Option<string>, List<Named>) => Option<State>
+pure = (found, env) => match found {
+  Some(value) then Some({ value: value, env: env })
+  None then None
+};
+
+valueOf: (Meaning, TExpr, List<Named>) => Option<State>
+valueOf = (meaning, expr, env) => match expr {
+  TExpr(_, _, coercion, node) then match coercion {
+    Some(_) then None
+    None then match node {
+      TInt(text) then pure(meaning.apply("integer", [text]), env)
+      TNum(text) then pure(meaning.apply("number", [text]), env)
+      TLocal(name) then pure(lookUp(env, name, length(env) - 1), env)
+      TNegate(operand) then match valueOf(meaning, operand, env) {
+        Some(found) then pure(meaning.apply("negate", [found.value]), found.env)
+        None then None
+      }
+      TBinary(operator, left, right, _) then match valueOf(meaning, left, env) {
+        Some(first) then match valueOf(meaning, right, first.env) {
+          Some(second) then pure(meaning.apply(operator, [first.value, second.value]), second.env)
+          None then None
+        }
+        None then None
+      }
+      TBuiltin(name, args, _) then match valuesOf(meaning, args, env, 0, []) {
+        Some(found) then
+          if (isNumberKind(name)) then pure(meaning.apply(name, found.values), found.env)
+          else called(meaning.call(name, found.values, source(found.env, 0, [])), found.env)
+        None then None
+      }
+      TDirect(id, _, args, _, _) then match valuesOf(meaning, args, env, 0, []) {
+        Some(found) then
+          called(meaning.call(id, found.values, source(found.env, 0, [])), found.env)
+        None then None
+      }
+      TLetIn(bindings, result) then match bind(meaning, bindings, env, 0) {
+        Some(named) then match valueOf(meaning, result, named) {
+          Some(found) then
+            Some({ value: found.value, env: source(found.env, length(env), env) })
+          None then None
+        }
+        None then None
+      }
+      _ then None
+    }
+  }
+};
+
+called: (Option<Outcome>, List<Named>) => Option<State>
+called = (outcome, env) => match outcome {
+  Some(found) then
+    // a call assigns only to names written in the source
+    if (all(found.assigned, (one) => !startsWith(one.name, "#")))
+      then Some({ value: found.value, env: [...env, ...found.assigned] })
+      else None
+  None then None
+};
+
+valuesOf: (Meaning, List<TExpr>, List<Named>, integer, List<string>) => Option<States>
+valuesOf = (meaning, exprs, env, at, done) => {
+  if (at < 0 || at >= length(exprs)) { return Some({ values: done, env: env }); }
+  return match valueOf(meaning, exprs[at], env) {
+    Some(found) then valuesOf(meaning, exprs, found.env, at + 1, [...done, found.value])
+    None then None
+  };
+};
+
+bind: (Meaning, List<TFieldValue>, List<Named>, integer) => Option<List<Named>>
+bind = (meaning, bindings, env, at) => {
+  if (at < 0 || at >= length(bindings)) { return Some(env); }
+  return match bindings[at] {
+    TFieldValue(name, value) then match valueOf(meaning, value, env) {
+      Some(found) then
+        bind(meaning, bindings, [...found.env, { name: name, value: found.value }], at + 1)
+      None then None
+    }
+  };
+};
+
+// what the names written in the source hold, and have held: `done`, and then
+// those of `env` from `at` on
+source: (List<Named>, integer, List<Named>) => List<Named>
+source = (env, at, done) => {
+  if (at < 0 || at >= length(env)) { return done; }
+  if (startsWith(env[at].name, "#")) { return source(env, at + 1, done); }
+  return source(env, at + 1, [...done, env[at]]);
+};
+
+sameTexts: (List<string>, List<string>, integer) => boolean
+sameTexts = (one, other, at) => {
+  if (length(one) != length(other)) { return false; }
+  if (at < 0 || at >= length(one)) { return true; }
+  return one[at] == other[at] && sameTexts(one, other, at + 1);
+};
+
+sameNamed: (List<Named>, List<Named>, integer) => boolean
+sameNamed = (one, other, at) => {
+  if (length(one) != length(other)) { return false; }
+  if (at < 0 || at >= length(one)) { return true; }
+  return one[at].name == other[at].name && one[at].value == other[at].value
+    && sameNamed(one, other, at + 1);
+};
