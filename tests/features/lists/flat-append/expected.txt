@@ -1,0 +1,9 @@
+749334
+500,250,not 501,250,live -1,500,not 500,-2,live
+[{"half":0,"live":true,"n":0},{"half":0,"live":false,"n":1},{"half":1,"live":false,"n":2}]
+[{"half":0,"live":true,"n":0},{"half":8,"live":true,"n":7},{"half":1,"live":false,"n":2}]
+[{"half":0,"live":true,"n":0},{"half":8,"live":true,"n":7},{"half":1,"live":false,"n":2},{"half":0,"live":true,"n":0},{"half":0,"live":false,"n":1}]
+[{"half":0,"live":true,"n":0},{"half":0,"live":false,"n":1},{"half":0,"live":true,"n":0},{"half":8,"live":true,"n":7},{"half":1,"live":false,"n":2}]
+[{"half":0,"live":true,"n":0},{"half":8,"live":true,"n":7},{"half":1,"live":false,"n":2},{"half":9,"live":false,"n":9}]
+756768 756768 99,49,live 500,250,not 99,49,live 1100
+[{"half":0,"live":false,"n":10},{"half":1,"live":true,"n":11},{"half":2,"live":true,"n":12},{"half":3,"live":false,"n":13}]

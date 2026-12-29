@@ -6,12 +6,10 @@ shell module items exports copyItems;
 // `copyItem(list, index)`, so that it does not keep a list from being flat.
 
 import Program, Definition, FunctionDefinition, ConstantDefinition from shell module check;
-import Types, typeName, prune from shell module types;
-import
-  Type, TVar, TCon, TRigid, TFun, TRecord, Argument, ArgumentType, ArgumentEffects, Field
-  from pure module shapes;
+import Types, typeName from shell module types;
 import walk from shell module unpack;
-import onlyFields, onlyFieldsIn, readOnlyIn, plainRecordWords, freeBody from shell module lower;
+import onlyFields, onlyFieldsIn, readOnlyIn, plainRecordWords, freeBody, concrete
+  from shell module lower;
 import
   TExpr, TNode, TBuiltin, TIndex, TLambda, TMatch, TLetIn, TFieldValue, TStmt, TLet, TReturn, TIf,
   TExprStmt, TTry, TBlock, TElse, TNoElse, TElseIf, TElseBlock, TArm, TBody, TExprBody, TBlockBody,
@@ -111,36 +109,6 @@ copied = (expr) => match expr {
     }
     _ then expr
   }
-};
-
-// Whether a type names no type parameter. Where it does, how many words a value
-// of it takes is only known for each way the function is built.
-concrete: (Type) => boolean uses {Types}
-concrete = (found) => match prune(found) {
-  TVar(_) then false
-  TRigid(_) then false
-  TFun(_, _, _) then true
-  TCon(_, args) then concreteArguments(args, 0)
-  TRecord(fields) then concreteFields(fields, 0)
-};
-
-concreteArguments: (List<Argument>, integer) => boolean uses {Types}
-concreteArguments = (args, at) => {
-  if (at >= length(args)) { return true; }
-  here = match args[at] {
-    ArgumentType(inner) then concrete(inner)
-    ArgumentEffects(_) then true
-  };
-  return here && concreteArguments(args, at + 1);
-};
-
-concreteFields: (List<Field>, integer) => boolean uses {Types}
-concreteFields = (fields, at) => {
-  if (at >= length(fields)) { return true; }
-  here = match fields[at] {
-    Field(_, kind) then concrete(kind)
-  };
-  return here && concreteFields(fields, at + 1);
 };
 
 inBlock: (TBlock) => TBlock uses {Types}

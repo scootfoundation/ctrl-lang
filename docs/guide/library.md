@@ -162,7 +162,7 @@ after = (at, speed, seconds) => add(at, scale(speed, seconds));
 
 ## Lists of records
 
-The list that `map` makes of records of numbers and booleans can be flat: the records side by side, with no object for each. A flat list behaves as any other and is faster to go through. `./trellis --lists <folder>` says for each such `map` whether its list is flat, and if not, what stops it:
+A list of records of numbers and booleans can be flat: the records side by side, with no object for each. A flat list behaves as any other and is faster to go through. A list written as `[...]`, such as one built by `[...done, record]`, can be flat, and so can the one `map` makes. `set(list, i, { ... })` with the record written out writes into a flat list without making an object. `./trellis --lists <folder>` says for each such `map` whether its list is flat, and if not, what stops it:
 
 ```
 main:10 map to { at, speed }: flat
@@ -170,6 +170,8 @@ main:21 map to { at, speed }: not flat: main:30 reads an item by position
 ```
 
 A list is flat where the function of the `map` has no effects, reads only fields of the item and gives a record of numbers and booleans, and no item of a list of such records is read whole by position or given to a function that takes any type. Giving a name to an item, as in `p = list[i]`, does not count as reading it whole where only fields of `p` are read after it, in a function with no `try`. Reading one inside a function value or a `spawn` does count. Passing `p` to a small function that only reads its fields is still reading its fields. Records are told apart there by the names of their fields.
+
+An appended list is also not flat where a pattern, such as `[first, ...rest]`, takes an item of a list of such records, or where the record type names a type parameter.
 
 ## Hashing
 

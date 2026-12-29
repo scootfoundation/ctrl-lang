@@ -1,5 +1,5 @@
 shell module lower exports
-  lower, listReport, onlyFields, onlyFieldsIn, readOnlyIn, plainRecordWords, freeBody;
+  lower, listReport, onlyFields, onlyFieldsIn, readOnlyIn, plainRecordWords, freeBody, concrete;
 
 // LLVM IR, as text, from a checked program.
 //
@@ -228,7 +228,7 @@ runtimeNames = [
   "trellis_object/2", "trellis_object_reusing/3", "trellis_reuse/1", "trellis_unshared/2", "trellis_decode/2", "trellis_encode/2", "trellis_string_length/1", "trellis_string_byte_at/2", "trellis_list_leaf/2", "trellis_string_slice/3",
   "trellis_string_concat/2", "trellis_string_equal/2", "trellis_string_join/2",
   "trellis_integer_to_string/1", "trellis_number_to_string/1", "trellis_single_to_string/1", "trellis_truncate/1",
-  "trellis_list_flat_fold/3", "trellis_list_flat_fold_with/4", "trellis_list_flat_fold_words/5", "trellis_list_flat_filter/3", "trellis_list_flat_map/3", "trellis_list_flat_map_with/4", "trellis_list_length/1", "trellis_list_get/2", "trellis_list_word/3", "trellis_list_item/4", "trellis_list_update/4", "trellis_list_push/3",
+  "trellis_list_flat_fold/3", "trellis_list_flat_fold_with/4", "trellis_list_flat_fold_words/5", "trellis_list_flat_filter/3", "trellis_list_flat_map/3", "trellis_list_flat_map_with/4", "trellis_list_length/1", "trellis_list_get/2", "trellis_list_word/3", "trellis_list_item/4", "trellis_list_set_record/4", "trellis_list_update/4", "trellis_list_push/3",
   "trellis_list_concat/2", "trellis_list_concat_owned/2", "trellis_list_push_owned/3", "trellis_list_update_owned/4",
   "trellis_map_insert_owned/5", "trellis_string_append/2", "trellis_list_tail/1", "trellis_list_tail_owned/1", "trellis_list_contains/3",
   "trellis_list_sum_integer/1", "trellis_list_sum_number/1",
@@ -486,7 +486,8 @@ declaration = (program, id, name, layouts) => {
         None then match flatFoldOf(program, id) {
           // only worth it where some list of these records is flat
           Some(plan) then {
-            if (anyFlat(program, plan.item, keys(program.definitions), 0)) {
+            if (anyFlat(program, plan.item, keys(program.definitions), 0)
+              || appendsFlat(program, plan.item)) {
               flatFold(plan, name);
             } else {
               define(program, info, name, layouts, found);
@@ -3870,7 +3871,7 @@ nodeCode = (context, line, found, node, tail) => match node {
   TField(record, offset) then fieldCode(context, record, offset)
   TIndex(items, index) then indexCode(context, items, index)
   TRecordValue(spread, values, layout) then recordCode(context, spread, values, layout, found)
-  TListValue(items) then listCode(context, items, "0", itemObject(context, found))
+  TListValue(items) then listCode(context, items, "0", itemForm(context, found))
   TLambda(params, body, passed) then lambdaCode(context, params, body, passed, found)
   TMatch(subject, arms) then matchCode(context, subject, arms, tail, boxed(context.rigid, found))
   TBinary(operator, left, right, operand) then binary(context, operator, left, right, operand)
@@ -4196,9 +4197,17 @@ updateCode = (context, args, about) => {
   // held until the other arguments are done, which may not finish
   ownIf(!nameLast, early);
   second = kept(context, args[1]);
-  third = kept(context, args[2]);
+  room = if (typeName(about) == "List") then writtenInRoom(context, args[2], about) else None;
+  third = match room {
+    Some(found) then found.words
+    None then kept(context, args[2])
+  };
   table = tableOperand(context, args[0], nameLast) + early;
-  result = updateValue(context, about, [table, second, third]);
+  result = match room {
+    Some(found) then
+      runtime("trellis_list_set_record", [table, second, third, number(found.width)])
+    None then updateValue(context, about, [table, second, third])
+  };
   dropFrom(depth + oneIf(!nameLast));
   Code.forget(depth);
   return result;
@@ -4212,6 +4221,45 @@ tableOperand = (context, written, now) => if (!now) then "" else expression(cont
 allPlainOrField: (List<TExpr>, integer) => boolean
 allPlainOrField = (items, at) =>
   at >= length(items) || (isPlain(items[at], "") && allPlainOrField(items, at + 1));
+
+// room in this function's frame for a record, and how many words it has
+type Room: { words: string, width: integer };
+
+// A record written out as the new item of a list that may be flat needs no
+// object of its own: it is written into the frame, and copied from there.
+writtenInRoom: (Context, TExpr, Type) => Option<Room> uses {Code, Out, Types, Abort}
+writtenInRoom = (context, written, list) => match written {
+  TExpr(_, found, adaptation, node) then
+    if (isAdapted(adaptation)) then None
+    else match node {
+      TRecordValue(spread, values, layout) then {
+        width = flatWords(context, list);
+        if (isSpread(spread) || width == 0) { return None; }
+        depth = depthNow();
+        items = literalWords(context, values, layout, found);
+        Code.forget(depth);
+        words = recordRoom(width);
+        storeAll(words, items, 0);
+        return Some({ words: words, width: width });
+      }
+      _ then None
+    }
+};
+
+// Room in this function's frame for a record of `width` words that are no
+// objects, behind the header of a constant, so that counting references does
+// nothing to it. Gives where the words are.
+recordRoom: (integer) => string uses Code
+recordRoom = (width) => {
+  frame = temp("frame");
+  // the header never changes, so it is written once, where the room is made
+  Code.slot(`  ${frame} = alloca [${number(width + 2)} x i64]\n`
+    + `  store i64 ${number(width * 4294967296 + 4294967295)}, ptr ${frame}\n`
+    + `  ${frame}.kind = getelementptr i64, ptr ${frame}, i64 1\n`
+    + `  store i64 0, ptr ${frame}.kind`);
+  whole = value(`ptrtoint ptr ${frame} to i64`);
+  return value(`add i64 ${whole}, 16`);
+};
 
 updateValue: (Context, Type, List<string>) => string uses {Code, Types}
 updateValue = (context, about, operands) => {
@@ -4544,14 +4592,7 @@ copyItemCode = (context, items, index, item) => {
   list = seen(context, items);
   at = kept(context, index);
   width = plainRecordWords(item);
-  frame = temp("frame");
-  // the header never changes, so it is written once, where the room is made
-  Code.slot(`  ${frame} = alloca [${number(width + 2)} x i64]\n`
-    + `  store i64 ${number(width * 4294967296 + 4294967295)}, ptr ${frame}\n`
-    + `  ${frame}.kind = getelementptr i64, ptr ${frame}, i64 1\n`
-    + `  store i64 0, ptr ${frame}.kind`);
-  whole = value(`ptrtoint ptr ${frame} to i64`);
-  words = value(`add i64 ${whole}, 16`);
+  words = recordRoom(width);
   found = runtime("trellis_list_item", [list.operand, at, words, number(width)]);
   doneWith(list, depth);
   return found;
@@ -4780,28 +4821,122 @@ fromHalf = (word, half) => {
   return value(`bitcast double ${wide} to i64`);
 };
 
-listCode: (Context, List<TItem>, string, boolean) => string uses {Code, Out, Types, Abort}
-listCode = (context, items, sofar, isHeld) => match items {
+// What the runtime is told the items of a list are: 1 for objects, 0 for other
+// words, and twice the number of words for records that a list is to keep side
+// by side. A list that already has items keeps the form it has.
+itemForm: (Context, Type) => string uses {Types, Abort}
+itemForm = (context, list) => {
+  width = flatWords(context, list);
+  return if (width > 0) then number(2 * width) else flagText(itemObject(context, list));
+};
+
+// the words of an item, if the list may keep its items side by side, or 0
+flatWords: (Context, Type) => integer uses {Types, Abort}
+flatWords = (context, list) => {
+  item = typeArgument(list, 0);
+  if (!concrete(item)) { return 0; }
+  width = plainRecordWords(item);
+  if (width == 0 || !appendsFlat(context.program, signature(item))) { return 0; }
+  return width;
+};
+
+// Whether appending records told apart by `wanted` may make a flat list. Nothing
+// is gained by reading their items in place, so a pattern that takes one, which
+// would copy it, rules this out too.
+appendsFlat: (Program, string) => boolean uses {Types, Abort}
+appendsFlat = (program, wanted) =>
+  !isBlocked(keptWhole(program, wanted, true, keys(program.definitions), 0))
+    && !takenApart(program, wanted, keys(program.definitions), 0);
+
+takenApart: (Program, string, List<string>, integer) => boolean uses Types
+takenApart = (program, wanted, ids, at) => {
+  if (at >= length(ids)) { return false; }
+  id = ids[at];
+  here = if (isListCode(id)) then false else match get(program.definitions, id) {
+    Some(definition) then match definition {
+      FunctionDefinition(_, _, body) then takesApart(body, wanted)
+      ConstantDefinition(value) then takesApart(TExprBody(value), wanted)
+    }
+    None then false
+  };
+  return here || takenApart(program, wanted, ids, at + 1);
+};
+
+effect Apart { final apart: () => never; }
+
+takesApart: (TBody, string) => boolean uses Types
+takesApart = (body, wanted) => {
+  try {
+    walkBody(body, (expr) => patternOf(expr, wanted));
+    return false;
+  } handle {
+    on Apart.apart do () => true;
+  }
+};
+
+patternOf: (TExpr, string) => Option<TExpr> uses {Types, Apart}
+patternOf = (expr, wanted) => match expr {
+  TExpr(_, _, _, node) then {
+    match node {
+      TMatch(_, arms) then { if (any(arms, 0, wanted)) { Apart.apart(); } }
+      _ then {}
+    };
+    return None;
+  }
+};
+
+// Whether a type names no type parameter. Where it does, how many words a value
+// of it takes is only known for each way the function is built.
+concrete: (Type) => boolean uses Types
+concrete = (found) => match prune(found) {
+  TVar(_) then false
+  TRigid(_) then false
+  TFun(_, _, _) then true
+  TCon(_, args) then concreteArguments(args, 0)
+  TRecord(fields) then concreteFields(fields, 0)
+};
+
+concreteArguments: (List<Argument>, integer) => boolean uses Types
+concreteArguments = (args, at) => {
+  if (at >= length(args)) { return true; }
+  here = match args[at] {
+    ArgumentType(inner) then concrete(inner)
+    ArgumentEffects(_) then true
+  };
+  return here && concreteArguments(args, at + 1);
+};
+
+concreteFields: (List<Field>, integer) => boolean uses Types
+concreteFields = (fields, at) => {
+  if (at >= length(fields)) { return true; }
+  here = match fields[at] {
+    Field(_, kind) then concrete(kind)
+  };
+  return here && concreteFields(fields, at + 1);
+};
+
+listCode: (Context, List<TItem>, string, string) => string uses {Code, Out, Types, Abort}
+listCode = (context, items, sofar, form) => match items {
   [] then sofar
   [TItem(spread, written), ...rest] then {
     // `[...list, x]` starts as the list itself
-    if (spread && sofar == "0") { return listCode(context, rest, expression(context, written, false), isHeld); }
+    if (spread && sofar == "0") { return listCode(context, rest, expression(context, written, false), form); }
     depth = depthNow();
     ownIf(sofar != "0", sofar);
     mid = depthNow();
     operand = kept(context, written);
-    next = listStep(spread, sofar, operand, isHeld);
+    next = listStep(spread, sofar, operand, form);
     // the step took over what came before, and borrowed the item
     dropFrom(mid);
     Code.forget(depth);
-    return listCode(context, rest, next, isHeld);
+    return listCode(context, rest, next, form);
   }
 };
 
-listStep: (boolean, string, string, boolean) => string uses Code
-listStep = (spread, sofar, operand, isHeld) =>
+listStep: (boolean, string, string, string) => string uses Code
+listStep = (spread, sofar, operand, form) =>
   if (spread) then runtime("trellis_list_concat_owned", [sofar, operand])
-  else runtime("trellis_list_push_owned", [sofar, operand, flagText(isHeld)]);
+  else runtime("trellis_list_push_owned", [sofar, operand, form]);
 
 construct: (Context, integer, List<TExpr>) => string uses {Code, Out, Types, Abort}
 construct = (context, tag, args) => {

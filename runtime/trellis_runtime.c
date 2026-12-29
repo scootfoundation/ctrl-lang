@@ -851,17 +851,19 @@ static list *converted(list *l, int boxed) {
     int from = items_boxed(l);
     // lists that are not flat are left as they are, whichever flag each has
     if (!l || from == boxed || (from <= 1 && boxed <= 1)) return l;
-    value size = l->size;
-    list *result = NULL;
-    for (value at = 0; at < size; at++) {
-        value count;
-        const value *place = run_at(l, at, &count);
-        list *one = new_leaf(1, boxed);
-        value item = from > 1 ? record_at(place, from) : held_item(*place, from);
-        put_item(one->places, item, boxed);
-        if (boxed > 1) trellis_drop(item);
-        result = join_lists(result, one, boxed);
+    value size = l->size, wide = width(boxed), count;
+    value *items = malloc((size_t)(size * wide) * sizeof(value));
+    if (!items) trellis_stop("out of memory");
+    for (value at = 0; at < size; at += count) {
+        const value *places = run_at(l, at, &count);
+        for (value i = 0; i < count; i++) {
+            value item = from > 1 ? record_at(places + i * width(from), from) : held_item(places[i], from);
+            put_item(items + (at + i) * wide, item, boxed);
+            if (boxed > 1) trellis_drop(item);
+        }
     }
+    list *result = built(items, size, boxed);
+    free(items);
     trellis_drop(VAL(l));
     return result;
 }
@@ -872,6 +874,8 @@ static list *join_lists(list *a, list *b, int boxed) {
     if (!a) return b;
     if (!b) return a;
     if (__builtin_expect(boxed > 1 || items_boxed(a) > 1 || items_boxed(b) > 1, 0)) {
+        // where the two differ, the shorter takes the form of the longer
+        boxed = items_boxed(a->size >= b->size ? a : b);
         a = converted(a, boxed);
         b = converted(b, boxed);
     }
@@ -1027,8 +1031,16 @@ value trellis_list_update(value l, value index, value item, value boxed) {
     return VAL(replaced(keep(PTR(list, l)), index, held_item(item, form), form));
 }
 
+// A list keeps the form it has, whatever the caller says: a flat kind is only
+// for one that starts here.
+static int appended_form(list *l, value boxed) {
+    if (!l) return (int)boxed;
+    if (items_boxed(l) > 1) return items_boxed(l);
+    return boxed > 1 ? 1 : (int)boxed;
+}
+
 value trellis_list_push(value l, value item, value boxed) {
-    boxed = form_of(PTR(list, l), boxed);
+    boxed = appended_form(PTR(list, l), boxed);
     return VAL(join_lists(keep(PTR(list, l)), single(held_item(item, (int)boxed), (int)boxed), (int)boxed));
 }
 
@@ -1101,7 +1113,11 @@ static int is_flat(const list *n) { return n && HEADER(VAL(n))->info > (1 << 2 |
 
 __attribute__((always_inline)) value trellis_list_push_owned(value l, value item, value boxed) {
     list *n = PTR(list, l);
-    if (__builtin_expect(boxed > 1 || is_flat(n), 0)) return push_flat(n, item, n ? items_boxed(n) : (int)boxed);
+    if (__builtin_expect(boxed > 1 || is_flat(n), 0)) {
+        int form = appended_form(n, boxed);
+        if (form > 1) return push_flat(n, item, form);
+        boxed = form;
+    }
     value kept = held(item, (int)boxed);
     if (n) {
         list *changed = pushed_in_place(n, kept, FLAT, (int)boxed);
@@ -1132,6 +1148,29 @@ value trellis_list_update_owned(value l, value index, value item, value boxed) {
     if (index < 0 || index >= size_of(PTR(list, l))) trellis_stop("list index out of range");
     int form = form_of(PTR(list, l), boxed);
     return VAL(replaced_owned(PTR(list, l), index, held_item(item, form), form));
+}
+
+// `trellis_list_update_owned` for a record of `words` words that are no objects,
+// written at `room` rather than in an object. A flat list copies the words; any
+// other list is given an object holding them.
+static __attribute__((noinline)) value set_record_elsewhere(value l, value index, value room, value words) {
+    if (is_flat(PTR(list, l))) return trellis_list_update_owned(l, index, room, words << 1);
+    value record = trellis_object(words * 8, 0);
+    memcpy(PTR(value, record), PTR(value, room), (size_t)words * sizeof(value));
+    value result = trellis_list_update_owned(l, index, record, 1);
+    trellis_drop(record);
+    return result;
+}
+
+// Kept apart from the above, so that writing into a flat list of one leaf that
+// nothing else holds is a copy where it is called.
+__attribute__((always_inline)) value trellis_list_set_record(value l, value index, value room, value words) {
+    list *n = PTR(list, l);
+    if (is_flat(n) && n->height == 1 && alone(n) && (uint64_t)index < (uint64_t)n->size) {
+        memcpy(n->places + (n->start + index) * words, PTR(value, room), (size_t)words * sizeof(value));
+        return l;
+    }
+    return set_record_elsewhere(l, index, room, words);
 }
 
 // Everything after the head. An unshared path only moves its start along.
