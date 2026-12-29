@@ -1,6 +1,4 @@
 shell module main exports main;
 
-import frozenHasMoney from state module vault;
-
 main: () => void
 main = () => {};

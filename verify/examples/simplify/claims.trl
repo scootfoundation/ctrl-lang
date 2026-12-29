@@ -1,0 +1,7 @@
+pure module claims exports keepsValue;
+
+import Expr, simplify, value from pure module expr;
+
+// simplifying an expression does not change its value
+keepsValue: (Expr, integer) => boolean
+keepsValue = (e, x) => value(simplify(e), x) == value(e, x);

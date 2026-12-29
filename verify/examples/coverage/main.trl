@@ -1,6 +1,4 @@
 shell module main exports main;
 
-import specialiseKeepsMatches from pure module coverage;
-
 main: () => void
 main = () => {};

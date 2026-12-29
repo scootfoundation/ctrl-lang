@@ -23,7 +23,7 @@ theorem step_good (a : Acct) (e : «vault».«Event») (ha : Good a) (he : «vau
   all_goals simp_all [Good]
   all_goals omega
 
-theorem reached_good (s : Acct) (h : Claim.«vault».«frozenHasMoney».Reached s) : Good s := by
+theorem reached_good (s : Acct) (h : Claim.«claims».«frozenHasMoney».Reached s) : Good s := by
   induction h with
   | start s h =>
     simp only [«vault».«start», pure_ok] at h
@@ -32,7 +32,7 @@ theorem reached_good (s : Acct) (h : Claim.«vault».«frozenHasMoney».Reached 
     obtain ⟨t', ht, good⟩ := step_good s e ih he
     rw [ht, pure_ok] at hs; exact hs ▸ good
 
-theorem Proof.«vault».«frozenHasMoney».always : Claim.«vault».«frozenHasMoney».always := by
+theorem Proof.«claims».«frozenHasMoney».always : Claim.«claims».«frozenHasMoney».always := by
   refine ⟨⟨_, rfl⟩, ?_, ?_⟩
   · intro s e hs he
     obtain ⟨t, ht, _⟩ := step_good s e (reached_good s hs) he
@@ -40,11 +40,11 @@ theorem Proof.«vault».«frozenHasMoney».always : Claim.«vault».«frozenHasM
   · intro s hs
     obtain ⟨b, st⟩ := s
     have h := reached_good _ hs
-    cases st <;> simp_all [«vault».«frozenHasMoney», Good] <;> rfl
+    cases st <;> simp_all [«claims».«hasMoney», Good] <;> rfl
 
-theorem Proof.«vault».«frozenBalanceStays».always : Claim.«vault».«frozenBalanceStays».always := by
+theorem Proof.«claims».«frozenBalanceStays».always : Claim.«claims».«frozenBalanceStays».always := by
   intro a e _ _
   obtain ⟨b, s⟩ := a
   cases s <;> cases e <;>
-    simp [«vault».«frozenBalanceStays», «vault».«step»] <;> rfl
+    simp [«claims».«frozenBalanceStays», «vault».«step»] <;> rfl
 

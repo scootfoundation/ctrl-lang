@@ -1,9 +1,6 @@
-pure module expr exports Expr, Num, X, Add, Sub, Mul, simplify, value, keepsValue;
+pure module expr exports Expr, Num, X, Add, Sub, Mul, simplify, value;
 
 type Expr = Num(integer) | X | Add(Expr, Expr) | Sub(Expr, Expr) | Mul(Expr, Expr);
-
-keepsValue: (Expr, integer) => boolean
-keepsValue = (e, x) => value(simplify(e), x) == value(e, x);
 
 simplify: (Expr) => Expr
 simplify = (e) => match e {

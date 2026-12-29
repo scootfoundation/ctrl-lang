@@ -19,6 +19,7 @@ No function is available without an import. The ones that come with Trellis are 
 | | `truncate(x)` | A `number` as an `integer` |
 | `standard/map` | `emptyMap()`, `get`, `set`, `remove`, `keys` | Maps. `set` and `remove` give a new map, and `get` gives an `Option`. |
 | `standard/json` | `encode(value)`, `decode<T>(text)` | [Writing](basics.md#writing-json) and [reading](basics.md#reading-json) JSON |
+| `standard/claim` | `EveryState(start, step, holds)` | A claim about a state machine, for [proofs](proofs.md#claims-about-a-state-machine) |
 | `standard/math` | `sqrt`, `sin`, `log` and the like | [Mathematics](#mathematics) on `number` |
 | `standard/crypto` | `sha256`, `hmacSha256` and the like | [Hashing](#hashing) |
 | `standard/random` | `Random` | [Secure random numbers](#random-numbers-and-time) |

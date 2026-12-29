@@ -1,52 +1,54 @@
 # Proofs
 
-A claim is a function that returns `boolean`. `tools/verify.py` writes the program and its claims in [Lean](https://lean-lang.org), and Lean checks a proof that each claim holds for every input. You write the claim. The proof is written in Lean, by hand or by a language model, and nobody has to read it.
+A claim is something a program says is always true, such as a function that returns `true` whatever it is given. `tools/verify.py` writes the program and its claims in [Lean](https://lean-lang.org), and Lean checks a proof that each claim holds for every input. You write the claim. The proof is written in Lean, by hand or by a language model, and nobody has to read it.
 
 This is new, and works for a small part of the language. It is a tool beside the compiler: a build does not need Lean, and does not check proofs.
 
 ## A claim
 
+Claims are written in the module `claims`, in `claims.trl` beside `main.trl`. Every value it exports is a claim. A function that returns `boolean` claims that it returns `true` for every input. Its other functions are helpers.
+
 ```typescript
 shell module main exports main;
 
 import Process from shell module standard/system;
-import discountNeverRaises from pure module price;
+import discounted from pure module price;
 
 main: () => void uses Process
 main = () => {
-  Process.print(`${discountNeverRaises(80, 25)}\n`);
+  Process.print(`${discounted(80, 25)}\n`);
 };
 ```
 
 ```typescript
-pure module price exports discountNeverRaises;
+pure module claims exports discountNeverRaises;
 
-type Percent: Integer<0, 100>;
+import Percent, discounted from pure module price;
 
 discountNeverRaises: (integer, Percent) => boolean
 discountNeverRaises = (price, percent) => price < 0 || discounted(price, percent) <= price;
+```
+
+```typescript
+pure module price exports Percent, discounted;
+
+type Percent: Integer<0, 100>;
 
 discounted: (integer, Percent) => integer
 discounted = (price, percent) => price - price * percent / 100;
 ```
 
 ```text
-true
+60
 ```
 
-Beside `main.trl`, the file `claims.txt` lists what is to be proved, one claim to a line. A line starting with `#` is a comment.
-
-```
-price.discountNeverRaises
-```
-
-The claim is about every `integer` and every `Percent`. The proof goes in `Proofs.lean` in the same folder.
+`claims` is an ordinary module, checked like the others: it imports what it is about, and it is a `state` module if it imports one. The program does not import it, so building the program leaves it out, and it is `tools/verify.py` that checks it. The claim above is about every `integer` and every `Percent`. The proof goes in `Proofs.lean` in the same folder.
 
 ```
 python3 tools/verify.py <folder> [--build <folder>]
 ```
 
-`--build` keeps the Lean that is written from the program, in `Model.lean`, which is what a proof is written against. For each claim `module.name` it states two things, and the proof has one of them as `Proof.«module».«name».always` or `.holds`.
+`--build` keeps the Lean that is written from the program, in `Model.lean`, which is what a proof is written against. For each claim it states two things, and the proof has one of them as `Proof.«claims».«name».always` or `.holds`.
 
 | It reports | The proof says |
 | --- | --- |
@@ -56,19 +58,60 @@ python3 tools/verify.py <folder> [--build <folder>]
 
 ## Claims about a state machine
 
-Some things are true only of the states a machine can get to. A line `module.name:module.start:module.step` claims that `name` returns `true` for every state reached from `start` by calling `step` any number of times. `name` takes a state, and `step` a state and an event.
+Some things are true only of the states a machine can get to. `EveryState(start, step, holds)`, from `standard/claim`, claims that `holds` returns `true` for every state reached from `start` by calling `step` any number of times. Each of the three is named, not written in place.
 
-```
-vault.frozenHasMoney:vault.start:vault.step
+```typescript
+shell module main exports main;
+
+import Process from shell module standard/system;
+import Take, start, step from state module stock;
+
+main: () => void uses Process
+main = () => {
+  Process.print(`${step(start, Take(1))}\n`);
+};
 ```
 
-`verify/examples/vault` has this claim and its proof. `verify/examples/simplify` proves that simplifying an expression keeps its value, and `verify/examples/coverage` proves a property of the compiler's check that a `match` covers every case.
+```typescript
+state module claims exports neverNegative;
+
+import Machine, EveryState from pure module standard/claim;
+import Event, start, step from state module stock;
+
+// no number of events leaves fewer than none in stock
+neverNegative: Machine<integer, Event>
+neverNegative = EveryState(start, step, notNegative);
+
+notNegative: (integer) => boolean
+notNegative = (count) => count >= 0;
+```
+
+```typescript
+state module stock exports Event, Add, Take, start, step;
+
+type Event = Add | Take(Integer<0, 100>);
+
+start: integer
+start = 0;
+
+step: (integer, Event) => integer
+step = (count, event) => match event {
+  Add          then count + 1
+  Take(wanted) then if (wanted <= count) then count - wanted else count
+};
+```
+
+```text
+0
+```
+
+`verify/examples/vault` has a claim like this and its proof. `verify/examples/simplify` proves that simplifying an expression keeps its value, and `verify/examples/coverage` proves a property of the compiler's check that a `match` covers every case.
 
 ## What a proof is worth
 
 A proof is checked by Lean's kernel, so a wrong step in it is not accepted. It still rests on these:
 
-- **The claim.** A claim that says less than you meant can be proved and tell you little. Read `claims.txt` and the functions it names.
+- **The claim.** A claim that says less than you meant can be proved and tell you little. Read `claims.trl` and what it imports.
 - **The translation.** The proof is about the Lean written from your program. `tools/check_translation.py` runs programs both ways and compares them, which finds mistakes but cannot rule them out.
 - **The compiled program.** Nothing is proved about the compiler's LLVM output, the runtime or C code.
 - **Room to run.** Running out of stack or memory is not modelled, so "never stops" does not cover it.

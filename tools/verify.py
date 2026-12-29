@@ -3,7 +3,7 @@
 
     python3 tools/verify.py <folder holding main.trl> [--build <folder>]
 
-The folder holds `claims.txt`, what has to be proved, one claim to a line, and
+The folder holds `claims.trl`, whose exports are what has to be proved, and
 `Proofs.lean`, the proofs. The claims are for a person to read; the proofs are
 not, and nothing in them is taken on trust. See docs/guide/proofs.md.
 
@@ -34,13 +34,14 @@ def errors(output):
 def verify(source, build):
     lean = Lean.find()
     subprocess.run([Lean.ROOT / "trellis", "--build"], check=True)
-    claims = [line.strip() for line in (source / "claims.txt").read_text().splitlines()]
-    claims = [line for line in claims if line and not line.startswith("#")]
-    if not claims:
-        sys.exit(f"{source}/claims.txt names no claim")
-    problem = Lean.translate(source, build / "Model.lean", claims)
+    if not (source / "claims.trl").exists():
+        sys.exit(f"no {source}/claims.trl")
+    problem = Lean.translate(source, build / "Model.lean", [])
     if problem:
         sys.exit(problem)
+    claims = re.findall(r"(?m)^-- claim (\S+)$", (build / "Model.lean").read_text())
+    if not claims:
+        sys.exit(f"{source}/claims.trl exports no claim")
     Lean.prepare(lean, build)
     ran = Lean.run(lean, build, "Model")
     if ran.returncode:
@@ -56,8 +57,7 @@ def verify(source, build):
                          env=Lean.environment(lean, build), capture_output=True, text=True)
     if ran.returncode:
         sys.exit(f"the kernel rejects the proofs:\n{ran.stdout}{ran.stderr}")
-    names = [claim.split(":")[0] for claim in claims]
-    ran = subprocess.run([lean, "--run", Lean.ROOT / "verify" / "lean" / "Checker.lean", *names], cwd=build,
+    ran = subprocess.run([lean, "--run", Lean.ROOT / "verify" / "lean" / "Checker.lean", *claims], cwd=build,
                          env=Lean.environment(lean, build), capture_output=True, text=True)
     if ran.returncode:
         sys.exit(ran.stdout + ran.stderr)
