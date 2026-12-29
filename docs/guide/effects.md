@@ -167,7 +167,7 @@ A `pause` clause that drops `resume` without calling it ends the paused code, an
 
 Where any clause of a `try` that is not `final` does something other than end by calling `resume`, such as keeping it, dropping it or working after it, no clause of that `try` can use an effect with a `final` operation, or an effect parameter, which may stand for one, unless the `try` block uses it too. Otherwise a `final` operation could leave through a `resume` whose type does not say so.
 
-A kept `resume` asks its operations of the handlers that were there when its `try` began, not of those around the call. Where one of those `try`s has ended by then, the operation stops the program with `an operation was performed after its try had ended`, even if the call is inside a new `try` for the same effect. The compiler does not refuse this.
+A kept `resume` asks its operations of the handlers that were there when its `try` began, not of those around the call. That holds even if the call is inside a new `try` for the same effect. Where one of those `try`s has ended by then, a clause that only ends by calling `resume` still answers. A clause that keeps or drops `resume`, or works after it, needs its `try`: the operation then stops the program with `an operation was performed after its try had ended`. A `final` operation stops the program too, with `a final operation had no handler left`. The compiler does not refuse this.
 
 ## Running once
 
