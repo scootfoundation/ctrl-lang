@@ -1,0 +1,35 @@
+shell module main exports main;
+
+import Process from shell module standard/system;
+import map, length from pure module standard/list;
+
+// What stops a list being flat, as `trellisc lists` says it.
+
+type P: { x: number, y: number };
+type Q: { u: number, v: number };
+
+main: () => void uses Process
+main = () => {
+  one = map([{ x: 1.0, y: 2.0 }], step);
+  Process.print(`${length(twice(one))} ${length(map(map([1, 2, 3], pair), step))}\n`);
+  others = map([{ u: 1.0, v: 2.0 }], (q) => other(q.u, q.v));
+  Process.print(`${first(others)}\n`);
+};
+
+step: (P) => P
+step = (p) => { x: p.y, y: p.x };
+
+pair: (integer) => P
+pair = (n) => { x: 1.0, y: 2.0 };
+
+other: (number, number) => Q
+other = (u, v) => { u: v, v: u };
+
+first: (List<Q>) => number
+first = (qs) => match qs {
+  [q, ..._] then q.u
+  [] then 0.0
+};
+
+twice<T>: (List<T>) => List<T>
+twice = (items) => [...items, ...items];

@@ -914,7 +914,12 @@ reportsOn = (program, inside, expr) => match expr {
           wanted = signature(typeArgs[1]);
           if (wanted != "") {
             said = match lambdaMap(program, id, typeArgs, args, passed) {
-              None then "not flat: its function has effects, takes the item whole, or does not give numbers and booleans alone"
+              None then match args[1] {
+                TExpr(_, _, _, given) then match given {
+                  TLambda(_, _, _) then "not flat: its function has effects, takes the item whole, or does not give numbers and booleans alone"
+                  _ then "not flat: its function is a value, as that of two maps joined into one is"
+                }
+              }
               Some(_) then saysOf(
                 keptWhole(program, wanted, !spread, keys(program.definitions), 0), "flat")
             };
