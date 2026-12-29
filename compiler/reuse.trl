@@ -1,0 +1,259 @@
+shell module reuse exports reuse;
+
+// A function that calls itself in tail position may pass on a record that it
+// makes for the next turn, in place of one it was given: a running total that
+// `split` could not take apart, such as a matrix multiplied up. The record is
+// made where the one given was, if nothing else holds that.
+//
+// Only where the function reads nothing but fields of the record it was given,
+// or returns it: a call that was handed it whole could have changed it in place
+// itself, and cannot while it is still wanted.
+//
+// `f(..., made(x, total), ...)` becomes
+// `f(..., { ...total, a: next.a, b: next.b }, ...)`, with `next = made(x, total)`
+// bound first. The spread changes `total` in place when it is its only holder,
+// and copies it otherwise, so the value is the same either way. `lower` writes
+// `next` into the frame where it can, and then nothing is allocated.
+
+import Program, FunctionDefinition from shell module check;
+import ValueInfo from shell module world;
+import Type, TFun, TRecord, Field from pure module shapes;
+import Types, prune, typeName from shell module types;
+import
+  TExpr, TInt, TLocal, TDirect, TRecordValue, TField, TLetIn, TFieldValue, TChoose, TMatch,
+  TStmt, TLet, TReturn, TIf, TExprStmt, TTry, TBlock, TElse, TNoElse, TElseIf, TElseBlock,
+  TArm, TBody, TExprBody, TBlockBody from pure module typed;
+import onlyFieldsInBody, buildsResult from shell module lower;
+import length, map from pure module standard/list;
+import toString from pure module standard/number;
+import emptyMap, get, keys, set from pure module standard/map;
+
+// the most numbers and booleans in a record passed on this way
+widest: integer
+widest = 16;
+
+// numbers the names, so that no two calls bind the same one
+effect Names { mutation next: () => integer; }
+
+// the function being rewritten, and the fields of each parameter whose record may
+// be written over
+type Own: { id: string, params: List<string>, records: Map<string, List<Field>> };
+
+reuse: (Program) => Program uses Types
+reuse = (program) => {
+  mutable count = 0;
+  try {
+    return rewrittenAll(program, keys(program.definitions), 0, program);
+  } handle {
+    on Names.next do () => {
+      count = count + 1;
+      return resume(count);
+    };
+  }
+};
+
+rewrittenAll: (Program, List<string>, integer, Program) => Program uses {Names, Types}
+rewrittenAll = (program, ids, at, done) => {
+  if (at >= length(ids)) { return done; }
+  id = ids[at];
+  next = match get(program.definitions, id) {
+    Some(definition) then match definition {
+      FunctionDefinition(params, passed, body) then match ownOf(program, id, params, body) {
+        Some(own) then { ...done, definitions: set(done.definitions, id,
+          FunctionDefinition(params, passed, inBody(body, (expr) => calling(program, own, expr)))) }
+        None then done
+      }
+      _ then done
+    }
+    None then done
+  };
+  return rewrittenAll(program, ids, at + 1, next);
+};
+
+ownOf: (Program, string, List<string>, TBody) => Option<Own> uses Types
+ownOf = (program, id, params, body) => match get(program.world.values, id) {
+  Some(info) then
+    if (length(info.typeParams) > 0) then None
+    else match info.annotation {
+      Some(annotation) then match annotation {
+        TFun(types, _, _) then {
+          found = recordsOf(params, types, body, 0, emptyMap());
+          if (length(keys(found)) == 0) { return None; }
+          return Some({ id: id, params: params, records: found });
+        }
+        _ then None
+      }
+      None then None
+    }
+  None then None
+};
+
+// the parameters whose records may be written over, with the fields of each
+recordsOf: (List<string>, List<Type>, TBody, integer, Map<string, List<Field>>)
+  => Map<string, List<Field>> uses Types
+recordsOf = (params, types, body, at, found) => {
+  if (at >= length(params)) { return found; }
+  name = params[at];
+  next = match plainFields(types[at]) {
+    Some(fields) then
+      if (onlyFieldsInBody(inBody(body, (expr) => notReturned(name, expr)), name))
+      then set(found, name, fields)
+      else found
+    None then found
+  };
+  return recordsOf(params, types, body, at + 1, next);
+};
+
+// `name` where it is returned, left out so that the other reads of it can be seen
+notReturned: (string, TExpr) => TExpr
+notReturned = (name, expr) => match expr {
+  TExpr(line, kind, coercion, node) then match node {
+    TLocal(found) then if (found == name) then TExpr(line, kind, coercion, TInt("0")) else expr
+    _ then expr
+  }
+};
+
+// ---- the expressions whose values the function returns
+
+inBody<E>: (TBody, TExpr => TExpr uses E) => TBody uses E
+inBody = (body, change) => match body {
+  TExprBody(result) then TExprBody(inTail(result, change))
+  TBlockBody(code) then TBlockBody(inBlock(code, change))
+};
+
+inBlock<E>: (TBlock, TExpr => TExpr uses E) => TBlock uses E
+inBlock = (code, change) => match code {
+  TBlock(line, statements, returns) then
+    TBlock(line, map(statements, (one) => inStatement(one, change)), returns)
+};
+
+inStatement<E>: (TStmt, TExpr => TExpr uses E) => TStmt uses E
+inStatement = (statement, change) => match statement {
+  TReturn(line, value) then match value {
+    Some(one) then TReturn(line, Some(inTail(one, change)))
+    None then statement
+  }
+  TIf(line, condition, yes, otherwise) then
+    TIf(line, condition, inBlock(yes, change), inElse(otherwise, change))
+  _ then statement
+};
+
+inElse<E>: (TElse, TExpr => TExpr uses E) => TElse uses E
+inElse = (otherwise, change) => match otherwise {
+  TNoElse then TNoElse
+  TElseIf(statement) then TElseIf(inStatement(statement, change))
+  TElseBlock(code) then TElseBlock(inBlock(code, change))
+};
+
+inTail<E>: (TExpr, TExpr => TExpr uses E) => TExpr uses E
+inTail = (expr, change) => match expr {
+  TExpr(line, kind, coercion, node) then match coercion {
+    Some(_) then expr
+    None then match node {
+      TChoose(condition, yes, no) then TExpr(line, kind, None,
+        TChoose(condition, inTail(yes, change), inTail(no, change)))
+      TLetIn(bindings, result) then
+        TExpr(line, kind, None, TLetIn(bindings, inTail(result, change)))
+      TMatch(subject, arms) then TExpr(line, kind, None,
+        TMatch(subject, map(arms, (one) => inArm(one, change))))
+      _ then change(expr)
+    }
+  }
+};
+
+inArm<E>: (TArm, TExpr => TExpr uses E) => TArm uses E
+inArm = (arm, change) => match arm {
+  TArm(line, pattern, body) then TArm(line, pattern, inBody(body, change))
+};
+
+// ---- the calls of the function by itself
+
+calling: (Program, Own, TExpr) => TExpr uses {Names, Types}
+calling = (program, own, expr) => match expr {
+  TExpr(line, kind, coercion, node) then match node {
+    TDirect(id, typeArgs, args, passed, effects) then
+      if (id != own.id) then expr
+      else TExpr(line, kind, coercion,
+        TDirect(id, typeArgs, arguments(program, own, args, 0, []), passed, effects))
+    _ then expr
+  }
+};
+
+arguments: (Program, Own, List<TExpr>, integer, List<TExpr>) => List<TExpr> uses {Names, Types}
+arguments = (program, own, args, at, done) => {
+  if (at >= length(args)) { return done; }
+  next = match get(own.records, own.params[at]) {
+    Some(fields) then
+      if (builds(program, args[at])) then over(own.params[at], args[at], fields) else args[at]
+    None then args[at]
+  };
+  return arguments(program, own, args, at + 1, [...done, next]);
+};
+
+// a call of a function that writes its record out, so that `lower` may have it
+// write into the frame
+builds: (Program, TExpr) => boolean uses Types
+builds = (program, expr) => match expr {
+  TExpr(_, _, coercion, node) then match coercion {
+    Some(_) then false
+    None then match node {
+      TDirect(id, _, _, _, _) then buildsResult(program, id)
+      _ then false
+    }
+  }
+};
+
+// what a call makes, written over the record the parameter holds
+over: (string, TExpr, List<Field>) => TExpr uses Names
+over = (param, made, fields) => match made {
+  TExpr(line, kind, _, _) then {
+    name = `#r${toString(Names.next())}`;
+    held = TExpr(line, kind, None, TLocal(name));
+    layout = map(fields, (field) => nameOf(field));
+    written = TRecordValue(Some(TExpr(line, kind, None, TLocal(param))),
+      read(held, fields, 0, []), layout);
+    return TExpr(line, kind, None,
+      TLetIn([TFieldValue(name, made)], TExpr(line, kind, None, written)));
+  }
+};
+
+nameOf: (Field) => string
+nameOf = (field) => match field {
+  Field(name, _) then name
+};
+
+// each field of the record held under a name
+read: (TExpr, List<Field>, integer, List<TFieldValue>) => List<TFieldValue>
+read = (held, fields, at, done) => {
+  if (at >= length(fields)) { return done; }
+  return match fields[at] {
+    Field(name, kind) then match held {
+      TExpr(line, _, _, _) then read(held, fields, at + 1,
+        [...done, TFieldValue(name, TExpr(line, kind, None, TField(held, at)))])
+    }
+  };
+};
+
+// the fields of a record that holds only numbers and booleans
+plainFields: (Type) => Option<List<Field>> uses Types
+plainFields = (found) => match prune(found) {
+  TRecord(fields) then
+    if (scalars(fields, 0) <= widest) then Some(fields) else None
+  _ then None
+};
+
+// how many numbers and booleans, or more than `widest` if it holds anything else
+scalars: (List<Field>, integer) => integer uses Types
+scalars = (fields, at) => {
+  if (at >= length(fields)) { return 0; }
+  here = match fields[at] {
+    Field(_, kind) then match prune(kind) {
+      TRecord(inner) then scalars(inner, 0)
+      _ then if (isScalar(typeName(kind))) then 1 else widest + 1
+    }
+  };
+  return here + scalars(fields, at + 1);
+};
+
+isScalar: (string) => boolean
+isScalar = (name) => name == "number" || name == "single" || name == "integer" || name == "boolean";
