@@ -1,0 +1,332 @@
+shell module specialize exports specialize;
+
+// `map` given a named function, which takes a record and gives a record of
+// numbers and booleans, is made a copy of that calls the function directly, and
+// so are `spreadMap`, and `fold` with a function that adds records up. `lower`
+// then has the function read each item where it is.
+//
+// Each function the list is passed through on the way is copied too. A copy
+// keeps the type parameters of the original, so it is built for their layouts
+// as the original is.
+
+import Program, Definition, FunctionDefinition, ConstantDefinition from shell module check;
+import ValueInfo from shell module world;
+import Type, TFun, TRecord, Field, Effects from pure module shapes;
+import Types, prune, typeName, allEffects, noEffects from shell module types;
+import
+  TExpr, TNode, TLocal, TFunctionRef, TDirect, TClosureCall, TBody from pure module typed;
+import walk, walkBody, walkAll from shell module unpack;
+import length, map, fold, all from pure module standard/list;
+import toString from pure module standard/number;
+import emptyMap, get, keys, set from pure module standard/map;
+
+// a copy to be made: of `source`, with its parameter `at` always `given`
+type Copy: { name: string, source: string, at: integer, given: string };
+
+effect Wanted { mutation copy: (Copy) => void; }
+
+specialize: (Program) => Program uses Types
+specialize = (program) => {
+  // most programs have no such function, and are left as they are
+  if (!any(program, keys(program.definitions), 0)) { return program; }
+  mutable wanted = [];
+  mutable asked = emptyMap();
+  try {
+    redirected = fold(keys(program.definitions), program,
+      (made, id) => withCalls(program, made, id));
+    return copies(program, redirected, 0);
+  } handle {
+    on Wanted.copy do (copy) => {
+      match get(asked, copy.name) {
+        Some(_) then {}
+        None then {
+          asked = set(asked, copy.name, true);
+          wanted = [...wanted, copy];
+        }
+      };
+      return resume();
+    };
+    on Queued.at do (index) =>
+      resume(if (index < length(wanted)) then Some(wanted[index]) else None);
+  }
+};
+
+any: (Program, List<string>, integer) => boolean uses Types
+any = (program, ids, at) => {
+  if (at >= length(ids)) { return false; }
+  if (mapsRecords(program, ids[at]) || foldsRecords(program, ids[at])) { return true; }
+  return any(program, ids, at + 1);
+};
+
+// whether a function takes a record and gives a record of numbers and booleans
+mapsRecords: (Program, string) => boolean uses Types
+mapsRecords = (program, id) => match get(program.world.values, id) {
+  Some(info) then match info.annotation {
+    Some(annotation) then match prune(annotation) {
+      TFun(params, result, _) then
+        if (length(params) != 1) then false
+        else if (!isRecord(params[0]) || !isRecord(result)) then false
+        else plain(result)
+      _ then false
+    }
+    None then false
+  }
+  None then false
+};
+
+// whether a function adds a record to a number or boolean, as a `fold` does
+foldsRecords: (Program, string) => boolean uses Types
+foldsRecords = (program, id) => match get(program.world.values, id) {
+  Some(info) then match info.annotation {
+    Some(annotation) then match prune(annotation) {
+      TFun(params, result, _) then
+        if (length(params) != 2) then false
+        else if (isRecord(params[0]) || !isRecord(params[1])) then false
+        else plain(params[0]) && plain(result)
+      _ then false
+    }
+    None then false
+  }
+  None then false
+};
+
+isRecord: (Type) => boolean uses Types
+isRecord = (kind) => match prune(kind) {
+  TRecord(_) then true
+  _ then false
+};
+
+plain: (Type) => boolean uses Types
+plain = (kind) => match prune(kind) {
+  TRecord(fields) then all(fields, (field) => match field {
+    Field(_, own) then plain(own)
+  })
+  _ then {
+    name = typeName(kind);
+    return name == "number" || name == "integer" || name == "boolean";
+  }
+};
+
+effect Queued { query at: (integer) => Option<Copy>; }
+
+// makes the copies asked for, which may ask for more
+copies: (Program, Program, integer) => Program uses {Types, Wanted, Queued}
+copies = (source, made, index) => match Queued.at(index) {
+  Some(copy) then copies(source, withCopy(source, made, copy), index + 1)
+  None then made
+};
+
+withCalls: (Program, Program, string) => Program uses {Types, Wanted}
+withCalls = (program, made, id) => match get(program.definitions, id) {
+  Some(definition) then match definition {
+    FunctionDefinition(params, passed, body) then {
+      changed = walkBody(body, (expr) => redirect(program, "", "", expr));
+      return { ...made,
+        definitions: set(made.definitions, id, FunctionDefinition(params, passed, changed)) };
+    }
+    ConstantDefinition(value) then {
+      changed = walk(value, (expr) => redirect(program, "", "", expr));
+      return { ...made, definitions: set(made.definitions, id, ConstantDefinition(changed)) };
+    }
+  }
+  None then made
+};
+
+// Sends a call that names a function to the copy made for it. In a copy,
+// `name` is the parameter that is gone and `given` the function it stood for.
+redirect: (Program, string, string, TExpr) => Option<TExpr> uses {Types, Wanted}
+redirect = (program, name, given, expr) => match expr {
+  TExpr(line, kind, coercion, node) then match node {
+    TClosureCall(callee, args, _, effects) then
+      if (name == "" || localName(callee) != name) then None
+      else Some(TExpr(line, kind, coercion, TDirect(given, [],
+        walkAll(args, (one) => redirect(program, name, given, one)), [], effects)))
+    TDirect(id, typeArgs, args, passed, effects) then {
+      at = findKnown(program, id, args, name, given, 0);
+      if (at < 0) { return None; }
+      known = if (name != "" && localName(args[at]) == name) then given else functionName(args[at]);
+      copy = { name: `${id}@${toString(at)}=${known}`, source: id, at: at, given: known };
+      Wanted.copy(copy);
+      // the call that is left may name another function
+      rest = TExpr(line, kind, coercion,
+        TDirect(copy.name, typeArgs, without(args, at, 0), passed, effects));
+      return Some(walk(rest, (one) => redirect(program, name, given, one)));
+    }
+    _ then None
+  }
+};
+
+// the first argument that is a function known here, which the callee can be
+// copied for, or -1
+findKnown: (Program, string, List<TExpr>, string, string, integer) => integer uses Types
+findKnown = (program, id, args, name, given, at) => {
+  if (at >= length(args)) { return 0 - 1; }
+  if (wantsCopy(program, id, args[at], name) && onlyCalls(program, id, at, emptyMap())) { return at; }
+  return findKnown(program, id, args, name, given, at + 1);
+};
+
+// Whether a call is to be sent to a copy for what it passes: one of the maps,
+// given a function that writes into a flat list, or, inside a copy, anything
+// the copy's own function is passed on to.
+wantsCopy: (Program, string, TExpr, string) => boolean uses Types
+wantsCopy = (program, id, arg, name) => {
+  if (name != "") { return localName(arg) == name; }
+  if (!isNamedFunction(program, arg)) { return false; }
+  if (id == "standard/list.fold") { return foldsRecords(program, functionName(arg)); }
+  if (id != "standard/list.map" && id != "standard/spread.spreadMap") { return false; }
+  return mapsRecords(program, functionName(arg));
+};
+
+// a function written by name, that is pure and has no type parameters
+isNamedFunction: (Program, TExpr) => boolean uses Types
+isNamedFunction = (program, expr) => {
+  id = functionName(expr);
+  if (id == "") { return false; }
+  return match get(program.definitions, id) {
+    Some(definition) then match definition {
+      FunctionDefinition(_, passed, _) then
+        if (length(passed) > 0) then false else isPlainFunction(program, id)
+      ConstantDefinition(_) then false
+    }
+    None then false
+  };
+};
+
+isPlainFunction: (Program, string) => boolean uses Types
+isPlainFunction = (program, id) => match get(program.world.values, id) {
+  Some(info) then if (length(info.typeParams) > 0) then false else isPure(info.annotation)
+  None then false
+};
+
+isPure: (Option<Type>) => boolean uses Types
+isPure = (annotation) => match annotation {
+  Some(kind) then match prune(kind) {
+    TFun(_, _, effects) then length(allEffects(effects)) == 0
+    _ then false
+  }
+  None then false
+};
+
+functionName: (TExpr) => string
+functionName = (expr) => match expr {
+  TExpr(_, _, coercion, node) then match coercion {
+    Some(_) then ""
+    None then match node {
+      TFunctionRef(id, _) then id
+      _ then ""
+    }
+  }
+};
+
+localName: (TExpr) => string
+localName = (expr) => match expr {
+  TExpr(_, _, coercion, node) then match coercion {
+    Some(_) then ""
+    None then match node {
+      TLocal(name) then name
+      _ then ""
+    }
+  }
+};
+
+effect Kept { final kept: () => never; }
+
+// Whether a function does nothing with its parameter `at` but call it, or pass
+// it to a parameter of which the same is true. `seen` holds those being asked
+// about, which count as true of themselves.
+onlyCalls: (Program, string, integer, Map<string, boolean>) => boolean uses Types
+onlyCalls = (program, id, at, seen) => {
+  key = `${id}@${toString(at)}`;
+  return match get(seen, key) {
+    Some(_) then true
+    None then match get(program.definitions, id) {
+      Some(definition) then match definition {
+        FunctionDefinition(params, _, body) then
+          at < length(params) && bodyOnlyCalls(program, params[at], body, set(seen, key, true))
+        ConstantDefinition(_) then false
+      }
+      None then false
+    }
+  };
+};
+
+bodyOnlyCalls: (Program, string, TBody, Map<string, boolean>) => boolean uses Types
+bodyOnlyCalls = (program, name, body, seen) => {
+  try {
+    walkBody(body, (expr) => inspect(program, name, seen, expr));
+    return true;
+  } handle {
+    on Kept.kept do () => false;
+  }
+};
+
+inspect: (Program, string, Map<string, boolean>, TExpr) => Option<TExpr> uses {Types, Kept}
+inspect = (program, name, seen, expr) => match expr {
+  TExpr(_, _, _, node) then match node {
+    TLocal(found) then {
+      if (found == name) { Kept.kept(); }
+      return Some(expr);
+    }
+    TClosureCall(callee, args, _, _) then {
+      if (localName(callee) != name) { return None; }
+      walkAll(args, (one) => inspect(program, name, seen, one));
+      return Some(expr);
+    }
+    TDirect(id, _, args, _, _) then {
+      inspectArgs(program, name, seen, id, args, 0);
+      return Some(expr);
+    }
+    _ then None
+  }
+};
+
+inspectArgs: (Program, string, Map<string, boolean>, string, List<TExpr>, integer) => void uses {Types, Kept}
+inspectArgs = (program, name, seen, id, args, at) => {
+  if (at >= length(args)) { return; }
+  if (localName(args[at]) != name) {
+    walk(args[at], (one) => inspect(program, name, seen, one));
+  } else if (!onlyCalls(program, id, at, seen)) {
+    Kept.kept();
+  }
+  inspectArgs(program, name, seen, id, args, at + 1);
+};
+
+without<T>: (List<T>, integer, integer) => List<T>
+without = (list, skipped, at) =>
+  if (at >= length(list)) then []
+  else if (at == skipped) then without(list, skipped, at + 1)
+  else [list[at], ...without(list, skipped, at + 1)];
+
+withCopy: (Program, Program, Copy) => Program uses {Types, Wanted}
+withCopy = (source, made, copy) => match get(source.definitions, copy.source) {
+  Some(definition) then match definition {
+    FunctionDefinition(params, passed, body) then match get(source.world.values, copy.source) {
+      Some(info) then match info.annotation {
+        Some(annotation) then match annotation {
+          TFun(types, result, effects) then {
+            name = params[copy.at];
+            changed = walkBody(body, (expr) => redirect(source, name, copy.given, expr));
+            own = { ...info, id: copy.name,
+              annotation: Some(TFun(without(types, copy.at, 0), result, effects)) };
+            world = made.world;
+            scopes = match get(world.scopes, info.home) {
+              Some(scope) then set(world.scopes, info.home,
+                { ...scope, ownValues: [...scope.ownValues, copy.name] })
+              None then world.scopes
+            };
+            return { ...made,
+              world: { ...world, values: set(world.values, copy.name, own), scopes: scopes },
+              definitions: set(made.definitions, copy.name,
+                FunctionDefinition(without(params, copy.at, 0), passed, changed))
+            };
+          }
+          _ then made
+        }
+        None then made
+      }
+      None then made
+    }
+    ConstantDefinition(_) then made
+  }
+  None then made
+};
