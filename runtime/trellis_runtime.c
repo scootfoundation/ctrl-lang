@@ -812,6 +812,8 @@ static list *built(const value *items, value count, int boxed) {
     return node(built(items, half, boxed), built(rest, count - half, boxed), boxed);
 }
 
+static void keep_forever(value v);
+
 // Turns a large leaf into a tree of small ones, without moving it, so that all
 // its holders see the tree. They cannot tell: the items are the same. The items
 // move to the new leaves, and the memory they were in stays with the node.
@@ -822,6 +824,10 @@ static __attribute__((noinline)) void split_large(list *n, int boxed) {
     n->left = left;
     n->right = right;
     n->height = (left->height > right->height ? left->height : right->height) + 1;
+    if (COUNT(HEADER(VAL(n))) == IMMORTAL) {   // part of a constant
+        keep_forever(VAL(left));
+        keep_forever(VAL(right));
+    }
 }
 
 static inline void split_up(list *n, int boxed) {
@@ -1440,6 +1446,10 @@ static void settle_map(map *m) {
     value a = depth_of(left), b = depth_of(right);
     m->height = (a > b ? a : b) + 1;
     free(slots);
+    if (COUNT(HEADER(VAL(m))) == IMMORTAL) {   // part of a constant
+        keep_forever(VAL(left));
+        keep_forever(VAL(right));
+    }
 }
 
 static map *inserted(map *m, value key, value item, value kind, int boxed) {
@@ -2546,6 +2556,86 @@ static void share(value v) {
         }
     }
 #undef VISIT
+}
+
+// A constant's value and everything in it are never released, so their holders
+// are not counted.
+static void keep_forever(value v) {
+    static _Thread_local value *found;
+    static _Thread_local size_t length, capacity;
+#define VISIT(x) do { \
+        value child = (x); \
+        if (!child || COUNT(HEADER(child)) == IMMORTAL) break; \
+        HEADER(child)->count = IMMORTAL; \
+        live--; \
+        if (length == capacity) { \
+            capacity = capacity ? capacity * 2 : 256; \
+            found = realloc(found, capacity * sizeof(value)); \
+            if (!found) trellis_stop("out of memory"); \
+        } \
+        found[length++] = child; \
+    } while (0)
+    VISIT(v);
+    while (length) {
+        value next = found[--length];
+        header *h = HEADER(next);
+        if (KIND(h) == BLOCK) {
+            value *words = PTR(value, next);
+            for (uint64_t mask = BOXED(h); mask; mask &= mask - 1) VISIT(words[__builtin_ctzll(mask)]);
+        } else if (KIND(h) == LIST) {
+            list *l = PTR(list, next);
+            if (l->height > 1) {
+                VISIT(VAL(l->left));
+                VISIT(VAL(l->right));
+            } else if (BOXED(h) == 1) {
+                for (value i = 0; i < l->size; i++) VISIT(items_of(l)[i]);
+            }
+        } else if (KIND(h) == MAP) {
+            map *m = PTR(map, next);
+            if (TABLE(m)) {
+                for (value i = 0; i < m->key; i++) {
+                    if (!SLOTS(m)[i].hash) continue;
+                    if (BOXED(h) & 1) VISIT(SLOTS(m)[i].key);
+                    if (BOXED(h) & 2) VISIT(SLOTS(m)[i].item);
+                }
+            } else {
+                VISIT(VAL(m->left));
+                VISIT(VAL(m->right));
+                if (BOXED(h) & 1) VISIT(m->key);
+                if (BOXED(h) & 2) VISIT(m->item);
+            }
+        }
+    }
+#undef VISIT
+}
+
+#ifndef __wasm__
+static pthread_mutex_t constants_lock = PTHREAD_MUTEX_INITIALIZER;
+#define LOCK_CONSTANTS() pthread_mutex_lock(&constants_lock)
+#define UNLOCK_CONSTANTS() pthread_mutex_unlock(&constants_lock)
+#else
+#define LOCK_CONSTANTS()
+#define UNLOCK_CONSTANTS()
+#endif
+
+// The first use of a constant hands over what it has just worked out, to be
+// kept in `slot`: the value, then whether there is one. `threaded` says the
+// program has tasks, which must find nothing in it that reading would change.
+value trellis_constant(value *slot, value made, value is_object, value threaded) {
+    LOCK_CONSTANTS();
+    if (slot[1]) {   // another thread was first
+        UNLOCK_CONSTANTS();
+        if (is_object) trellis_drop(made);
+        return slot[0];
+    }
+    if (is_object) {
+        if (threaded) share(made);
+        keep_forever(made);
+    }
+    slot[0] = made;
+    __atomic_store_n(&slot[1], 1, __ATOMIC_RELEASE);
+    UNLOCK_CONSTANTS();
+    return made;
 }
 
 #ifndef __wasm__

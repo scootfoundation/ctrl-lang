@@ -1,0 +1,37 @@
+shell module main exports main;
+
+import Process from shell module standard/system;
+import toString from pure module standard/number;
+import await from pure module standard/task;
+import length, sum from pure module standard/list;
+import emptyMap, set, keys from pure module standard/map;
+import join from pure module standard/string;
+
+// Tasks that first use a constant together all see the same one.
+
+main: () => void uses Process
+main = () => {
+  first = spawn use(1);
+  second = spawn use(2);
+  third = spawn use(3);
+  one = await(first);
+  two = await(second);
+  Process.print(one + "\n" + two + "\n" + await(third) + "\n");
+  Process.print(use(4) + "\n");
+};
+
+items: List<integer>
+items = squares(1, []);
+
+index: Map<string, integer>
+index = set(set(set(emptyMap(), "b", 2), "a", 1), "c", 3);
+
+use: (integer) => string
+use = (n) => toString(sum([n, ...items])) + " " + toString(sum([...items, n])) + " "
+  + join(keys(set(index, "d", n)), "") + join(keys(index), "");
+
+squares: (integer, List<integer>) => List<integer>
+squares = (n, done) => {
+  if (n > 100) { return done; }
+  return squares(n + 1, [...done, n * n]);
+};
