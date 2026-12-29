@@ -1,0 +1,28 @@
+// The local is read on one side of the `if` and not on the other.
+shell module main exports main;
+
+effect Ask { query ask: () => string; }
+
+type Step = Later(once (string) => string) | Gone;
+
+main: () => void
+main = () => { x = run(true); };
+
+run: (boolean) => string
+run = (yes) => {
+  try {
+    return Ask.ask();
+  } handle {
+    on Ask.ask do () => {   // error: has to call or store resume on every path
+      k = resume;
+      if (yes) { return force(Later(k)); }
+      return "left";
+    };
+  }
+};
+
+force: (Step) => string
+force = (step) => match step {
+  Later(work) then work("x")
+  Gone then "g"
+};
