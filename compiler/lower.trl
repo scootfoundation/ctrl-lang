@@ -635,6 +635,16 @@ onlyFields = (expr, name) => {
   }
 };
 
+onlyFieldsIn: (List<TStmt>, string) => boolean uses Types
+onlyFieldsIn = (statements, name) => {
+  try {
+    walkBody(TBlockBody(TBlock(0, statements, false)), (inner) => fieldsOnly(name, inner));
+    return true;
+  } handle {
+    on Whole.whole do () => false;
+  }
+};
+
 fieldsOnly: (string, TExpr) => Option<TExpr> uses {Whole}
 fieldsOnly = (name, expr) => match expr {
   TExpr(_, _, adaptation, node) then match node {
@@ -2783,7 +2793,10 @@ statementsFrom: (Context, List<TStmt>, integer, boolean) => void uses {Code, Out
 statementsFrom = (context, statements, at, tail) => {
   if (at < length(statements)) {
     resumeDead();
-    next = statementCode(context, statements[at], tail && at == length(statements) - 1);
+    next = match keptOnStack(context, statements, at) {
+      Some(made) then made
+      None then statementCode(context, statements[at], tail && at == length(statements) - 1)
+    };
     statementsFrom(next, statements, at + 1, tail);
   }
 };
@@ -2805,6 +2818,209 @@ returnCode = (context, written) => {
   };
   return context;
 };
+
+// ---- records that stay in the frame
+//
+// A record that a call returns, holds only numbers and booleans and is only ever
+// read a field at a time is never made: the function writes its words into this
+// function's frame (`intoCopy`), behind the header of a constant, so that taking
+// and letting go of it do nothing.
+
+type StackCall: { call: Forward, width: integer };
+
+// the call, if its result can be written to the frame
+stackCall: (Context, TExpr) => Option<StackCall> uses {Types, Abort}
+stackCall = (context, written) => {
+  // a `try` keeps names where its clauses and another stack can reach them
+  if (context.boxes) { return None; }
+  return match intoCall(context, written) {
+    Some(call) then match written {
+      TExpr(_, kind, _, _) then match layoutOf(context.rigid, kind) {
+        Inline(words) then
+          if (all(words, isPlainWord) && buildsResult(context.program, call.id))
+          then Some({ call: call, width: length(words) })
+          else None
+        _ then None
+      }
+    }
+    None then None
+  };
+};
+
+// Whether every value the function gives is written out where it is given. One
+// that is instead what another call returns would, written to the frame, no
+// longer be a tail call. A `return` in an arm of a `match` gives one too.
+buildsResult: (Program, string) => boolean uses Types
+buildsResult = (program, id) => match get(program.definitions, id) {
+  Some(definition) then match definition {
+    FunctionDefinition(_, _, body) then
+      if (!armsBuild(body)) then false
+      else match body {
+        TExprBody(result) then builds(result)
+        TBlockBody(code) then blockBuilds(code)
+      }
+    ConstantDefinition(_) then false
+  }
+  None then false
+};
+
+effect Arms { final other: () => never; }
+
+// whether every `return` in an arm of a `match` in the body writes its record out
+armsBuild: (TBody) => boolean uses Types
+armsBuild = (body) => {
+  try {
+    walkBody(body, (expr) => armReturns(expr));
+    return true;
+  } handle {
+    on Arms.other do () => false;
+  }
+};
+
+armReturns: (TExpr) => Option<TExpr> uses Arms
+armReturns = (expr) => match expr {
+  TExpr(_, _, _, node) then match node {
+    TMatch(_, arms) then {
+      map(arms, (arm) => returnsInArm(arm));
+      return None;
+    }
+    // a `return` in a function written here is that function's
+    TLambda(_, _, _) then Some(expr)
+    _ then None
+  }
+};
+
+returnsInArm: (TArm) => boolean uses Arms
+returnsInArm = (arm) => match arm {
+  TArm(_, _, body) then {
+    match body {
+      TExprBody(_) then {}
+      TBlockBody(code) then returnsInBlock(code)
+    };
+    return true;
+  }
+};
+
+returnsInBlock: (TBlock) => void uses Arms
+returnsInBlock = (code) => {
+  match code {
+    TBlock(_, statements, _) then {
+      map(statements, (statement) => { returnsInStatement(statement); return true; });
+    }
+  };
+};
+
+returnsInStatement: (TStmt) => void uses Arms
+returnsInStatement = (statement) => {
+  match statement {
+    TReturn(_, written) then match written {
+      Some(found) then { if (!builds(found)) { Arms.other(); } }
+      None then Arms.other()
+    }
+    TIf(_, _, yes, otherwise) then {
+      returnsInBlock(yes);
+      returnsInElse(otherwise);
+    }
+    TLet(_, _, _, _, _) then {}
+    TExprStmt(_, _) then {}
+    TTry(_, _, _, _) then Arms.other()
+  };
+};
+
+returnsInElse: (TElse) => void uses Arms
+returnsInElse = (otherwise) => {
+  match otherwise {
+    TNoElse then {}
+    TElseIf(statement) then returnsInStatement(statement)
+    TElseBlock(code) then returnsInBlock(code)
+  };
+};
+
+builds: (TExpr) => boolean
+builds = (expr) => match expr {
+  TExpr(_, _, adaptation, node) then
+    if (isAdapted(adaptation)) then false
+    else match node {
+      TRecordValue(_, _, _) then true
+      TLetIn(_, result) then builds(result)
+      TChoose(_, yes, no) then builds(yes) && builds(no)
+      _ then false
+    }
+};
+
+blockBuilds: (TBlock) => boolean
+blockBuilds = (code) => match code {
+  TBlock(_, statements, _) then
+    length(statements) > 0 && statementsBuild(statements, 0)
+};
+
+statementsBuild: (List<TStmt>, integer) => boolean
+statementsBuild = (statements, at) => {
+  if (at >= length(statements)) { return true; }
+  last = at == length(statements) - 1;
+  here = match statements[at] {
+    TReturn(_, written) then match written {
+      Some(found) then builds(found)
+      None then false
+    }
+    TIf(_, _, yes, otherwise) then
+      blockReturnsBuilt(yes) && elseBuilds(otherwise, last)
+    TLet(_, _, _, _, _) then !last
+    TExprStmt(_, _) then !last
+    TTry(_, _, _, _) then false
+  };
+  return here && statementsBuild(statements, at + 1);
+};
+
+// an `if` before the end either returns a record written out or goes on
+blockReturnsBuilt: (TBlock) => boolean
+blockReturnsBuilt = (code) => match code {
+  TBlock(_, statements, _) then statementsBuild(statements, 0)
+};
+
+elseBuilds: (TElse, boolean) => boolean
+elseBuilds = (otherwise, last) => match otherwise {
+  TNoElse then !last
+  TElseIf(statement) then statementsBuild([statement], 0)
+  TElseBlock(code) then blockReturnsBuilt(code)
+};
+
+intoStack: (Context, StackCall) => string uses {Code, Out, Types, Abort}
+intoStack = (context, found) => {
+  intoCopy(context.program, found.call.id, found.width);
+  frame = temp("frame");
+  Code.slot(`  ${frame} = alloca [${number(found.width + 2)} x i64]`);
+  whole = value(`ptrtoint ptr ${frame} to i64`);
+  // a count of -1, that of a constant, then the size in words
+  store(whole, 0, number(found.width * 4294967296 + 4294967295));
+  store(whole, 1, "0");
+  words = value(`add i64 ${whole}, 16`);
+  depth = depthNow();
+  operands = handedOver(context, found.call.args);
+  value(`call tailcc i64 ${symbol(`${found.call.id}.into`)}(i64 ${join([words, ...operands], ", i64 ")})`);
+  Code.forget(depth);
+  return words;
+};
+
+// `name = f(...)` where the statements after it only read fields of `name`
+keptOnStack: (Context, List<TStmt>, integer) => Option<Context> uses {Code, Out, Types, Abort}
+keptOnStack = (context, statements, at) => match statements[at] {
+  TLet(_, name, written, isMutable, assigns) then {
+    if (isMutable || assigns) { return None; }
+    return match stackCall(context, written) {
+      Some(call) then
+        if (onlyFieldsIn(after(statements, at + 1), name))
+        then Some(named(context, name, holdingIf(true, intoStack(context, call))))
+        else None
+      None then None
+    };
+  }
+  _ then None
+};
+
+after: (List<TStmt>, integer) => List<TStmt>
+after = (statements, at) =>
+  if (at >= length(statements)) then [] else [statements[at], ...after(statements, at + 1)];
 
 isResume: (TExpr) => boolean
 isResume = (expr) => match expr {
@@ -3628,7 +3844,7 @@ nodeCode = (context, line, found, node, tail) => match node {
 letInCode: (Context, List<TFieldValue>, TExpr, boolean) => string uses {Code, Out, Types, Abort}
 letInCode = (context, bindings, result, tail) => {
   depth = depthNow();
-  inside = boundNames(context, aliasesLast(context, bindings), 0);
+  inside = boundNames(context, aliasesLast(context, bindings), result, 0);
   operand = expression(inside, result, tail);
   endScope(depth);
   return operand;
@@ -3648,15 +3864,29 @@ isAlias = (context, binding, bindings) => match binding {
     isFixedName(context, written) && !present(get(freeFields(bindings, emptyMap()), name))
 };
 
-boundNames: (Context, List<TFieldValue>, integer) => Context uses {Code, Out, Types, Abort}
-boundNames = (context, bindings, at) => {
+boundNames: (Context, List<TFieldValue>, TExpr, integer) => Context uses {Code, Out, Types, Abort}
+boundNames = (context, bindings, result, at) => {
   if (at >= length(bindings)) { return context; }
   return match bindings[at] {
     TFieldValue(name, written) then {
-      operand = expression(context, written, false);
+      operand = match stackCall(context, written) {
+        Some(call) then
+          if (onlyFields(result, name) && readOnlyIn(bindings, name, at + 1))
+          then intoStack(context, call)
+          else expression(context, written, false)
+        None then expression(context, written, false)
+      };
       held = holdingIf(isObject(context, written), operand);
-      return boundNames(named(context, name, held), bindings, at + 1);
+      return boundNames(named(context, name, held), bindings, result, at + 1);
     }
+  };
+};
+
+readOnlyIn: (List<TFieldValue>, string, integer) => boolean uses Types
+readOnlyIn = (bindings, name, at) => {
+  if (at >= length(bindings)) { return true; }
+  return match bindings[at] {
+    TFieldValue(_, written) then onlyFields(written, name) && readOnlyIn(bindings, name, at + 1)
   };
 };
 
@@ -4198,7 +4428,7 @@ wordsCode = (context, written, layout) => match layout {
         TField(record, offset) then readWords(context, record, offset, words)
         TLetIn(bindings, result) then {
           depth = depthNow();
-          inside = boundNames(context, bindings, 0);
+          inside = boundNames(context, bindings, result, 0);
           mid = depthNow();
           operands = wordsCode(inside, result, layout);
           Code.forget(mid);
