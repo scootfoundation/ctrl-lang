@@ -410,7 +410,7 @@ plainType = () => {
   }
   if (take("{")) { return TypeRecord(line, separated(fieldType, "}")); }
   token = current();
-  basic = ["number", "integer", "boolean", "string", "void", "never"];
+  basic = ["number", "single", "integer", "boolean", "string", "void", "never"];
   if (token.kind == "lower" && contains(basic, token.text)) {
     Cursor.advance();
     return TypeName(line, token.text, []);

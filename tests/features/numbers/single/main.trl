@@ -1,0 +1,40 @@
+shell module main exports main;
+
+// `single`, the 32-bit kind of number
+
+import Process from shell module standard/system;
+import toString from pure module standard/number;
+import toSingle, fromSingle from pure module standard/single;
+import map, fold from pure module standard/list;
+import encode, decode from pure module standard/json;
+
+type Point: { x: single, y: single };
+
+main: () => void uses Process
+main = () => {
+  tenth = toSingle(0.1);
+  Process.print(`${tenth} ${fromSingle(tenth)}\n`);
+  Process.print(`${tenth + 0.2} ${fromSingle(tenth) + 0.2}\n`);
+
+  // each result is rounded: 1 is lost on the way up from 16777216
+  big = toSingle(16777216.0);
+  Process.print(`${big + 1.0} ${big + 2.0} ${-big} ${big / 3.0}\n`);
+  Process.print(`${big + 1.0 == big} ${tenth < 0.1} ${fromSingle(tenth) > 0.1}\n`);
+
+  points = map([{ x: 1.0, y: 2.0 }, { x: 0.1, y: 3 }], moved);
+  Process.print(toString(fold(points, 0.0, height)) + "\n");
+  map(points, (p) => Process.print(encode(p) + "\n"));
+  Process.print(shown(decode<Point>("{\"x\": 0.1, \"y\": 16777217}")) + "\n");
+};
+
+moved: (Point) => Point
+moved = (p) => { x: p.x * 3.0, y: p.y + 0.1 };
+
+height: (number, Point) => number
+height = (total, p) => total + fromSingle(p.y);
+
+shown: (Decoded<Point>) => string
+shown = (found) => match found {
+  Valid(p) then `${p.x} ${p.y}`
+  Invalid(problems) then "invalid"
+};

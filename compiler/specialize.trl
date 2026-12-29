@@ -103,7 +103,7 @@ plain = (kind) => match prune(kind) {
   })
   _ then {
     name = typeName(kind);
-    return name == "number" || name == "integer" || name == "boolean";
+    return name == "number" || name == "single" || name == "integer" || name == "boolean";
   }
 };
 

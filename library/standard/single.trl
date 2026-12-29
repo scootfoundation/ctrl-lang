@@ -1,0 +1,4 @@
+pure module standard/single exports toSingle, fromSingle;
+
+// Between `number` and `single`, its 32-bit kind.
+// The compiler supplies these.

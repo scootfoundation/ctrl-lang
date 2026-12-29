@@ -24,7 +24,7 @@ These are reserved too, but belong to parts of the language outside the subset. 
 
 `using`
 
-`spawn` means something only before a name. `pure`, `state` and `shell` mean something only before `module`, and `number`, `integer`, `boolean`, `string`, `void` and `never` only in a type. Elsewhere they are ordinary names.
+`spawn` means something only before a name. `pure`, `state` and `shell` mean something only before `module`, and `number`, `single`, `integer`, `boolean`, `string`, `void` and `never` only in a type. Elsewhere they are ordinary names.
 
 ## Modules
 
@@ -58,7 +58,7 @@ FunctionType = Parameters "=>" PlainType [ "uses" EffectSet ] ;
 Parameters   = "(" [ ParamType { "," ParamType } ] ")" | NamedType ;
 ParamType    = [ "..." ] Type ;
 PlainType    = NamedType | RecordType | "(" [ "once" ] FunctionType ")" ;
-NamedType    = "number" | "integer" | "boolean" | "string" | "void" | "never"
+NamedType    = "number" | "single" | "integer" | "boolean" | "string" | "void" | "never"
              | upperName [ "<" TypeArg { "," TypeArg } ">" ] ;
 TypeArg      = Type | [ "-" ] integerLiteral ;
 RecordType   = "{" FieldType { "," FieldType } "}" ;

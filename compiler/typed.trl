@@ -1,6 +1,6 @@
 pure module typed exports
   Coercion, TExpr, TNode, TInt, TNum, TStr, TBool, TLocal, TFunctionRef, TConstantRef,
-  TResume, TResumeValue, TIs, TDecode, TEncode, JsonType, JInteger, JNumber, JBoolean, JString, JRange, JWhere,
+  TResume, TResumeValue, TIs, TDecode, TEncode, JsonType, JInteger, JNumber, JSingle, JBoolean, JString, JRange, JWhere,
   JList, JRecord, JsonField, TBuiltin, TDirect, TClosureCall, TPerform, TField, TIndex, TRecordValue, TListValue,
   TLambda, TMatch, TBinary, TNot, TChoose, TNegate, TLiteral, TConstructValue, TNullary, TConstruct,
   TLetIn,
@@ -55,7 +55,7 @@ type TNode = TInt(string)
 
 // What `decode` has to find in the text. A range has its bounds, and a `where`
 // type its check, by id and by name. A record's fields are in layout order.
-type JsonType = JInteger | JNumber | JBoolean | JString
+type JsonType = JInteger | JNumber | JSingle | JBoolean | JString
   | JRange(string, string)
   | JWhere(string, string, JsonType)
   | JList(JsonType)

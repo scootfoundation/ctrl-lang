@@ -1,0 +1,7 @@
+shell module main exports main;
+
+main: () => void
+main = () => { f(1.5, 2.5); };
+
+f: (single, number) => single
+f = (a, b) => a + b;   // error: expected single

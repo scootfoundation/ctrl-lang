@@ -26,7 +26,7 @@ import Program, Definition, FunctionDefinition, ConstantDefinition from shell mo
 import walk, walkBody from shell module unpack;
 import
   Coercion, TExpr, TNode, TInt, TNum, TStr, TBool, TLocal, TFunctionRef, TConstantRef,
-  TResume, TResumeValue, TIs, TDecode, TEncode, JsonType, JInteger, JNumber, JBoolean, JString, JRange, JWhere,
+  TResume, TResumeValue, TIs, TDecode, TEncode, JsonType, JInteger, JNumber, JSingle, JBoolean, JString, JRange, JWhere,
   JList, JRecord, JsonField, TBuiltin, TDirect, TClosureCall, TPerform, TField, TIndex, TRecordValue, TListValue,
   TLambda, TMatch, TBinary, TNot, TChoose, TNegate, TLiteral, TConstructValue, TNullary, TConstruct,
   TLetIn,
@@ -222,7 +222,7 @@ runtimeNames: List<string>
 runtimeNames = [
   "trellis_object/2", "trellis_object_reusing/3", "trellis_reuse/1", "trellis_unshared/2", "trellis_decode/2", "trellis_encode/2", "trellis_string_length/1", "trellis_string_byte_at/2", "trellis_list_leaf/2", "trellis_string_slice/3",
   "trellis_string_concat/2", "trellis_string_equal/2", "trellis_string_join/2",
-  "trellis_integer_to_string/1", "trellis_number_to_string/1", "trellis_truncate/1",
+  "trellis_integer_to_string/1", "trellis_number_to_string/1", "trellis_single_to_string/1", "trellis_truncate/1",
   "trellis_list_flat_fold/3", "trellis_list_flat_map/3", "trellis_list_length/1", "trellis_list_get/2", "trellis_list_update/4", "trellis_list_push/3",
   "trellis_list_concat/2", "trellis_list_concat_owned/2", "trellis_list_push_owned/3", "trellis_list_update_owned/4",
   "trellis_map_insert_owned/5", "trellis_string_append/2", "trellis_list_tail/1", "trellis_list_tail_owned/1", "trellis_list_contains/3",
@@ -385,7 +385,8 @@ boxedAll = (rigid, types) => match types {
 layoutOf: (Map<string, Layout>, Type) => Layout uses Types
 layoutOf = (rigid, found) => match widen(found) {
   TCon(name, _) then
-    if (name == "integer" || name == "number" || name == "boolean" || name == "void" || name == "never"
+    if (name == "integer" || name == "number" || name == "single" || name == "boolean"
+      || name == "void" || name == "never"
       || name == "Pointer") then Word else Pointed
   TRigid(name) then match get(rigid, name) {
     Some(held) then held
@@ -2936,7 +2937,21 @@ numberLiteral: (string) => string uses Code
 numberLiteral = (text) => value("bitcast double " + text + " to i64");
 
 integerOrNumber: (string, Type) => string uses {Code, Types}
-integerOrNumber = (digits, found) => if (typeName(found) == "number") then numberLiteral(digits + ".0") else digits;
+integerOrNumber = (digits, found) => {
+  name = typeName(found);
+  if (name == "number") { return numberLiteral(digits + ".0"); }
+  if (name == "single") { return rounded(numberLiteral(digits + ".0")); }
+  return digits;
+};
+
+// A `single` is held as the `number` equal to it, so that reading, comparing
+// and writing one need nothing of their own. This gives the nearest to a number.
+rounded: (string) => string uses Code
+rounded = (operand) => {
+  narrow = value(`fptrunc double ${asDouble(operand)} to float`);
+  wide = value(`fpext float ${narrow} to double`);
+  return value(`bitcast double ${wide} to i64`);
+};
 
 flagText: (boolean) => string
 flagText = (flag) => if (flag) then "1" else "0";
@@ -2952,7 +2967,7 @@ evidenceFor = (context, effects) => {
 nodeCode: (Context, integer, Type, TNode, boolean) => string uses {Code, Out, Types, Abort}
 nodeCode = (context, line, found, node, tail) => match node {
   TInt(digits) then integerOrNumber(digits, found)
-  TNum(text) then numberLiteral(text)
+  TNum(text) then if (typeName(found) == "single") then rounded(numberLiteral(text)) else numberLiteral(text)
   TStr(text) then intern(text)
   TBool(flag) then flagText(flag)
   TLocal(name) then read(context, name)
@@ -3065,6 +3080,7 @@ shapeData: (JsonType) => string uses Out
 shapeData = (wanted) => match wanted {
   JInteger then shapeCell(["0"])
   JNumber then shapeCell(["1"])
+  JSingle then shapeCell(["8"])
   JBoolean then shapeCell(["2"])
   JString then shapeCell(["3"])
   JRange(low, high) then shapeCell(["4", low, high])
@@ -3107,6 +3123,7 @@ jsonLayout: (JsonType) => Layout
 jsonLayout = (wanted) => match wanted {
   JInteger then Word
   JNumber then Word
+  JSingle then Word
   JBoolean then Word
   JString then Pointed
   JRange(_, _) then Word
@@ -3136,6 +3153,7 @@ isHeldShape: (JsonType) => boolean
 isHeldShape = (wanted) => match wanted {
   JInteger then false
   JNumber then false
+  JSingle then false
   JBoolean then false
   JString then true
   JRange(_, _) then false
@@ -3258,6 +3276,8 @@ builtinValue = (context, name, operands, about) => {
   if (name == "truncate") { return runtime("trellis_truncate", operands); }
   if (name == "length") { return runtime(`trellis_${sequence(typeName(about))}_length`, operands); }
   if (name == "toString") { return runtime(`trellis_${typeName(about)}_to_string`, operands); }
+  if (name == "toSingle") { return rounded(operands[0]); }
+  if (name == "fromSingle") { return operands[0]; }
   if (name == "toNumber") {
     converted = value(`sitofp i64 ${operands[0]} to double`);
     return value(`bitcast double ${converted} to i64`);
@@ -3309,7 +3329,7 @@ sequence = (kind) => if (kind == "string") then "string" else "list";
 equalityKind: (Type) => string uses Types
 equalityKind = (found) => {
   kind = typeName(found);
-  if (kind == "number") { return "1"; }
+  if (kind == "number" || kind == "single") { return "1"; }
   if (kind == "string") { return "2"; }
   return "0";
 };
@@ -3730,7 +3750,7 @@ notCode = (context, operand) => {
 negate: (Context, TExpr, Type) => string uses {Code, Out, Types, Abort}
 negate = (context, operand, found) => {
   first = expression(context, operand, false);
-  if (typeName(found) == "number") {
+  if (typeName(found) == "number" || typeName(found) == "single") {
     float = asDouble(first);
     negated = value(`fneg double ${float}`);
     return value(`bitcast double ${negated} to i64`);
@@ -3794,6 +3814,10 @@ operate = (operator, kind, first, second) => {
   }
   if (kind == "string") { return stringOperator(operator, first, second); }
   if (kind == "number") { return numberOperator(operator, first, second); }
+  if (kind == "single") {
+    result = numberOperator(operator, first, second);
+    return if (numberCompare(operator) == "") then rounded(result) else result;
+  }
   return integerOperator(operator, first, second);
 };
 
