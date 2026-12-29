@@ -87,7 +87,7 @@ In a record, two `single`s next to each other share a word as two 32-bit floats,
 
 A list of records of numbers and booleans can keep them side by side in its leaves, with no object for each. Only `map` makes one: where its function is written by name, only reads the words of the record it is given (so `unpack` has taken it apart) and gives such a record, the loop hands the words over from where the item is, and the function writes its result straight into the new list (`flatMapOf` in `lower.trl`, `trellis_list_flat_map`). A `fold` over such records reads them in place in the same way. `specialize` makes the copies of `map`, `spreadMap` and `fold` that call the function directly.
 
-`map` with a function written where it is makes a flat list too, where that function only reads fields of the item and gives a record of numbers and booleans, whatever names it uses from around it (`lambdaMap`, `trellis_list_flat_map_with`). A flat `map` runs on one thread.
+`map` with a function written where it is makes a flat list too, where that function only reads fields of the item and gives a record of numbers and booleans, whatever names it uses from around it (`lambdaMap`, `trellis_list_flat_map_with`). A `fold` with such a function, adding into a number or a boolean, reads the items where they are too (`lambdaFold`, `trellis_list_flat_fold_with`). A flat `map` runs on one thread.
 
 Where the function ends by calling another with no effects, that one gets a copy that writes its result into the list, so the call makes no record either (`intoCopy`).
 
