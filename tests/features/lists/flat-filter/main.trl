@@ -1,0 +1,47 @@
+shell module main exports main;
+
+import Process from shell module standard/system;
+import toString, toNumber from pure module standard/number;
+import toSingle, fromSingle from pure module standard/single;
+import length, map, filter, fold from pure module standard/list;
+import Vec3, vec3 from pure module standard/vector;
+
+type P: { at: Vec3, count: integer, live: boolean };
+type Named: { name: string, count: integer };
+
+// `filter` with a function written where it is reads the items where they are,
+// and what it keeps of a flat list is flat.
+
+main: () => void uses Process
+main = () => {
+  ps = map(make(0, 100, []), older);
+  least = 40;
+  some = filter(ps, (p) => p.count > least);
+  Process.print(show(some) + "; " + show(ps) + "\n");
+  Process.print(show(filter(ps, (p) => p.live)) + "\n");
+  Process.print(show(filter(ps, (p) => p.count > 0)) + "\n");
+  Process.print(show(filter(ps, (p) => p.count < 0)) + "\n");
+  Process.print(show(filter(some, (p) => fromSingle(p.at.x) > toNumber(least) + 20.0)) + "\n");
+  Process.print(show([...some, ...filter(ps, (p) => p.count < 3)]) + "\n");
+
+  // a list that is not flat, whose items are counted
+  names = [{ name: "a" + "a", count: 1 }, { name: "b" + "b", count: 2 }, { name: "c", count: 3 }];
+  odd = filter(names, (n) => n.count % 2 == 1);
+  Process.print(fold(odd, "", (text, n) => text + n.name) + " "
+    + fold(names, "", (text, n) => text + n.name) + "\n");
+};
+
+older: (P) => P
+older = (p) => { at: vec3(p.at.x, p.at.y, p.at.z), count: p.count + 1, live: !p.live };
+
+show: (List<P>) => string
+show = (ps) => toString(length(ps)) + " "
+  + toString(fold(ps, 0.0, (sum, p) => sum + fromSingle(p.at.x) + fromSingle(p.at.z))) + " "
+  + toString(fold(ps, 0, (sum, p) => sum + p.count));
+
+make: (integer, integer, List<P>) => List<P>
+make = (i, n, done) => {
+  if (i == n) { return done; }
+  at = vec3(toSingle(toNumber(i)), 2.0, 3.0);
+  return make(i + 1, n, [...done, { at: at, count: i, live: i % 3 == 0 }]);
+};
