@@ -25,6 +25,8 @@ Ada 42
 
 Names are letters and digits, with no underscores. Comments run from `//` to the end of the line.
 
+A name defined outside every function, with a type line, is a constant: `gravity: number` then `gravity = -9.8;`. It is worked out the first time it is used and kept, so a long list or a matrix there is built once.
+
 ## Templates
 
 Text in backticks is a template. `${value}` puts a `string`, `integer`, `number`, `single` or `boolean` into it, and it may run over lines.

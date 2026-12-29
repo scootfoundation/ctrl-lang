@@ -73,7 +73,9 @@ For `[first, ...rest]` the arm takes the subject over once `first` is bound, and
 
 A field that is a record of at most 16 words is laid out in the record that holds it, so the two are one object. A path such as `a.b.c` reads the word where it is. Reading `a.b` whole makes a copy, which a program cannot tell from the original, since records have no identity.
 
-`inline` reads the fields of a small function's argument through the path it was given (`p.at.x`), and `unpack` passes a function that only reads a record's fields those fields, so neither makes a copy. A record that is kept whole, in a list that is not flat or a union case, is still copied out of the record that held it.
+`inline` reads the fields of a small function's argument through the path it was given (`p.at.x`), and `unpack` passes a function that only reads a record's fields those fields, so neither makes a copy. A record that is kept whole, in a list that is not flat or a union case, is still copied out of the record that held it. A constant record passed where its fields are taken is given a name first, so it is read like a local one.
+
+A top-level constant that isn't written out as a number, text or boolean is a function that works the value out on its first call and keeps it (`keptConstant` in `lower.trl`, `trellis_constant`). What it keeps, and everything that reaches, is never counted or released, so tasks can read it freely. In a program with tasks its long lists and its maps are first turned into trees, since a list or map that a task can reach is never changed in place.
 
 ### `single`
 

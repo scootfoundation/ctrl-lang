@@ -262,6 +262,7 @@ declarations = () => [
   "declare void @trellis_divide_by_zero() noreturn",
   "declare void @trellis_dup(i64)",
   "declare void @trellis_drop(i64)",
+  "declare i64 @trellis_constant(ptr, i64, i64, i64)",
   "declare void @trellis_fiber_finish(i64, i64)",
   "@trellis_unwinding = external thread_local(localexec) global i64",
   "@trellis_value = external thread_local(localexec) global i64",
@@ -1108,7 +1109,12 @@ define = (program, info, name, layouts, found) => {
     }
     ConstantDefinition(value) then {
       inside = { ...context, boxes: present(get(freeExpr(value, emptyMap()), "try")) };
-      build(name, () => constantCode(inside, value));
+      if (isWrittenOut(value)) {
+        build(name, () => constantCode(inside, value));
+      } else {
+        build(`${name}$make`, () => constantCode(inside, value));
+        keptConstant(name, isObject(inside, value), context.tasks);
+      }
     }
   };
 };
@@ -1134,6 +1140,41 @@ functionCode = (context, params, kinds, passed, body) => {
   };
   bodyCode(inside, body);
   return [...evidence, ...args];
+};
+
+// writing it again where it is used costs nothing
+isWrittenOut: (TExpr) => boolean
+isWrittenOut = (written) => match written {
+  TExpr(_, _, adaptation, node) then if (isAdapted(adaptation)) then false else match node {
+    TInt(_) then true
+    TNum(_) then true
+    TStr(_) then true
+    TBool(_) then true
+    _ then false
+  }
+};
+
+// Any other constant is worked out when first used, and kept.
+keptConstant: (string, boolean, boolean) => void uses Out
+keptConstant = (name, isObject, threaded) => {
+  slot = symbol(`${name}.kept`);
+  Out.global(`${slot} = internal global [2 x i64] zeroinitializer`);
+  emitDefinition(name, [], [
+    `  %there = getelementptr i64, ptr ${slot}, i64 1`,
+    // another thread must see the value when it sees that there is one
+    if (threaded) then "  %done = load atomic i64, ptr %there acquire, align 8"
+      else "  %done = load i64, ptr %there",
+    "  %kept = icmp ne i64 %done, 0",
+    "  br i1 %kept, label %ready, label %first",
+    "ready:",
+    `  %value = load i64, ptr ${slot}`,
+    "  ret i64 %value",
+    "first:",
+    `  %made = call tailcc i64 ${symbol(`${name}$make`)}()`,
+    `  %held = call i64 @trellis_constant(ptr ${slot}, i64 %made, i64 ${flagText(isObject)},`
+      + ` i64 ${flagText(threaded)})`,
+    "  ret i64 %held"
+  ]);
 };
 
 constantCode: (Context, TExpr) => List<string> uses {Code, Out, Types, Abort}

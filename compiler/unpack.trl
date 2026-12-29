@@ -13,7 +13,7 @@ import ValueInfo from shell module world;
 import Type, TFun, TRecord, Field, Effects from pure module shapes;
 import Types, prune from shell module types;
 import
-  TExpr, TNode, TLocal, TDirect, TClosureCall, TPerform, TField, TIndex, TRecordValue, TListValue,
+  TExpr, TNode, TLocal, TConstantRef, TDirect, TClosureCall, TPerform, TField, TIndex, TRecordValue, TListValue,
   TLambda, TMatch, TBinary, TNot, TChoose, TNegate, TLiteral, TConstruct, TBuiltin, TIs, TDecode,
   TEncode, TResume, TLetIn, TFieldValue, TItem, TStmt, TLet, TReturn, TIf, TExprStmt, TTry, TBlock,
   TElse, TNoElse, TElseIf, TElseBlock, TClause, TArm, TPattern, TPAny, TPName, TPNil, TPCons,
@@ -247,8 +247,60 @@ takesFields = (plans, id, at) => match get(plans, id) {
 allPaths: (Map<string, Plan>, string, List<TExpr>, integer) => boolean uses Types
 allPaths = (plans, id, args, at) => {
   if (at >= length(args)) { return true; }
-  if (takesFields(plans, id, at) && !readable(args[at])) { return false; }
+  if (takesFields(plans, id, at) && !readable(args[at]) && !isConstant(args[at])) { return false; }
   return allPaths(plans, id, args, at + 1);
+};
+
+// A record that is a constant, passed where its fields are taken, is first given
+// a name, so that it is fetched once and then read like any other.
+isConstant: (TExpr) => boolean uses Types
+isConstant = (expr) => match expr {
+  TExpr(_, _, coercion, node) then match coercion {
+    Some(_) then false
+    None then match node {
+      TConstantRef(_) then isRecordTyped(expr)
+      _ then false
+    }
+  }
+};
+
+// no local of the program's has a space in it
+constantName: (string, integer) => string
+constantName = (id, at) => `constant ${id} ${at}`;
+
+heldConstants: (Plan, List<TExpr>, integer) => List<TFieldValue> uses Types
+heldConstants = (plan, args, at) => {
+  if (at >= length(args)) { return []; }
+  rest = heldConstants(plan, args, at + 1);
+  if (!isSome(plan.records[at]) || !isConstant(args[at])) { return rest; }
+  return match args[at] {
+    TExpr(_, _, _, node) then match node {
+      TConstantRef(id) then [TFieldValue(constantName(id, at), args[at]), ...rest]
+      _ then rest
+    }
+  };
+};
+
+// the arguments, with each such constant read by its name
+named: (Plan, List<TExpr>, integer) => List<TExpr> uses Types
+named = (plan, args, at) => {
+  if (at >= length(args)) { return []; }
+  own = if (!isSome(plan.records[at]) || !isConstant(args[at])) then args[at]
+    else match args[at] {
+      TExpr(line, kind, coercion, node) then match node {
+        TConstantRef(id) then TExpr(line, kind, coercion, TLocal(constantName(id, at)))
+        _ then args[at]
+      }
+    };
+  return [own, ...named(plan, args, at + 1)];
+};
+
+// an expression with these names bound while it is worked out
+holding: (List<TFieldValue>, TExpr) => TExpr
+holding = (bindings, expr) => match expr {
+  TExpr(line, kind, coercion, node) then
+    if (length(bindings) == 0) then expr
+    else TExpr(line, kind, coercion, TLetIn(bindings, TExpr(line, kind, None, node)))
 };
 
 // A path whose type says which fields it has. In a generic function, or a copy
@@ -339,8 +391,8 @@ redirected = (chosen, names, expr) => match expr {
     TDirect(id, typeArgs, args, passed, effects) then match get(chosen, id) {
       Some(plan) then
         if (!allPaths(chosen, id, args, 0)) then None
-        else Some(TExpr(line, kind, coercion, TDirect(worker(id), typeArgs,
-          spreadArgs(chosen, names, plan, args, 0), passed, effects)))
+        else Some(holding(heldConstants(plan, args, 0), TExpr(line, kind, coercion, TDirect(worker(id),
+          typeArgs, spreadArgs(chosen, names, plan, named(plan, args, 0), 0), passed, effects))))
       None then None
     }
     _ then None
