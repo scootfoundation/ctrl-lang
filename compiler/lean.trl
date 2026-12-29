@@ -1103,6 +1103,7 @@ isArgument = (args, name) => match args {
 numbersOnly: (Context, Type) => void uses {Types, Abort}
 numbersOnly = (context, kind) => {
   if (isKind(kind, "number")) { unsupported(context, "number"); }
+  if (isKind(kind, "single")) { unsupported(context, "single"); }
 };
 
 builtin: (Context, Type, string, List<TExpr>) => string uses {Refers, Types, Abort}

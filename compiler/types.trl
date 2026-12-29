@@ -1,7 +1,7 @@
 shell module types exports
   Types,
   integerType,
-  numberType,
+  numberType, singleType,
   booleanType,
   stringType,
   voidType,
@@ -115,6 +115,9 @@ integerType: Type
 integerType = TCon("integer", []);
 numberType: Type
 numberType = TCon("number", []);
+// a 32-bit floating point number
+singleType: Type
+singleType = TCon("single", []);
 booleanType: Type
 booleanType = TCon("boolean", []);
 stringType: Type
@@ -158,11 +161,11 @@ argsUnless: (boolean, List<Type>, List<EffectArgs>, string) => Option<List<Type>
 argsUnless = (found, args, rest, wanted) => if (found) then Some(args) else argsFor(rest, wanted);
 
 numericNames: List<string>
-numericNames = ["integer", "number"];
+numericNames = ["integer", "number", "single"];
 addableNames: List<string>
-addableNames = ["integer", "number", "string"];
+addableNames = ["integer", "number", "single", "string"];
 comparableNames: List<string>
-comparableNames = ["boolean", "integer", "number", "string"];
+comparableNames = ["boolean", "integer", "number", "single", "string"];
 keyNames: List<string>
 keyNames = ["integer", "string"];
 
@@ -592,6 +595,8 @@ showAllowed: (List<string>) => string
 showAllowed = (allowed) => {
   if (length(allowed) == 0) { return "an unknown type"; }
   if (contains(allowed, "integer")) { return "integer"; }
+  // what a literal with a decimal point may be
+  if (length(allowed) == 2 && contains(allowed, "single")) { return "number"; }
   return join(allowed, " or ");
 };
 

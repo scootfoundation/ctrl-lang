@@ -74,6 +74,10 @@ A field that is a record of at most 16 words is laid out in the record that hold
 
 `inline` reads the fields of a small function's argument through the path it was given (`p.at.x`), and `unpack` passes a function that only reads a record's fields those fields, so neither makes a copy. A record that is kept whole, in a list that is not flat or a union case, is still copied out of the record that held it.
 
+### `single`
+
+A `single` is held in its word as the `number` equal to it, so reading, comparing and passing one are those of a `number`. Arithmetic on two is done in 64 bits and then rounded, which gives the same result as 32-bit arithmetic for one operation, and LLVM does it in 32 bits where it can.
+
 ### Flat lists
 
 A list of records of numbers and booleans can keep them side by side in its leaves, with no object for each. Only `map` makes one: where its function is written by name, only reads the words of the record it is given (so `unpack` has taken it apart) and gives such a record, the loop hands the words over from where the item is, and the function writes its result straight into the new list (`flatMapOf` in `lower.trl`, `trellis_list_flat_map`). A `fold` over such records reads them in place in the same way. `specialize` makes the copies of `map`, `spreadMap` and `fold` that call the function directly. A flat `map` runs on one thread.

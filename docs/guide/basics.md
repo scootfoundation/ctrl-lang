@@ -27,7 +27,7 @@ Names are letters and digits, with no underscores. Comments run from `//` to the
 
 ## Templates
 
-Text in backticks is a template. `${value}` puts a `string`, `integer`, `number` or `boolean` into it, and it may run over lines.
+Text in backticks is a template. `${value}` puts a `string`, `integer`, `number`, `single` or `boolean` into it, and it may run over lines.
 
 ```typescript
 shell module main exports main;
@@ -105,12 +105,38 @@ main = () => {
 | --- | --- |
 | `integer` | Whole numbers of 64 bits. Overflow and division by zero stop the program. |
 | `number` | 64-bit floating point, written with a point, as in `1.5` |
+| `single` | [32-bit floating point](#single) |
 | `boolean` | `true` and `false` |
 | `string` | Bytes of UTF-8 text |
 | `List<T>` | Written `[1, 2, 3]` |
 | `Map<K, V>` | Made with `emptyMap()` |
 | `Option<T>` | `Some(value)` or `None` |
 | `void`, `never` | No value, and a function that does not return |
+
+### single
+
+A `single` holds about 7 significant digits where a `number` holds about 16. It is for data that is sent or computed on in bulk, such as positions in a 3D scene.
+
+A literal with a point is a `single` where one is wanted, and a `number` otherwise. So is a whole-number literal. A `single` and a `number` do not mix: `toSingle` and `fromSingle`, from `standard/single`, convert between them. `toSingle` rounds to the nearest `single`, and the result of each operation on two `single`s is rounded the same way.
+
+```typescript
+shell module main exports main;
+
+import Process from shell module standard/system;
+import toSingle, fromSingle from pure module standard/single;
+
+main: () => void uses Process
+main = () => {
+  big = toSingle(16777216.0);
+  Process.print(`${big + 1.0} ${big + 2.0}\n`);
+  Process.print(`${fromSingle(toSingle(0.1))}\n`);
+};
+```
+
+```text
+16777216 16777218
+0.10000000149011612
+```
 
 ## Functions
 
@@ -372,11 +398,11 @@ Emma
 [1].title: is missing
 ```
 
-`T` can be `integer`, `number`, `boolean`, `string`, a list, a record, or a checked type made from these. A record is read from an object, and fields that `T` lacks are ignored. Unions, maps and `Option` cannot be read yet.
+`T` can be `integer`, `number`, `single`, `boolean`, `string`, a list, a record, or a checked type made from these. A record is read from an object, and fields that `T` lacks are ignored. Unions, maps and `Option` cannot be read yet.
 
 ## Writing JSON
 
-`encode(value)` writes a value as JSON text, for the same types `decode` reads. The fields of a record come out in alphabetical order. A `number` that is infinite or not a number is written as `null`.
+`encode(value)` writes a value as JSON text, for the same types `decode` reads. The fields of a record come out in alphabetical order. A `number` or `single` that is infinite or not a number is written as `null`.
 
 ```typescript
 shell module main exports main;

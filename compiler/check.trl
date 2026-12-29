@@ -5,7 +5,7 @@ shell module check exports checkProgram, Pair, Program, Definition, FunctionDefi
 import sortedNames, union, without, hasDot, shortName, plural, number from pure module util;
 import Type, Effects, EffectArgs, Field, Argument from pure module shapes;
 import
-  Types, integerType, numberType, booleanType, stringType, voidType, neverType, listOf, noEffects, onlyPassed, onlyHeld, onlyMeta, argsOf, argsFor, freshVar, anyVar, prune, typeName, isNever, isNamed, allEffects, absorb, unify, substitute, onceOf, restItem, isChecked, isRange, bounds, checkOf, widen, isOnce, isArrow, unonce, show, numericNames, addableNames, comparableNames, keyNames from shell module types;
+  Types, integerType, numberType, singleType, booleanType, stringType, voidType, neverType, listOf, noEffects, onlyPassed, onlyHeld, onlyMeta, argsOf, argsFor, freshVar, anyVar, prune, typeName, isNever, isNamed, allEffects, absorb, unify, substitute, onceOf, restItem, isChecked, isRange, bounds, checkOf, widen, isOnce, isArrow, unonce, show, numericNames, addableNames, comparableNames, keyNames from shell module types;
 import
   Name, Expr, Node, IntLit, NumLit, StrLit, BoolLit, VarRef, ResumeRef, SpreadArg, IsExpr, DecodeExpr, Construct, Perform,
   CallExpr, FieldExpr, IndexExpr, RecordExpr, ListExpr, LambdaExpr, MatchExpr, BinaryExpr, ChooseExpr,
@@ -16,7 +16,7 @@ import
   kindsOf, resolveWritten, standardHome, isHideable, exportedName, Names from shell module world;
 import
   TExpr, TNode, TBody, TStmt, TBlock, TElse, TClause, TArm, TPattern, TFieldValue, TItem,
-  Coercion, lineOf, typeOf, TExprBody, TIs, TDecode, TEncode, JsonType, JInteger, JNumber, JBoolean, JString, JRange, JWhere,
+  Coercion, lineOf, typeOf, TExprBody, TIs, TDecode, TEncode, JsonType, JInteger, JNumber, JSingle, JBoolean, JString, JRange, JWhere,
   JList, JRecord, JsonField from pure module typed;
 import Shape, Sibling, useful, render from pure module exhaust;
 import ExportedType, checkImports, checkExports, showsPointer from shell module roles;
@@ -725,14 +725,17 @@ shapeOf = (context, line, wanted) => {
 
 // only `encode` meets a type still open, such as that of a plain number
 openShape: (Context, integer, Type) => JsonType uses {Types, Abort}
-openShape = (context, line, found) =>
-  if (unify(found, integerType)) then JInteger
-  else cannotDecode(context, line, found);
+openShape = (context, line, found) => {
+  if (unify(found, integerType)) { return JInteger; }
+  if (unify(found, numberType)) { return JNumber; }
+  return cannotDecode(context, line, found);
+};
 
 namedShape: (Context, integer, Type, string, List<Argument>) => JsonType uses {Types, Abort}
 namedShape = (context, line, found, name, args) => {
   if (name == "integer") { return JInteger; }
   if (name == "number") { return JNumber; }
+  if (name == "single") { return JSingle; }
   if (name == "boolean") { return JBoolean; }
   if (name == "string") { return JString; }
   if (name == "List") { return JList(shapeOf(context, line, argumentType(args[0]))); }
@@ -1721,7 +1724,7 @@ onlyThese = (effects) =>
 dispatch: (Context, integer, Node, Option<Type>) => Checked uses {Types, Abort, Store}
 dispatch = (context, line, node, expected) => match node {
   IntLit(text) then adapted(context, integerLiteral(line, withoutZeros(text)), expected)
-  NumLit(text) then adapted(context, made(line, numberType, TNum(text)), expected)
+  NumLit(text) then adapted(context, made(line, freshVar(decimalNames), TNum(text)), expected)
   StrLit(text) then adapted(context, made(line, stringType, TStr(text)), expected)
   BoolLit(value) then adapted(context, made(line, booleanType, TBool(value)), expected)
   VarRef(name) then adapted(context, variableRef(context, line, name), expected)
@@ -1742,6 +1745,10 @@ dispatch = (context, line, node, expected) => match node {
   ChooseExpr(condition, yes, no) then choice(context, line, condition, yes, no, expected)
   UnaryExpr(operator, operand) then adapted(context, unary(context, line, operator, operand), expected)
 };
+
+// what a number with a decimal point may be, the first unless something says otherwise
+decimalNames: List<string>
+decimalNames = ["number", "single"];
 
 integerLiteral: (integer, string) => Checked uses {Types, Store}
 integerLiteral = (line, digits) => {
@@ -2020,7 +2027,7 @@ builtinCount: (string) => integer
 builtinCount = (name) => {
   if (contains(["emptyMap", "taskNone", "ticks", "cores"], name)) { return 0; }
   if (contains(["taskStart", "taskClaim", "taskNext", "taskResult", "taskFirst"], name)) { return 1; }
-  if (contains(["length", "toString", "toNumber", "truncate", "keys", "sum", "encode"], name)) { return 1; }
+  if (contains(["length", "toString", "toNumber", "truncate", "toSingle", "fromSingle", "keys", "sum", "encode"], name)) { return 1; }
   if (name == "slice" || name == "set") { return 3; }
   return 2;
 };
@@ -2043,6 +2050,8 @@ builtin = (context, line, name, args, expected) => {
   }
   if (name == "toNumber") { return fixed(context, line, name, args, [integerType], numberType); }
   if (name == "truncate") { return fixed(context, line, name, args, [numberType], integerType); }
+  if (name == "toSingle") { return fixed(context, line, name, args, [numberType], singleType); }
+  if (name == "fromSingle") { return fixed(context, line, name, args, [singleType], numberType); }
   if (name == "toString") { return toText(context, line, name, args); }
   if (name == "encode") { return encodeValue(context, line, args[0]); }
   if (name == "emptyMap") {
@@ -2127,7 +2136,7 @@ toText: (Context, integer, string, List<Expr>) => Checked uses {Types, Abort, St
 toText = (context, line, name, args) => {
   checked = expression(context, args[0], None);
   if (!unify(widen(checked.found), freshVar(numericNames))) {
-    Abort.abort(context.path, lineOfExpr(args[0]), "toString needs integer, number");
+    Abort.abort(context.path, lineOfExpr(args[0]), "toString needs integer, number or single");
   }
   return made(line, stringType, TBuiltin(name, [checked.tree], checked.found));
 };
@@ -2199,12 +2208,12 @@ listScan = (context, line, name, args) => {
 };
 
 scanned: (string) => List<string>
-scanned = (name) => if (name == "sum") then numericNames else comparableNames;
+scanned = (name) => if (name == "sum") then ["integer", "number"] else comparableNames;
 
 scannedNames: (string) => string
 scannedNames = (name) =>
   if (name == "sum") then "integer or number"
-  else "integer, number, boolean or string";
+  else "integer, number, single, boolean or string";
 
 // ---- constructors
 
@@ -2788,7 +2797,7 @@ inTemplate = (context, line, operand) => {
   }
   if (!unify(widen(checked.found), freshVar(numericNames))) {
     Abort.abort(context.path, lineOfExpr(operand),
-      "a template can show a string, integer, number or boolean");
+      "a template can show a string, integer, number, single or boolean");
   }
   return made(line, stringType, TBuiltin("toString", [checked.tree], checked.found));
 };

@@ -3,7 +3,7 @@
 
 const keywords = new Set(('module exports import from type external effect query mutation pause once where is ' +
   'final uses try handle resume mutable on do if else match then return using trusted').split(' '));
-const types = new Set('number integer boolean string void never'.split(' '));
+const types = new Set('number single integer boolean string void never'.split(' '));
 
 const tokens = /(\/\/.*)|("(?:\\.|[^"\\\n])*"?|`(?:\\.|[^`\\])*`?)|\b(\d+(?:\.\d+)?)\b|\b(?:(pure(?=\s+module\b)|state(?=\s+module\b)|shell(?=\s+module\b)|spawn(?=\s+[A-Za-z]))|(true|false)\b|([A-Z][A-Za-z0-9]*)|([a-z][A-Za-z0-9]*))/g;
 

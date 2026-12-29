@@ -9,7 +9,7 @@ shell module world exports
 import union, sortedNames, plural, number from pure module util;
 import Type, Effects, EffectArgs, Field, Argument from pure module shapes;
 import
-  Types, integerType, numberType, booleanType, stringType, voidType, neverType, listOf, noEffects, onlyPassed, onlyHeld, passedWith, argsFor, argsOf, typeName, isNever, allEffects, substitute, keyNames, onceOf, isArrow, restOf, rangeType, refinedType from shell module types;
+  Types, integerType, numberType, singleType, booleanType, stringType, voidType, neverType, listOf, noEffects, onlyPassed, onlyHeld, passedWith, argsFor, argsOf, typeName, isNever, allEffects, substitute, keyNames, onceOf, isArrow, restOf, rangeType, refinedType from shell module types;
 import
   Name, TypeExpr, Use, FieldType, Expr, Decl, TypeBody, CaseDecl, Operation, Import, Module, Node from pure module syntax;
 import length, contains, map, filter, fold, all from pure module standard/list;
@@ -357,6 +357,7 @@ joinEffects = (first, second) => match first {
 resolveName: (World, Scope, integer, string, List<TypeExpr>, Map<string, Parameter>, List<string>) => Type uses {Types, Abort}
 resolveName = (world, scope, line, name, args, params, busy) => {
   if (name == "number") { return numberType; }
+  if (name == "single") { return singleType; }
   if (name == "integer") { return integerType; }
   if (name == "boolean") { return booleanType; }
   if (name == "string") { return stringType; }
@@ -588,6 +589,7 @@ intrinsicsOf = (name) => {
   if (name == "standard/list") { return ["length", "sum", "contains", "set", "leafAt"]; }
   if (name == "standard/string") { return ["length", "byteAt", "slice", "join"]; }
   if (name == "standard/number") { return ["toString", "toNumber", "truncate"]; }
+  if (name == "standard/single") { return ["toSingle", "fromSingle"]; }
   if (name == "standard/map") { return ["emptyMap", "get", "set", "remove", "keys"]; }
   if (name == "standard/json") { return ["encode", "decode"]; }
   if (name == "standard/task") {
@@ -613,7 +615,7 @@ standardHome = (name) => {
   if (contains(["sha256", "hmacSha256"], name)) { return Some("standard/crypto"); }
   if (contains(["find", "split", "replace", "startsWith", "endsWith", "trim", "toLower", "toUpper",
     "parseInteger"], name)) { return Some("standard/string"); }
-  modules = ["standard/list", "standard/string", "standard/number", "standard/map", "standard/json"];
+  modules = ["standard/list", "standard/string", "standard/number", "standard/single", "standard/map", "standard/json"];
   homes = filter(modules, (one) => contains(intrinsicsOf(one), name));
   return if (length(homes) == 0) then None else Some(homes[0]);
 };

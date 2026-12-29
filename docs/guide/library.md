@@ -17,6 +17,7 @@ No function is available without an import. The ones that come with Trellis are 
 | `standard/number` | `toString(x)` | A number as text |
 | | `toNumber(n)` | An `integer` as a `number` |
 | | `truncate(x)` | A `number` as an `integer` |
+| `standard/single` | `toSingle(x)`, `fromSingle(s)` | Between a `number` and a [`single`](basics.md#single) |
 | `standard/map` | `emptyMap()`, `get`, `set`, `remove`, `keys` | Maps. `set` and `remove` give a new map, and `get` gives an `Option`. |
 | `standard/json` | `encode(value)`, `decode<T>(text)` | [Writing](basics.md#writing-json) and [reading](basics.md#reading-json) JSON |
 | `standard/claim` | `EveryState(start, step, holds)` | A claim about a state machine, for [proofs](proofs.md#claims-about-a-state-machine) |

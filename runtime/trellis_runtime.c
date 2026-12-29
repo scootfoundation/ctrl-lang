@@ -680,6 +680,19 @@ value trellis_number_to_string(value bits) {
     return new_string(text, length);
 }
 
+// The fewest digits that read back as the same `single`.
+value trellis_single_to_string(value bits) {
+    double d = as_double(bits);
+    if (d == floor(d) || !isfinite(d)) return trellis_number_to_string(bits);
+    char text[64];
+    int length;
+    for (int digits = 1;; digits++) {
+        length = snprintf(text, sizeof text, "%.*g", digits, d);
+        if (digits == 9 || (float)strtod(text, NULL) == (float)d) break;
+    }
+    return new_string(text, length);
+}
+
 value trellis_truncate(value bits) {
     double d = as_double(bits);
     if (!(d >= -9223372036854775808.0 && d < 9223372036854775808.0)) trellis_overflow();
@@ -1539,7 +1552,7 @@ value trellis_map_keys(value m) {
 // `decode<T>` reads JSON into a value of type T. The compiler describes T with
 // constant words: the kind, then what that kind needs.
 
-enum { S_INTEGER, S_NUMBER, S_BOOLEAN, S_STRING, S_RANGE, S_WHERE, S_LIST, S_RECORD };
+enum { S_INTEGER, S_NUMBER, S_BOOLEAN, S_STRING, S_RANGE, S_WHERE, S_LIST, S_RECORD, S_SINGLE };
 #define NESTING 500
 
 typedef struct {
@@ -1798,6 +1811,14 @@ static int decode_value(reader *r, const value *shape, value *out) {
         memcpy(out, &d, sizeof d);
         return 1;
     }
+    // held as the double equal to the nearest float
+    case S_SINGLE: {
+        if (!numeric) return expected(r, "a number");
+        json_number(r, &whole);
+        double d = (float)strtod(from, NULL);
+        memcpy(out, &d, sizeof d);
+        return 1;
+    }
     case S_BOOLEAN:
         if (word(r, "true")) { *out = 1; return 1; }
         if (word(r, "false")) { *out = 0; return 1; }
@@ -2009,6 +2030,13 @@ static void encode_value(writer *w, value found, const value *shape) {
         // JSON has no infinity and nothing for "not a number"
         if (shape[0] == S_NUMBER && !isfinite(as_double(found))) { put(w, "null", 4); return; }
         value text = shape[0] == S_NUMBER ? trellis_number_to_string(found) : trellis_integer_to_string(found);
+        put(w, PTR(string, text)->bytes, (size_t)PTR(string, text)->length);
+        trellis_drop(text);
+        return;
+    }
+    case S_SINGLE: {
+        if (!isfinite(as_double(found))) { put(w, "null", 4); return; }
+        value text = trellis_single_to_string(found);
         put(w, PTR(string, text)->bytes, (size_t)PTR(string, text)->length);
         trellis_drop(text);
         return;
