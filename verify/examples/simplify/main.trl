@@ -1,0 +1,6 @@
+shell module main exports main;
+
+import keepsValue from pure module expr;
+
+main: () => void
+main = () => {};

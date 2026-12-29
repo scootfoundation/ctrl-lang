@@ -1,0 +1,58 @@
+state module vault exports Money, Account, Status, Open, Frozen, Event, Deposit, Withdraw, Freeze, Unfreeze, start, step, frozenHasMoney, frozenBalanceStays;
+
+type Money: Integer<0, 100>;
+
+type Status = Open | Frozen;
+type Account: { balance: Money, status: Status };
+type Event = Deposit(Money) | Withdraw(Money) | Freeze | Unfreeze;
+
+start: Account
+start = { balance: 0, status: Open };
+
+step: (Account, Event) => Account
+step = (account, event) => match account.status {
+  Open then match event {
+    Deposit(amount)  then deposit(account, amount)
+    Withdraw(amount) then withdraw(account, amount)
+    Freeze           then freeze(account)
+    Unfreeze         then account
+  }
+  Frozen then match event {
+    Unfreeze         then { balance: account.balance, status: Open }
+    Deposit(amount)  then account
+    Withdraw(amount) then account
+    Freeze           then account
+  }
+};
+
+frozenHasMoney: (Account) => boolean
+frozenHasMoney = (account) => match account.status {
+  Open   then true
+  Frozen then account.balance > 0
+};
+
+frozenBalanceStays: (Account, Event) => boolean
+frozenBalanceStays = (before, event) => match before.status {
+  Open   then true
+  Frozen then step(before, event).balance == before.balance
+};
+
+deposit: (Account, Money) => Account
+deposit = (account, amount) => {
+  total = account.balance + amount;
+  if (total is Money) { return { balance: total, status: account.status }; }
+  return account;
+};
+
+withdraw: (Account, Money) => Account
+withdraw = (account, amount) => {
+  left = account.balance - amount;
+  if (left is Money) { return { balance: left, status: account.status }; }
+  return account;
+};
+
+freeze: (Account) => Account
+freeze = (account) => {
+  if (account.balance == 0) { return account; }
+  return { balance: account.balance, status: Frozen };
+};

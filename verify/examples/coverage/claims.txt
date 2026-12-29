@@ -1,0 +1,2 @@
+# specialising the rows for a case loses no match and adds none
+coverage.specialiseKeepsMatches

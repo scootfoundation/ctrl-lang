@@ -1,4 +1,4 @@
-"""Finding Lean and running it, for tools/check_translation.py."""
+"""Finding Lean and running it, for tools/verify.py and tools/check_translation.py."""
 
 import os
 import shutil
