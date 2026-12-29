@@ -14,6 +14,7 @@ import split from shell module split;
 import specialize from shell module specialize;
 import unpack from shell module unpack;
 import copyItems from shell module items;
+import reuse from shell module reuse;
 import lean from shell module lean;
 import Abort from shell module world;
 import
@@ -74,7 +75,7 @@ buildProgram: (string, string, string) => void uses {Files, Process}
 buildProgram = (library, source, output) => {
   try {
     modules = load(library, source);
-    text = withTypes(() => lower(copyItems(unpack(split(specialize(inline(checkProgram(modules))))))));
+    text = withTypes(() => lower(copyItems(reuse(unpack(split(specialize(inline(checkProgram(modules)))))))));
     write(output, text);
   } handle {
     on Abort.abort do (path, line, message) => {
@@ -91,7 +92,7 @@ reportLists = (library, source) => {
     modules = load(library, source);
     Process.print(withTypes(() => {
       written = checkProgram(modules);
-      return listReport(copyItems(unpack(split(specialize(inline(written))))), written);
+      return listReport(copyItems(reuse(unpack(split(specialize(inline(written)))))), written);
     }));
   } handle {
     on Abort.abort do (path, line, message) => {

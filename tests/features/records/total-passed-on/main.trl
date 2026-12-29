@@ -1,0 +1,115 @@
+shell module main exports main;
+
+import Process from shell module standard/system;
+import toString from pure module standard/number;
+import await from pure module standard/task;
+
+type P: { x: integer, y: integer };
+type Pair: { at: P, size: P };
+type Named: { name: string, count: integer };
+
+// read again after it has been passed to loops that write over their totals
+start: Pair
+start = { at: { x: 1, y: 2 }, size: { x: 3, y: 4 } };
+
+main: () => void uses Process
+main = () => {
+  show(turned(5, start));
+  show(start);
+  held = grown(2, start);
+  show(turned(4, held));
+  show(held);
+  // every total is kept, so none may be written over
+  showAll(kept(4, start, []), 0);
+  // the next turn also gets the total as it was
+  show(behind(5, start, start));
+  show(ahead(5, start, 0));
+  show(chosen(6, start));
+  show(matched(6, Some(start)));
+  Process.print(bumped(5, { name: "a", count: 0 }).name + " " + toString(bumped(5, { name: "b", count: 0 }).count) + "\n");
+  there = spawn turned(1000, start);
+  show(turned(1000, start));
+  show(await(there));
+  return show(start);
+};
+
+turned: (integer, Pair) => Pair
+turned = (left, sofar) => {
+  if (left == 0) { return sofar; }
+  return turned(left - 1, next(sofar));
+};
+
+kept: (integer, Pair, List<Pair>) => List<Pair>
+kept = (left, sofar, all) => {
+  if (left == 0) { return [...all, sofar]; }
+  return kept(left - 1, next(sofar), [...all, sofar]);
+};
+
+// `before` is read after the new total is made
+behind: (integer, Pair, Pair) => Pair
+behind = (left, sofar, before) => {
+  if (left == 0) { return joined(sofar, before); }
+  return behind(left - 1, next(sofar), sofar);
+};
+
+// a later argument reads the total the call was given
+ahead: (integer, Pair, integer) => Pair
+ahead = (left, sofar, seen) => {
+  if (left == 0) { return { at: sofar.at, size: { x: seen, y: 0 } }; }
+  return ahead(left - 1, next(sofar), seen + sofar.at.x);
+};
+
+chosen: (integer, Pair) => Pair
+chosen = (left, sofar) =>
+  if (left == 0) then sofar
+  else chosen(left - 1, if (left > 3) then next(sofar) else next(next(sofar)));
+
+matched: (integer, Option<Pair>) => Pair
+matched = (left, given) => match given {
+  Some(sofar) then if (left == 0) then sofar else counted(left, sofar)
+  None then start
+};
+
+counted: (integer, Pair) => Pair
+counted = (left, sofar) => {
+  if (left == 0) { return sofar; }
+  return counted(left - 1, next(sofar));
+};
+
+// the callee changes the record it is handed where it is
+bumped: (integer, Named) => Named
+bumped = (left, sofar) => {
+  if (left == 0) { return sofar; }
+  return bumped(left - 1, bump(sofar));
+};
+
+bump: (Named) => Named
+bump = (one) => { ...one, count: one.count + 1 };
+
+grown: (integer, Pair) => Pair
+grown = (times, pair) => if (times == 0) then pair else grown(times - 1, next(pair));
+
+next: (Pair) => Pair
+next = (pair) => { at: added(pair.at, pair.size), size: added(pair.size, { x: 1, y: 1 }) };
+
+added: (P, P) => P
+added = (a, b) => {
+  x = a.x + b.x;
+  if (x < 0) { return { x: 0, y: a.y + b.y }; }
+  return { x: x, y: a.y + b.y };
+};
+
+joined: (Pair, Pair) => Pair
+joined = (a, b) => { at: added(a.at, b.at), size: added(a.size, b.size) };
+
+showAll: (List<Pair>, integer) => void uses Process
+showAll = (all, at) => {
+  if (at < 5) {
+    show(all[at]);
+    showAll(all, at + 1);
+  }
+};
+
+show: (Pair) => void uses Process
+show = (p) => Process.print(
+  `${toString(p.at.x)} ${toString(p.at.y)} ${toString(p.size.x)} ${toString(p.size.y)}\n`);

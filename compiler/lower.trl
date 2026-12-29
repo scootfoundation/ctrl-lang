@@ -1,5 +1,5 @@
 shell module lower exports
-  lower, listReport, onlyFields, onlyFieldsIn, readOnlyIn, plainRecordWords, freeBody, concrete;
+  lower, listReport, onlyFields, onlyFieldsIn, readOnlyIn, onlyFieldsInBody, buildsResult, plainRecordWords, freeBody, concrete;
 
 // LLVM IR, as text, from a checked program.
 //
@@ -652,15 +652,19 @@ onlyFields = (expr, name) => {
   }
 };
 
-onlyFieldsIn: (List<TStmt>, string) => boolean uses Types
-onlyFieldsIn = (statements, name) => {
+onlyFieldsInBody: (TBody, string) => boolean uses Types
+onlyFieldsInBody = (body, name) => {
   try {
-    walkBody(TBlockBody(TBlock(0, statements, false)), (inner) => fieldsOnly(name, inner));
+    walkBody(body, (inner) => fieldsOnly(name, inner));
     return true;
   } handle {
     on Whole.whole do () => false;
   }
 };
+
+onlyFieldsIn: (List<TStmt>, string) => boolean uses Types
+onlyFieldsIn = (statements, name) =>
+  onlyFieldsInBody(TBlockBody(TBlock(0, statements, false)), name);
 
 fieldsOnly: (string, TExpr) => Option<TExpr> uses {Whole}
 fieldsOnly = (name, expr) => match expr {
