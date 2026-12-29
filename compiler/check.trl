@@ -1,4 +1,4 @@
-shell module check exports checkProgram, Pair, Program, Definition, FunctionDefinition, ConstantDefinition;
+shell module check exports alwaysAnswers, bodyResumes, checkProgram, Pair, Program, Definition, FunctionDefinition, ConstantDefinition;
 
 // Type, effect and exhaustiveness checking.
 
