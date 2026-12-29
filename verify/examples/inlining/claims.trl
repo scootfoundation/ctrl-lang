@@ -1,0 +1,237 @@
+pure module claims exports copyingKeepsValue;
+
+// Claims about what `inline` does when it copies a small function's body over a
+// call to it. `copy` is the compiler's own module: `bound` makes the bindings
+// of the parameters' names in this copy, and `renamed` gives the body those
+// names. `copyingKeepsValue` says the copy works out what the call did.
+//
+// What an expression works out is said by `valueOf`, below, which is part of
+// the claim. It says how names, `&&`, `||`, a choice and `TLetIn` work, and
+// leaves every other operation to `apply`, which may be anything.
+// An expression it does not cover, such as a `match` or a function written
+// down, gives `None`, so the claim says nothing of an argument that holds one.
+
+import
+  TExpr, TNode, TInt, TNum, TStr, TBool, TLocal, TNullary, TField, TIndex, TRecordValue, TBinary,
+  TNot, TChoose, TNegate, TLiteral, TConstruct, TDirect, TLetIn, TFieldValue from pure module typed;
+import Type from pure module shapes;
+import bound, renamed, size, fieldExpr from pure module copy;
+import length, map, all from pure module standard/list;
+
+type Value = Atom(string) | Group(List<Value>);
+type Named: { name: string, value: Value };
+
+// an operation that works on values: everything about a node but what is under it
+type Op = OInt(string) | ONum(string) | OStr(string) | OBool(boolean) | ONullary(integer)
+  | OField(integer) | OIndex | OBinary(string, Type) | ONot | ONegate | OLiteral
+  | OConstruct(integer) | ORecord(boolean, List<string>, List<string>) | OCall(string);
+
+// what operations give, and what counts as true. `None` stops the program.
+type Meaning: { apply: (Op, List<Value>) => Option<Value>, truth: (Value) => Option<boolean> };
+
+// Whatever the operations mean: the body with its parameters bound in a copy,
+// worked out among the names `outer`, gives what the call gives, which is the
+// body worked out with the parameters naming what the arguments give.
+//
+// The body is one `inline` would copy, and reads only its parameters. The names
+// of the copy are new: no argument reads or binds them, and no argument reads a
+// name that one before it binds.
+copyingKeepsValue: (Meaning, List<string>, List<TExpr>, TExpr, string, List<Named>) => boolean
+copyingKeepsValue = (meaning, params, args, body, copy, outer) => {
+  if (length(args) != length(params)) { return true; }
+  if (!isSmall(body)) { return true; }
+  if (!all(reads(body), (name) => has(params, name, 0))) { return true; }
+  if (!newNames(args, map(params, (param) => copy + param), [], 0)) { return true; }
+  called = match valuesOf(meaning, args, outer, 0, []) {
+    Some(values) then valueOf(meaning, body, named(params, values, 0, []))
+    None then None
+  };
+  copied = within(meaning, bound(params, args, copy, 0, []), 0, renamed(body, copy), outer);
+  return same(copied, called);
+};
+
+same: (Option<Value>, Option<Value>) => boolean
+same = (one, other) => match one {
+  Some(first) then match other {
+    Some(second) then sameValue(first, second)
+    None then false
+  }
+  None then match other {
+    Some(_) then false
+    None then true
+  }
+};
+
+sameValue: (Value, Value) => boolean
+sameValue = (one, other) => match one {
+  Atom(text) then match other {
+    Atom(found) then text == found
+    Group(_) then false
+  }
+  Group(items) then match other {
+    Atom(_) then false
+    Group(found) then length(items) == length(found) && sameValues(items, found, 0)
+  }
+};
+
+sameValues: (List<Value>, List<Value>, integer) => boolean
+sameValues = (one, other, at) =>
+  if (at >= length(one)) then true
+  else sameValue(one[at], other[at]) && sameValues(one, other, at + 1);
+
+// ---- what an expression works out
+
+valueOf: (Meaning, TExpr, List<Named>) => Option<Value>
+valueOf = (meaning, expr, names) => match expr {
+  TExpr(_, _, _, node) then match node {
+    TInt(text) then meaning.apply(OInt(text), [])
+    TNum(text) then meaning.apply(ONum(text), [])
+    TStr(text) then meaning.apply(OStr(text), [])
+    TBool(truth) then meaning.apply(OBool(truth), [])
+    TNullary(tag) then meaning.apply(ONullary(tag), [])
+    TLocal(name) then lookUp(names, name, length(names) - 1)
+    TField(record, offset) then applied(meaning, OField(offset), [record], names)
+    TIndex(items, at) then applied(meaning, OIndex, [items, at], names)
+    TNot(operand) then applied(meaning, ONot, [operand], names)
+    TNegate(operand) then applied(meaning, ONegate, [operand], names)
+    TLiteral(operand) then applied(meaning, OLiteral, [operand], names)
+    TConstruct(tag, args) then applied(meaning, OConstruct(tag), args, names)
+    TDirect(id, _, args, _, _) then applied(meaning, OCall(id), args, names)
+    TRecordValue(spread, values, layout) then {
+      fields = map(values, fieldExpr);
+      written = map(values, fieldName);
+      return match spread {
+        Some(base) then applied(meaning, ORecord(true, written, layout), [base, ...fields], names)
+        None then applied(meaning, ORecord(false, written, layout), fields, names)
+      };
+    }
+    TBinary(operator, left, right, about) then
+      if (operator == "&&" || operator == "||") then
+        match valueOf(meaning, left, names) {
+          Some(first) then match meaning.truth(first) {
+            Some(held) then
+              if (held == (operator == "||")) then Some(first) else valueOf(meaning, right, names)
+            None then None
+          }
+          None then None
+        }
+      else applied(meaning, OBinary(operator, about), [left, right], names)
+    TChoose(condition, yes, no) then match valueOf(meaning, condition, names) {
+      Some(found) then match meaning.truth(found) {
+        Some(held) then valueOf(meaning, if (held) then yes else no, names)
+        None then None
+      }
+      None then None
+    }
+    TLetIn(bindings, result) then within(meaning, bindings, 0, result, names)
+    _ then None
+  }
+};
+
+applied: (Meaning, Op, List<TExpr>, List<Named>) => Option<Value>
+applied = (meaning, op, operands, names) => match valuesOf(meaning, operands, names, 0, []) {
+  Some(values) then meaning.apply(op, values)
+  None then None
+};
+
+// each worked out in turn, from `at` on
+valuesOf: (Meaning, List<TExpr>, List<Named>, integer, List<Value>) => Option<List<Value>>
+valuesOf = (meaning, exprs, names, at, done) => {
+  if (at >= length(exprs)) { return Some(done); }
+  return match valueOf(meaning, exprs[at], names) {
+    Some(value) then valuesOf(meaning, exprs, names, at + 1, [...done, value])
+    None then None
+  };
+};
+
+// `result`, after the bindings from `at` on
+within: (Meaning, List<TFieldValue>, integer, TExpr, List<Named>) => Option<Value>
+within = (meaning, bindings, at, result, names) => {
+  if (at >= length(bindings)) { return valueOf(meaning, result, names); }
+  return match bindings[at] {
+    TFieldValue(name, value) then match valueOf(meaning, value, names) {
+      Some(found) then
+        within(meaning, bindings, at + 1, result, [...names, { name: name, value: found }])
+      None then None
+    }
+  };
+};
+
+lookUp: (List<Named>, string, integer) => Option<Value>
+lookUp = (names, wanted, at) => {
+  if (at < 0) { return None; }
+  if (names[at].name == wanted) { return Some(names[at].value); }
+  return lookUp(names, wanted, at - 1);
+};
+
+// the parameters, naming the values
+named: (List<string>, List<Value>, integer, List<Named>) => List<Named>
+named = (params, values, at, done) =>
+  if (at >= length(params)) then done
+  else named(params, values, at + 1, [...done, { name: params[at], value: values[at] }]);
+
+// ---- what is asked of the input
+
+isSmall: (TExpr) => boolean
+isSmall = (expr) => match size(expr) {
+  Some(_) then true
+  None then false
+};
+
+// whether no argument from `at` on reads or binds a name of the copy, or reads
+// one that `earlier` arguments bind
+newNames: (List<TExpr>, List<string>, List<string>, integer) => boolean
+newNames = (args, copies, earlier, at) => {
+  if (at >= length(args)) { return true; }
+  read = reads(args[at]);
+  made = binds(args[at]);
+  if (!all(read, (name) => !has(copies, name, 0) && !has(earlier, name, 0))) { return false; }
+  if (!all(made, (name) => !has(copies, name, 0))) { return false; }
+  return newNames(args, copies, [...earlier, ...made], at + 1);
+};
+
+has: (List<string>, string, integer) => boolean
+has = (names, wanted, at) =>
+  if (at >= length(names)) then false
+  else names[at] == wanted || has(names, wanted, at + 1);
+
+// every name an expression reads
+reads: (TExpr) => List<string>
+reads = (expr) => match expr {
+  TExpr(_, _, _, node) then match node {
+    TLocal(name) then [name]
+    TField(record, _) then reads(record)
+    TIndex(items, at) then [...reads(items), ...reads(at)]
+    TBinary(_, left, right, _) then [...reads(left), ...reads(right)]
+    TNot(operand) then reads(operand)
+    TNegate(operand) then reads(operand)
+    TLiteral(operand) then reads(operand)
+    TChoose(condition, yes, no) then [...reads(condition), ...reads(yes), ...reads(no)]
+    TConstruct(_, args) then allReads(args, 0)
+    TDirect(_, _, args, _, _) then allReads(args, 0)
+    TRecordValue(spread, values, _) then match spread {
+      Some(base) then [...reads(base), ...allReads(map(values, fieldExpr), 0)]
+      None then allReads(map(values, fieldExpr), 0)
+    }
+    TLetIn(bindings, result) then [...allReads(map(bindings, fieldExpr), 0), ...reads(result)]
+    _ then []
+  }
+};
+
+allReads: (List<TExpr>, integer) => List<string>
+allReads = (exprs, at) =>
+  if (at >= length(exprs)) then [] else [...reads(exprs[at]), ...allReads(exprs, at + 1)];
+
+// the names an argument that is a copy binds, which `bound` moves outwards
+binds: (TExpr) => List<string>
+binds = (expr) => match expr {
+  TExpr(_, _, _, node) then match node {
+    TLetIn(bindings, _) then map(bindings, fieldName)
+    _ then []
+  }
+};
+
+fieldName: (TFieldValue) => string
+fieldName = (field) => match field {
+  TFieldValue(name, _) then name
+};
