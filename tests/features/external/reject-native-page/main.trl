@@ -1,0 +1,8 @@
+// A native program has no page to show.
+shell module main exports main;
+
+import Page, show from shell module standard/browser;
+import Text from pure module standard/html;
+
+main: () => void uses Page   // error: main uses Page
+main = () => { show(Text("hello")); };

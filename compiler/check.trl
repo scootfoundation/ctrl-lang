@@ -1,4 +1,4 @@
-shell module check exports alwaysAnswers, bodyResumes, endsByResuming, Context, checkProgram, Pair, Program, Definition, FunctionDefinition, ConstantDefinition;
+shell module check exports needsNoPage, alwaysAnswers, bodyResumes, endsByResuming, Context, checkProgram, Pair, Program, Definition, FunctionDefinition, ConstantDefinition;
 
 // Type, effect and exhaustiveness checking.
 
@@ -303,6 +303,28 @@ declaredType: (ValueInfo) => Option<Type> uses Store
 declaredType = (info) => match info.annotation {
   Some(found) then Some(found)
   None        then Store.constantType(info.id)
+};
+
+// a native program has no page, so its `main` cannot use `Page`
+needsNoPage: (Program) => Program uses Abort
+needsNoPage = (program) => {
+  scope = scopeOf(program.world, "main");
+  match get(scope.own.values, "main") {
+    Some(id) then {
+      info = valueInfo(program.world, id);
+      if (usesPage(info.annotation)) {
+        Abort.abort(scope.path, info.line, "main uses Page, so this program is built with --web");
+      }
+    }
+    None then {}
+  };
+  return program;
+};
+
+usesPage: (Option<Type>) => boolean
+usesPage = (annotation) => match annotation {
+  Some(written) then contains(passedInType(written), "standard/browser.Page")
+  None then false
 };
 
 checkHandled: (World, Scope, ValueInfo, Effects) => void uses {Abort}
