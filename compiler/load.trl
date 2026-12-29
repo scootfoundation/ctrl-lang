@@ -1,4 +1,4 @@
-shell module load exports load;
+shell module load exports load, loadClaims;
 
 // Finding, parsing and ordering the modules of a program. Module `a/b` is the file `a/b.trl` under the source
 // folder, or under one of the library folders that `library.paths` there names. The built-in modules are in the
@@ -27,6 +27,20 @@ load = (library, root) => {
   start = { done: emptyMap(), order: [] };
   found = visit(folders, "main", fileIn(root, "main"), 1, [], start);
   // the compiler calls this itself, in place of `map`
+  if (!isLoaded(found, "standard/list")) { return found.order; }
+  return visit(folders, "standard/spread", fileIn(library, "standard/spread"), 1, [], found).order;
+};
+
+// a program's claims are in `claims.trl` beside `main.trl`, which nothing imports
+loadClaims: (string, string) => List<Pair> uses {Files, Abort}
+loadClaims = (library, root) => {
+  folders = { library: library, root: root, others: listed(root) };
+  start = { done: emptyMap(), order: [] };
+  program = visit(folders, "main", fileIn(root, "main"), 1, [], start);
+  found = match Files.read(fileIn(root, "claims")) {
+    Some(_) then visit(folders, "claims", fileIn(root, "claims"), 1, [], program)
+    None then program
+  };
   if (!isLoaded(found, "standard/list")) { return found.order; }
   return visit(folders, "standard/spread", fileIn(library, "standard/spread"), 1, [], found).order;
 };

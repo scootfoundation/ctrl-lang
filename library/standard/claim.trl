@@ -1,0 +1,7 @@
+pure module standard/claim exports Machine, EveryState;
+
+// What a program's `claims.trl` can claim about a state machine. Nothing runs
+// it: `tools/verify.py` reads it.
+
+// the start, the step, and what is claimed to hold in every state reached
+type Machine<S, E> = EveryState(S, (S, E) => S, (S) => boolean);

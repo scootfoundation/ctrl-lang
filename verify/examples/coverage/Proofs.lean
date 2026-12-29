@@ -19,31 +19,31 @@ end
 
 def any (rows : List (List Shape)) (values : List Shape) : Bool := rows.any (row · values)
 
-theorem isEmpty_is (values : List Shape) : «coverage».«isEmpty» values = pure values.isEmpty := by
-  cases values <;> simp [«coverage».«isEmpty»]
+theorem isEmpty_is (values : List Shape) : «claims».«isEmpty» values = pure values.isEmpty := by
+  cases values <;> simp [«claims».«isEmpty»]
 
 mutual
-theorem one_is : (p v : Shape) → «coverage».«oneMatches» p v = pure (one p v)
-  | .«AnyShape», v => by rw [«coverage».«oneMatches»]; simp [one]
-  | .«CaseShape» name args _, .«AnyShape» => by rw [«coverage».«oneMatches»]; simp [one]
+theorem one_is : (p v : Shape) → «claims».«oneMatches» p v = pure (one p v)
+  | .«AnyShape», v => by rw [«claims».«oneMatches»]; simp [one]
+  | .«CaseShape» name args _, .«AnyShape» => by rw [«claims».«oneMatches»]; simp [one]
   | .«CaseShape» name args _, .«CaseShape» other inside _ => by
-    rw [«coverage».«oneMatches»]
+    rw [«claims».«oneMatches»]
     cases h : name == other <;> simp [one, h, row_is args inside]
 
-theorem row_is : (ps vs : List Shape) → «coverage».«rowMatches» ps vs = pure (row ps vs)
-  | [], vs => by rw [«coverage».«rowMatches»]; simp [row, isEmpty_is]
-  | p :: ps, [] => by rw [«coverage».«rowMatches»]; simp [row]
+theorem row_is : (ps vs : List Shape) → «claims».«rowMatches» ps vs = pure (row ps vs)
+  | [], vs => by rw [«claims».«rowMatches»]; simp [row, isEmpty_is]
+  | p :: ps, [] => by rw [«claims».«rowMatches»]; simp [row]
   | p :: ps, v :: vs => by
-    rw [«coverage».«rowMatches»]
+    rw [«claims».«rowMatches»]
     cases h : one p v <;> simp [row, h, one_is p v, row_is ps vs]
 end
 
 theorem any_is (rows : List (List Shape)) (values : List Shape) :
-    «coverage».«anyMatches» rows values = pure (any rows values) := by
+    «claims».«anyMatches» rows values = pure (any rows values) := by
   induction rows with
-  | nil => rw [«coverage».«anyMatches»]; simp [any]
+  | nil => rw [«claims».«anyMatches»]; simp [any]
   | cons first others ih =>
-    rw [«coverage».«anyMatches»]
+    rw [«claims».«anyMatches»]
     cases h : row first values <;> simp [any, h, row_is, ih]
 
 /-! The arguments of a case in front of the values after it. -/
@@ -85,7 +85,7 @@ theorem anything_is (count : Nat) : ∀ made, «exhaust».«anything» (Int.ofNa
 
 theorem specialise_keeps (name : String) (args rest : List Shape) :
     ∀ rows : List (List Shape),
-      «coverage».«rightArity» rows name (Trellis.length args) = some (.ok true) →
+      «claims».«rightArity» rows name (Trellis.length args) = some (.ok true) →
       ∀ narrowed, «exhaust».«specialise» rows name (Trellis.length args) = some (.ok narrowed) →
         any narrowed (args ++ rest) = any rows (.«CaseShape» name args [] :: rest) := by
   intro rows
@@ -97,7 +97,7 @@ theorem specialise_keeps (name : String) (args rest : List Shape) :
     simp [h, any, row]
   | cons first others ih =>
     intro arity narrowed h
-    rw [«coverage».«rightArity»] at arity
+    rw [«claims».«rightArity»] at arity
     simp only [bind_pure, pure_bind, bind_ok] at arity
     obtain ⟨here, hhere, arity⟩ := arity
     cases here with
@@ -135,7 +135,7 @@ theorem specialise_keeps (name : String) (args rest : List Shape) :
           simp [any, row, one, this, both]
         | true =>
           have length : inside.length = args.length := by
-            rw [«coverage».«headArity»] at hhere
+            rw [«claims».«headArity»] at hhere
             have : (other != name) = false := by simp [bne, same]
             simp [this, pure_ok, Trellis.length] at hhere
             omega
@@ -143,10 +143,10 @@ theorem specialise_keeps (name : String) (args rest : List Shape) :
           subst h
           simp [any, row, one, same, row_append _ _ _ _ length, both]
 
-theorem Proof.«coverage».«specialiseKeepsMatches».holds :
-    Claim.«coverage».«specialiseKeepsMatches».holds := by
+theorem Proof.«claims».«specialiseKeepsMatches».holds :
+    Claim.«claims».«specialiseKeepsMatches».holds := by
   intro rows name args rest h
-  rw [«coverage».«specialiseKeepsMatches»] at h
+  rw [«claims».«specialiseKeepsMatches»] at h
   simp only [bind_pure, pure_bind, bind_ok] at h
   obtain ⟨arity, harity, h⟩ := h
   cases arity with

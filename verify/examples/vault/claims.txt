@@ -1,4 +1,0 @@
-# no account the machine can reach is frozen with nothing in it
-vault.frozenHasMoney:vault.start:vault.step
-# a frozen account keeps its balance, whatever the account and the event
-vault.frozenBalanceStays

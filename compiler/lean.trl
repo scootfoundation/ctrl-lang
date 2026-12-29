@@ -36,14 +36,15 @@ type Context: { world: World, definitions: Map<string, Definition>, line: intege
 // some text, with what it refers to
 type Written: { text: string, values: List<string>, unions: List<string>, records: List<List<string>> };
 
-// a claim, a claim about the states a machine reaches from its start, or a value
-// to translate without a claim
-type Claim = Always(string) | Reachable(string, string, string) | Only(string);
+// what `claims.trl` exports, or a value to translate without a claim
+type Claim = Stated(string) | Only(string);
 
 lean: (Program, List<string>) => string uses {Types, Abort}
 lean = (program, asked) => {
   context = { world: program.world, definitions: program.definitions, line: 1, name: "lean" };
-  stated = map(asked, (text) => written(() => claimText(context, claimNamed(context, text))));
+  claims = if (length(asked) == 0) then map(exportedClaims(context), (id) => Stated(id))
+    else map(asked, (text) => claimNamed(context, text));
+  stated = map(claims, (claim) => written(() => claimText(context, claim)));
   values = gathered(namedIn(stated, valuesIn), emptyMap(), (id) => written(() => definition(context, id)), valuesIn);
   used = map(keys(values), (id) => found(values, id));
   unions = gathered(namedIn([...stated, ...used], unionsIn), emptyMap(),
@@ -55,6 +56,7 @@ lean = (program, asked) => {
     fold(one.records, sofar, (table, fields) => set(table, join(fields, " "), fields)));
   return join([
     "-- Written by `trellisc lean`. Do not edit: proofs go in Proofs.lean.",
+    ...map(filter(claims, isStated), claimLine),
     "import Trellis",
     "set_option autoImplicit false",
     "set_option linter.unusedVariables false",
@@ -370,14 +372,37 @@ fieldConditions = (context, fields, at) => {
 
 // ---- claims
 
-// `module.name`, `module.name:module.start:module.step`, or `=module.name`
+// what the module `claims` exports, in the order it is written
+exportedClaims: (Context) => List<string> uses Abort
+exportedClaims = (context) => match get(context.world.scopes, "claims") {
+  Some(scope) then {
+    offered = fold(keys(scope.exported.values), emptyMap(), (table, name) => match get(scope.exported.values, name) {
+      Some(id) then set(table, id, true)
+      None then table
+    });
+    return filter(scope.ownValues, (id) => !isNew(offered, id));
+  }
+  None then unsupported({ ...context, name: "claims" }, "a program without claims.trl")
+};
+
+// `=module.name`
 claimNamed: (Context, string) => Claim uses Abort
 claimNamed = (context, text) => {
   if (startsWith(text, "=")) { return Only(slice(text, 1, length(text))); }
-  parts = split(text, ":");
-  if (length(parts) == 1) { return Always(parts[0]); }
-  if (length(parts) == 3) { return Reachable(parts[0], parts[1], parts[2]); }
-  return unsupported(context, `the claim ${text}`);
+  return unsupported(context, `the argument ${text}`);
+};
+
+isStated: (Claim) => boolean
+isStated = (claim) => match claim {
+  Stated(_) then true
+  Only(_) then false
+};
+
+// tells what reads the file which claims it states
+claimLine: (Claim) => string
+claimLine = (claim) => match claim {
+  Stated(id) then `-- claim ${id}`
+  Only(id) then `-- ${id}`
 };
 
 type Signature: { inputs: List<Type>, result: Type };
@@ -396,8 +421,7 @@ signatureOf = (context, id) => match get(context.world.values, id) {
 
 claimText: (Context, Claim) => string uses {Refers, Types, Abort}
 claimText = (context, claim) => match claim {
-  Always(id) then alwaysText({ ...context, name: id }, id)
-  Reachable(id, start, step) then reachableText({ ...context, name: id }, id, start, step)
+  Stated(id) then statedText({ ...context, name: id }, id)
   Only(id) then onlyText({ ...context, name: id }, id)
 };
 
@@ -406,6 +430,49 @@ onlyText = (context, id) => {
   signatureOf(context, id);
   Refers.value(id);
   return "";
+};
+
+// A function that gives a boolean is claimed for every input. A value of
+// `Machine`, from `standard/claim`, is claimed of every state it can reach.
+statedText: (Context, string) => string uses {Refers, Types, Abort}
+statedText = (context, id) => {
+  signature = signatureOf(context, id);
+  if (isKind(signature.result, "standard/claim.Machine")) {
+    return match machineParts(context, id) {
+      Parts(start, step, holds) then reachableText(context, id, start, step, holds)
+    };
+  }
+  return alwaysText(context, id);
+};
+
+type Parts = Parts(string, string, string);
+
+// the names given to `EveryState`
+machineParts: (Context, string) => Parts uses {Types, Abort}
+machineParts = (context, id) => {
+  written = "a machine claim that is not `EveryState(start, step, holds)`, each a name";
+  return match get(context.definitions, id) {
+    Some(body) then match body {
+      ConstantDefinition(value) then match value {
+        TExpr(_, _, _, node) then match node {
+          TConstruct(_, args) then
+            Parts(namedBy(context, args[0]), namedBy(context, args[1]), namedBy(context, args[2]))
+          _ then unsupported(context, written)
+        }
+      }
+      FunctionDefinition(_, _, _) then unsupported(context, written)
+    }
+    None then unsupported(context, written)
+  };
+};
+
+namedBy: (Context, TExpr) => string uses Abort
+namedBy = (context, tree) => match tree {
+  TExpr(_, _, _, node) then match node {
+    TFunctionRef(id, _) then id
+    TConstantRef(id) then id
+    _ then unsupported(context, "a part of a machine claim that is not a name")
+  }
 };
 
 claimed: (Context, string) => Signature uses {Refers, Types, Abort}
@@ -439,9 +506,9 @@ binderList = (context, types, at) => {
   return one + binderList(context, types, at + 1);
 };
 
-reachableText: (Context, string, string, string) => string uses {Refers, Types, Abort}
-reachableText = (context, id, start, step) => {
-  signature = claimed(context, id);
+reachableText: (Context, string, string, string, string) => string uses {Refers, Types, Abort}
+reachableText = (context, id, start, step, holds) => {
+  signature = claimed(context, holds);
   stepped = signatureOf(context, step);
   if (length(signature.inputs) != 1 || length(stepped.inputs) != 2) {
     unsupported(context, "a claim from a start that does not take one state, with a step of two inputs");
@@ -468,12 +535,12 @@ reachableText = (context, id, start, step) => {
       `  | step (s : ${state}) (e : ${event}) (t : ${state}) :`,
       `      ${name}.Reached s → ${given}${leanName(step)} s e = some (.ok t) → ${name}.Reached t`
     ], "\n"),
-    `def ${name}.holds : Prop :=\n  ${starts} ∧\n  ∀ s, ${name}.Reached s → ${leanName(id)} s ≠ some (.ok false)`,
+    `def ${name}.holds : Prop :=\n  ${starts} ∧\n  ∀ s, ${name}.Reached s → ${leanName(holds)} s ≠ some (.ok false)`,
     join([
       `def ${name}.always : Prop :=`,
       `  ${starts} ∧`,
       `  (∀ s e, ${name}.Reached s → ${given}∃ t, ${leanName(step)} s e = some (.ok t)) ∧`,
-      `  (∀ s, ${name}.Reached s → ${leanName(id)} s = some (.ok true))`
+      `  (∀ s, ${name}.Reached s → ${leanName(holds)} s = some (.ok true))`
     ], "\n")
   ], "\n\n");
 };

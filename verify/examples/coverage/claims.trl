@@ -1,4 +1,4 @@
-pure module coverage exports specialiseKeepsMatches;
+pure module claims exports specialiseKeepsMatches;
 
 // A claim about the compiler's check that a `match` covers every case.
 // `specialise` turns the rows of patterns that could match a case into rows
@@ -8,7 +8,8 @@ pure module coverage exports specialiseKeepsMatches;
 import Shape, AnyShape, CaseShape, specialise from pure module exhaust;
 import length from pure module standard/list;
 
-// `name` and `args` are a value, and `rest` the values after it
+// specialising the rows for a case loses no match and adds none. `name` and
+// `args` are a value, and `rest` the values after it
 specialiseKeepsMatches: (List<List<Shape>>, string, List<Shape>, List<Shape>) => boolean
 specialiseKeepsMatches = (rows, name, args, rest) => {
   if (!rightArity(rows, name, length(args))) { return true; }

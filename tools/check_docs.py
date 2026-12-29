@@ -36,6 +36,12 @@ def run(modules, output, native):
             return None if built.returncode and wanted[1] in said else f"expected the error {wanted[1]!r}: {said}"
         if built.returncode:
             return "did not compile: " + built.stdout + built.stderr
+        if "claims" in modules:   # building leaves it out; writing it as Lean checks it
+            model = str(pathlib.Path(folder, "Model.lean"))
+            said = subprocess.run([ROOT / "build" / "trellisc", "lean", ROOT / "library", folder, model],
+                                  capture_output=True, text=True)
+            if said.returncode:
+                return "the claims did not check: " + said.stdout + said.stderr
         ran = subprocess.run([program], capture_output=True, text=True, timeout=60)
         if "module standard/browser" in "".join(modules.values()):
             return None   # it runs only on a web page

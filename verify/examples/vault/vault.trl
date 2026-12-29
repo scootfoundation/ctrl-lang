@@ -1,4 +1,4 @@
-state module vault exports Money, Account, Status, Open, Frozen, Event, Deposit, Withdraw, Freeze, Unfreeze, start, step, frozenHasMoney, frozenBalanceStays;
+state module vault exports Money, Account, Status, Open, Frozen, Event, Deposit, Withdraw, Freeze, Unfreeze, start, step;
 
 type Money: Integer<0, 100>;
 
@@ -23,18 +23,6 @@ step = (account, event) => match account.status {
     Withdraw(amount) then account
     Freeze           then account
   }
-};
-
-frozenHasMoney: (Account) => boolean
-frozenHasMoney = (account) => match account.status {
-  Open   then true
-  Frozen then account.balance > 0
-};
-
-frozenBalanceStays: (Account, Event) => boolean
-frozenBalanceStays = (before, event) => match before.status {
-  Open   then true
-  Frozen then step(before, event).balance == before.balance
 };
 
 deposit: (Account, Money) => Account

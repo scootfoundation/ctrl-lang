@@ -107,10 +107,10 @@ theorem simplify_keeps (e : E) (x : Int) :
       · rw [za0 rfl] at pa
         simpa using zero (.inl (zero_value pa))
 
-theorem Proof.«expr».«keepsValue».holds : Claim.«expr».«keepsValue».holds := by
+theorem Proof.«claims».«keepsValue».holds : Claim.«claims».«keepsValue».holds := by
   intro e x h
   obtain ⟨s, hs, keeps⟩ := simplify_keeps e x
-  rw [«expr».«keepsValue», hs] at h
+  rw [«claims».«keepsValue», hs] at h
   simp only [pure_bind, bind_pure, bind_ok, pure_ok] at h
   obtain ⟨p, hp, q, hq, different⟩ := h
   rw [keeps q hq] at hp
