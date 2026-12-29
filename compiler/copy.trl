@@ -1,0 +1,311 @@
+pure module copy exports bound, renamed, unbuilt, fieldExpr, size;
+
+// What `inline` puts where it copies a function's body over a call: the
+// arguments bound to names of this copy, the body with those names, and then
+// the records that are only read a field at a time taken apart.
+// `verify/examples/inlining` proves things of it.
+
+import
+  TExpr, TNode, TInt, TNum, TStr, TBool, TLocal, TNullary, TField, TIndex, TRecordValue, TBinary,
+  TNot, TChoose, TNegate, TLiteral, TConstruct, TLetIn, TFieldValue from pure module typed;
+import length, map, all, fold from pure module standard/list;
+
+// the arguments, bound in order to the parameters' names in this copy. An
+// argument that is itself a copy gives up its bindings to this one, so that all
+// of them stand in one list.
+bound: (List<string>, List<TExpr>, string, integer, List<TFieldValue>) => List<TFieldValue>
+bound = (params, args, copy, at, done) => {
+  if (at >= length(params)) { return done; }
+  name = copy + params[at];
+  next = match args[at] {
+    TExpr(_, _, coercion, node) then match node {
+      TLetIn(inner, result) then match coercion {
+        None then [...done, ...inner, TFieldValue(name, result)]
+        Some(_) then [...done, TFieldValue(name, args[at])]
+      }
+      _ then [...done, TFieldValue(name, args[at])]
+    }
+  };
+  return bound(params, args, copy, at + 1, next);
+};
+
+// a body whose names, which are all parameters, are those of this copy
+renamed: (TExpr, string) => TExpr
+renamed = (expr, copy) => match expr {
+  TExpr(line, kind, coercion, node) then TExpr(line, kind, coercion, renamedNode(node, copy))
+};
+
+renamedNode: (TNode, string) => TNode
+renamedNode = (node, copy) => match node {
+  TLocal(name) then TLocal(copy + name)
+  TField(record, offset) then TField(renamed(record, copy), offset)
+  TIndex(items, at) then TIndex(renamed(items, copy), renamed(at, copy))
+  TBinary(operator, left, right, about) then
+    TBinary(operator, renamed(left, copy), renamed(right, copy), about)
+  TNot(operand) then TNot(renamed(operand, copy))
+  TNegate(operand) then TNegate(renamed(operand, copy))
+  TLiteral(operand) then TLiteral(renamed(operand, copy))
+  TChoose(condition, yes, no) then
+    TChoose(renamed(condition, copy), renamed(yes, copy), renamed(no, copy))
+  TConstruct(tag, args) then TConstruct(tag, map(args, (one) => renamed(one, copy)))
+  TRecordValue(spread, values, layout) then TRecordValue(
+    match spread {
+      Some(base) then Some(renamed(base, copy))
+      None then None
+    },
+    map(values, (one) => renamedField(one, copy)),
+    layout)
+  _ then node
+};
+
+renamedField: (TFieldValue, string) => TFieldValue
+renamedField = (field, copy) => match field {
+  TFieldValue(name, value) then TFieldValue(name, renamed(value, copy))
+};
+
+// ---- records that are not built
+//
+// Bindings and what uses them are only ever the expressions of a copied body,
+// which are all that can name a binding.
+
+unbuilt: (List<TFieldValue>, TExpr, integer) => TNode
+unbuilt = (bindings, result, at) => {
+  if (at >= length(bindings)) { return TLetIn(bindings, result); }
+  return match bindings[at] {
+    TFieldValue(name, value) then match value {
+      TExpr(_, _, coercion, node) then match node {
+        TRecordValue(spread, values, layout) then match coercion {
+          Some(_) then unbuilt(bindings, result, at + 1)
+          None then match spread {
+            Some(_) then unbuilt(bindings, result, at + 1)
+            None then
+              if (onlyRead(result, name) && all(bindings, (one) => onlyRead(fieldExpr(one), name)))
+              then apart(bindings, result, at, name, values, layout)
+              else unbuilt(bindings, result, at + 1)
+          }
+        }
+        TField(_, _) then
+          if (isPath(value) && steady(bindings, at + 1)
+            && onlyRead(result, name) && all(bindings, (one) => onlyRead(fieldExpr(one), name)))
+          then unbuilt(withoutBinding(bindings, at, name, value, 0, []), put(result, name, value), at)
+          else unbuilt(bindings, result, at + 1)
+        _ then unbuilt(bindings, result, at + 1)
+      }
+    }
+  };
+};
+
+// A field of a local, or a field of one of those. Reading such a record whole
+// copies it where it is laid out inside another, so its fields are read through
+// the path instead, when nothing later can assign to the local first.
+isPath: (TExpr) => boolean
+isPath = (expr) => match expr {
+  TExpr(_, _, coercion, node) then match coercion {
+    Some(_) then false
+    None then match node {
+      TLocal(_) then true
+      TField(record, _) then isPath(record)
+      _ then false
+    }
+  }
+};
+
+// whether no binding from `at` on calls anything
+steady: (List<TFieldValue>, integer) => boolean
+steady = (bindings, at) =>
+  if (at >= length(bindings)) then true
+  else match size(fieldExpr(bindings[at])) {
+    Some(_) then steady(bindings, at + 1)
+    None then false
+  };
+
+withoutBinding: (List<TFieldValue>, integer, string, TExpr, integer, List<TFieldValue>) => List<TFieldValue>
+withoutBinding = (bindings, skipped, name, value, at, done) => {
+  if (at >= length(bindings)) { return done; }
+  if (at == skipped) { return withoutBinding(bindings, skipped, name, value, at + 1, done); }
+  next = putField(bindings[at], name, value);
+  return withoutBinding(bindings, skipped, name, value, at + 1, [...done, next]);
+};
+
+// `value` written wherever `wanted` is read
+put: (TExpr, string, TExpr) => TExpr
+put = (expr, wanted, value) => match expr {
+  TExpr(line, kind, coercion, node) then match node {
+    TLocal(name) then if (name == wanted) then value else expr
+    _ then TExpr(line, kind, coercion, putNode(node, wanted, value))
+  }
+};
+
+putNode: (TNode, string, TExpr) => TNode
+putNode = (node, wanted, value) => match node {
+  TField(record, offset) then TField(put(record, wanted, value), offset)
+  TIndex(items, at) then TIndex(put(items, wanted, value), put(at, wanted, value))
+  TBinary(operator, left, right, about) then
+    TBinary(operator, put(left, wanted, value), put(right, wanted, value), about)
+  TNot(operand) then TNot(put(operand, wanted, value))
+  TNegate(operand) then TNegate(put(operand, wanted, value))
+  TLiteral(operand) then TLiteral(put(operand, wanted, value))
+  TChoose(condition, yes, no) then
+    TChoose(put(condition, wanted, value), put(yes, wanted, value), put(no, wanted, value))
+  TConstruct(tag, args) then TConstruct(tag, map(args, (one) => put(one, wanted, value)))
+  TRecordValue(spread, values, order) then TRecordValue(
+    match spread {
+      Some(base) then Some(put(base, wanted, value))
+      None then None
+    },
+    map(values, (one) => putField(one, wanted, value)),
+    order)
+  TLetIn(bindings, result) then
+    TLetIn(map(bindings, (one) => putField(one, wanted, value)), put(result, wanted, value))
+  _ then node
+};
+
+putField: (TFieldValue, string, TExpr) => TFieldValue
+putField = (field, wanted, value) => match field {
+  TFieldValue(name, written) then TFieldValue(name, put(written, wanted, value))
+};
+
+// the record bound at `at` as one binding for each of its fields
+apart: (List<TFieldValue>, TExpr, integer, string, List<TFieldValue>, List<string>) => TNode
+apart = (bindings, result, at, name, values, layout) => {
+  before = keptBefore(bindings, at, 0, []);
+  fields = map(values, (one) => prefixed(one, name));
+  after = readsAfter(bindings, at + 1, name, layout, []);
+  next = length(before) + length(fields);
+  return unbuilt([...before, ...fields, ...after], reads(result, name, layout), next);
+};
+
+keptBefore: (List<TFieldValue>, integer, integer, List<TFieldValue>) => List<TFieldValue>
+keptBefore = (bindings, stop, at, done) =>
+  if (at >= stop) then done else keptBefore(bindings, stop, at + 1, [...done, bindings[at]]);
+
+readsAfter: (List<TFieldValue>, integer, string, List<string>, List<TFieldValue>) => List<TFieldValue>
+readsAfter = (bindings, at, name, layout, done) => {
+  if (at >= length(bindings)) { return done; }
+  next = match bindings[at] {
+    TFieldValue(bound, value) then TFieldValue(bound, reads(value, name, layout))
+  };
+  return readsAfter(bindings, at + 1, name, layout, [...done, next]);
+};
+
+prefixed: (TFieldValue, string) => TFieldValue
+prefixed = (field, name) => match field {
+  TFieldValue(own, value) then TFieldValue(`${name}.${own}`, value)
+};
+
+// whether every mention of a name takes a field from it
+onlyRead: (TExpr, string) => boolean
+onlyRead = (expr, wanted) => match expr {
+  TExpr(_, _, _, node) then match node {
+    TLocal(name) then name != wanted
+    TField(record, _) then isLocal(record) || onlyRead(record, wanted)
+    TIndex(items, at) then onlyRead(items, wanted) && onlyRead(at, wanted)
+    TBinary(_, left, right, _) then onlyRead(left, wanted) && onlyRead(right, wanted)
+    TNot(operand) then onlyRead(operand, wanted)
+    TNegate(operand) then onlyRead(operand, wanted)
+    TLiteral(operand) then onlyRead(operand, wanted)
+    TChoose(condition, yes, no) then
+      onlyRead(condition, wanted) && onlyRead(yes, wanted) && onlyRead(no, wanted)
+    TConstruct(_, args) then all(args, (one) => onlyRead(one, wanted))
+    TRecordValue(spread, values, _) then
+      (match spread {
+        Some(base) then onlyRead(base, wanted)
+        None then true
+      }) && all(values, (one) => onlyRead(fieldExpr(one), wanted))
+    TLetIn(bindings, result) then
+      onlyRead(result, wanted) && all(bindings, (one) => onlyRead(fieldExpr(one), wanted))
+    _ then true
+  }
+};
+
+isLocal: (TExpr) => boolean
+isLocal = (expr) => match expr {
+  TExpr(_, _, _, node) then match node {
+    TLocal(_) then true
+    _ then false
+  }
+};
+
+// reads of a field of `wanted` become reads of the name the field is bound to
+reads: (TExpr, string, List<string>) => TExpr
+reads = (expr, wanted, layout) => match expr {
+  TExpr(line, kind, coercion, node) then TExpr(line, kind, coercion, readsNode(node, wanted, layout))
+};
+
+readsNode: (TNode, string, List<string>) => TNode
+readsNode = (node, wanted, layout) => match node {
+  TField(record, offset) then match record {
+    TExpr(_, _, _, inner) then match inner {
+      TLocal(name) then
+        if (name == wanted) then TLocal(`${wanted}.${layout[offset]}`) else node
+      _ then TField(reads(record, wanted, layout), offset)
+    }
+  }
+  TIndex(items, at) then TIndex(reads(items, wanted, layout), reads(at, wanted, layout))
+  TBinary(operator, left, right, about) then
+    TBinary(operator, reads(left, wanted, layout), reads(right, wanted, layout), about)
+  TNot(operand) then TNot(reads(operand, wanted, layout))
+  TNegate(operand) then TNegate(reads(operand, wanted, layout))
+  TLiteral(operand) then TLiteral(reads(operand, wanted, layout))
+  TChoose(condition, yes, no) then TChoose(reads(condition, wanted, layout),
+    reads(yes, wanted, layout), reads(no, wanted, layout))
+  TConstruct(tag, args) then TConstruct(tag, map(args, (one) => reads(one, wanted, layout)))
+  TRecordValue(spread, values, order) then TRecordValue(
+    match spread {
+      Some(base) then Some(reads(base, wanted, layout))
+      None then None
+    },
+    map(values, (one) => readsField(one, wanted, layout)),
+    order)
+  TLetIn(bindings, result) then
+    TLetIn(map(bindings, (one) => readsField(one, wanted, layout)), reads(result, wanted, layout))
+  _ then node
+};
+
+readsField: (TFieldValue, string, List<string>) => TFieldValue
+readsField = (field, wanted, layout) => match field {
+  TFieldValue(name, value) then TFieldValue(name, reads(value, wanted, layout))
+};
+
+fieldExpr: (TFieldValue) => TExpr
+fieldExpr = (field) => match field {
+  TFieldValue(_, value) then value
+};
+
+// how many expressions there are, unless one of them rules the whole out
+size: (TExpr) => Option<integer>
+size = (expr) => match expr {
+  TExpr(_, _, coercion, node) then match coercion {
+    Some(_) then None
+    None then match node {
+      TInt(_) then Some(1)
+      TNum(_) then Some(1)
+      TStr(_) then Some(1)
+      TBool(_) then Some(1)
+      TLocal(_) then Some(1)
+      TNullary(_) then Some(1)
+      TField(record, _) then sizes([record])
+      TIndex(items, at) then sizes([items, at])
+      TBinary(_, left, right, _) then sizes([left, right])
+      TNot(operand) then sizes([operand])
+      TNegate(operand) then sizes([operand])
+      TLiteral(operand) then sizes([operand])
+      TChoose(condition, yes, no) then sizes([condition, yes, no])
+      TConstruct(_, args) then sizes(args)
+      TRecordValue(spread, values, _) then match spread {
+        Some(base) then sizes([base, ...map(values, fieldExpr)])
+        None then sizes(map(values, fieldExpr))
+      }
+      _ then None
+    }
+  }
+};
+
+sizes: (List<TExpr>) => Option<integer>
+sizes = (items) => fold(items, Some(1), (total, item) => match total {
+  Some(count) then match size(item) {
+    Some(more) then Some(count + more)
+    None then None
+  }
+  None then None
+});
