@@ -14,7 +14,7 @@ import Abort, World, ValueInfo, TypeInfo, CaseInfo, OperationInfo, casesOf, para
 import Type, TVar, TCon, TRigid, TFun, TRecord, Argument, ArgumentType, ArgumentEffects, Effects, Field from pure module shapes;
 import Types, prune, substitute from shell module types;
 import
-  TExpr, TNode, TInt, TStr, TBool, TLocal, TFunctionRef, TConstantRef, TIs, TBuiltin, TDirect, TClosureCall,
+  Coercion, TExpr, TNode, TInt, TStr, TBool, TLocal, TFunctionRef, TConstantRef, TIs, TBuiltin, TDirect, TClosureCall,
   TField, TIndex, TRecordValue, TListValue, TLambda, TMatch, TBinary, TNot, TChoose, TNegate, TLiteral,
   TConstructValue, TNullary, TConstruct, TFieldValue, TItem, TStmt, TLet, TReturn, TIf, TExprStmt, TBlock,
   TElse, TNoElse, TElseIf, TElseBlock, TClause, TTry, TPerform, TResume, TArm, TPattern, TPAny, TPName, TPNil, TPCons, TPCase, TBody,
@@ -36,7 +36,7 @@ effect Refers {
 // `hidden` those that a lambda cannot reach
 type Context: {
   world: World, definitions: Map<string, Definition>, line: integer, name: string,
-  state: List<string>, hidden: List<string>, inClause: boolean
+  state: List<string>, hidden: List<string>, inClause: boolean, effectful: boolean
 };
 
 // some text, with what it refers to
@@ -51,7 +51,7 @@ lean: (Program, List<string>) => string uses {Types, Abort}
 lean = (program, asked) => {
   context = {
     world: program.world, definitions: program.definitions, line: 1, name: "lean",
-    state: [], hidden: [], inClause: false
+    state: [], hidden: [], inClause: false, effectful: false
   };
   claims = if (length(asked) == 0) then map(exportedClaims(context), (id) => Stated(id))
     else map(asked, (text) => claimNamed(context, text));
@@ -243,11 +243,7 @@ typeText = (context, kind) => match prune(kind) {
   TVar(_) then "_"
   TRigid(name) then localName(name)
   TCon(name, args) then namedType(context, name, args)
-  TFun(params, result, effects) then {
-    pureOnly(context, effects);
-    inputs = if (length(params) == 0) then ["Unit"] else map(params, (one) => typeText(context, one));
-    return `(${join(inputs, " → ")} → Trellis.M ${typeText(context, result)})`;
-  }
+  TFun(params, result, effects) then functionType(context, params, result, effects)
   TRecord(fields) then {
     called = map(fields, fieldName);
     Refers.record(called);
@@ -282,11 +278,60 @@ argument = (context, one) => match one {
   ArgumentEffects(_) then unsupported(context, "a type that takes effects")
 };
 
-pureOnly: (Context, Effects) => void uses Abort
-pureOnly = (context, effects) => match effects {
-  Effects(passed, _, _, _) then {
-    if (length(passed) > 0) { unsupported(context, `the effect ${passed[0]}`); }
+// A function value that uses effects takes their handlers when it is called,
+// and so works over whatever state they keep there.
+functionType: (Context, List<Type>, Type, Effects) => string uses {Refers, Types, Abort}
+functionType = (context, params, result, effects) => match effects {
+  Effects(passed, held, _, _) then {
+    if (length(held) > 0) { unsupported(context, "a function that is generic over effects"); }
+    inputs = if (length(params) == 0) then ["Unit"] else map(params, (one) => typeText(context, one));
+    gives = typeText(context, result);
+    if (length(passed) == 0) { return `(${join(inputs, " → ")} → Trellis.M ${gives})`; }
+    handlers = map(passed, (id) => {
+      checkEffect(context, id);
+      return `${opsName(id)} «σ» «ε»`;
+    });
+    return `({«σ» «ε» : Type} → ${join([...handlers, ...inputs], " → ")} → Trellis.E «σ» «ε» ${gives})`;
   }
+};
+
+// the effects whose handlers a function of this type takes when it is called
+takenBy: (Type) => List<string> uses Types
+takenBy = (kind) => match prune(kind) {
+  TFun(_, _, effects) then match effects {
+    Effects(passed, _, _, _) then passed
+  }
+  _ then []
+};
+
+// A function value where one that takes other handlers is wanted. The ones it
+// does not ask for here are those in reach where it is written.
+adapted: (Context, Type, Type, string) => string uses {Refers, Types, Abort}
+adapted = (context, have, want, value) => {
+  taken = takenBy(have);
+  wanted = takenBy(want);
+  count = match prune(have) {
+    TFun(params, _, _) then length(params)
+    _ then 0
+  };
+  inputs = if (count == 0) then ["a0"] else numbered(count, 0);
+  given = map(taken, (id) => {
+    checkEffect(context, id);
+    return handlerName(id);
+  });
+  call = join([value, ...given, ...inputs], " ");
+  code = if (length(taken) == 0 && length(wanted) > 0) then `liftM (${call})` else call;
+  return functionValue(context, wanted, join(inputs, " "), code);
+};
+
+functionValue: (Context, List<string>, string, string) => string uses {Refers, Abort}
+functionValue = (context, taken, inputs, code) => {
+  if (length(taken) == 0) { return `(fun ${inputs} => ${code})`; }
+  handlers = map(taken, (id) => {
+    checkEffect(context, id);
+    return ` (${handlerName(id)} : ${opsName(id)} «σ» «ε»)`;
+  });
+  return `(fun {«σ» «ε» : Type}${join(handlers, "")} ${inputs} => ${code})`;
 };
 
 fieldName: (Field) => string
@@ -481,7 +526,7 @@ tryText: (Context, List<string>, TBlock, List<TClause>, List<string>, Mutables) 
   string uses {Refers, Types, Abort}
 tryText = (context, passed, tried, clauses, handled, kept) => {
   map(handled, (id) => checkEffect(context, id));
-  inside = { ...context, state: kept.names };
+  inside = { ...context, state: kept.names, effectful: true };
   stateType = productType(map(kept.types, (kind) => typeText(context, kind)));
   initial = nested(map(kept.names, localName), "()");
   payloads = map(finals(clauses), (clause) => match clause {
@@ -876,10 +921,11 @@ function: (Context, string, string, List<string>, List<string>, Type, TBody) =>
 function = (context, id, generics, passed, params, signature, code) => match prune(signature) {
   TFun(types, result, _) then {
     handlers = handlerInputs(context, passed);
+    within = { ...context, effectful: length(passed) > 0 };
     inputs = if (length(params) == 0) then " (_ : Unit)" else inputList(context, params, types, 0);
     body = match code {
-      TExprBody(value) then whole(context, value)
-      TBlockBody(block) then `do { ${join(functionLines(context, passed, block), "; ")} }`
+      TExprBody(value) then whole(within, value)
+      TBlockBody(block) then `do { ${join(functionLines(within, passed, block), "; ")} }`
     };
     monad = if (length(passed) == 0) then "Trellis.M" else "Trellis.E «σ» «ε»";
     return `def ${leanName(id)}${generics}${handlers}${inputs} : ${monad} ${typeText(context, result)} :=\n  ${body}`;
@@ -899,7 +945,22 @@ inputList = (context, params, types, at) => {
 // a term that may hold `(← …)`, so it has to stand inside a `do` block
 expression: (Context, TExpr) => string uses {Refers, Types, Abort}
 expression = (context, tree) => match tree {
-  TExpr(line, kind, _, node) then nodeText({ ...context, line: line }, kind, node)
+  TExpr(line, kind, coercion, node) then {
+    inside = { ...context, line: line };
+    return match coercion {
+      Some(found) then match found {
+        Coercion(have, want) then {
+          // a function by name is applied to what it takes straight away
+          value = match node {
+            TFunctionRef(id, _) then referred(inside, id)
+            _ then nodeText(inside, kind, node)
+          };
+          return adapted(inside, have, want, value);
+        }
+      }
+      None then nodeText(inside, kind, node)
+    };
+  }
 };
 
 expressions: (Context, List<TExpr>) => List<string> uses {Refers, Types, Abort}
@@ -916,15 +977,23 @@ nodeText = (context, kind, node) => match node {
   TBool(value) then if (value) then "true" else "false"
   TLocal(name) then localText(context, name)
   TFunctionRef(id, _) then {
-    if (performs(context, id)) { unsupported(context, "a function that uses effects, as a value,"); }
-    return referred(context, id);
+    taken = takenBy(kind);
+    if (length(taken) == 0) {
+      if (performs(context, id)) { unsupported(context, "this function that uses effects, as a value,"); }
+      return referred(context, id);
+    }
+    return adapted(context, kind, kind, referred(context, id));
   }
   TConstantRef(id) then `(← ${referred(context, id)})`
   TIs(subject, target, check) then testText(context, subject, target, check)
   TBuiltin(name, args, _) then builtin(context, kind, name, args)
   TDirect(id, _, args, passed, _) then {
-    inputs = if (length(args) == 0) then ["()"] else expressions(context, args);
-    return applied(referred(context, id), [...handlerArguments(context, passed), ...inputs]);
+    inputs = if (length(args) == 0) then ["()"]
+      else if (isHigherOrder(id)) then map(args, (one) => givenToList(context, one))
+      else expressions(context, args);
+    monad = if (context.effectful) then "(Trellis.E _ _)" else "Trellis.M";
+    target = if (isHigherOrder(id)) then `${referred(context, id)} (m := ${monad})` else referred(context, id);
+    return applied(target, [...handlerArguments(context, passed), ...inputs]);
   }
   TPerform(id, index, _, args, _) then performed(context, id, index, args)
   TResume(given) then {
@@ -935,18 +1004,19 @@ nodeText = (context, kind, node) => match node {
     };
   }
   TClosureCall(target, args, passed, _) then {
-    if (length(passed) > 0) { unsupported(context, `the effect ${passed[0]}`); }
-    return applied(expression(context, target), expressions(context, args));
+    inputs = if (length(args) == 0) then ["()"] else expressions(context, args);
+    return applied(expression(context, target), [...handlerArguments(context, passed), ...inputs]);
   }
   TField(subject, index) then fieldText(context, subject, index)
   TIndex(list, index) then
     `(← Trellis.index ${expression(context, list)} ${expression(context, index)})`
   TRecordValue(spread, values, layout) then recordText(context, spread, values, layout)
   TListValue(items) then listText(context, kind, items)
-  TLambda(params, body, passed) then {
-    if (length(passed) > 0) { unsupported(context, "a function value that uses effects"); }
-    return lambdaText({ ...context, state: [], hidden: context.state, inClause: false }, params, body);
-  }
+  TLambda(params, body, passed) then
+    lambdaText({
+      ...context, state: [], hidden: context.state, inClause: false,
+      effectful: context.effectful || length(passed) > 0
+    }, params, passed, body)
   TMatch(subject, arms) then matchText(context, subject, arms)
   TBinary(operator, left, right, operand) then binaryText(context, operator, left, right, operand)
   TNot(operand) then `(!${expression(context, operand)})`
@@ -964,6 +1034,31 @@ nodeText = (context, kind, node) => match node {
   _ then unsupported(context, "this expression")
 };
 
+isHigherOrder: (string) => boolean
+isHigherOrder = (id) =>
+  contains(["standard/list.map", "standard/list.filter", "standard/list.fold", "standard/list.all"], id);
+
+// `map` and the others run in the monad of the function that calls them, so a
+// pure function they are given by name has to be lifted into it
+givenToList: (Context, TExpr) => string uses {Refers, Types, Abort}
+givenToList = (context, tree) => {
+  written = expression(context, tree);
+  return match tree {
+    TExpr(_, kind, _, node) then match node {
+      TLambda(_, _, _) then written
+      _ then match prune(kind) {
+        TFun(params, _, effects) then {
+          if (length(takenBy(kind)) > 0) { return written; }
+          inputs = join(numbered(length(params), 0), " ");
+          if (!context.effectful) { return written; }
+          return `(fun ${inputs} => do { Pure.pure (← ${written} ${inputs}) })`;
+        }
+        _ then written
+      }
+    }
+  };
+};
+
 applied: (string, List<string>) => string
 applied = (target, args) => {
   inputs = if (length(args) == 0) then ["()"] else args;
@@ -974,7 +1069,7 @@ applied = (target, args) => {
 // known about them
 referred: (Context, string) => string uses Refers
 referred = (context, id) => {
-  if (contains(["standard/list.map", "standard/list.filter", "standard/list.fold", "standard/list.all"], id)) {
+  if (isHigherOrder(id)) {
     return `Trellis.${split(id, ".")[1]}`;
   }
   Refers.value(id);
@@ -1127,14 +1222,15 @@ listText = (context, kind, items) => {
   return `(${join(parts, " ++ ")})`;
 };
 
-lambdaText: (Context, List<string>, TBody) => string uses {Refers, Types, Abort}
-lambdaText = (context, params, body) => {
+lambdaText: (Context, List<string>, List<string>, TBody) => string uses {Refers, Types, Abort}
+lambdaText = (context, params, passed, body) => {
   inputs = if (length(params) == 0) then "_" else join(map(params, localName), " ");
   code = match body {
     TExprBody(value) then whole(context, value)
     TBlockBody(block) then `do ${blockText(context, block)}`
   };
-  return `(fun ${inputs} => ${code})`;
+  typed = if (length(passed) == 0) then code else `(${code} : Trellis.E «σ» «ε» _)`;
+  return functionValue(context, passed, inputs, typed);
 };
 
 // ---- cases and patterns
@@ -1254,8 +1350,11 @@ statement = (context, one) => match one {
       return `let v ${gives} ${written}; Trellis.write (fun l => ${stateChanged(0, at)})`;
     }
     if (assigns) { return `${localName(name)} ${gives} ${written}`; }
-    keyword = if (isMutable) then "let mut" else "let";
-    return `${keyword} ${localName(name)} ${gives} ${written}`;
+    if (isMutable) { return `let mut ${localName(name)} ${gives} ${written}`; }
+    // a binding by `:=` that a `match` then takes apart keeps Lean from
+    // showing that a recursive function can be defined
+    step = if (leaves) then written else `Pure.pure ${written}`;
+    return `let ${localName(name)} ← ${step}`;
   }
   TReturn(_, value) then match value {
     Some(result) then
