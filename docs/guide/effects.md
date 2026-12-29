@@ -165,6 +165,8 @@ b ends
 
 A `pause` clause that drops `resume` without calling it ends the paused code, and what that code held is released.
 
+Where any clause of a `try` that is not `final` does something other than end by calling `resume`, such as keeping it, dropping it or working after it, no clause of that `try` can use an effect with a `final` operation, or an effect parameter, which may stand for one, unless the `try` block uses it too. Otherwise a `final` operation could leave through a `resume` whose type does not say so.
+
 ## Running once
 
 Calling `resume` uses up the paused code, so its type is `once`: a function that may be called at most one time. The compiler rejects a second use.
