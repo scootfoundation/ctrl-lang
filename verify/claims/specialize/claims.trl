@@ -1,0 +1,370 @@
+shell module claims exports
+  removesThatItem, copyCallsGivenFunction, copyLeavesOtherCalls, wantedOnlyForPurePlainMaps,
+  readingAsValueIsRefused, passingOnIsFollowed, firstKnownArgumentIsTaken, copyDropsOneParameter;
+
+// Claims about `specialize`, which sends a `map` or `fold` given a named
+// function to a copy that calls the function directly. Every claim is a
+// function that should never give `false`. See ../README.md for the status of
+// each. A claim that needs a `Program` builds a small one from its inputs.
+
+import Program, Definition, FunctionDefinition, ConstantDefinition from shell module check;
+import World, ValueInfo, Scope from shell module world;
+import Type, TCon, TRecord, TFun, Field, Effects from pure module shapes;
+import Types from shell module types;
+import
+  TExpr, TInt, TStr, TLocal, TFunctionRef, TDirect, TClosureCall, TBuiltin, TRecordValue,
+  TListValue, TBinary, TChoose, TConstruct, TIndex, TLambda, TLetIn, TMatch, TNode, TFieldValue,
+  TItem, TStmt, TLet, TReturn, TIf, TExprStmt, TTry, TBlock, TElseBlock, TClause, TArm, TPAny,
+  TBody, TExprBody, TBlockBody from pure module typed;
+import redirect, without, findKnown, wantsCopy, onlyCalls, withCopy, Wanted, Copy
+  from shell module specialize;
+import length, map, fold, all from pure module standard/list;
+import toString from pure module standard/number;
+import Expr, IntLit from pure module syntax;
+import emptyMap, get, set from pure module standard/map;
+
+// ---- `without` takes out the item asked for, and no other
+
+removesThatItem: (List<string>, integer) => boolean
+removesThatItem = (items, skipped) => {
+  left = without(items, skipped, 0);
+  inside = skipped >= 0 && skipped < length(items);
+  if (length(left) != length(items) - (if (inside) then 1 else 0)) { return false; }
+  return movedDown(items, left, skipped, 0);
+};
+
+// each item left is the one at its place, or the next one from `skipped` on
+movedDown: (List<string>, List<string>, integer, integer) => boolean
+movedDown = (items, left, skipped, i) =>
+  if (i >= length(left)) then true
+  else left[i] == items[if (skipped >= 0 && i >= skipped) then i + 1 else i]
+    && movedDown(items, left, skipped, i + 1);
+
+// ---- in a copy, a call of the parameter that is gone calls the function
+
+copyCallsGivenFunction: (string, string, List<string>) => boolean
+copyCallsGivenFunction = (name, given, words) => {
+  if (name == "") { return true; }
+  call = at(TClosureCall(at(TLocal(name)), strings(words, 0), [], none));
+  return match redirected(emptyProgram, name, given, call) {
+    Some(made) then match made {
+      TExpr(line, _, _, node) then match node {
+        TDirect(id, _, args, passed, _) then
+          line == 1 && id == given && length(passed) == 0 && areStrings(args, words, 0)
+        _ then false
+      }
+    }
+    None then false
+  };
+};
+
+copyLeavesOtherCalls: (string, string, string, List<string>) => boolean
+copyLeavesOtherCalls = (name, given, callee, words) => {
+  if (name != "" && callee == name) { return true; }
+  call = at(TClosureCall(at(TLocal(callee)), strings(words, 0), [], none));
+  return match redirected(emptyProgram, name, given, call) {
+    Some(_) then false
+    None then true
+  };
+};
+
+strings: (List<string>, integer) => List<TExpr>
+strings = (words, i) =>
+  if (i >= length(words)) then [] else [at(TStr(words[i])), ...strings(words, i + 1)];
+
+areStrings: (List<TExpr>, List<string>, integer) => boolean
+areStrings = (args, words, i) => {
+  if (length(args) != length(words)) { return false; }
+  if (i >= length(args)) { return true; }
+  return match args[i] {
+    TExpr(_, _, _, node) then match node {
+      TStr(found) then found == words[i] && areStrings(args, words, i + 1)
+      _ then false
+    }
+  };
+};
+
+// ---- a copy is asked for only for a pure named function over plain records
+
+// `target` picks the function called: `map`, `spreadMap`, `fold` or another
+wantedOnlyForPurePlainMaps: (integer, boolean, boolean, boolean, boolean, boolean) => boolean
+wantedOnlyForPurePlainMaps = (target, generic, effectful, passes, folds, plain) => {
+  field = Field("x", TCon(if (plain) then "integer" else "string", []));
+  row = TRecord([field]);
+  effects = if (effectful) then Effects(["out"], [], [], []) else none;
+  kind = if (folds)
+    then TFun([plainType, row], plainType, effects)
+    else TFun([row], row, effects);
+  info = { ...valueOf("f", Some(kind)), typeParams: if (generic) then ["T"] else [] };
+  definition = FunctionDefinition([], if (passes) then ["out"] else [], TExprBody(at(TInt("0"))));
+  program = {
+    world: { ...emptyWorld, values: set(emptyMap(), "f", info) },
+    definitions: set(emptyMap(), "f", definition)
+  };
+  callee = if (target == 0) then "standard/list.map"
+    else if (target == 1) then "standard/spread.spreadMap"
+    else if (target == 2) then "standard/list.fold"
+    else "main.other";
+  mapping = (target == 0 || target == 1) && !folds && plain;
+  // the total of a `fold` has to be plain; the fields of its record need not be
+  folding = target == 2 && folds;
+  expected = !generic && !effectful && !passes && (mapping || folding);
+  return wanted(program, callee, at(TFunctionRef("f", []))) == expected;
+};
+
+// ---- a function that reads its parameter as a value is not copied for it
+
+// An expression or statement that reads `name` as a value, one for each place a
+// value can stand. `kind` picks which.
+wrapperCount: integer
+wrapperCount = 20;
+
+readWhole: (integer, string) => TBody
+readWhole = (kind, name) => {
+  read = at(TLocal(name));
+  one = at(TInt("1"));
+  if (kind == 0) { return TExprBody(read); }
+  if (kind == 1) { return TExprBody(at(TListValue([TItem(false, read)]))); }
+  if (kind == 2) {
+    return TExprBody(at(TRecordValue(None, [TFieldValue("a", read)], ["a"])));
+  }
+  if (kind == 3) { return TExprBody(at(TRecordValue(Some(read), [], []))); }
+  if (kind == 4) { return TExprBody(at(TBinary("+", one, read, plainType))); }
+  if (kind == 5) { return TExprBody(at(TChoose(one, one, read))); }
+  if (kind == 6) { return TExprBody(at(TClosureCall(at(TLocal("other")), [read], [], none))); }
+  if (kind == 7) { return TExprBody(at(TBuiltin("print", [read], plainType))); }
+  if (kind == 8) { return TExprBody(at(TConstruct(0, [read]))); }
+  if (kind == 9) { return TExprBody(at(TIndex(read, one))); }
+  if (kind == 10) { return TExprBody(at(TLambda([], TExprBody(read), []))); }
+  if (kind == 11) { return TExprBody(at(TLetIn([TFieldValue("y", read)], one))); }
+  if (kind == 12) { return TExprBody(at(TMatch(read, []))); }
+  if (kind == 13) {
+    return TExprBody(at(TMatch(one, [TArm(1, TPAny, TExprBody(read))])));
+  }
+  if (kind == 14) { return block(TLet(1, "y", read, false, false)); }
+  if (kind == 15) { return block(TReturn(1, Some(read))); }
+  if (kind == 16) {
+    return block(TIf(1, one, TBlock(1, [], false), TElseBlock(TBlock(1, [TExprStmt(1, read)], false))));
+  }
+  if (kind == 17) { return block(TTry(1, TBlock(1, [TExprStmt(1, read)], false), [], [])); }
+  if (kind == 18) { return TExprBody(at(TClosureCall(read, [read], [], none))); }
+  clause = TClause(1, "e", 0, "query", true, [], TExprBody(read), [], plainType);
+  return block(TTry(1, TBlock(1, [], false), [clause], []));
+};
+
+block: (TStmt) => TBody
+block = (statement) => TBlockBody(TBlock(1, [statement], false));
+
+readingAsValueIsRefused: (integer) => boolean
+readingAsValueIsRefused = (kind) => {
+  if (kind < 0 || kind >= wrapperCount) { return true; }
+  program = defining("h", ["f"], readWhole(kind, "f"));
+  return !calledOnly(program, "h", 0);
+};
+
+// `count` functions each pass the parameter on to the next, and the last calls it
+// or keeps it. The first is refused exactly when the last keeps it. With
+// `loops`, the last passes it back to the first instead of calling it.
+passingOnIsFollowed: (integer, boolean, boolean) => boolean
+passingOnIsFollowed = (count, keeps, loops) => {
+  if (count < 0 || count > 8) { return true; }
+  last = if (keeps) then at(TLocal("f"))
+    else if (loops) then at(TDirect("g0", [], [at(TLocal("f"))], [], none))
+    else at(TClosureCall(at(TLocal("f")), [], [], none));
+  program = chain(count, 0, set(emptyMap(), name(count), FunctionDefinition(["f"], [], TExprBody(last))));
+  return calledOnly({ world: emptyWorld, definitions: program }, "g0", 0) == !keeps;
+};
+
+name: (integer) => string
+name = (i) => "g" + toString(i);
+
+chain: (integer, integer, Map<string, Definition>) => Map<string, Definition>
+chain = (count, i, made) => {
+  if (i >= count) { return made; }
+  call = at(TDirect(name(i + 1), [], [at(TLocal("f"))], [], none));
+  return chain(count, i + 1, set(made, name(i), FunctionDefinition(["f"], [], TExprBody(call))));
+};
+
+// ---- inside a copy, the first argument that is the parameter is the one taken
+
+firstKnownArgumentIsTaken: (List<string>, string) => boolean
+firstKnownArgumentIsTaken = (locals, gone) => {
+  if (gone == "" || length(locals) > 100) { return true; }
+  program = defining("m", numbered(length(locals), 0), TExprBody(at(TInt("0"))));
+  return known(program, "m", map(locals, (one) => at(TLocal(one))), gone) == first(locals, gone, 0);
+};
+
+numbered: (integer, integer) => List<string>
+numbered = (count, i) =>
+  if (i >= count) then [] else [toString(i), ...numbered(count, i + 1)];
+
+first: (List<string>, string, integer) => integer
+first = (items, wanted, i) =>
+  if (i >= length(items)) then 0 - 1
+  else if (items[i] == wanted) then i
+  else first(items, wanted, i + 1);
+
+// ---- a copy takes one parameter fewer, and the original is left
+
+copyDropsOneParameter: (List<string>, integer) => boolean
+copyDropsOneParameter = (types, gone) => {
+  if (gone < 0 || gone >= length(types) || length(types) > 100) { return true; }
+  params = numbered(length(types), 0);
+  kinds = map(types, (one) => TCon(one, []));
+  info = valueOf("m", Some(TFun(kinds, plainType, none)));
+  source = {
+    world: { ...emptyWorld, values: set(emptyMap(), "m", info) },
+    definitions: set(emptyMap(), "m", FunctionDefinition(params, [], TExprBody(at(TInt("0")))))
+  };
+  made = copied(source, { name: "m@copy", source: "m", at: gone, given: "f" });
+  kept = match get(made.definitions, "m") {
+    Some(definition) then match definition {
+      FunctionDefinition(old, _, _) then length(old) == length(params)
+      ConstantDefinition(_) then false
+    }
+    None then false
+  };
+  shorter = match get(made.definitions, "m@copy") {
+    Some(definition) then match definition {
+      FunctionDefinition(left, _, _) then
+        length(left) == length(params) - 1 && movedDown(params, left, gone, 0)
+      ConstantDefinition(_) then false
+    }
+    None then false
+  };
+  typed = match get(made.world.values, "m@copy") {
+    Some(own) then match own.annotation {
+      Some(annotation) then match annotation {
+        TFun(left, _, _) then
+          length(left) == length(types) - 1 && movedDown(types, names(left), gone, 0)
+        _ then false
+      }
+      None then false
+    }
+    None then false
+  };
+  return kept && shorter && typed;
+};
+
+names: (List<Type>) => List<string>
+names = (kinds) => map(kinds, (kind) => match kind {
+  TCon(name, _) then name
+  _ then ""
+});
+
+// ---- small programs, and the handlers the functions need
+
+at: (TNode) => TExpr
+at = (node) => TExpr(1, plainType, None, node);
+
+plainType: Type
+plainType = TCon("integer", []);
+
+none: Effects
+none = Effects([], [], [], []);
+
+emptyWorld: World
+emptyWorld = {
+  scopes: emptyMap(), types: emptyMap(), cases: emptyMap(), effects: emptyMap(),
+  values: emptyMap(), order: [], kinds: emptyMap()
+};
+
+emptyProgram: Program
+emptyProgram = { world: emptyWorld, definitions: emptyMap() };
+
+defining: (string, List<string>, TBody) => Program
+defining = (id, params, body) => {
+  definitions = set(emptyMap(), id, FunctionDefinition(params, [], body));
+  return { world: emptyWorld, definitions: definitions };
+};
+
+valueOf: (string, Option<Type>) => ValueInfo
+valueOf = (id, annotation) => {
+  value = Expr(1, IntLit("0"));
+  return {
+    id: id, name: id, home: "main", line: 1, value: value, valueLine: 1,
+    annotation: annotation, typeParams: [], effectParams: [], isFunction: true
+  };
+};
+
+redirected: (Program, string, string, TExpr) => Option<TExpr>
+redirected = (program, name, given, expr) => {
+  mutable count = 0;
+  try {
+    return redirect(program, name, given, expr);
+  } handle {
+    on Types.newVar do (allowed) => { count = count + 1; return resume(count); };
+    on Types.variables do () => resume(count);
+    on Types.variable do (var) => resume({ bound: None, allowed: [] });
+    on Types.setVariable do (var, state) => resume();
+    on Types.newMeta do () => { count = count + 1; return resume(count); };
+    on Types.meta do (var) => resume([]);
+    on Types.setMeta do (var, held) => resume();
+    on Wanted.copy do (copy) => resume();
+  }
+};
+
+wanted: (Program, string, TExpr) => boolean
+wanted = (program, id, arg) => {
+  mutable count = 0;
+  try {
+    return wantsCopy(program, id, arg, "");
+  } handle {
+    on Types.newVar do (allowed) => { count = count + 1; return resume(count); };
+    on Types.variables do () => resume(count);
+    on Types.variable do (var) => resume({ bound: None, allowed: [] });
+    on Types.setVariable do (var, state) => resume();
+    on Types.newMeta do () => { count = count + 1; return resume(count); };
+    on Types.meta do (var) => resume([]);
+    on Types.setMeta do (var, held) => resume();
+  }
+};
+
+calledOnly: (Program, string, integer) => boolean
+calledOnly = (program, id, param) => {
+  mutable count = 0;
+  try {
+    return onlyCalls(program, id, param, emptyMap());
+  } handle {
+    on Types.newVar do (allowed) => { count = count + 1; return resume(count); };
+    on Types.variables do () => resume(count);
+    on Types.variable do (var) => resume({ bound: None, allowed: [] });
+    on Types.setVariable do (var, state) => resume();
+    on Types.newMeta do () => { count = count + 1; return resume(count); };
+    on Types.meta do (var) => resume([]);
+    on Types.setMeta do (var, held) => resume();
+  }
+};
+
+known: (Program, string, List<TExpr>, string) => integer
+known = (program, id, args, gone) => {
+  mutable count = 0;
+  try {
+    return findKnown(program, id, args, gone, "f", 0);
+  } handle {
+    on Types.newVar do (allowed) => { count = count + 1; return resume(count); };
+    on Types.variables do () => resume(count);
+    on Types.variable do (var) => resume({ bound: None, allowed: [] });
+    on Types.setVariable do (var, state) => resume();
+    on Types.newMeta do () => { count = count + 1; return resume(count); };
+    on Types.meta do (var) => resume([]);
+    on Types.setMeta do (var, held) => resume();
+  }
+};
+
+copied: (Program, Copy) => Program
+copied = (source, copy) => {
+  mutable count = 0;
+  try {
+    return withCopy(source, source, copy);
+  } handle {
+    on Types.newVar do (allowed) => { count = count + 1; return resume(count); };
+    on Types.variables do () => resume(count);
+    on Types.variable do (var) => resume({ bound: None, allowed: [] });
+    on Types.setVariable do (var, state) => resume();
+    on Types.newMeta do () => { count = count + 1; return resume(count); };
+    on Types.meta do (var) => resume([]);
+    on Types.setMeta do (var, held) => resume();
+    on Wanted.copy do (asked) => resume();
+  }
+};

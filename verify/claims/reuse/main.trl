@@ -1,0 +1,54 @@
+shell module main exports main;
+
+// Runs each claim on sample inputs, so that a claim can be tried before it is
+// proved. It prints a claim once for each way it gave `false`.
+
+import Process from shell module standard/system;
+import everyFieldIsReadBack, newNamesDiffer, onlyPlainRecordsAreWritten, nestedFieldsAreCounted, onlyThatNameIsHidden, onlyBuiltRecordsAreRewritten, otherExpressionsAreLeft, wholeReadsAreSeen, captureIsSeen
+  from shell module claims;
+import length from pure module standard/list;
+
+main: () => void uses Process
+main = () => {
+  lists = [[], ["a"], ["a", "b"], ["b", "a", "c"]];
+  words = ["", "f", "a", "b"];
+  numbers = [0 - 1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
+  types = [[], ["integer"], ["number", "single", "boolean"], ["string"], ["integer", "List"],
+    ["integer", "integer", "integer", "integer", "integer", "integer", "integer", "integer",
+     "integer", "integer", "integer", "integer", "integer", "integer", "integer", "integer"],
+    ["integer", "integer", "integer", "integer", "integer", "integer", "integer", "integer",
+     "integer", "integer", "integer", "integer", "integer", "integer", "integer", "integer",
+     "integer"]];
+  flags = [[], [false], [true], [true, false], [false, true], [true, true], [false, false]];
+  bools = [false, true];
+  for(words, (param) => for(lists, (names) =>
+    check("everyFieldIsReadBack", everyFieldIsReadBack(param, names))));
+  for(numbers, (before) => check("newNamesDiffer", newNamesDiffer(before)));
+  for(types, (one) => check("onlyPlainRecordsAreWritten", onlyPlainRecordsAreWritten(one)));
+  for(numbers, (outer) => for(numbers, (inner) => for(bools, (object) =>
+    check("nestedFieldsAreCounted", nestedFieldsAreCounted(outer, inner, object)))));
+  for(words, (name) => for(words, (found) =>
+    check("onlyThatNameIsHidden", onlyThatNameIsHidden(name, found))));
+  for(flags, (records) => for(flags, (built) =>
+    check("onlyBuiltRecordsAreRewritten", onlyBuiltRecordsAreRewritten(records, built))));
+  for(words, (id) => for(words, (called) => for(words, (word) =>
+    check("otherExpressionsAreLeft", otherExpressionsAreLeft(id, called, word)))));
+  for(numbers, (kind) => check("wholeReadsAreSeen", wholeReadsAreSeen(kind)));
+  for(numbers, (offset) => check("captureIsSeen", captureIsSeen(offset)));
+  Process.print("done\n");
+};
+
+check: (string, boolean) => void uses Process
+check = (claim, holds) => {
+  if (!holds) { Process.print(`false: ${claim}\n`); }
+};
+
+for<A>: (List<A>, (A) => void uses Process) => void uses Process
+for = (items, action) => each(items, action, 0);
+
+each<A>: (List<A>, (A) => void uses Process, integer) => void uses Process
+each = (items, action, i) => {
+  if (i >= length(items)) { return; }
+  action(items[i]);
+  each(items, action, i + 1);
+};

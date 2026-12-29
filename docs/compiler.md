@@ -32,6 +32,8 @@ python3 tools/run_tests.py                      # every program under tests/feat
 
 The type variables are an effect, `Types`, with one handler around both checking and code generation, so no pass is needed to write the solved types back into the tree. A number literal such as `1.5` is written into the IR as it is, and LLVM turns it into bits, because Trellis has no operation that gives the bits of a double. A compile error is printed on standard output, because Trellis has no operation for standard error; `./trellis` moves it to standard error.
 
+`verify/claims/` has claims about `specialize` and `reuse` that are not proved yet.
+
 [Where Trellis made this awkward](findings.md).
 
 ## Speed

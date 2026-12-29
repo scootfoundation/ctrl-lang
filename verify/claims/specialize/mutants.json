@@ -1,0 +1,80 @@
+[
+  {
+    "claim": "removesThatItem",
+    "file": "specialize.trl",
+    "old": "else if (at == skipped) then",
+    "new": "else if (at == skipped + 1) then"
+  },
+  {
+    "claim": "copyCallsGivenFunction",
+    "file": "specialize.trl",
+    "old": "Some(TExpr(line, kind, coercion, TDirect(given, [],",
+    "new": "Some(TExpr(line, kind, coercion, TDirect(name, [],"
+  },
+  {
+    "claim": "copyLeavesOtherCalls",
+    "file": "specialize.trl",
+    "old": "if (name == \"\" || localName(callee) != name) then None",
+    "new": "if (name == \"\" || localName(callee) == \"\") then None"
+  },
+  {
+    "claim": "wantedOnlyForPurePlainMaps",
+    "file": "specialize.trl",
+    "old": "if (length(info.typeParams) > 0) then false else isPure",
+    "new": "if (length(info.typeParams) > 1) then false else isPure"
+  },
+  {
+    "claim": "wantedOnlyForPurePlainMaps",
+    "file": "specialize.trl",
+    "old": "if (length(passed) > 0) then false else isPlainFunction",
+    "new": "if (length(passed) > 1) then false else isPlainFunction"
+  },
+  {
+    "claim": "wantedOnlyForPurePlainMaps",
+    "file": "specialize.trl",
+    "old": "length(allEffects(effects)) == 0",
+    "new": "length(allEffects(effects)) >= 0"
+  },
+  {
+    "claim": "readingAsValueIsRefused",
+    "file": "specialize.trl",
+    "old": "if (found == name) { Kept.kept(); }",
+    "new": "if (found == name && false) { Kept.kept(); }"
+  },
+  {
+    "claim": "readingAsValueIsRefused",
+    "file": "specialize.trl",
+    "old": "walkAll(args, (one) => inspect(program, name, seen, one));\n      return Some(expr);",
+    "new": "return Some(expr);"
+  },
+  {
+    "claim": "passingOnIsFollowed",
+    "file": "specialize.trl",
+    "old": "} else if (!onlyCalls(program, id, at, seen)) {",
+    "new": "} else if (false) {"
+  },
+  {
+    "claim": "passingOnIsFollowed",
+    "file": "specialize.trl",
+    "old": "Some(_) then true\n    None then match get(program.definitions, id) {",
+    "new": "Some(_) then false\n    None then match get(program.definitions, id) {"
+  },
+  {
+    "claim": "firstKnownArgumentIsTaken",
+    "file": "specialize.trl",
+    "old": "return findKnown(program, id, args, name, given, at + 1);",
+    "new": "return findKnown(program, id, args, name, given, at + 2);"
+  },
+  {
+    "claim": "copyDropsOneParameter",
+    "file": "specialize.trl",
+    "old": "FunctionDefinition(without(params, copy.at, 0), passed, changed)",
+    "new": "FunctionDefinition(params, passed, changed)"
+  },
+  {
+    "claim": "copyDropsOneParameter",
+    "file": "specialize.trl",
+    "old": "TFun(without(types, copy.at, 0), result, effects)",
+    "new": "TFun(types, result, effects)"
+  }
+]

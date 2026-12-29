@@ -1,4 +1,5 @@
-shell module specialize exports specialize;
+shell module specialize
+  exports specialize, redirect, without, findKnown, wantsCopy, onlyCalls, withCopy, Wanted, Copy;
 
 // `map` given a named function, which takes a record and gives a record of
 // numbers and booleans, is made a copy of that calls the function directly, and
