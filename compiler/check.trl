@@ -999,7 +999,9 @@ clauseBody = (context, info, chosen, result, used, line, names, code) => {
   inside = { ...context, resumption: resumptionFor(operation.kind, answer, result, used) };
   bound = bindAll(inside, line, names, takes, 0);
   body = functionBody(bound, code, result);
-  isDirect = operation.kind != "final" && endsByResuming(bound, info.line, body);
+  // `resume` last is not enough: a `return` or a `try` elsewhere could still leave
+  isDirect = operation.kind != "final" && endsByResuming(bound, info.line, body)
+    && alwaysAnswers(body);
   if (length(operation.typeParams) > 0 && operation.kind != "final" && !isDirect) {
     Abort.abort(context.path, info.line,
       "a clause for an operation with type parameters has to end by resuming");
@@ -1070,6 +1072,8 @@ hasFinal = (world, id) =>
 
 // ---- every path of a query or mutation clause calls or stores `resume`
 
+// What the paths through some code have done: all have resumed or cannot go on,
+// some go on without having resumed, or one has left the clause without it.
 type Answer = Answered | Pending | Missed;
 
 alwaysAnswers: (TBody) => boolean uses Types
@@ -1089,6 +1093,10 @@ together = (first, second) => {
   if (first == Answered && second == Answered) { return Answered; }
   return Pending;
 };
+
+// of one thing and then another, which only the paths still pending come to
+next: (Answer, Answer) => Answer
+next = (first, second) => if (first == Pending) then second else first;
 
 answeredIf: (boolean) => Answer
 answeredIf = (flag) => if (flag) then Answered else Pending;
@@ -1116,18 +1124,31 @@ after = (first, rest) => if (first == Pending) then sequenceAnswer(rest) else fi
 statementAnswer: (TStmt) => Answer uses Types
 statementAnswer = (one) => match one {
   TLet(_, _, value, _, _) then exprAnswer(value)
-  TReturn(_, value)       then returned(optionResumes(value))
+  TReturn(_, value)       then leaving(optionAnswer(value))
   TIf(_, condition, yes, otherwise) then
-    conditional(resumes(condition), blockAnswer(yes), elseAnswer(otherwise))
+    next(exprAnswer(condition), together(blockAnswer(yes), elseAnswer(otherwise)))
   TExprStmt(_, value)     then exprAnswer(value)
-  TTry(_, tried, _, _)    then blockAnswer(tried)
+  // the clause ends with its `try`
+  TTry(_, tried, clauses, _) then leaving(together(blockAnswer(tried), exitsAnswer(clauses)))
 };
 
-returned: (boolean) => Answer
-returned = (flag) => if (flag) then Answered else Missed;
+// a path that ends here has to have answered
+leaving: (Answer) => Answer
+leaving = (answer) => if (isAnswered(answer)) then Answered else Missed;
 
-conditional: (boolean, Answer, Answer) => Answer
-conditional = (first, yes, no) => if (first) then Answered else together(yes, no);
+// A clause of a `try` inside the one being checked can end that `try`, unless it
+// resumes last. It has to have no way to carry on: a `resume` in it is its own.
+exitsAnswer: (List<TClause>) => Answer uses Types
+exitsAnswer = (clauses) => match clauses {
+  [] then Answered
+  [first, ...more] then together(exitAnswer(first), exitsAnswer(more))
+};
+
+exitAnswer: (TClause) => Answer uses Types
+exitAnswer = (clause) => match clause {
+  TClause(_, _, _, _, isDirect, _, body, _, _) then
+    answeredIf(isDirect || (!bodyResumes(body) && alwaysAnswers(body)))
+};
 
 elseAnswer: (TElse) => Answer uses Types
 elseAnswer = (otherwise) => match otherwise {
@@ -1139,16 +1160,73 @@ elseAnswer = (otherwise) => match otherwise {
 // an expression that never gives a value ends the path it is on
 exprAnswer: (TExpr) => Answer uses Types
 exprAnswer = (value) => match value {
-  TExpr(_, found, _, node) then match node {
-    TMatch(subject, arms) then matchAnswer(resumes(subject), arms)
-    TChoose(condition, yes, no) then
-      conditional(resumes(condition), exprAnswer(yes), exprAnswer(no))
-    _ then answeredIf(resumes(value) || isNever(found))
-  }
+  TExpr(_, found, _, node) then next(nodeAnswer(node), answeredIf(isNever(found)))
 };
 
-matchAnswer: (boolean, List<TArm>) => Answer uses Types
-matchAnswer = (first, arms) => if (first) then Answered else armsAnswer(arms);
+// what is sure to have happened once the node is worked out
+nodeAnswer: (TNode) => Answer uses Types
+nodeAnswer = (node) => match node {
+  TResume(_) then Answered
+  TResumeValue then Answered
+  TIs(subject, _, _) then exprAnswer(subject)
+  TDecode(subject, _) then exprAnswer(subject)
+  TEncode(subject, _) then exprAnswer(subject)
+  TBuiltin(_, args, _)      then inTurn(args)
+  TDirect(_, _, args, _, _) then inTurn(args)
+  TClosureCall(function, args, _, _) then next(exprAnswer(function), inTurn(args))
+  TPerform(_, _, _, args, _)   then inTurn(args)
+  TField(record, _)         then exprAnswer(record)
+  TIndex(items, index)      then next(exprAnswer(items), exprAnswer(index))
+  TRecordValue(spread, values, _) then next(optionAnswer(spread), valuesAnswer(values))
+  TListValue(items)         then itemsAnswer(items)
+  TMatch(subject, arms)     then next(exprAnswer(subject), armsAnswer(arms))
+  // the right side of `&&` and `||` is not always worked out
+  TBinary(operator, left, right, _) then next(exprAnswer(left),
+    if (operator == "&&" || operator == "||") then together(exprAnswer(right), Pending)
+    else exprAnswer(right))
+  TNot(operand)             then exprAnswer(operand)
+  TChoose(condition, yes, no) then
+    next(exprAnswer(condition), together(exprAnswer(yes), exprAnswer(no)))
+  TNegate(operand)          then exprAnswer(operand)
+  TLiteral(operand)         then exprAnswer(operand)
+  TConstruct(_, args)       then inTurn(args)
+  TLetIn(bindings, result)  then next(valuesAnswer(bindings), exprAnswer(result))
+  TInt(_) then Pending
+  TNum(_) then Pending
+  TStr(_) then Pending
+  TBool(_) then Pending
+  TLocal(_) then Pending
+  TFunctionRef(_, _) then Pending
+  TConstantRef(_) then Pending
+  // a function value that resumes keeps `resume`
+  TLambda(_, body, _) then answeredIf(bodyResumes(body))
+  TConstructValue(_, _) then Pending
+  TNullary(_) then Pending
+};
+
+inTurn: (List<TExpr>) => Answer uses Types
+inTurn = (values) => match values {
+  [] then Pending
+  [first, ...rest] then next(exprAnswer(first), inTurn(rest))
+};
+
+optionAnswer: (Option<TExpr>) => Answer uses Types
+optionAnswer = (value) => match value {
+  Some(found) then exprAnswer(found)
+  None        then Pending
+};
+
+valuesAnswer: (List<TFieldValue>) => Answer uses Types
+valuesAnswer = (values) => match values {
+  [] then Pending
+  [TFieldValue(_, value), ...rest] then next(exprAnswer(value), valuesAnswer(rest))
+};
+
+itemsAnswer: (List<TItem>) => Answer uses Types
+itemsAnswer = (items) => match items {
+  [] then Pending
+  [TItem(_, value), ...rest] then next(exprAnswer(value), itemsAnswer(rest))
+};
 
 armsAnswer: (List<TArm>) => Answer uses Types
 armsAnswer = (arms) => match arms {

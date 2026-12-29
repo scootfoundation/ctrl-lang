@@ -1,0 +1,20 @@
+shell module main exports main;
+
+effect Ask { query ask: (Option<integer>) => integer; }
+
+main: () => void
+main = () => { f(); };
+
+f: () => void
+f = () => {
+  try {
+    Ask.ask(None);
+  } handle {
+    on Ask.ask do (given) => {   // error: must call or store resume on every path
+      sent = false && same(resume(1));
+    };
+  }
+};
+
+same: (void) => boolean
+same = (x) => true;

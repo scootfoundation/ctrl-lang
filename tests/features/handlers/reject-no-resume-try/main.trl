@@ -1,0 +1,22 @@
+shell module main exports main;
+
+effect Ask { query ask: () => string; }
+effect Stop { final stop: () => never; }
+
+main: () => void
+main = () => { f(); };
+
+f: () => void
+f = () => {
+  try {
+    Ask.ask();
+  } handle {
+    on Ask.ask do () => {   // error: must call or store resume on every path
+      try {
+        Stop.stop();
+      } handle {
+        on Stop.stop do () => {};
+      }
+    };
+  }
+};
