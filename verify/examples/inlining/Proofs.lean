@@ -382,10 +382,13 @@ theorem agrees (m : Meaning) (e : TE) : Agrees m e := by
     case TBool => rw [hx] at hy; cases hy; rfl
     case TNullary => rw [hx] at hy; cases hy; rfl
     case TField record offset =>
-      try simp [bind_ok, pure_ok, map_ok] at hR hx hy
-      refine applied_agree m _ [record] R (fun e h => smaller e ?_) (fun e h => ?_) one other same x y hx hy
-      · simp at h; subst h; simp; omega
-      · simp at h; subst h; exact ⟨R, hR, fun _ h => h⟩
+      try simp [bind_ok, pure_ok, map_ok] at hR
+      rw [bind_ok] at hx hy
+      obtain ⟨u, hu, hx⟩ := hx
+      obtain ⟨v, hv, hy⟩ := hy
+      have := smaller record (by simp; omega) one other R u v hR same hu hv
+      subst this
+      rw [hx] at hy; cases hy; rfl
     case TNot operand =>
       try simp [bind_ok, pure_ok, map_ok] at hR hx hy
       refine applied_agree m _ [operand] R (fun e h => smaller e ?_) (fun e h => ?_) one other same x y hx hy
@@ -502,8 +505,16 @@ theorem agrees (m : Meaning) (e : TE) : Agrees m e := by
       cases spread with
       | none =>
         simp [map_fieldExpr, bind_ok, pure_ok, map_ok] at hR
-        exact applied_agree m _ _ R fields
-          (fun e h => allReads_ok _ 0 (by omega) R hR e (by simpa using h)) one other same x y hx hy
+        dsimp only at hx hy
+        rw [bind_ok] at hx hy
+        obtain ⟨u, hu, hx⟩ := hx
+        obtain ⟨v, hv, hy⟩ := hy
+        have := values_agree m _ R fields
+          (fun e h => allReads_ok _ 0 (by omega) R hR e (by simpa using h)) one other same [] u v
+          (by simpa using valuesOf_ok m _ one 0 [] u (by omega) hu)
+          (by simpa using valuesOf_ok m _ other 0 [] v (by omega) hv)
+        subst this
+        rw [hx] at hy; cases hy; rfl
       | some base =>
         simp [map_fieldExpr, bind_ok, pure_ok, map_ok] at hR
         obtain ⟨Rb, hb, Rv, hv, rfl⟩ := hR
@@ -730,10 +741,13 @@ theorem renames (m : Meaning) (e : TE) : Renames m e := by
         simp [bind_ok, pure_ok, map_ok] at hn hR
         obtain ⟨b, hb, rfl⟩ := hn
         rw [«claims».«valueOf».eq_def] at hx; dsimp only at hx
-        refine applied_renamed m _ [record] [b] tag R (fun e h => smaller e ?_) (sizes_small _ _ hk)
-          (fun e h => ?_) (renameAll_one _ _ _ hb) one other same x y hx hy
-        · simp at h; subst h; simp; omega
-        · simp at h; subst h; exact ⟨R, hR, fun _ h => h⟩
+        rw [bind_ok] at hx hy
+        obtain ⟨u, hu, hx⟩ := hx
+        obtain ⟨v, hv, hy⟩ := hy
+        obtain ⟨kr, hkr⟩ := sizes_small _ _ hk record (by simp)
+        have := smaller record (by simp; omega) one other tag b kr R u v hkr hb hR same hu hv
+        subst this
+        rw [hx] at hy; cases hy; rfl
       case TNot operand =>
         simp [bind_ok, pure_ok, map_ok] at hn hR
         obtain ⟨b, hb, rfl⟩ := hn
@@ -877,8 +891,16 @@ theorem renames (m : Meaning) (e : TE) : Renames m e := by
         | none =>
           cases (pure_ok _ _).mp hs
           simp [map_fieldExpr, bind_ok, pure_ok, map_ok] at hR hk
-          exact applied_renamed m _ _ _ tag R fields (sizes_small _ _ hk)
-            (fun e h => allReads_ok _ 0 (by omega) R hR e (by simpa using h)) all one other same x y hx hy
+          dsimp only at hx hy
+          rw [bind_ok] at hx hy
+          obtain ⟨u, hu, hx⟩ := hx
+          obtain ⟨v, hv, hy⟩ := hy
+          have := values_renamed m _ _ tag R fields (sizes_small _ _ hk)
+            (fun e h => allReads_ok _ 0 (by omega) R hR e (by simpa using h)) all one other same [] u v
+            (by simpa using valuesOf_ok m _ one 0 [] u (by omega) hu)
+            (by simpa using valuesOf_ok m _ other 0 [] v (by omega) hv)
+          subst this
+          rw [hx] at hy; cases hy; rfl
         | some base =>
           simp [bind_ok, pure_ok, map_ok] at hs
           obtain ⟨base', hb, rfl⟩ := hs
@@ -1344,3 +1366,1254 @@ theorem Proof.«claims».«copyingKeepsValue».holds : Claim.«claims».«copyin
       (fun n hn => ?_) hbody hcalled
     have := same n (by rw [List.take_length]; exact params_read n hn)
     rwa [List.take_length] at this
+
+/-! A record taken apart. -/
+
+theorem matches_prefix (part rest : Text) (done : Int) (low : 0 ≤ done) (b : Bool)
+    (h : «standard/string».«matchesAt» (part ++ rest) part 0 done = some (.ok b)) : b = true := by
+  induction n : part.length - done.toNat generalizing done with
+  | zero =>
+    rw [«standard/string».«matchesAt».eq_def] at h
+    by_cases whole : done = Trellis.length part
+    · simp [whole, pure_ok] at h
+      exact h
+    · have beyond : ¬ done.toNat < part.length := by omega
+      unfold Trellis.length at whole
+      simp only [Int.ofNat_eq_natCast] at whole
+      have : ¬ done = Trellis.length part := by unfold Trellis.length; simpa using whole
+      simp [this, bind_ok, pure_ok, map_ok] at h
+      obtain ⟨_, _, _, _, y, hy, _⟩ := h
+      unfold Trellis.byteAt at hy
+      rw [bind_ok] at hy
+      obtain ⟨d, hd, _⟩ := hy
+      exact absurd (List.getElem?_eq_some_iff.mp (index_ok _ _ _ hd).2).1 beyond
+  | succ k ih =>
+    rw [«standard/string».«matchesAt».eq_def] at h
+    have inside : done.toNat < part.length := by omega
+    have whole : ¬ done = Trellis.length part := by
+      unfold Trellis.length; simp only [Int.ofNat_eq_natCast]; omega
+    simp [whole, bind_ok, pure_ok, map_ok] at h
+    obtain ⟨at', ha, x, hx, y, hy, h⟩ := h
+    have := add_ok _ _ _ ha
+    subst this
+    simp only [Int.zero_add] at hx
+    have same : x = y := by
+      unfold Trellis.byteAt at hx hy
+      rw [bind_ok] at hx hy
+      obtain ⟨c, hc, hx⟩ := hx
+      obtain ⟨d, hd, hy⟩ := hy
+      have c_is := (index_ok _ _ _ hc).2
+      have d_is := (index_ok _ _ _ hd).2
+      rw [List.getElem?_append_left inside] at c_is
+      rw [c_is] at d_is
+      cases d_is
+      rw [pure_ok] at hx hy
+      rw [← hx, ← hy]
+    simp [same, bind_ok, pure_ok, map_ok] at h
+    obtain ⟨next, hn, h⟩ := h
+    have := add_ok _ _ _ hn
+    subst this
+    exact ih (done + 1) (by omega) h (by omega)
+
+/-- A name that `name.` begins is not passed over. -/
+theorem prefixed_starts (part rest : Text) (b : Bool)
+    (h : «standard/string».«startsWith» (part ++ rest) part = some (.ok b)) : b = true := by
+  rw [«standard/string».«startsWith».eq_def] at h
+  have short : Trellis.length part ≤ Trellis.length (part ++ rest) := by
+    unfold Trellis.length; simp only [Int.ofNat_eq_natCast, List.length_append]; omega
+  simp [short, bind_ok, pure_ok, map_ok] at h
+  exact matches_prefix part rest 0 (by omega) b h
+
+/-- No name in the list is a field of `name`. -/
+def NoField (name : Text) (list : List Text) : Prop := ∀ rest, name ++ text "." ++ rest ∉ list
+
+theorem noField_of (name : Text) (list : List Text)
+    (h : ∀ x ∈ list, (not <$> «standard/string».«startsWith» x (name ++ text ".")) = some (.ok true)) :
+    NoField name list := by
+  intro rest inside
+  have := h _ inside
+  rw [map_ok] at this
+  obtain ⟨b, hb, no⟩ := this
+  have := prefixed_starts _ _ _ hb
+  subst this
+  cases no
+
+theorem noField_append (name : Text) (a b : List Text) (h : NoField name (a ++ b)) :
+    NoField name a ∧ NoField name b :=
+  ⟨fun r x => h r (List.mem_append_left _ x), fun r x => h r (List.mem_append_right _ x)⟩
+
+theorem noField_within (name : Text) (a b : List Text) (h : NoField name b) (sub : ∀ x ∈ a, x ∈ b) :
+    NoField name a := fun r x => h r (sub _ x)
+
+/-- After `name` is taken apart: `name` stands for the record, or each `name.field` for its field, and
+every other name stands for what it did. -/
+def Apart (name : Text) (layout : List Text) (items : List Value) (whole parts : List Named) : Prop :=
+  look whole name = some (.«Group» items) ∧
+  (∀ (i : Nat) (field : Text) (v : Value), layout[i]? = some field → items[i]? = some v →
+    look parts (name ++ text "." ++ field) = some v) ∧
+  items.length = layout.length ∧
+  (∀ other, other ≠ name → (∀ rest, name ++ text "." ++ rest ≠ other) → look parts other = look whole other)
+
+theorem apart_snoc (name : Text) (layout : List Text) (items : List Value) (whole parts : List Named)
+    (h : Apart name layout items whole parts) (b : Named) (other : b.«name» ≠ name)
+    (field : ∀ rest, name ++ text "." ++ rest ≠ b.«name») :
+    Apart name layout items (whole ++ [b]) (parts ++ [b]) := by
+  obtain ⟨w, p, l, o⟩ := h
+  refine ⟨?_, fun i f v hf hv => ?_, l, fun x hx hf => ?_⟩
+  · rw [look_snoc, ite_eq_right (by simpa using other)]; exact w
+  · rw [look_snoc, ite_eq_right (by simpa using fun e : b.«name» = _ => field f (by simpa [List.append_assoc] using e.symm))]; exact p i f v hf hv
+  · rw [look_snoc, look_snoc, o x hx hf]
+
+theorem allInside_ok (es : List TE) (at' : Int) (low : 0 ≤ at') (I : List Text)
+    (h : «claims».«allInside» es at' = some (.ok I)) :
+    ∀ e ∈ es.drop at'.toNat, ∃ Ie, «claims».«inside» e = some (.ok Ie) ∧ ∀ n ∈ Ie, n ∈ I := by
+  induction n : es.length - at'.toNat generalizing at' I with
+  | zero => rw [List.drop_eq_nil_of_le (by omega)]; simp
+  | succ k ih =>
+    rw [«claims».«allInside».eq_def] at h
+    have high : ¬ at' ≥ Trellis.length es := by unfold Trellis.length; simp only [Int.ofNat_eq_natCast]; omega
+    simp [high, bind_ok, pure_ok, map_ok] at h
+    obtain ⟨e, he, Re, hRe, next, hn, R', hR', h⟩ := h
+    have := add_ok _ _ _ hn
+    subst this
+    subst h
+    rw [drop_of_get _ _ _ (index_ok _ _ _ he).2]
+    intro x hx
+    cases hx with
+    | head => exact ⟨Re, hRe, fun n hn => List.mem_append_left _ hn⟩
+    | tail _ hx =>
+      rw [show at'.toNat + 1 = (at' + 1).toNat by omega] at hx
+      obtain ⟨Rx, hRx, sub⟩ := ih (at' + 1) (by omega) R' hR' (by omega) x hx
+      exact ⟨Rx, hRx, fun n hn => List.mem_append_right _ (sub n hn)⟩
+
+theorem allUnderCalls_ok (es : List TE) (at' : Int) (low : 0 ≤ at') (U : List Text)
+    (h : «claims».«allUnderCalls» es at' = some (.ok U)) :
+    ∀ e ∈ es.drop at'.toNat, ∃ Ue, «claims».«underCalls» e = some (.ok Ue) ∧ ∀ n ∈ Ue, n ∈ U := by
+  induction n : es.length - at'.toNat generalizing at' U with
+  | zero => rw [List.drop_eq_nil_of_le (by omega)]; simp
+  | succ k ih =>
+    rw [«claims».«allUnderCalls».eq_def] at h
+    have high : ¬ at' ≥ Trellis.length es := by unfold Trellis.length; simp only [Int.ofNat_eq_natCast]; omega
+    simp [high, bind_ok, pure_ok, map_ok] at h
+    obtain ⟨e, he, Re, hRe, next, hn, R', hR', h⟩ := h
+    have := add_ok _ _ _ hn
+    subst this
+    subst h
+    rw [drop_of_get _ _ _ (index_ok _ _ _ he).2]
+    intro x hx
+    cases hx with
+    | head => exact ⟨Re, hRe, fun n hn => List.mem_append_left _ hn⟩
+    | tail _ hx =>
+      rw [show at'.toNat + 1 = (at' + 1).toNat by omega] at hx
+      obtain ⟨Rx, hRx, sub⟩ := ih (at' + 1) (by omega) R' hR' (by omega) x hx
+      exact ⟨Rx, hRx, fun n hn => List.mem_append_right _ (sub n hn)⟩
+
+/-- What is asked of an expression whose reads of `name` are to become reads of its fields. -/
+structure Fine (name : Text) (e : TE) : Prop where
+  reads : ∃ R, «claims».«reads» e = some (.ok R) ∧ NoField name R
+  inside : ∃ I, «claims».«inside» e = some (.ok I) ∧ NoField name I ∧ name ∉ I
+  calls : ∃ U, «claims».«underCalls» e = some (.ok U) ∧ name ∉ U
+  only : «copy».«onlyRead» e name = some (.ok true)
+
+/-- What an expression made of `es` asks of them. -/
+theorem fine_parts (name : Text) (es : List TE) (R I U : List Text)
+    (reads : ∀ e ∈ es, ∃ Re, «claims».«reads» e = some (.ok Re) ∧ ∀ n ∈ Re, n ∈ R)
+    (noR : NoField name R)
+    (hI : «claims».«allInside» es 0 = some (.ok I)) (noI : NoField name I) (notI : name ∉ I)
+    (hU : «claims».«allUnderCalls» es 0 = some (.ok U)) (notU : name ∉ U)
+    (only : ∀ e ∈ es, «copy».«onlyRead» e name = some (.ok true)) : ∀ e ∈ es, Fine name e := by
+  intro e he
+  obtain ⟨Re, hRe, sR⟩ := reads e he
+  obtain ⟨Ie, hIe, sI⟩ := allInside_ok es 0 (by omega) I hI e (by simpa using he)
+  obtain ⟨Ue, hUe, sU⟩ := allUnderCalls_ok es 0 (by omega) U hU e (by simpa using he)
+  exact ⟨⟨Re, hRe, noField_within _ _ _ noR sR⟩,
+    ⟨Ie, hIe, noField_within _ _ _ noI sI, fun h => notI (sI _ h)⟩,
+    ⟨Ue, hUe, fun h => notU (sU _ h)⟩, only e he⟩
+
+/-- What does not mention `name` works out the same. -/
+theorem agree_apart (m : Meaning) (name : Text) (layout : List Text) (items : List Value)
+    (e : TE) (whole parts : List Named) (R : List Text) (x y : Option Value)
+    (h : Apart name layout items whole parts) (hR : «claims».«reads» e = some (.ok R))
+    (no : NoField name R) (unread : name ∉ R)
+    (hx : «claims».«valueOf» m e whole = some (.ok x)) (hy : «claims».«valueOf» m e parts = some (.ok y)) :
+    x = y :=
+  agrees m e whole parts R x y hR (fun n hn => (h.2.2.2 n (fun c => unread (c ▸ hn))
+    (fun r c => no r (c ▸ hn))).symm) hx hy
+
+theorem and_ok (first second : M Bool)
+    (h : (first >>= fun b => if b = true then second else pure false) = some (.ok true)) :
+    first = some (.ok true) ∧ second = some (.ok true) := by
+  rw [bind_ok] at h
+  obtain ⟨b, hb, h⟩ := h
+  cases b with
+  | false => simp [pure_ok] at h
+  | true => exact ⟨hb, by simpa using h⟩
+
+/-- `e` with its reads of `name` made reads of its fields works out what `e` did. -/
+def Takes (m : Meaning) (name : Text) (layout : List Text) (items : List Value) (e : TE) : Prop :=
+  ∀ (whole parts : List Named) (e' : TE) (x y : Option Value),
+    Apart name layout items whole parts → Fine name e →
+    «copy».«reads» e name layout = some (.ok e') →
+    «claims».«valueOf» m e whole = some (.ok x) → «claims».«valueOf» m e' parts = some (.ok y) → x = y
+
+abbrev takeAll (name : Text) (layout : List Text) (es : List TE) : M (List TE) :=
+  Trellis.map (m := M) es (fun one => do pure (← «copy».«reads» one name layout))
+
+theorem takeAll_cons (name : Text) (layout : List Text) (e : TE) (es es' : List TE)
+    (h : takeAll name layout (e :: es) = some (.ok es')) :
+    ∃ b bs, «copy».«reads» e name layout = some (.ok b) ∧ takeAll name layout es = some (.ok bs) ∧
+      es' = b :: bs := by
+  unfold takeAll Trellis.map at h ⊢
+  rw [List.mapM_cons] at h
+  simp [bind_ok, pure_ok, map_ok] at h
+  obtain ⟨b, hb, bs, hbs, h⟩ := h
+  exact ⟨b, bs, hb, by simpa using hbs, h.symm⟩
+
+theorem takeAll_one (name : Text) (layout : List Text) (a b : TE)
+    (h : «copy».«reads» a name layout = some (.ok b)) : takeAll name layout [a] = some (.ok [b]) := by
+  unfold takeAll Trellis.map
+  simp [List.mapM_cons, bind_ok, pure_ok, map_ok, h]
+
+theorem takeAll_two (name : Text) (layout : List Text) (a b c d : TE)
+    (h : «copy».«reads» a name layout = some (.ok b)) (i : «copy».«reads» c name layout = some (.ok d)) :
+    takeAll name layout [a, c] = some (.ok [b, d]) := by
+  unfold takeAll Trellis.map
+  simp [List.mapM_cons, bind_ok, pure_ok, map_ok, h, i]
+
+theorem values_take (m : Meaning) (name : Text) (layout : List Text) (items : List Value)
+    (es es' : List TE) (ih : ∀ e ∈ es, Takes m name layout items e) (fine : ∀ e ∈ es, Fine name e)
+    (taking : takeAll name layout es = some (.ok es'))
+    (whole parts : List Named) (rel : Apart name layout items whole parts)
+    (done : List Value) (x y : Option (List Value))
+    (hx : values m whole es done = some (.ok x)) (hy : values m parts es' done = some (.ok y)) : x = y := by
+  induction es generalizing es' done with
+  | nil =>
+    simp [takeAll, Trellis.map, pure_ok] at taking
+    subst taking
+    rw [values, pure_ok] at hx hy
+    rw [← hx, ← hy]
+  | cons e es more =>
+    obtain ⟨b, bs, hb, hbs, rfl⟩ := takeAll_cons _ _ _ _ _ taking
+    rw [values, bind_ok] at hx hy
+    obtain ⟨a, ha, hx⟩ := hx
+    obtain ⟨c, hc, hy⟩ := hy
+    have := ih e (.head _) whole parts b a c rel (fine e (.head _)) hb ha hc
+    subst this
+    cases a with
+    | none => rw [pure_ok] at hx hy; rw [← hx, ← hy]
+    | some v =>
+      exact more bs (fun e h => ih e (.tail _ h)) (fun e h => fine e (.tail _ h)) hbs _ hx hy
+
+theorem applied_take (m : Meaning) (name : Text) (layout : List Text) (items : List Value)
+    (op : «claims».«Op») (es es' : List TE) (ih : ∀ e ∈ es, Takes m name layout items e)
+    (fine : ∀ e ∈ es, Fine name e) (taking : takeAll name layout es = some (.ok es'))
+    (whole parts : List Named) (rel : Apart name layout items whole parts) (x y : Option Value)
+    (hx : «claims».«applied» m op es whole = some (.ok x))
+    (hy : «claims».«applied» m op es' parts = some (.ok y)) : x = y := by
+  obtain ⟨a, ha, hx⟩ := applied_ok _ _ _ _ _ hx
+  obtain ⟨b, hb, hy⟩ := applied_ok _ _ _ _ _ hy
+  have := values_take m name layout items es es' ih fine taking whole parts rel [] a b ha hb
+  subst this
+  rw [hx] at hy
+  cases hy; rfl
+
+theorem readsField_ok (name : Text) (layout : List Text) (f g : Field)
+    (h : «copy».«readsField» f name layout = some (.ok g)) :
+    fn g = fn f ∧ «copy».«reads» (fe f) name layout = some (.ok (fe g)) := by
+  cases f
+  rw [«copy».«readsField».eq_def] at h
+  simp [bind_ok, pure_ok, map_ok] at h
+  obtain ⟨b, hb, rfl⟩ := h
+  exact ⟨rfl, hb⟩
+
+theorem fields_taken (name : Text) (layout : List Text) (vals vals' : List Field)
+    (h : Trellis.map (m := M) vals (fun one => do pure (← «copy».«readsField» one name layout)) =
+      some (.ok vals')) :
+    vals'.map fn = vals.map fn ∧ takeAll name layout (vals.map fe) = some (.ok (vals'.map fe)) := by
+  unfold takeAll
+  unfold Trellis.map at h ⊢
+  induction vals generalizing vals' with
+  | nil =>
+    simp [pure_ok] at h
+    subst h
+    exact ⟨rfl, rfl⟩
+  | cons f rest ih =>
+    rw [List.mapM_cons] at h
+    simp [bind_ok, pure_ok, map_ok] at h
+    obtain ⟨g, hg, gs, hgs, rfl⟩ := h
+    obtain ⟨names, all⟩ := ih gs (by simpa using hgs)
+    obtain ⟨label, value⟩ := readsField_ok _ _ _ _ hg
+    refine ⟨by simp [label, names], ?_⟩
+    simp [List.mapM_cons, bind_ok, pure_ok, map_ok, value, all]
+
+/-- The bindings after the record, read through its fields. -/
+theorem letIn_take (m : Meaning) (name : Text) (layout : List Text) (items : List Value)
+    (bs bs' : List Field) (result result' : TE)
+    (ih : ∀ f ∈ bs, Takes m name layout items (fe f)) (ihr : Takes m name layout items result)
+    (fine : ∀ f ∈ bs, Fine name (fe f) ∧ fn f ≠ name ∧ ∀ rest, name ++ text "." ++ rest ≠ fn f)
+    (finer : Fine name result)
+    (taking : Trellis.map (m := M) bs (fun one => do pure (← «copy».«readsField» one name layout)) =
+      some (.ok bs'))
+    (tr : «copy».«reads» result name layout = some (.ok result'))
+    (whole parts : List Named) (rel : Apart name layout items whole parts) (x y : Option Value)
+    (hx : letIn m bs result whole = some (.ok x)) (hy : letIn m bs' result' parts = some (.ok y)) : x = y := by
+  induction bs generalizing bs' whole parts with
+  | nil =>
+    simp [Trellis.map, pure_ok] at taking
+    subst taking
+    exact ihr whole parts result' x y rel finer tr hx hy
+  | cons f rest more =>
+    unfold Trellis.map at taking more
+    rw [List.mapM_cons] at taking
+    simp [bind_ok, pure_ok, map_ok] at taking
+    obtain ⟨g, hg, gs, hgs, rfl⟩ := taking
+    obtain ⟨label, value⟩ := readsField_ok _ _ _ _ hg
+    rw [letIn_cons, bind_ok] at hx hy
+    obtain ⟨a, ha, hx⟩ := hx
+    obtain ⟨b, hb, hy⟩ := hy
+    obtain ⟨fineF, other, field⟩ := fine f (.head _)
+    have := ih f (.head _) whole parts (fe g) a b rel fineF value ha hb
+    subst this
+    cases a with
+    | none => rw [pure_ok] at hx hy; rw [← hx, ← hy]
+    | some v =>
+      dsimp only at hx hy
+      rw [label] at hy
+      exact more gs (fun f h => ih f (.tail _ h)) (fun f h => fine f (.tail _ h))
+        (by simpa using hgs) (whole ++ [⟨fn f, v⟩]) (parts ++ [⟨fn f, v⟩])
+        (apart_snoc _ _ _ _ _ rel _ other field) hx hy
+
+theorem takes (m : Meaning) (name : Text) (layout : List Text) (items : List Value) (e : TE) :
+    Takes m name layout items e := by
+  induction n : sizeOf e using Nat.strongRecOn generalizing e with
+  | _ size ih =>
+    subst n
+    have smaller : ∀ e' : TE, sizeOf e' < sizeOf e → Takes m name layout items e' := fun e' h => ih _ h e' rfl
+    clear ih
+    intro whole parts e' x y rel fine hn hx hy
+    obtain ⟨line, kind, coercion, node⟩ := e
+    obtain ⟨⟨R, hR, noR⟩, ⟨I, hI, noI, notI⟩, ⟨U, hU, notU⟩, honly⟩ := fine
+    rw [«copy».«reads».eq_def] at hn
+    dsimp only at hn
+    simp only [bind_ok, pure_ok] at hn
+    obtain ⟨node', hn, rfl⟩ := hn
+    cases node
+    all_goals
+      rw [«claims».«reads».eq_def] at hR
+      rw [«claims».«inside».eq_def] at hI
+      rw [«claims».«underCalls».eq_def] at hU
+      rw [«copy».«onlyRead».eq_def] at honly
+      rw [«claims».«valueOf».eq_def] at hx
+      rw [«copy».«readsNode».eq_def] at hn
+      dsimp only at hR hI hU honly hx hn
+    case TLocal v =>
+      cases (pure_ok _ _).mp hn
+      have other : v ≠ name := by
+        rw [pure_ok] at honly
+        simpa using honly
+      cases (pure_ok _ _).mp hR
+      rw [«claims».«valueOf».eq_def] at hy; dsimp only at hy
+      have hx := local_ok whole v x (by simpa using hx)
+      have hy := local_ok parts v y (by simpa using hy)
+      rw [hx, hy, rel.2.2.2 v other (fun r c => noR r (by simp [c]))]
+    case TField record offset =>
+      rw [«claims».«under».eq_def] at hI hU; dsimp only at hI hU; rw [pure_bind] at hI hU
+      rw [«claims».«valueOf».eq_def] at hy; dsimp only at hy
+      obtain ⟨l, k, c, inner⟩ := record
+      by_cases isName : inner = .«TLocal» name
+      · subst isName
+        dsimp only at hn
+        simp [bind_ok, pure_ok, map_ok] at hn
+        obtain ⟨field, hf, rfl⟩ := hn
+        dsimp only at hy
+        rw [«claims».«valueOf».eq_def] at hx; dsimp only at hx
+        rw [bind_ok] at hx
+        obtain ⟨u, hu, hx⟩ := hx
+        have hu := local_ok whole name u (by simpa using hu)
+        rw [rel.1] at hu
+        subst hu
+        dsimp only at hx
+        rw [bind_ok] at hx
+        obtain ⟨v, hv, hx⟩ := hx
+        rw [pure_ok] at hx
+        have hy := local_ok parts (name ++ text "." ++ field) y (by simpa using hy)
+        rw [hy, ← hx, rel.2.1 offset.toNat field v (index_ok _ _ _ hf).2 (index_ok _ _ _ hv).2]
+      · by_cases isLocal : ∃ v, inner = .«TLocal» v
+        · obtain ⟨v, rfl⟩ := isLocal
+          have other : v ≠ name := fun e => isName (by rw [e])
+          dsimp only at hn
+          have same : (v == name) = false := by simpa using other
+          simp [same, pure_ok, bind_ok] at hn
+          subst hn
+          rw [«claims».«reads».eq_def] at hR; dsimp only at hR
+          cases (pure_ok _ _).mp hR
+          refine agree_apart m name layout items
+            (.«TExpr» line kind coercion (.«TField» (.«TExpr» l k c (.«TLocal» v)) offset)) whole parts [v] x y rel
+            ?_ noR (by simpa using fun e => other e.symm) ?_ ?_
+          · rw [«claims».«reads».eq_def]; dsimp only; rw [«claims».«reads».eq_def]; rfl
+          · rw [«claims».«valueOf».eq_def]; exact hx
+          · rw [«claims».«valueOf».eq_def]; exact hy
+        · have hn' : («copy».«reads» (.«TExpr» l k c inner) name layout >>= fun r =>
+              pure (.«TField» r offset)) = some (.ok node') := by
+            cases inner <;> first | exact hn | exact absurd ⟨_, rfl⟩ isLocal
+          have notLocal : «copy».«isLocal» (.«TExpr» l k c inner) = some (.ok false) := by
+            rw [«copy».«isLocal».eq_def]
+            cases inner <;> first | rfl | exact absurd ⟨_, rfl⟩ isLocal
+          rw [bind_ok] at hn'
+          obtain ⟨b, hb, hn'⟩ := hn'
+          cases (pure_ok _ _).mp hn'
+          dsimp only at hy
+          have only : «copy».«onlyRead» (.«TExpr» l k c inner) name = some (.ok true) := by
+            rw [notLocal, ok_bind] at honly
+            simpa [bind_pure] using honly
+          have kids := fine_parts name [.«TExpr» l k c inner] R I U (by simpa using ⟨R, hR, fun _ h => h⟩) noR
+            hI noI notI hU notU (by simpa using only)
+          rw [bind_ok] at hx hy
+          obtain ⟨u, hu, hx⟩ := hx
+          obtain ⟨v, hv, hy⟩ := hy
+          have := smaller (.«TExpr» l k c inner) (by simp; omega) whole parts b u v rel (kids _ (by simp))
+            hb hu hv
+          subst this
+          rw [hx] at hy; cases hy; rfl
+    case TIndex items' at' =>
+      rw [«claims».«under».eq_def] at hI hU; dsimp only at hI hU; rw [pure_bind] at hI hU
+      simp [bind_ok, pure_ok, map_ok] at hn hR
+      obtain ⟨b, hb, d, hd, rfl⟩ := hn
+      obtain ⟨Ri, hi, Ra, ha, rfl⟩ := hR
+      rw [«claims».«valueOf».eq_def] at hy; dsimp only at hy
+      have only := and_ok _ _ (by simpa [bind_pure] using honly)
+      have kids := fine_parts name [items', at'] (Ri ++ Ra) I U
+        (by simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
+            exact ⟨⟨Ri, hi, fun _ h => List.mem_append_left _ h⟩, ⟨Ra, ha, fun _ h => List.mem_append_right _ h⟩⟩)
+        noR hI noI notI hU notU (by simpa using only)
+      refine applied_take m name layout items _ [items', at'] [b, d] (fun e h => smaller e ?_) kids
+        (takeAll_two _ _ _ _ _ _ hb hd) whole parts rel x y hx hy
+      simp at h; rcases h with rfl | rfl <;> simp <;> omega
+    case TNot operand =>
+      rw [«claims».«under».eq_def] at hI hU; dsimp only at hI hU; rw [pure_bind] at hI hU
+      simp [bind_ok, pure_ok, map_ok] at hn
+      obtain ⟨b, hb, rfl⟩ := hn
+      rw [«claims».«valueOf».eq_def] at hy; dsimp only at hy
+      have kids := fine_parts name [operand] R I U (by simpa using ⟨R, hR, fun _ h => h⟩) noR hI noI notI hU notU (by simpa using honly)
+      refine applied_take m name layout items _ [operand] [b] (fun e h => smaller e ?_) kids
+        (takeAll_one _ _ _ _ hb) whole parts rel x y hx hy
+      simp at h; subst h; simp; omega
+    case TNegate operand =>
+      rw [«claims».«under».eq_def] at hI hU; dsimp only at hI hU; rw [pure_bind] at hI hU
+      simp [bind_ok, pure_ok, map_ok] at hn
+      obtain ⟨b, hb, rfl⟩ := hn
+      rw [«claims».«valueOf».eq_def] at hy; dsimp only at hy
+      have kids := fine_parts name [operand] R I U (by simpa using ⟨R, hR, fun _ h => h⟩) noR hI noI notI hU notU (by simpa using honly)
+      refine applied_take m name layout items _ [operand] [b] (fun e h => smaller e ?_) kids
+        (takeAll_one _ _ _ _ hb) whole parts rel x y hx hy
+      simp at h; subst h; simp; omega
+    case TLiteral operand =>
+      rw [«claims».«under».eq_def] at hI hU; dsimp only at hI hU; rw [pure_bind] at hI hU
+      simp [bind_ok, pure_ok, map_ok] at hn
+      obtain ⟨b, hb, rfl⟩ := hn
+      rw [«claims».«valueOf».eq_def] at hy; dsimp only at hy
+      have kids := fine_parts name [operand] R I U (by simpa using ⟨R, hR, fun _ h => h⟩) noR hI noI notI hU notU (by simpa using honly)
+      refine applied_take m name layout items _ [operand] [b] (fun e h => smaller e ?_) kids
+        (takeAll_one _ _ _ _ hb) whole parts rel x y hx hy
+      simp at h; subst h; simp; omega
+    case TConstruct constructor args =>
+      rw [«claims».«under».eq_def] at hI hU; dsimp only at hI hU; rw [pure_bind] at hI hU
+      simp [bind_ok, pure_ok, map_ok] at hn
+      obtain ⟨args', hargs, rfl⟩ := hn
+      rw [«claims».«valueOf».eq_def] at hy; dsimp only at hy
+      have kids := fine_parts name args R I U (fun e h => allReads_ok args 0 (by omega) R hR e (by simpa using h))
+        noR hI noI notI hU notU (all_ok _ _ honly)
+      refine applied_take m name layout items _ args args' (fun e h => smaller e ?_) kids
+        (by simpa [takeAll, bind_pure] using hargs) whole parts rel x y hx hy
+      have := List.sizeOf_lt_of_mem h; simp; omega
+    case TInt =>
+      cases (pure_ok _ _).mp hn
+      rw [«claims».«valueOf».eq_def] at hy; dsimp only at hy
+      rw [hx] at hy; cases hy; rfl
+    case TNum =>
+      cases (pure_ok _ _).mp hn
+      rw [«claims».«valueOf».eq_def] at hy; dsimp only at hy
+      rw [hx] at hy; cases hy; rfl
+    case TStr =>
+      cases (pure_ok _ _).mp hn
+      rw [«claims».«valueOf».eq_def] at hy; dsimp only at hy
+      rw [hx] at hy; cases hy; rfl
+    case TBool =>
+      cases (pure_ok _ _).mp hn
+      rw [«claims».«valueOf».eq_def] at hy; dsimp only at hy
+      rw [hx] at hy; cases hy; rfl
+    case TNullary =>
+      cases (pure_ok _ _).mp hn
+      rw [«claims».«valueOf».eq_def] at hy; dsimp only at hy
+      rw [hx] at hy; cases hy; rfl
+    case TChoose condition yes no =>
+      rw [«claims».«under».eq_def] at hI hU; dsimp only at hI hU; rw [pure_bind] at hI hU
+      simp [bind_ok, pure_ok, map_ok] at hn hR
+      obtain ⟨c', hc', y', hy', n', hn', rfl⟩ := hn
+      obtain ⟨Rc, hc, Ry, hry, Rn, hrn, rfl⟩ := hR
+      rw [«claims».«valueOf».eq_def] at hy; dsimp only at hy
+      have only : «copy».«onlyRead» condition name = some (.ok true) ∧
+          «copy».«onlyRead» yes name = some (.ok true) ∧ «copy».«onlyRead» no name = some (.ok true) := by
+        rw [bind_ok] at honly
+        obtain ⟨a, ha, h⟩ := honly
+        cases a
+        · simp [bind_ok, pure_ok] at h
+        · simp only [ite_true] at h
+          rw [bind_ok] at h
+          obtain ⟨b, hb, h⟩ := h
+          rw [pure_bind] at h
+          cases b
+          · simp [bind_ok, pure_ok] at h
+          · exact ⟨ha, hb, by simpa [bind_pure] using h⟩
+      have kids := fine_parts name [condition, yes, no] (Rc ++ Ry ++ Rn) I U
+        (by simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
+            exact ⟨⟨Rc, hc, fun _ h => List.mem_append_left _ (List.mem_append_left _ h)⟩,
+              ⟨Ry, hry, fun _ h => List.mem_append_left _ (List.mem_append_right _ h)⟩,
+              ⟨Rn, hrn, fun _ h => List.mem_append_right _ h⟩⟩)
+        (by simpa [List.append_assoc] using noR) (by simpa using hI) noI notI (by simpa using hU) notU
+        (by simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
+            exact only)
+      rw [bind_ok] at hx hy
+      obtain ⟨v, hv, hx⟩ := hx
+      obtain ⟨w, hw, hy⟩ := hy
+      have := smaller condition (by simp; omega) whole parts c' v w rel (kids _ (by simp)) hc' hv hw
+      subst this
+      cases v with
+      | none => simp only [pure_ok] at hx hy; rw [← hx, ← hy]
+      | some found =>
+        simp only [bind_ok] at hx hy
+        obtain ⟨t, ht, hx⟩ := hx
+        obtain ⟨t', ht', hy⟩ := hy
+        rw [ht] at ht'
+        cases ht'
+        cases t with
+        | none => simp only [pure_ok] at hx hy; rw [← hx, ← hy]
+        | some held =>
+          cases held
+          · exact smaller no (by simp; omega) whole parts n' x y rel (kids _ (by simp)) hn' hx hy
+          · exact smaller yes (by simp; omega) whole parts y' x y rel (kids _ (by simp)) hy' hx hy
+    case TBinary operator left right about =>
+      rw [«claims».«under».eq_def] at hI hU; dsimp only at hI hU; rw [pure_bind] at hI hU
+      simp [bind_ok, pure_ok, map_ok] at hn hR
+      obtain ⟨b, hb, d, hd, rfl⟩ := hn
+      obtain ⟨Rl, hl, Rr, hr, rfl⟩ := hR
+      have only := and_ok _ _ (by simpa [bind_pure] using honly)
+      have kids := fine_parts name [left, right] (Rl ++ Rr) I U
+        (by simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
+            exact ⟨⟨Rl, hl, fun _ h => List.mem_append_left _ h⟩, ⟨Rr, hr, fun _ h => List.mem_append_right _ h⟩⟩)
+        noR (by simpa using hI) noI notI (by simpa using hU) notU
+        (by simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
+            exact only)
+      have al : Takes m name layout items left := smaller left (by simp; omega)
+      have ar : Takes m name layout items right := smaller right (by simp; omega)
+      have ux := binary_is m line kind coercion operator left right about whole
+      have uy := binary_is m line kind coercion operator b d about parts
+      rw [«claims».«valueOf».eq_def] at ux
+      dsimp only at ux
+      rw [ux] at hx
+      rw [uy] at hy
+      split at hx
+      · rename_i short
+        rw [ite_eq_left short, bind_ok] at hy
+        rw [bind_ok] at hx
+        obtain ⟨v, hv, hx⟩ := hx
+        obtain ⟨w, hw, hy⟩ := hy
+        have := al whole parts b v w rel (kids _ (by simp)) hb hv hw
+        subst this
+        cases v with
+        | none => rw [pure_ok] at hx hy; rw [← hx, ← hy]
+        | some first =>
+          simp only [bind_ok] at hx hy
+          obtain ⟨t, ht, hx⟩ := hx
+          obtain ⟨t', ht', hy⟩ := hy
+          rw [ht] at ht'
+          cases ht'
+          cases t with
+          | none => simp only [pure_ok] at hx hy; rw [← hx, ← hy]
+          | some held =>
+            dsimp only at hx hy
+            split at hx
+            · rename_i c
+              rw [ite_eq_left c, pure_ok] at hy
+              rw [pure_ok] at hx
+              rw [← hx, ← hy]
+            · rename_i c
+              rw [ite_eq_right c] at hy
+              exact ar whole parts d x y rel (kids _ (by simp)) hd hx hy
+      · rename_i long
+        rw [ite_eq_right long] at hy
+        refine applied_take m name layout items _ [left, right] [b, d] (fun e h => ?_) kids
+          (takeAll_two _ _ _ _ _ _ hb hd) whole parts rel x y hx hy
+        simp at h; rcases h with rfl | rfl <;> assumption
+    case TDirect id types args passed effects =>
+      -- a call is left as it is, and reads nothing of `name`
+      cases (pure_ok _ _).mp hn
+      have same : U = R := by
+        rw [hR] at hU
+        cases hU; rfl
+      refine agree_apart m name layout items
+        (.«TExpr» line kind coercion (.«TDirect» id types args passed effects)) whole parts R x y rel
+        ?_ noR (same ▸ notU) ?_ hy
+      · rw [«claims».«reads».eq_def]; exact hR
+      · rw [«claims».«valueOf».eq_def]; exact hx
+    case TLetIn bindings result =>
+      simp [bind_ok, pure_ok, map_ok] at hn
+      obtain ⟨bindings', hbs, result', hr, rfl⟩ := hn
+      simp only [map_fieldExpr, pure_bind] at hR hU
+      simp only [map_fieldExpr, map_fieldName, pure_bind] at hI
+      simp [bind_ok, pure_ok, map_ok] at hR hI hU honly
+      obtain ⟨Rb, hRb, Rr, hRr, rfl⟩ := hR
+      obtain ⟨Ib, hIb, Ir, hIr, rfl⟩ := hI
+      obtain ⟨Ub, hUb, Ur, hUr, rfl⟩ := hU
+      have only := honly
+      rw [«claims».«valueOf».eq_def] at hy; dsimp only at hy
+      have hx := within_ok m bindings result 0 whole x (by omega) hx
+      have hy := within_ok m bindings' result' 0 parts y (by omega) hy
+      simp only [Int.toNat_zero, List.drop_zero] at hx hy
+      simp only [List.mem_append, not_or] at notI notU
+      obtain ⟨notB, notIb, notIr⟩ := notI
+      obtain ⟨noIn, noIbr⟩ := noField_append _ _ _ noI
+      obtain ⟨noIb, noIr⟩ := noField_append _ _ _ noIbr
+      have fine : ∀ f ∈ bindings, Fine name (fe f) ∧ fn f ≠ name ∧ ∀ rest, name ++ text "." ++ rest ≠ fn f := by
+        intro f hf
+        have he : fe f ∈ bindings.map fe := List.mem_map_of_mem hf
+        obtain ⟨Re, hRe, sR⟩ := allReads_ok _ 0 (by omega) Rb hRb (fe f) (by simpa using he)
+        obtain ⟨Ie, hIe, sI⟩ := allInside_ok _ 0 (by omega) Ib hIb (fe f) (by simpa using he)
+        obtain ⟨Ue, hUe, sU⟩ := allUnderCalls_ok _ 0 (by omega) Ub hUb (fe f) (by simpa using he)
+        have named : fn f ∈ bindings.map fn := List.mem_map_of_mem hf
+        refine ⟨⟨⟨Re, hRe, noField_within _ _ _ (noField_append _ _ _ noR).1 sR⟩,
+          ⟨Ie, hIe, noField_within _ _ _ noIb sI, fun h => notIb (sI _ h)⟩,
+          ⟨Ue, hUe, fun h => notU.1 (sU _ h)⟩, ?_⟩,
+          fun h => notB (h ▸ named), fun rest h => noIn rest (h ▸ named)⟩
+        have := all_ok _ _ only.2 f hf
+        rwa [fieldExpr_is, pure_bind] at this
+      have finer : Fine name result :=
+        ⟨⟨Rr, hRr, (noField_append _ _ _ noR).2⟩, ⟨Ir, hIr, noIr, notIr⟩, ⟨Ur, hUr, notU.2⟩, only.1⟩
+      refine letIn_take m name layout items bindings bindings' result result' (fun f h => ?_) ?_ fine finer
+        (by simpa [bind_pure] using hbs) hr whole parts rel x y hx hy
+      · have := field_smaller f bindings h
+        exact smaller _ (by simp; omega)
+      · exact smaller _ (by simp; omega)
+    case TRecordValue spread vals layout' =>
+      rw [«claims».«under».eq_def] at hI hU; dsimp only at hI hU
+      simp only [map_fieldExpr, map_fieldName, pure_bind] at hx hR hI hU honly
+      simp [bind_ok, pure_ok, map_ok] at hn
+      obtain ⟨spread', hs, vals', hv, rfl⟩ := hn
+      obtain ⟨names, all⟩ := fields_taken name layout vals vals' (by simpa [bind_pure] using hv)
+      rw [«claims».«valueOf».eq_def] at hy; dsimp only at hy
+      simp only [map_fieldExpr, map_fieldName, pure_bind, names] at hy
+      have fields : ∀ e ∈ vals.map fe, Takes m name layout items e := by
+        intro e h
+        obtain ⟨f, hf, rfl⟩ := List.mem_map.mp h
+        have := field_smaller f vals hf
+        exact smaller _ (by simp; omega)
+      cases spread with
+      | none =>
+        cases (pure_ok _ _).mp hs
+        dsimp only at hx hy hR hI hU
+        rw [pure_bind] at hI hU
+        dsimp only at honly
+        simp only [pure_bind, ite_true, bind_pure] at honly
+        have only : ∀ e ∈ vals.map fe, «copy».«onlyRead» e name = some (.ok true) := by
+          intro e he
+          obtain ⟨f, hf, rfl⟩ := List.mem_map.mp he
+          have := all_ok _ _ honly f hf
+          rwa [fieldExpr_is, pure_bind] at this
+        have kids := fine_parts name (vals.map fe) R I U
+          (fun e h => allReads_ok _ 0 (by omega) R hR e (by simpa using h)) noR hI noI notI hU notU only
+        rw [bind_ok] at hx hy
+        obtain ⟨u, hu, hx⟩ := hx
+        obtain ⟨v, hv, hy⟩ := hy
+        have := values_take m name layout items _ _ fields kids all whole parts rel [] u v
+          (by simpa using valuesOf_ok m _ whole 0 [] u (by omega) hu)
+          (by simpa using valuesOf_ok m _ parts 0 [] v (by omega) hv)
+        subst this
+        rw [hx] at hy; cases hy; rfl
+      | some base =>
+        rw [map_ok] at hs
+        obtain ⟨base', hb, rfl⟩ := hs
+        dsimp only at hx hy hR hI hU honly
+        simp only [pure_bind] at hR hI hU
+        rw [bind_ok] at hR
+        obtain ⟨Rb, hRb, hR⟩ := hR
+        rw [bind_ok] at hR
+        obtain ⟨Rv, hRv, hR⟩ := hR
+        cases (pure_ok _ _).mp hR
+        have o := and_ok _ _ (by simpa only [bind_pure] using honly)
+        have only : ∀ e ∈ base :: vals.map fe, «copy».«onlyRead» e name = some (.ok true) := by
+          intro e he
+          rcases List.mem_cons.mp he with rfl | he
+          · exact o.1
+          · obtain ⟨f, hf, rfl⟩ := List.mem_map.mp he
+            have := all_ok _ _ o.2 f hf
+            rwa [fieldExpr_is, pure_bind] at this
+        have kids := fine_parts name (base :: vals.map fe) (Rb ++ Rv) I U
+          (fun e h => by
+            rcases List.mem_cons.mp h with rfl | h
+            · exact ⟨Rb, hRb, fun _ h => List.mem_append_left _ h⟩
+            · obtain ⟨Re, hRe, sub⟩ := allReads_ok _ 0 (by omega) Rv hRv e (by simpa using h)
+              exact ⟨Re, hRe, fun n h => List.mem_append_right _ (sub n h)⟩)
+          noR (by simpa using hI) noI notI (by simpa using hU) notU only
+        refine applied_take m name layout items _ (base :: vals.map fe) (base' :: vals'.map fe)
+          (fun e h => ?_) kids ?_ whole parts rel x y (by simpa using hx) (by simpa using hy)
+        · rcases List.mem_cons.mp h with rfl | h
+          · exact smaller _ (by simp; omega)
+          · exact fields e h
+        · unfold takeAll Trellis.map at all ⊢
+          simp [List.mapM_cons, bind_ok, pure_ok, map_ok, hb, all]
+    all_goals
+      cases (pure_ok _ _).mp hn
+      rw [«claims».«valueOf».eq_def] at hy; dsimp only at hy
+      exact ((pure_ok none x).mp hx).symm.trans ((pure_ok none y).mp hy)
+
+theorem keptBefore_ok (bs : List Field) (stop at' : Int) (low : 0 ≤ at') (within : stop ≤ bs.length)
+    (done r : List Field) (h : «copy».«keptBefore» bs stop at' done = some (.ok r)) :
+    r = done ++ (bs.take stop.toNat).drop at'.toNat := by
+  induction n : (stop - at').toNat generalizing at' done with
+  | zero =>
+    rw [«copy».«keptBefore».eq_def] at h
+    have high : at' ≥ stop := by omega
+    simp [high, pure_ok] at h
+    rw [List.drop_eq_nil_of_le (by rw [List.length_take]; omega)]
+    simp [← h]
+  | succ k ih =>
+    rw [«copy».«keptBefore».eq_def] at h
+    have high : ¬ at' ≥ stop := by omega
+    simp [high, bind_ok, pure_ok, map_ok] at h
+    obtain ⟨next, hn, f, hf, h⟩ := h
+    have := add_ok _ _ _ hn
+    subst this
+    have got := (index_ok _ _ _ hf).2
+    have : (bs.take stop.toNat)[at'.toNat]? = some f := by
+      rw [List.getElem?_take_of_lt (by omega)]; exact got
+    rw [drop_of_get _ _ _ this, ih (at' + 1) (by omega) _ h (by omega),
+      show (at' + 1).toNat = at'.toNat + 1 by omega]
+    simp
+
+theorem readsAfter_ok (name : Text) (layout : List Text) (bs : List Field) (at' : Int) (low : 0 ≤ at')
+    (done r : List Field) (h : «copy».«readsAfter» bs at' name layout done = some (.ok r)) :
+    ∃ tail, r = done ++ tail ∧
+      Trellis.map (m := M) (bs.drop at'.toNat) (fun one => do pure (← «copy».«readsField» one name layout)) =
+        some (.ok tail) := by
+  induction n : bs.length - at'.toNat generalizing at' done with
+  | zero =>
+    rw [«copy».«readsAfter».eq_def] at h
+    have high : at' ≥ Trellis.length bs := by unfold Trellis.length; simp only [Int.ofNat_eq_natCast]; omega
+    simp [high, pure_ok] at h
+    refine ⟨[], by simp [h], ?_⟩
+    rw [List.drop_eq_nil_of_le (by omega)]; rfl
+  | succ k ih =>
+    rw [«copy».«readsAfter».eq_def] at h
+    have high : ¬ at' ≥ Trellis.length bs := by unfold Trellis.length; simp only [Int.ofNat_eq_natCast]; omega
+    simp [high, bind_ok, pure_ok, map_ok] at h
+    obtain ⟨f, hf, g, hg, next, hn, h⟩ := h
+    have := add_ok _ _ _ hn
+    subst this
+    obtain ⟨tail, rfl, rest⟩ := ih (at' + 1) (by omega) _ h (by omega)
+    rw [show (at' + 1).toNat = at'.toNat + 1 by omega] at rest
+    refine ⟨g :: tail, by simp, ?_⟩
+    have field : «copy».«readsField» f name layout = some (.ok g) := by
+      rw [«copy».«readsField».eq_def]
+      cases f
+      exact hg
+    rw [drop_of_get _ _ _ (index_ok _ _ _ hf).2]
+    unfold Trellis.map at rest ⊢
+    rw [List.mapM_cons]
+    simp [bind_ok, pure_ok, map_ok, field]
+    simpa [bind_pure] using rest
+
+theorem bindingsAfter_ok (bs : List Field) (at' : Int) (low : 0 ≤ at') (done r : List Field)
+    (h : «claims».«bindingsAfter» bs at' done = some (.ok r)) : r = done ++ bs.drop at'.toNat := by
+  induction n : bs.length - at'.toNat generalizing at' done with
+  | zero =>
+    rw [«claims».«bindingsAfter».eq_def] at h
+    have high : at' ≥ Trellis.length bs := by unfold Trellis.length; simp only [Int.ofNat_eq_natCast]; omega
+    simp [high, pure_ok] at h
+    rw [List.drop_eq_nil_of_le (by omega)]; simp [← h]
+  | succ k ih =>
+    rw [«claims».«bindingsAfter».eq_def] at h
+    have high : ¬ at' ≥ Trellis.length bs := by unfold Trellis.length; simp only [Int.ofNat_eq_natCast]; omega
+    simp [high, bind_ok, pure_ok, map_ok] at h
+    obtain ⟨next, hn, f, hf, h⟩ := h
+    have := add_ok _ _ _ hn
+    subst this
+    rw [drop_of_get _ _ _ (index_ok _ _ _ hf).2, ih (at' + 1) (by omega) _ h (by omega),
+      show (at' + 1).toNat = at'.toNat + 1 by omega]
+    simp
+
+theorem noneTwice_ok (items : List Text) (at' : Int) (low : 0 ≤ at')
+    (h : «claims».«noneTwice» items at' = some (.ok true)) : (items.drop at'.toNat).Nodup := by
+  induction n : items.length - at'.toNat generalizing at' with
+  | zero => rw [List.drop_eq_nil_of_le (by omega)]; exact List.nodup_nil
+  | succ k ih =>
+    rw [«claims».«noneTwice».eq_def] at h
+    have high : ¬ at' ≥ Trellis.length items := by unfold Trellis.length; simp only [Int.ofNat_eq_natCast]; omega
+    simp [high, bind_ok, pure_ok, map_ok] at h
+    obtain ⟨x, hx, next, hn, hl, next', hn', h⟩ := h
+    have := add_ok _ _ _ hn
+    subst this
+    have := add_ok _ _ _ hn'
+    subst this
+    rw [drop_of_get _ _ _ (index_ok _ _ _ hx).2, List.nodup_cons]
+    have absent := has_ok _ _ (at' + 1) (by omega) false hl
+    rw [show (at' + 1).toNat = at'.toNat + 1 by omega] at absent
+    refine ⟨by simpa using absent, ?_⟩
+    have := ih (at' + 1) (by omega) h (by omega)
+    rwa [show (at' + 1).toNat = at'.toNat + 1 by omega] at this
+
+theorem place_ok (items : List Text) (wanted : Text) (at' p : Int) (low : 0 ≤ at')
+    (inside : wanted ∈ items.drop at'.toNat) (h : «claims».«place» items wanted at' = some (.ok p)) :
+    0 ≤ p ∧ items[p.toNat]? = some wanted := by
+  induction n : items.length - at'.toNat generalizing at' with
+  | zero =>
+    rw [List.drop_eq_nil_of_le (by omega)] at inside
+    cases inside
+  | succ k ih =>
+    rw [«claims».«place».eq_def] at h
+    have high : ¬ at' ≥ Trellis.length items := by unfold Trellis.length; simp only [Int.ofNat_eq_natCast]; omega
+    simp [high, bind_ok, pure_ok, map_ok] at h
+    obtain ⟨x, hx, h⟩ := h
+    have got := (index_ok _ _ _ hx).2
+    split at h
+    · rename_i same
+      rw [pure_ok] at h
+      subst h
+      have : x = wanted := by simpa using same
+      exact ⟨low, this ▸ got⟩
+    · rename_i differs
+      simp [bind_ok, pure_ok, map_ok] at h
+      obtain ⟨next, hn, h⟩ := h
+      have := add_ok _ _ _ hn
+      subst this
+      rw [drop_of_get _ _ _ got, List.mem_cons] at inside
+      rcases inside with e | inside
+      · exact absurd (by simp [e]) differs
+      · rw [show at'.toNat + 1 = (at' + 1).toNat by omega] at inside
+        exact ih (at' + 1) (by omega) inside h (by omega)
+
+theorem map_get {α β : Type} (f : α → M β) (list : List α) (r : List β)
+    (h : Trellis.map (m := M) list f = some (.ok r)) :
+    r.length = list.length ∧ ∀ (i : Nat) (a : α) (b : β), list[i]? = some a → r[i]? = some b →
+      f a = some (.ok b) := by
+  unfold Trellis.map at h
+  induction list generalizing r with
+  | nil =>
+    simp [pure_ok] at h
+    subst h
+    exact ⟨rfl, by simp⟩
+  | cons x rest ih =>
+    rw [List.mapM_cons] at h
+    simp [bind_ok, pure_ok, map_ok] at h
+    obtain ⟨y, hy, ys, hys, rfl⟩ := h
+    obtain ⟨len, got⟩ := ih ys hys
+    refine ⟨by simp [len], fun i a b ha hb => ?_⟩
+    cases i with
+    | zero => simp at ha hb; subst ha hb; exact hy
+    | succ i => exact got i a b (by simpa using ha) (by simpa using hb)
+
+/-- The names of a record's fields, naming their values. -/
+def fields (name : Text) (vals : List Field) (vs : List Value) : List Named :=
+  List.zipWith (fun f v => ⟨name ++ text "." ++ fn f, v⟩) vals vs
+
+def pre (name : Text) (f : Field) : Field := .«TFieldValue» (name ++ text "." ++ fn f) (fe f)
+
+theorem prefixed_is (name : Text) (f : Field) : «copy».«prefixed» f name = pure (pre name f) := by
+  cases f
+  rw [«copy».«prefixed».eq_def]
+  rfl
+
+theorem look_fields (name : Text) (env : List Named) (vals : List Field) (vs : List Value)
+    (nodup : (vals.map fn).Nodup) (i : Nat) (f : Field) (v : Value)
+    (hf : vals[i]? = some f) (hv : vs[i]? = some v) :
+    look (env ++ fields name vals vs) (name ++ text "." ++ fn f) = some v := by
+  induction vals generalizing env vs i with
+  | nil => simp at hf
+  | cons g rest ih =>
+    cases vs with
+    | nil => simp at hv
+    | cons w ws =>
+      rw [List.map_cons, List.nodup_cons] at nodup
+      have split : env ++ fields name (g :: rest) (w :: ws) =
+          (env ++ [⟨name ++ text "." ++ fn g, w⟩]) ++ fields name rest ws := by
+        simp [fields]
+      rw [split]
+      cases i with
+      | zero =>
+        simp at hf hv
+        subst hf hv
+        rw [look_other, look_snoc]
+        · simp
+        · intro b hb same
+          unfold fields at hb
+          rw [List.zipWith_eq_zipWith_take_min] at hb
+          obtain ⟨j, hj, eq⟩ := List.mem_iff_getElem.mp hb
+          rw [List.getElem_zipWith] at eq
+          subst eq
+          have : fn (rest[j]'(by simp at hj; omega)) = fn g := by
+            have := List.append_cancel_left same
+            simpa using this
+          exact nodup.1 (this ▸ List.mem_map_of_mem (List.getElem_mem _))
+      | succ i => exact ih _ ws nodup.2 i (by simpa using hf) (by simpa using hv)
+
+/-- The fields, bound one after another, get what they got in the record. -/
+theorem fields_bound (m : Meaning) (name : Text) (env : List Named) (vals : List Field)
+    (clean : ∀ f ∈ vals, ∃ R, «claims».«reads» (fe f) = some (.ok R) ∧ NoField name R) :
+    ∀ (more : List Named) (done all : List Value) (mid : Option (List Named)),
+      (∀ b ∈ more, ∃ rest, b.«name» = name ++ text "." ++ rest) →
+      values m env (vals.map fe) done = some (.ok (some all)) →
+      after m (vals.map (pre name)) (env ++ more) = some (.ok mid) →
+      ∃ vs, all = done ++ vs ∧ vs.length = vals.length ∧ mid = some (env ++ more ++ fields name vals vs) := by
+  induction vals with
+  | nil =>
+    intro more done all mid _ hv ha
+    rw [List.map_nil, values, pure_ok] at hv
+    rw [List.map_nil, after, pure_ok] at ha
+    cases hv
+    exact ⟨[], by simp, rfl, by simp [fields, ← ha]⟩
+  | cons f rest ih =>
+    intro more done all mid named hv ha
+    rw [List.map_cons, values, bind_ok] at hv
+    obtain ⟨a, hva, hv⟩ := hv
+    rw [List.map_cons, after, bind_ok] at ha
+    obtain ⟨b, hvb, ha⟩ := ha
+    obtain ⟨R, hR, no⟩ := clean f (.head _)
+    have : b = a := by
+      refine agrees m (fe f) (env ++ more) env R b a hR (fun n hn => look_other _ _ _ (fun x hx same => ?_)) hvb hva
+      obtain ⟨r, e⟩ := named x hx
+      exact no r ((e.symm.trans same) ▸ hn)
+    subst this
+    cases b with
+    | none => rw [pure_ok] at hv; cases hv
+    | some v =>
+      dsimp only [pre, fn] at ha hv
+      rw [List.append_assoc] at ha
+      obtain ⟨vs, eq, len, hm⟩ := ih (fun f h => clean f (.tail _ h))
+        (more ++ [⟨name ++ text "." ++ fn f, v⟩]) (done ++ [v]) all mid
+        (fun x hx => by
+          rcases List.mem_append.mp hx with hx | hx
+          · exact named x hx
+          · simp at hx; subst hx; exact ⟨fn f, by simp⟩)
+        hv (by cases f; exact ha)
+      refine ⟨v :: vs, by simp [eq], by simp [len], ?_⟩
+      rw [hm]
+      simp [fields]
+
+theorem names_ok (name : Text) (e : TE) (L : List Text) (h : «claims».«names» e = some (.ok L))
+    (no : NoField name L) :
+    (∃ R, «claims».«reads» e = some (.ok R) ∧ NoField name R) ∧
+      ∃ I, «claims».«inside» e = some (.ok I) ∧ NoField name I := by
+  rw [«claims».«names».eq_def] at h
+  simp [bind_ok, pure_ok, map_ok] at h
+  obtain ⟨R, hR, I, hI, rfl⟩ := h
+  exact ⟨⟨R, hR, (noField_append _ _ _ no).1⟩, ⟨I, hI, (noField_append _ _ _ no).2⟩⟩
+
+theorem lacks (list : List Text) (name : Text)
+    (h : (not <$> «claims».«has» list name 0) = some (.ok true)) : name ∉ list := by
+  rw [map_ok] at h
+  obtain ⟨b, hb, no⟩ := h
+  cases b with
+  | true => cases no
+  | false => simpa using has_ok _ _ 0 (by omega) false hb
+
+theorem Proof.«claims».«takingApartKeepsValue».holds : Claim.«claims».«takingApartKeepsValue».holds := by
+  intro meaning bindings result at' outer h
+  rw [«claims».«takingApartKeepsValue».eq_def] at h
+  dsimp only at h
+  by_cases below : at' < 0
+  · simp [below, bind_ok, pure_ok] at h
+  by_cases beyond : at' ≥ Trellis.length bindings
+  · simp [below, beyond, bind_ok, pure_ok] at h
+  have low : 0 ≤ at' := by omega
+  simp only [below, beyond, decide_false, Bool.false_eq_true, ite_false, pure_bind] at h
+  rw [bind_ok] at h
+  obtain ⟨record, hrecord, h⟩ := h
+  cases record with
+  | false => simp [pure_ok] at h
+  | true =>
+  simp only [Bool.not_true, Bool.false_eq_true, ite_false] at h
+  rw [bind_ok] at h
+  obtain ⟨o, ho, h⟩ := h
+  cases o with
+  | none => simp [pure_ok] at h
+  | some value =>
+  dsimp only at h
+  rw [bind_ok] at h
+  obtain ⟨next, hstep, h⟩ := h
+  rw [bind_ok] at h
+  obtain ⟨worked, hw, hsame⟩ := h
+  suffices worked = some value by
+    subst this
+    exact same_self _ hsame
+  have original := within_ok meaning bindings result 0 outer _ (by omega) ho
+  have changed := within_ok meaning next.«bindings» next.«result» 0 outer _ (by omega) hw
+  simp only [Int.toNat_zero, List.drop_zero] at original changed
+  -- the step, when it leaves the bindings alone
+  have kept : next.«bindings» = bindings → next.«result» = result → worked = some value := by
+    intro a b
+    rw [a, b, original] at changed
+    cases changed; rfl
+  rw [«copy».«step».eq_def] at hstep
+  dsimp only at hstep
+  rw [bind_ok] at hstep
+  obtain ⟨plus, _, hstep⟩ := hstep
+  rw [pure_bind, bind_ok] at hstep
+  obtain ⟨binding, hb, hstep⟩ := hstep
+  have got := (index_ok _ _ _ hb).2
+  rw [«claims».«isRecordToTake».eq_def, hb, ok_bind] at hrecord
+  obtain ⟨name, ⟨line, kind, coercion, node⟩⟩ := binding
+  dsimp only at hrecord hstep
+  cases node
+  all_goals dsimp only at hrecord hstep
+  case TRecordValue spread vals layout =>
+    cases coercion with
+    | some c =>
+      simp [bind_ok, pure_ok] at hstep
+      subst hstep
+      exact kept rfl rfl
+    | none =>
+    cases spread with
+    | some base =>
+      simp [bind_ok, pure_ok] at hstep
+      subst hstep
+      exact kept rfl rfl
+    | none =>
+    dsimp only at hrecord hstep
+    simp only [map_fieldName, pure_bind, bind_pure] at hrecord
+    obtain ⟨c1, r⟩ := and_ok _ _ hrecord
+    simp only [Bool.false_eq_true, ite_false] at r
+    obtain ⟨c2, r⟩ := and_ok _ _ r
+    rw [bind_ok] at r
+    obtain ⟨next1, hn1, r⟩ := r
+    have := add_ok _ _ _ hn1
+    subst this
+    rw [bind_ok] at r
+    obtain ⟨post, hpost, r⟩ := r
+    have hpost := bindingsAfter_ok bindings (at' + 1) (by omega) [] post hpost
+    simp only [List.nil_append] at hpost
+    rw [bind_ok] at r
+    obtain ⟨later, hlater, r⟩ := r
+    cases later with
+    | true => simp [pure_ok] at r
+    | false =>
+    simp only [Bool.not_false, ite_true] at r
+    rw [bind_ok] at r
+    obtain ⟨L, hL, r⟩ := r
+    obtain ⟨c4, r⟩ := and_ok _ _ r
+    obtain ⟨c5, r⟩ := and_ok _ _ r
+    rw [bind_ok] at r
+    obtain ⟨next2, hn2, r⟩ := r
+    have := add_ok _ _ _ hn2
+    subst this
+    rw [bind_ok] at r
+    obtain ⟨post2, hpost2, r⟩ := r
+    have hpost2 := bindingsAfter_ok bindings (at' + 1) (by omega) [] post2 hpost2
+    simp only [List.nil_append] at hpost2
+    rw [← hpost] at hpost2
+    subst post2
+    obtain ⟨c6, r⟩ := and_ok _ _ r
+    rw [bind_ok] at r
+    obtain ⟨U, hU, r⟩ := r
+    rw [bind_ok] at r
+    obtain ⟨called, hcalled, r⟩ := r
+    cases called with
+    | true => simp [pure_ok] at r
+    | false =>
+    simp only [Bool.not_false, ite_true] at r
+    rw [bind_ok] at r
+    obtain ⟨I, hI, r⟩ := r
+    have c8 : name ∉ I := lacks I name (by rwa [← map_eq_pure_bind] at r)
+    have notU : name ∉ U := by simpa using has_ok U name 0 (by omega) false hcalled
+    have notLater : name ∉ post.map fn := by simpa using has_ok _ name 0 (by omega) false hlater
+    have written : (vals.map fn).Nodup := by simpa using noneTwice_ok _ 0 (by omega) c1
+    have covered : ∀ field ∈ layout, field ∈ vals.map fn := by
+      intro field hf
+      simpa using has_ok _ _ 0 (by omega) true (all_ok _ _ c2 field hf)
+    -- the step: either nothing changes, or the record is taken apart
+    rw [bind_ok] at hstep
+    obtain ⟨first, hfirst, hstep⟩ := hstep
+    cases first with
+    | false =>
+      simp [bind_ok, pure_ok] at hstep
+      subst hstep
+      exact kept rfl rfl
+    | true =>
+    simp only [ite_true] at hstep
+    have onlyResult := hfirst
+    rw [bind_ok] at hstep
+    obtain ⟨second, onlyAll, hstep⟩ := hstep
+    rw [pure_bind] at hstep
+    cases second with
+    | false =>
+      simp [bind_ok, pure_ok] at hstep
+      subst hstep
+      exact kept rfl rfl
+    | true =>
+    simp only [ite_true, bind_pure] at hstep
+    have onlyAll : Trellis.all (m := M) bindings (fun one => do
+        let e ← «copy».«fieldExpr» one
+        «copy».«onlyRead» e name) = some (.ok true) := by simpa [bind_pure] using onlyAll
+    rw [«copy».«apart».eq_def] at hstep
+    rw [bind_ok] at hstep
+    obtain ⟨before, hbefore, hstep⟩ := hstep
+    have hbefore := keptBefore_ok bindings at' 0 (by omega) (by unfold Trellis.length at beyond; simp only [Int.ofNat_eq_natCast] at beyond; omega) [] before hbefore
+    simp only [List.nil_append, Int.toNat_zero, List.drop_zero] at hbefore
+    rw [pure_bind, map_is _ (pre name) (fun f => prefixed_is name f), pure_bind, pure_bind, bind_ok] at hstep
+    obtain ⟨next3, hn3, hstep⟩ := hstep
+    have := add_ok _ _ _ hn3
+    subst this
+    rw [bind_ok] at hstep
+    obtain ⟨rest, hrest, hstep⟩ := hstep
+    obtain ⟨tail, htail, taken⟩ := readsAfter_ok name layout bindings (at' + 1) (by omega) [] rest hrest
+    simp only [List.nil_append] at htail
+    subst htail
+    rw [← hpost] at taken
+    rw [pure_bind, bind_ok] at hstep
+    obtain ⟨_, _, hstep⟩ := hstep
+    rw [bind_ok] at hstep
+    obtain ⟨result', hresult, hstep⟩ := hstep
+    cases (pure_ok _ _).mp hstep
+    dsimp only at changed
+    -- the bindings before the record are run the same either way
+    have at_is : (at' + 1).toNat = at'.toNat + 1 := by omega
+    have split : bindings = before ++ .«TFieldValue» name (.«TExpr» line kind none (.«TRecordValue» none vals layout)) :: post := by
+      rw [hbefore, hpost, at_is, ← drop_of_get _ _ _ got, List.take_append_drop]
+    have original' : letIn meaning bindings result outer = some (.ok (some value)) := original
+    conv at original' => lhs; arg 2; rw [split]
+    rw [letIn_append, bind_ok] at original'
+    obtain ⟨start, hstart, original'⟩ := original'
+    rw [List.append_assoc, letIn_append, hstart, ok_bind] at changed
+    cases start with
+    | none => cases (pure_ok _ _).mp original'
+    | some env =>
+    dsimp only at original' changed
+    rw [letIn_cons, bind_ok] at original'
+    obtain ⟨record, hrec, original'⟩ := original'
+    dsimp only [fe, fn] at hrec original'
+    cases record with
+    | none => cases (pure_ok _ _).mp original'
+    | some whole =>
+    dsimp only at original'
+    -- what the record was
+    rw [«claims».«valueOf».eq_def] at hrec
+    dsimp only at hrec
+    simp only [map_fieldExpr, map_fieldName, pure_bind] at hrec
+    rw [bind_ok] at hrec
+    obtain ⟨found, hfound, hrec⟩ := hrec
+    have hfound := valuesOf_ok meaning _ env 0 [] found (by omega) hfound
+    simp only [Int.toNat_zero, List.drop_zero] at hfound
+    cases found with
+    | none => cases (pure_ok _ _).mp hrec
+    | some vs =>
+    dsimp only at hrec
+    rw [bind_ok] at hrec
+    obtain ⟨items, hitems, hrec⟩ := hrec
+    cases (pure_ok _ _).mp hrec
+    obtain ⟨len, item⟩ := map_get _ _ _ hitems
+    -- and the fields get the same, bound one by one
+    rw [letIn_append, bind_ok] at changed
+    obtain ⟨mid, hmid, changed⟩ := changed
+    have clean : ∀ f ∈ vals, ∃ R, «claims».«reads» (fe f) = some (.ok R) ∧ NoField name R := by
+      have here := all_ok _ _ c5 _ (List.mem_of_getElem? got)
+      rw [bind_ok] at here
+      obtain ⟨L', hL', here⟩ := here
+      rw [«claims».«namesIn».eq_def] at hL'
+      dsimp only at hL'
+      simp [bind_ok, pure_ok, map_ok] at hL'
+      obtain ⟨N, hN, rfl⟩ := hL'
+      have no := noField_of name _ (all_ok _ _ here)
+      have no : NoField name N := noField_within _ _ _ no (fun x h => List.mem_cons_of_mem _ h)
+      obtain ⟨⟨R, hR, noR⟩, _⟩ := names_ok name _ N hN no
+      rw [«claims».«reads».eq_def] at hR
+      dsimp only at hR
+      rw [map_fieldExpr, pure_bind] at hR
+      intro f hf
+      obtain ⟨Re, hRe, sub⟩ := allReads_ok _ 0 (by omega) R hR (fe f) (by simpa using List.mem_map_of_mem hf)
+      exact ⟨Re, hRe, noField_within _ _ _ noR sub⟩
+    obtain ⟨vs', eq, count, mids⟩ := fields_bound meaning name env vals clean [] [] vs mid (by simp) hfound
+      (by simpa using hmid)
+    simp only [List.nil_append] at eq
+    subst eq
+    subst mids
+    dsimp only at changed
+    rw [List.append_nil] at changed
+    have rel : Apart name layout items (env ++ [⟨name, .«Group» items⟩]) (env ++ fields name vals vs) := by
+      refine ⟨by rw [look_snoc]; simp, fun i field v hf hv => ?_, len, fun other differs free => ?_⟩
+      · have given := item i field v hf hv
+        rw [bind_ok] at given
+        obtain ⟨p, hp, given⟩ := given
+        have inside := covered field (List.mem_of_getElem? hf)
+        obtain ⟨_, at_p⟩ := place_ok _ _ 0 p (by omega) (by simpa using inside) hp
+        have value_p := (index_ok _ _ _ given).2
+        rw [List.getElem?_map] at at_p
+        obtain ⟨f, hfp, named⟩ := Option.map_eq_some_iff.mp at_p
+        rw [← named]
+        exact look_fields name env vals vs written _ f v hfp value_p
+      · rw [look_snoc, ite_eq_right (by simpa using fun e => differs e.symm), look_other]
+        intro b hb same
+        unfold fields at hb
+        rw [List.zipWith_eq_zipWith_take_min] at hb
+        obtain ⟨j, hj, e⟩ := List.mem_iff_getElem.mp hb
+        rw [List.getElem_zipWith] at e
+        subst e
+        exact free _ same
+    -- what comes after reads the fields as it read the record
+    have named_later : ∀ f ∈ post, fn f ≠ name ∧ ∀ r, name ++ text "." ++ r ≠ fn f := by
+      intro f hf
+      have m : fn f ∈ post.map fn := List.mem_map_of_mem hf
+      refine ⟨fun h => notLater (h ▸ m), fun r h => ?_⟩
+      have member : f ∈ bindings := by rw [split]; exact List.mem_append_right _ (List.mem_cons_of_mem _ hf)
+      have here := all_ok _ _ c5 _ member
+      rw [bind_ok] at here
+      obtain ⟨L', hL', here⟩ := here
+      rw [«claims».«namesIn».eq_def] at hL'
+      cases f
+      dsimp only at hL'
+      simp [bind_ok, pure_ok, map_ok] at hL'
+      obtain ⟨N, hN, rfl⟩ := hL'
+      exact noField_of name _ (all_ok _ _ here) r (h ▸ List.mem_cons_self)
+    have fine : ∀ f ∈ post, Fine name (fe f) ∧ fn f ≠ name ∧ ∀ r, name ++ text "." ++ r ≠ fn f := by
+      intro f hf
+      refine ⟨?_, named_later f hf⟩
+      have member : f ∈ bindings := by rw [split]; exact List.mem_append_right _ (List.mem_cons_of_mem _ hf)
+      have here := all_ok _ _ c5 _ member
+      rw [bind_ok] at here
+      obtain ⟨L', hL', here⟩ := here
+      rw [«claims».«namesIn».eq_def] at hL'
+      have no := noField_of name _ (all_ok _ _ here)
+      have checked := all_ok _ _ c6 f hf
+      rw [fieldExpr_is, pure_bind, bind_ok] at checked
+      obtain ⟨Ue, hUe, checked⟩ := checked
+      rw [bind_ok] at checked
+      obtain ⟨b1, hb1, checked⟩ := checked
+      cases b1 with
+      | true => simp [pure_ok] at checked
+      | false =>
+      simp only [Bool.not_false, ite_true] at checked
+      rw [pure_bind, bind_ok] at checked
+      obtain ⟨Ie, hIe, checked⟩ := checked
+      rw [← map_eq_pure_bind] at checked
+      have only := all_ok _ _ onlyAll f member
+      rw [fieldExpr_is, pure_bind] at only
+      cases f with
+      | TFieldValue label value' =>
+      dsimp only at hL'
+      simp [bind_ok, pure_ok, map_ok] at hL'
+      obtain ⟨N, hN, rfl⟩ := hL'
+      obtain ⟨⟨R, hR, noR⟩, I', hI', noI'⟩ := names_ok name _ N hN
+        (noField_within _ _ _ no (fun x h => List.mem_cons_of_mem _ h))
+      dsimp only [fe] at hUe hIe only ⊢
+      rw [hIe] at hI'
+      cases hI'
+      exact ⟨⟨R, hR, noR⟩, ⟨Ie, hIe, noI', lacks _ _ checked⟩,
+        ⟨Ue, hUe, by simpa using has_ok _ name 0 (by omega) false hb1⟩, only⟩
+    have finer : Fine name result := by
+      obtain ⟨⟨R, hR, noR⟩, I', hI', noI'⟩ := names_ok name result L hL (noField_of name _ (all_ok _ _ c4))
+      rw [hI] at hI'
+      cases hI'
+      exact ⟨⟨R, hR, noR⟩, ⟨I, hI, noI', c8⟩, ⟨U, hU, notU⟩, onlyResult⟩
+    have := letIn_take meaning name layout items post _ result result' (fun f _ => takes meaning name layout items _)
+      (takes meaning name layout items result) fine finer taken hresult _ _ rel (some value) worked
+      original' changed
+    exact this.symm
+  all_goals
+    exact Bool.noConfusion ((pure_ok _ _).mp hrecord)

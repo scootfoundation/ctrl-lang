@@ -1,4 +1,4 @@
-pure module copy exports bound, renamed, unbuilt, fieldExpr, size;
+pure module copy exports bound, renamed, unbuilt, step, fieldExpr, size;
 
 // What `inline` puts where it copies a function's body over a call: the
 // arguments bound to names of this copy, the body with those names, and then
@@ -71,25 +71,40 @@ renamedField = (field, copy) => match field {
 unbuilt: (List<TFieldValue>, TExpr, integer) => TNode
 unbuilt = (bindings, result, at) => {
   if (at >= length(bindings)) { return TLetIn(bindings, result); }
+  next = step(bindings, result, at);
+  return unbuilt(next.bindings, next.result, next.at);
+};
+
+// the bindings, what uses them, and the binding to look at next
+type Step: { bindings: List<TFieldValue>, result: TExpr, at: integer };
+
+// what is done about the binding at `at`
+step: (List<TFieldValue>, TExpr, integer) => Step
+step = (bindings, result, at) => {
+  kept = { bindings: bindings, result: result, at: at + 1 };
   return match bindings[at] {
     TFieldValue(name, value) then match value {
       TExpr(_, _, coercion, node) then match node {
         TRecordValue(spread, values, layout) then match coercion {
-          Some(_) then unbuilt(bindings, result, at + 1)
+          Some(_) then kept
           None then match spread {
-            Some(_) then unbuilt(bindings, result, at + 1)
+            Some(_) then kept
             None then
               if (onlyRead(result, name) && all(bindings, (one) => onlyRead(fieldExpr(one), name)))
               then apart(bindings, result, at, name, values, layout)
-              else unbuilt(bindings, result, at + 1)
+              else kept
           }
         }
         TField(_, _) then
           if (isPath(value) && steady(bindings, at + 1)
             && onlyRead(result, name) && all(bindings, (one) => onlyRead(fieldExpr(one), name)))
-          then unbuilt(withoutBinding(bindings, at, name, value, 0, []), put(result, name, value), at)
-          else unbuilt(bindings, result, at + 1)
-        _ then unbuilt(bindings, result, at + 1)
+          then {
+            bindings: withoutBinding(bindings, at, name, value, 0, []),
+            result: put(result, name, value),
+            at: at
+          }
+          else kept
+        _ then kept
       }
     }
   };
@@ -166,13 +181,16 @@ putField = (field, wanted, value) => match field {
 };
 
 // the record bound at `at` as one binding for each of its fields
-apart: (List<TFieldValue>, TExpr, integer, string, List<TFieldValue>, List<string>) => TNode
+apart: (List<TFieldValue>, TExpr, integer, string, List<TFieldValue>, List<string>) => Step
 apart = (bindings, result, at, name, values, layout) => {
   before = keptBefore(bindings, at, 0, []);
   fields = map(values, (one) => prefixed(one, name));
   after = readsAfter(bindings, at + 1, name, layout, []);
-  next = length(before) + length(fields);
-  return unbuilt([...before, ...fields, ...after], reads(result, name, layout), next);
+  return {
+    bindings: [...before, ...fields, ...after],
+    result: reads(result, name, layout),
+    at: length(before) + length(fields)
+  };
 };
 
 keptBefore: (List<TFieldValue>, integer, integer, List<TFieldValue>) => List<TFieldValue>
