@@ -266,6 +266,7 @@ namedType = (context, name, args) => {
   given = map(args, (one) => typeText(context, argument(context, one)));
   if (name == "List" || name == "...") { return `(List ${given[0]})`; }
   if (name == "Option") { return `(Option ${given[0]})`; }
+  if (name == "Map") { return `(Trellis.Map ${given[0]} ${given[1]})`; }
   match get(context.world.types, name) {
     Some(_) then {}
     None then { unsupported(context, `the type ${name}`); }
@@ -566,7 +567,7 @@ finalHandler = (context, passed, clauses, over) => {
 needsCheck: (World, Type, List<string>) => boolean uses Types
 needsCheck = (world, kind, inside) => match prune(kind) {
   TCon(name, args) then {
-    if (startsWith(name, "range:") || startsWith(name, "where:")) { return true; }
+    if (startsWith(name, "range:") || startsWith(name, "where:") || name == "Map") { return true; }
     if (anyArgument(world, args, inside)) { return true; }
     if (contains(inside, name)) { return false; }
     return !all(casesOf(world, name), (one) =>
@@ -590,6 +591,15 @@ condition = (context, kind, value, depth) => {
     TCon(name, args) then {
       if (startsWith(name, "range:")) { return `(${rangeText(kind, value)})`; }
       if (startsWith(name, "where:")) { unsupported(context, "a claim about a `where` type"); }
+      if (name == "Map") {
+        one = `x${toString(depth)}`;
+        keyed = condition(context, argument(context, args[0]), `${one}.1`, depth + 1);
+        held = condition(context, argument(context, args[1]), `${one}.2`, depth + 1);
+        each = join(filter([keyed, held], (part) => part != ""), " ∧ ");
+        valid = `Trellis.Map.valid ${value}`;
+        if (each == "") { return `(${valid})`; }
+        return `(${valid} ∧ ∀ ${one}, ${one} ∈ (${value}).entries → ${each})`;
+      }
       if (name == "List" || name == "..." || name == "Option") {
         one = `x${toString(depth)}`;
         inner = condition(context, argument(context, args[0]), one, depth + 1);
@@ -620,7 +630,11 @@ unionCheck = (context, id) => {
     meets = if (length(parts) == 0) then "True" else join(parts, " ∧ ");
     return `  | ${join([`.${quoted(one.name)}`, ...inputs], " ")} => ${meets}`;
   });
-  return `def ${leanName(id)}.${quoted("well formed")}${generics} : ${applied} → Prop\n${join(lines, "\n")}`;
+  text = `def ${leanName(id)}.${quoted("well formed")}${generics} : ${applied} → Prop\n${join(lines, "\n")}`;
+  if (length(split(text, ".entries")) == 1) { return text; }
+  // Lean has to be shown that what a map holds is smaller than the value
+  return `${text}\ndecreasing_by all_goals first\n`
+    + `  | (have := Trellis.Map.sizeOf_held ‹_ ∈ Trellis.Map.entries _›; simp_wf; omega)\n  | decreasing_tactic`;
 };
 
 fieldConditions: (Context, List<Type>, integer) => List<string> uses {Refers, Types, Abort}
@@ -907,7 +921,7 @@ nodeText = (context, kind, node) => match node {
   }
   TConstantRef(id) then `(← ${referred(context, id)})`
   TIs(subject, target, check) then testText(context, subject, target, check)
-  TBuiltin(name, args, _) then builtin(context, name, args)
+  TBuiltin(name, args, _) then builtin(context, kind, name, args)
   TDirect(id, _, args, passed, _) then {
     inputs = if (length(args) == 0) then ["()"] else expressions(context, args);
     return applied(referred(context, id), [...handlerArguments(context, passed), ...inputs]);
@@ -996,9 +1010,17 @@ numbersOnly = (context, kind) => {
   if (isKind(kind, "number")) { unsupported(context, "number"); }
 };
 
-builtin: (Context, string, List<TExpr>) => string uses {Refers, Types, Abort}
-builtin = (context, name, args) => {
+builtin: (Context, Type, string, List<TExpr>) => string uses {Refers, Types, Abort}
+builtin = (context, kind, name, args) => {
   written = expressions(context, args);
+  if (name == "emptyMap") { return `(Trellis.Map.empty : ${typeText(context, kind)})`; }
+  if (name == "keys") { return `(Trellis.Map.keys ${written[0]})`; }
+  if ((name == "get" || name == "remove") && isKind(typeOf(args[0]), "Map")) {
+    return `(Trellis.Map.${name} ${written[0]} ${written[1]})`;
+  }
+  if (name == "set" && isKind(typeOf(args[0]), "Map")) {
+    return `(Trellis.Map.set ${written[0]} ${written[1]} ${written[2]})`;
+  }
   if (name == "length" && !isKind(typeOf(args[0]), "string")) { return `(Trellis.length ${written[0]})`; }
   if (name == "sum" && !isKind(typeOf(args[0]), "number")) { return `(← Trellis.sum ${written[0]})`; }
   if (name == "contains") { return `(List.contains ${written[0]} ${written[1]})`; }

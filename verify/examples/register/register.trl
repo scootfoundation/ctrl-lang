@@ -1,0 +1,9 @@
+pure module register exports Ages, Roster, enrol;
+
+import emptyMap, set from pure module standard/map;
+
+type Ages: Integer<0, 150>;
+type Roster: { ages: Map<string, Ages> };
+
+enrol: (Roster, string, Ages) => Roster
+enrol = (roster, name, age) => { ages: set(roster.ages, name, age) };

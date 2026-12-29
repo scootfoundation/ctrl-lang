@@ -1,6 +1,0 @@
-pure module cases exports report;
-
-import emptyMap, set, keys from pure module standard/map;
-
-report: () => List<string>
-report = () => keys(set(emptyMap(), "a", 1));

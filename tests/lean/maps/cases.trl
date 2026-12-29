@@ -1,0 +1,50 @@
+pure module cases exports report;
+
+import toString from pure module standard/number;
+import map, fold from pure module standard/list;
+import join from pure module standard/string;
+import emptyMap, get, set, remove, keys from pure module standard/map;
+
+type Tree = Node(Map<string, Tree>, integer);
+
+report: () => List<string>
+report = () => {
+  ages = set(set(set(set(emptyMap(), "carol", 41), "ada", 36), "bob", 29), "ada", 37);
+  gone = remove(remove(ages, "bob"), "nobody");
+  counts = fold([5, -3, 100, 0, -3], emptyMap(), (table, n) => set(table, n, times(table, n) + 1));
+  tree = Node(set(emptyMap(), "x", Node(emptyMap(), 2)), 1);
+  return [
+    described(ages),
+    described(gone),
+    described(remove(emptyMap(), "a")),
+    join(map(keys(counts), (n) => `${toString(n)}:${toString(times(counts, n))}`), " "),
+    join(keys(set(set(set(set(emptyMap(), "é", 1), "z", 1), "Z", 1), "za", 1)), " "),
+    toString(total(tree))
+  ];
+};
+
+described: (Map<string, integer>) => string
+described = (table) => join(map(keys(table), (name) => `${name}=${toString(age(table, name))}`), ",");
+
+age: (Map<string, integer>, string) => integer
+age = (table, name) => match get(table, name) {
+  Some(found) then found
+  None then 0
+};
+
+times: (Map<integer, integer>, integer) => integer
+times = (table, n) => match get(table, n) {
+  Some(found) then found
+  None then 0
+};
+
+total: (Tree) => integer
+total = (tree) => match tree {
+  Node(children, value) then fold(keys(children), value, (sum, name) => sum + under(children, name))
+};
+
+under: (Map<string, Tree>, string) => integer
+under = (children, name) => match get(children, name) {
+  Some(child) then total(child)
+  None then 0
+};
