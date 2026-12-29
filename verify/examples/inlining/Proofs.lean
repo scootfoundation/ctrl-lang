@@ -3438,6 +3438,18 @@ theorem path_step (meaning : Meaning) (bindings : List Field) (result : TE) (at'
     | true =>
     simp only [if_true] at hstep
     rw [bind_ok] at hstep
+    obtain ⟨_, _, hstep⟩ := hstep
+    rw [bind_ok] at hstep
+    obtain ⟨nx, _, hstep⟩ := hstep
+    rw [pure_bind] at hstep
+    cases nx with
+    | false =>
+      simp [bind_ok, pure_ok] at hstep
+      subst hstep
+      exact kept rfl rfl
+    | true =>
+    simp only [if_true] at hstep
+    rw [bind_ok] at hstep
     obtain ⟨next2, hn2, hstep⟩ := hstep
     have := add_ok _ _ _ hn2
     subst this
@@ -3668,6 +3680,18 @@ theorem step_keeps (m : Meaning) (bindings : List Field) (result : TE) (at' : In
       exact kept rfl rfl
     | true =>
     simp only [Bool.not_true, Bool.false_eq_true, if_false, if_true] at safe hstep
+    rw [bind_ok] at hstep
+    obtain ⟨_, _, hstep⟩ := hstep
+    rw [bind_ok] at hstep
+    obtain ⟨nx, _, hstep⟩ := hstep
+    rw [pure_bind] at hstep
+    cases nx with
+    | false =>
+      simp [bind_ok, pure_ok] at hstep
+      subst hstep
+      exact kept rfl rfl
+    | true =>
+    simp only [if_true] at hstep
     rw [bind_ok] at safe hstep
     obtain ⟨n1, hn1, safe⟩ := safe
     obtain ⟨n2, hn2, hstep⟩ := hstep
@@ -6192,6 +6216,18 @@ theorem step_tidy (bs : List Field) (result : TE) (at' : Int) (tidy : Tidy bs re
     rw [bind_ok] at hstep
     obtain ⟨p, hp, hstep⟩ := hstep
     cases p with
+    | false =>
+      simp [bind_ok, pure_ok] at hstep
+      subst hstep
+      exact kept rfl rfl
+    | true =>
+    simp only [if_true] at hstep
+    rw [bind_ok] at hstep
+    obtain ⟨_, _, hstep⟩ := hstep
+    rw [bind_ok] at hstep
+    obtain ⟨nx, _, hstep⟩ := hstep
+    rw [pure_bind] at hstep
+    cases nx with
     | false =>
       simp [bind_ok, pure_ok] at hstep
       subst hstep

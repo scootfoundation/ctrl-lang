@@ -106,7 +106,9 @@ step = (bindings, result, at) => {
 // the binding taken away, and its path written where its fields are read
 readThrough: (List<TFieldValue>, TExpr, integer, string, TExpr, Step) => Step
 readThrough = (bindings, result, at, name, value, kept) =>
-  if (isPath(value) && steady(bindings, at + 1)
+  // The next binding often reads the name whole. That is asked first, because
+  // the rest takes as long as there are bindings.
+  if (isPath(value) && nextOnlyReads(bindings, at + 1, name) && steady(bindings, at + 1)
     && onlyRead(result, name) && all(bindings, (one) => onlyRead(fieldExpr(one), name)))
   then {
     bindings: withoutBinding(bindings, at, name, value, 0, []),
@@ -114,6 +116,10 @@ readThrough = (bindings, result, at, name, value, kept) =>
     at: at
   }
   else kept;
+
+nextOnlyReads: (List<TFieldValue>, integer, string) => boolean
+nextOnlyReads = (bindings, at, name) =>
+  at >= length(bindings) || onlyRead(fieldExpr(bindings[at]), name);
 
 // A field of a local, or a field of one of those. Reading such a record whole
 // copies it where it is laid out inside another, so its fields are read through
