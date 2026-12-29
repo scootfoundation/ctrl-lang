@@ -976,6 +976,21 @@ __attribute__((always_inline)) value trellis_list_word(value l, value index, val
     return PTR(value, n->places[n->start + index])[at];
 }
 
+// The record at `index` of a list of records that hold no object. From a flat
+// list its `words` words are copied to `room`, which is given back. Any other
+// list gives the record it holds, with a reference of its own.
+__attribute__((always_inline)) value trellis_list_item(value l, value index, value room, value words) {
+    list *n = leaf_of(PTR(list, l), &index);
+    int boxed = items_boxed(n);
+    if (boxed > 1) {
+        memcpy(PTR(value, room), n->places + (n->start + index) * width(boxed), (size_t)words * sizeof(value));
+        return room;
+    }
+    value item = n->places[n->start + index];
+    trellis_dup(item);
+    return item;
+}
+
 // The leaf that holds the item at `index`, which is a list in its own right.
 value trellis_list_leaf(value l, value index) {
     list *n = PTR(list, l);

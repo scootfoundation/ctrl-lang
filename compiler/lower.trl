@@ -1,4 +1,5 @@
-shell module lower exports lower, listReport;
+shell module lower exports
+  lower, listReport, onlyFields, onlyFieldsIn, readOnlyIn, plainRecordWords, freeBody;
 
 // LLVM IR, as text, from a checked program.
 //
@@ -227,7 +228,7 @@ runtimeNames = [
   "trellis_object/2", "trellis_object_reusing/3", "trellis_reuse/1", "trellis_unshared/2", "trellis_decode/2", "trellis_encode/2", "trellis_string_length/1", "trellis_string_byte_at/2", "trellis_list_leaf/2", "trellis_string_slice/3",
   "trellis_string_concat/2", "trellis_string_equal/2", "trellis_string_join/2",
   "trellis_integer_to_string/1", "trellis_number_to_string/1", "trellis_single_to_string/1", "trellis_truncate/1",
-  "trellis_list_flat_fold/3", "trellis_list_flat_fold_with/4", "trellis_list_flat_fold_words/5", "trellis_list_flat_filter/3", "trellis_list_flat_map/3", "trellis_list_flat_map_with/4", "trellis_list_length/1", "trellis_list_get/2", "trellis_list_word/3", "trellis_list_update/4", "trellis_list_push/3",
+  "trellis_list_flat_fold/3", "trellis_list_flat_fold_with/4", "trellis_list_flat_fold_words/5", "trellis_list_flat_filter/3", "trellis_list_flat_map/3", "trellis_list_flat_map_with/4", "trellis_list_length/1", "trellis_list_get/2", "trellis_list_word/3", "trellis_list_item/4", "trellis_list_update/4", "trellis_list_push/3",
   "trellis_list_concat/2", "trellis_list_concat_owned/2", "trellis_list_push_owned/3", "trellis_list_update_owned/4",
   "trellis_map_insert_owned/5", "trellis_string_append/2", "trellis_list_tail/1", "trellis_list_tail_owned/1", "trellis_list_contains/3",
   "trellis_list_sum_integer/1", "trellis_list_sum_number/1",
@@ -4135,6 +4136,7 @@ builtinCode: (Context, string, List<TExpr>, Type, Type) => string uses {Code, Ou
 builtinCode = (context, name, args, about, found) => {
   if (name == "set") { return updateCode(context, args, about); }
   depth = depthNow();
+  if (name == "copyItem") { return copyItemCode(context, args[0], args[1], found); }
   if (name == "length" && typeName(about) == "List") {
     list = seen(context, args[0]);
     size = runtime("trellis_list_length", [list.operand]);
@@ -4531,6 +4533,28 @@ indexCode = (context, items, index) => {
   item = runtime("trellis_list_get", [list.operand, at]);
   doneWith(list, depth);
   return item;
+};
+
+// An item of a list, to be read for its fields. A flat list has no record to
+// give, so there is room for one in this function's frame, behind the header of
+// a constant, so that counting references does nothing to it.
+copyItemCode: (Context, TExpr, TExpr, Type) => string uses {Code, Out, Types, Abort}
+copyItemCode = (context, items, index, item) => {
+  depth = depthNow();
+  list = seen(context, items);
+  at = kept(context, index);
+  width = plainRecordWords(item);
+  frame = temp("frame");
+  // the header never changes, so it is written once, where the room is made
+  Code.slot(`  ${frame} = alloca [${number(width + 2)} x i64]\n`
+    + `  store i64 ${number(width * 4294967296 + 4294967295)}, ptr ${frame}\n`
+    + `  ${frame}.kind = getelementptr i64, ptr ${frame}, i64 1\n`
+    + `  store i64 0, ptr ${frame}.kind`);
+  whole = value(`ptrtoint ptr ${frame} to i64`);
+  words = value(`add i64 ${whole}, 16`);
+  found = runtime("trellis_list_item", [list.operand, at, words, number(width)]);
+  doneWith(list, depth);
+  return found;
 };
 
 // A new object for a record or union case, in spare memory of its size if a

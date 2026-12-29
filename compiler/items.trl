@@ -1,0 +1,191 @@
+shell module items exports copyItems;
+
+// A name given an item of a list, and only ever read for its fields, needs no
+// record of its own: from a flat list, the item's words are copied into the
+// frame of the function, and the name stands for those. Such a read is written
+// `copyItem(list, index)`, so that it does not keep a list from being flat.
+
+import Program, Definition, FunctionDefinition, ConstantDefinition from shell module check;
+import Types, typeName, prune from shell module types;
+import
+  Type, TVar, TCon, TRigid, TFun, TRecord, Argument, ArgumentType, ArgumentEffects, Field
+  from pure module shapes;
+import walk from shell module unpack;
+import onlyFields, onlyFieldsIn, readOnlyIn, plainRecordWords, freeBody from shell module lower;
+import
+  TExpr, TNode, TBuiltin, TIndex, TLambda, TMatch, TLetIn, TFieldValue, TStmt, TLet, TReturn, TIf,
+  TExprStmt, TTry, TBlock, TElse, TNoElse, TElseIf, TElseBlock, TArm, TBody, TExprBody, TBlockBody,
+  typeOf from pure module typed;
+import length from pure module standard/list;
+import emptyMap, get, keys, set from pure module standard/map;
+
+copyItems: (Program) => Program uses {Types}
+copyItems = (program) => inDefinitions(program, keys(program.definitions), 0);
+
+inDefinitions: (Program, List<string>, integer) => Program uses {Types}
+inDefinitions = (program, ids, at) => {
+  if (at >= length(ids)) { return program; }
+  id = ids[at];
+  match get(program.definitions, id) {
+    Some(found) then match found {
+      FunctionDefinition(params, passed, body) then {
+        // a clause of a `try` could keep a name past the frame it is read in
+        if (!present(get(freeBody(body, emptyMap()), "try"))) {
+          made = FunctionDefinition(params, passed, inBody(body));
+          return inDefinitions(
+            { ...program, definitions: set(program.definitions, id, made) }, ids, at + 1);
+        }
+      }
+      ConstantDefinition(_) then {}
+    }
+    None then {}
+  };
+  return inDefinitions(program, ids, at + 1);
+};
+
+present: (Option<boolean>) => boolean
+present = (found) => match found {
+  Some(_) then true
+  None then false
+};
+
+inBody: (TBody) => TBody uses {Types}
+inBody = (body) => match body {
+  TExprBody(result) then TExprBody(inExpr(result))
+  TBlockBody(code) then TBlockBody(inBlock(code))
+};
+
+inExpr: (TExpr) => TExpr uses {Types}
+inExpr = (expr) => walk(expr, (inner) => blocksIn(inner));
+
+// `walk` does not give the statements of a block to be changed together, so
+// what has one is taken apart here
+blocksIn: (TExpr) => Option<TExpr> uses {Types}
+blocksIn = (expr) => match expr {
+  TExpr(line, kind, adaptation, node) then match node {
+    TLambda(params, body, passed) then
+      Some(TExpr(line, kind, adaptation, TLambda(params, inBody(body), passed)))
+    TMatch(subject, arms) then
+      Some(TExpr(line, kind, adaptation, TMatch(inExpr(subject), inArms(arms, 0))))
+    TLetIn(bindings, result) then
+      Some(TExpr(line, kind, adaptation,
+        TLetIn(inBindings(bindings, result, 0), inExpr(result))))
+    _ then None
+  }
+};
+
+inArms: (List<TArm>, integer) => List<TArm> uses {Types}
+inArms = (arms, at) => {
+  if (at >= length(arms)) { return []; }
+  made = match arms[at] {
+    TArm(line, pattern, body) then TArm(line, pattern, inBody(body))
+  };
+  return [made, ...inArms(arms, at + 1)];
+};
+
+inBindings: (List<TFieldValue>, TExpr, integer) => List<TFieldValue> uses {Types}
+inBindings = (bindings, result, at) => {
+  if (at >= length(bindings)) { return []; }
+  made = match bindings[at] {
+    TFieldValue(name, written) then boundCopy(bindings, result, at, name, inExpr(written))
+  };
+  return [made, ...inBindings(bindings, result, at + 1)];
+};
+
+boundCopy: (List<TFieldValue>, TExpr, integer, string, TExpr) => TFieldValue uses {Types}
+boundCopy = (bindings, result, at, name, value) => {
+  only = onlyFields(result, name) && readOnlyIn(bindings, name, at + 1);
+  return TFieldValue(name, if (only) then copied(value) else value);
+};
+
+// an item of a list whose records hold only numbers and booleans, copied
+copied: (TExpr) => TExpr uses {Types}
+copied = (expr) => match expr {
+  TExpr(line, kind, adaptation, node) then match node {
+    TIndex(items, index) then match adaptation {
+      Some(_) then expr
+      None then
+        if (typeName(typeOf(items)) != "List" || !concrete(kind)
+          || plainRecordWords(kind) == 0) then expr
+        else TExpr(line, kind, adaptation, TBuiltin("copyItem", [items, index], kind))
+    }
+    _ then expr
+  }
+};
+
+// Whether a type names no type parameter. Where it does, how many words a value
+// of it takes is only known for each way the function is built.
+concrete: (Type) => boolean uses {Types}
+concrete = (found) => match prune(found) {
+  TVar(_) then false
+  TRigid(_) then false
+  TFun(_, _, _) then true
+  TCon(_, args) then concreteArguments(args, 0)
+  TRecord(fields) then concreteFields(fields, 0)
+};
+
+concreteArguments: (List<Argument>, integer) => boolean uses {Types}
+concreteArguments = (args, at) => {
+  if (at >= length(args)) { return true; }
+  here = match args[at] {
+    ArgumentType(inner) then concrete(inner)
+    ArgumentEffects(_) then true
+  };
+  return here && concreteArguments(args, at + 1);
+};
+
+concreteFields: (List<Field>, integer) => boolean uses {Types}
+concreteFields = (fields, at) => {
+  if (at >= length(fields)) { return true; }
+  here = match fields[at] {
+    Field(_, kind) then concrete(kind)
+  };
+  return here && concreteFields(fields, at + 1);
+};
+
+inBlock: (TBlock) => TBlock uses {Types}
+inBlock = (code) => match code {
+  TBlock(line, statements, returns) then TBlock(line, inStatements(statements, 0), returns)
+};
+
+inStatements: (List<TStmt>, integer) => List<TStmt> uses {Types}
+inStatements = (statements, at) => {
+  if (at >= length(statements)) { return []; }
+  made = match statements[at] {
+    TLet(line, name, value, isMutable, assigns) then
+      letCopy(statements, at, line, name, inExpr(value), isMutable, assigns)
+    _ then inStatement(statements[at])
+  };
+  return [made, ...inStatements(statements, at + 1)];
+};
+
+letCopy: (List<TStmt>, integer, integer, string, TExpr, boolean, boolean) => TStmt uses {Types}
+letCopy = (statements, at, line, name, value, isMutable, assigns) => {
+  only = !isMutable && !assigns && onlyFieldsIn(after(statements, at + 1), name);
+  return TLet(line, name, if (only) then copied(value) else value, isMutable, assigns);
+};
+
+after: (List<TStmt>, integer) => List<TStmt>
+after = (statements, at) =>
+  if (at >= length(statements)) then [] else [statements[at], ...after(statements, at + 1)];
+
+inStatement: (TStmt) => TStmt uses {Types}
+inStatement = (statement) => match statement {
+  TLet(line, name, value, isMutable, assigns) then
+    TLet(line, name, inExpr(value), isMutable, assigns)
+  TReturn(line, value) then match value {
+    Some(found) then TReturn(line, Some(inExpr(found)))
+    None then statement
+  }
+  TIf(line, condition, yes, otherwise) then
+    TIf(line, inExpr(condition), inBlock(yes), inElse(otherwise))
+  TExprStmt(line, value) then TExprStmt(line, inExpr(value))
+  TTry(_, _, _, _) then statement
+};
+
+inElse: (TElse) => TElse uses {Types}
+inElse = (otherwise) => match otherwise {
+  TNoElse then TNoElse
+  TElseIf(statement) then TElseIf(inStatement(statement))
+  TElseBlock(code) then TElseBlock(inBlock(code))
+};
