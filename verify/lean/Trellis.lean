@@ -508,4 +508,103 @@ theorem run_eq {α : Type} (x : E Unit Empty α) :
       | .stop why => why
       | .raised what => nomatch what)) (x ()) := rfl
 
+/-!
+For proofs about loops. The compiler walks a list by calling itself with the next
+index, so a proof about such a function goes by `Steps.upto`, and at each turn
+needs what reading the list and adding one give. `open Trellis.Steps` to use these.
+-/
+
+namespace Steps
+
+/-- What holds past the end of a list, and at each place if it holds at the next, holds everywhere. -/
+theorem upto {P : Nat → Prop} (size : Nat) (past : ∀ n, size ≤ n → P n)
+    (step : ∀ n, n < size → P (n + 1) → P n) : ∀ n, P n := by
+  intro n
+  induction left : size - n generalizing n with
+  | zero => exact past n (by omega)
+  | succ k more => exact step n (by omega) (more (n + 1) (by omega))
+
+/-- The two tests a loop makes of its index, past the end. -/
+theorem at_end {α : Type} (list : List α) (n : Nat) (h : list.length ≤ n) :
+    ¬ (n : Int) < 0 ∧ (n : Int) ≥ Trellis.length list := by
+  unfold Trellis.length; simp only [Int.ofNat_eq_natCast]; omega
+
+/-- The same tests inside the list. -/
+theorem inside {α : Type} (list : List α) (n : Nat) (h : n < list.length) :
+    ¬ (n : Int) < 0 ∧ ¬ (n : Int) ≥ Trellis.length list := by
+  unfold Trellis.length; simp only [Int.ofNat_eq_natCast]; omega
+
+theorem index_of {α : Type} (list : List α) (n : Nat) (v : α) (h : list[n]? = some v) :
+    Trellis.index list (n : Int) = some (.ok v) := by
+  unfold Trellis.index
+  have : ¬ (n : Int) < 0 := by omega
+  simp [this, h]
+  rfl
+
+theorem index_ok {α : Type} (list : List α) (at' : Int) (v : α) (h : Trellis.index list at' = some (.ok v)) :
+    0 ≤ at' ∧ list[at'.toNat]? = some v := by
+  unfold Trellis.index at h
+  split at h
+  · exact absurd h nofun
+  · split at h
+    · rw [pure_ok] at h; subst h; exact ⟨by omega, ‹_›⟩
+    · exact absurd h nofun
+
+theorem add_ok (a b v : Int) (h : Trellis.add a b = some (.ok v)) : v = a + b :=
+  ((checked_eq_ok _ _).mp h).2.symm
+
+/-- The next index of a loop. -/
+theorem next_ok (n : Nat) (v : Int) (h : Trellis.add (n : Int) 1 = some (.ok v)) : v = ((n + 1 : Nat) : Int) := by
+  have := add_ok _ _ _ h; omega
+
+/-- A step among effects that gave a value, and what comes after it. -/
+theorem then_ok {σ ε α β : Type} {x : E σ ε α} {f : α → E σ ε β} {s t : σ} {b : β}
+    (h : (x >>= f) s = some (.ok b, t)) : ∃ a u, x s = some (.ok a, u) ∧ f a u = some (.ok b, t) := by
+  rw [bind_run] at h
+  cases e : x s with
+  | none => rw [e] at h; cases h
+  | some q =>
+    obtain ⟨r, u⟩ := q
+    rw [e] at h
+    cases r with
+    | error _ => cases h
+    | ok a => exact ⟨a, u, rfl, h⟩
+
+/-- A step that uses no effects, taken among effects. -/
+theorem lifted_ok {σ ε α : Type} {x : M α} {a : α} {s t : σ}
+    (h : (liftM x : E σ ε α) s = some (.ok a, t)) : x = some (.ok a) := by
+  rw [lift_run] at h
+  cases x with
+  | none => cases h
+  | some r => cases r <;> cases h <;> rfl
+
+/-- `map` with a function that only gives a value. -/
+theorem map_on {m : Type → Type} [Monad m] [LawfulMonad m] {α β : Type} (f : α → m β) (g : α → β)
+    (list : List α) (same : ∀ a ∈ list, f a = pure (g a)) : Trellis.map (m := m) list f = pure (list.map g) := by
+  show list.mapM f = _
+  induction list with
+  | nil => rfl
+  | cons a rest ih =>
+    rw [List.mapM_cons, same a List.mem_cons_self, pure_bind,
+      ih (fun b m => same b (List.mem_cons_of_mem _ m)), pure_bind]
+    rfl
+
+theorem all_ok {α : Type} (list : List α) (test : α → M Bool)
+    (h : Trellis.all (m := M) list test = some (.ok true)) : ∀ x ∈ list, test x = some (.ok true) := by
+  unfold Trellis.all at h
+  induction list with
+  | nil => simp
+  | cons a rest ih =>
+    rw [List.allM, bind_ok] at h
+    obtain ⟨b, hb, h⟩ := h
+    cases b with
+    | false => rw [pure_ok] at h; cases h
+    | true =>
+      intro x hx
+      rcases List.mem_cons.mp hx with rfl | hx
+      · exact hb
+      · exact ih h x hx
+
+end Steps
+
 end Trellis

@@ -1,6 +1,7 @@
 import Model
 set_option linter.unusedSimpArgs false
 open Trellis
+open Trellis.Steps
 
 abbrev TE := «typed».«TExpr»
 abbrev Written := «typed».«TFieldValue»
@@ -11,57 +12,10 @@ def writtenName : Written → Text | .«TFieldValue» name _ => name
 def writtenValue : Written → TE | .«TFieldValue» _ value => value
 def fieldName : Field → Text | .«Field» name _ => name
 
-theorem index_ok {α : Type} (list : List α) (at' : Int) (v : α) (h : Trellis.index list at' = some (.ok v)) :
-    0 ≤ at' ∧ list[at'.toNat]? = some v := by
-  unfold Trellis.index at h
-  split at h
-  · exact absurd h nofun
-  · split at h
-    · rw [pure_ok] at h; subst h; exact ⟨by omega, ‹_›⟩
-    · exact absurd h nofun
-
 theorem drop_of_get {α : Type} (list : List α) (n : Nat) (v : α) (h : list[n]? = some v) :
     list.drop n = v :: list.drop (n + 1) := by
   obtain ⟨small, same⟩ := List.getElem?_eq_some_iff.mp h
   rw [List.drop_eq_getElem_cons small, same]
-
-theorem add_ok (a b v : Int) (h : Trellis.add a b = some (.ok v)) : v = a + b :=
-  ((checked_eq_ok _ _).mp h).2.symm
-
-theorem then_ok {σ ε α β : Type} {x : E σ ε α} {f : α → E σ ε β} {s t : σ} {b : β}
-    (h : (x >>= f) s = some (.ok b, t)) : ∃ a u, x s = some (.ok a, u) ∧ f a u = some (.ok b, t) := by
-  rw [bind_run] at h
-  cases e : x s with
-  | none => rw [e] at h; cases h
-  | some q =>
-    obtain ⟨r, u⟩ := q
-    rw [e] at h
-    cases r with
-    | error _ => cases h
-    | ok a => exact ⟨a, u, rfl, h⟩
-
-theorem lifted_ok {σ ε α : Type} {x : M α} {a : α} {s t : σ}
-    (h : (liftM x : E σ ε α) s = some (.ok a, t)) : x = some (.ok a) := by
-  rw [lift_run] at h
-  cases x with
-  | none => cases h
-  | some r => cases r <;> cases h <;> rfl
-
-theorem all_ok {α : Type} (list : List α) (test : α → M Bool)
-    (h : Trellis.all (m := M) list test = some (.ok true)) : ∀ x ∈ list, test x = some (.ok true) := by
-  unfold Trellis.all at h
-  induction list with
-  | nil => simp
-  | cons a rest ih =>
-    rw [List.allM, bind_ok] at h
-    obtain ⟨b, hb, h⟩ := h
-    cases b with
-    | false => rw [pure_ok] at h; cases h
-    | true =>
-      intro x hx
-      rcases List.mem_cons.mp hx with rfl | hx
-      · exact hb
-      · exact ih h x hx
 
 /-- What a name stands for: what it was last bound to. -/
 def look (env : List Named) (wanted : Text) : Option Text :=
@@ -1175,13 +1129,6 @@ theorem Proof.«claims».«splittingKeepsFields».holds : Claim.«claims».«spl
   cases this
 
 /-! # A whole body: `rewritingKeepsResult` -/
-
-theorem index_of {α : Type} (list : List α) (n : Nat) (v : α) (h : list[n]? = some v) :
-    Trellis.index list (n : Int) = some (.ok v) := by
-  unfold Trellis.index
-  have : ¬ (n : Int) < 0 := by omega
-  simp [this, h]
-  rfl
 
 abbrev Value := «claims».«Held»
 abbrev Binding := «record held name» «claims».«Held» Text
@@ -2636,24 +2583,16 @@ theorem letFields_ok (line : Int) (x : Text) (fields : List Field) (values : Lis
       «split».«letFields» done line x fields values (n : Int) = some (.ok out) →
         out = done ++ List.zipWith (fun f v => .«TLet» line (dotted x (fieldName f)) v false false)
           (fields.drop n) (values.drop n) := by
-  intro n
-  induction m : fields.length - n generalizing n with
-  | zero =>
-    intro done out h
-    have high : (n : Int) ≥ Trellis.length fields := by
-      unfold Trellis.length; simp only [Int.ofNat_eq_natCast]; omega
+  refine upto fields.length (fun n end' done out h => ?_) (fun n s1 more done out h => ?_)
+  · obtain ⟨_, high⟩ := at_end fields n end'
     rw [«split».«letFields».eq_def] at h
     simp [high, pure_ok] at h
-    rw [List.drop_eq_nil_of_le (show fields.length ≤ n by omega)]
+    rw [List.drop_eq_nil_of_le end']
     simp [h]
-  | succ m more =>
-    intro done out h
-    have s1 : n < fields.length := by omega
-    have s2 : n < values.length := by omega
-    have high : ¬ (n : Int) ≥ Trellis.length fields := by
-      unfold Trellis.length; simp only [Int.ofNat_eq_natCast]; omega
-    have field : Trellis.index fields (n : Int) = some (.ok fields[n]) := index_of _ _ _ (List.getElem?_eq_getElem s1)
-    have value : Trellis.index values (n : Int) = some (.ok values[n]) := index_of _ _ _ (List.getElem?_eq_getElem s2)
+  · have s2 : n < values.length := by omega
+    obtain ⟨_, high⟩ := inside fields n s1
+    have field := index_of fields n _ (List.getElem?_eq_getElem s1)
+    have value := index_of values n _ (List.getElem?_eq_getElem s2)
     rw [List.drop_eq_getElem_cons s1, List.drop_eq_getElem_cons s2, List.zipWith_cons_cons]
     generalize fields[n] = one at field ⊢
     generalize values[n] = v at value ⊢
@@ -2669,9 +2608,8 @@ theorem letFields_ok (line : Int) (x : Text) (fields : List Field) (values : Lis
       rw [value] at got
       cases got
       obtain ⟨next, add, h⟩ := (bind_ok _ _ _).mp h
-      have : next = ((n + 1 : Nat) : Int) := by have := add_ok _ _ _ add; omega
-      subst this
-      rw [more (n + 1) (by omega) _ _ h, List.append_assoc]
+      cases next_ok n next add
+      rw [more _ _ h, List.append_assoc]
       simp only [List.singleton_append, dotted, fieldName]
 
 def readOf (line : Int) (whole : TE) : Field × Nat → TE
@@ -2710,16 +2648,6 @@ theorem fieldsRead_ok (line : Int) (kind : «shapes».«Type») (node : «typed�
       subst this
       rw [more (n + 1) (by omega) _ _ h, List.append_assoc]
       rfl
-
-theorem map_on {m : Type → Type} [Monad m] [LawfulMonad m] {α β : Type} (f : α → m β) (g : α → β)
-    (list : List α) (same : ∀ a ∈ list, f a = pure (g a)) : Trellis.map (m := m) list f = pure (list.map g) := by
-  show list.mapM f = _
-  induction list with
-  | nil => rfl
-  | cons a rest ih =>
-    rw [List.mapM_cons, same a List.mem_cons_self, pure_bind,
-      ih (fun b m => same b (List.mem_cons_of_mem _ m)), pure_bind]
-    rfl
 
 abbrev Temp := Text × TE × Value
 

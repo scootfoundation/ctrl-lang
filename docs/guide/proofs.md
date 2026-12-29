@@ -1,6 +1,6 @@
 # Proofs
 
-A claim is something a program says is always true, such as a function that returns `true` whatever it is given. `tools/verify.py` writes the program and its claims in [Lean](https://lean-lang.org), and Lean checks a proof that each claim holds for every input. You write the claim. The proof is written in Lean, by hand or by a language model, and nobody has to read it.
+A claim is something a program says is always true, such as a function that returns `true` whatever it is given. `tools/verify.py` writes the program and its claims in [Lean](https://lean-lang.org), and Lean checks a proof that each claim holds for every input. You write the claim. The proof is written in Lean, by hand or by a language model, and nobody has to read it. A function that walks a list by calling itself with the next index is proved by induction over that index; `Trellis.Steps` in `verify/lean/Trellis.lean` has the lemmas for it.
 
 This is new, and works for a small part of the language. It is a tool beside the compiler: a build does not need Lean, and does not check proofs.
 
