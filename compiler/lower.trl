@@ -548,7 +548,9 @@ nameValues = (table, names, values, flags, at) => {
 // written again. The blocks of a function and their jumps say which paths
 // there are.
 
-type Flow = Enter(string) | Goes(List<string>) | Use(string, string, integer) | Def(string);
+type Flow =
+  Enter(string) | Goes(List<string>) | Use(string, string, integer) | Lend(string, string, integer)
+  | Def(string);
 
 type FlowBlock: { label: string, steps: List<Flow>, targets: List<string> };
 
@@ -567,6 +569,7 @@ blocksOf = (steps, at, done, open) => {
     Enter(label) then blocksOf(steps, at + 1, [...done, open], { label: label, steps: [], targets: [] })
     Goes(targets) then blocksOf(steps, at + 1, done, { ...open, targets: targets })
     Use(_, _, _) then blocksOf(steps, at + 1, done, { ...open, steps: [...open.steps, steps[at]] })
+    Lend(_, _, _) then blocksOf(steps, at + 1, done, { ...open, steps: [...open.steps, steps[at]] })
     Def(_) then blocksOf(steps, at + 1, done, { ...open, steps: [...open.steps, steps[at]] })
   };
 };
@@ -616,6 +619,7 @@ before = (steps, at, live) => {
   if (at < 0) { return live; }
   return before(steps, at - 1, match steps[at] {
     Use(spot, _, _) then with(live, spot)
+    Lend(spot, _, _) then with(live, spot)
     Def(spot) then without(live, [spot])
     Enter(_) then live
     Goes(_) then live
@@ -636,6 +640,8 @@ rewriteBlock = (lines, steps, at, live) => {
   return match steps[at] {
     Use(spot, operand, line) then rewriteBlock(
       set(lines, line, lastOrCopy(contains(live, spot), spot, operand)), steps, at - 1, with(live, spot))
+    Lend(spot, operand, line) then rewriteBlock(
+      set(lines, line, lastOrLeft(contains(live, spot), spot, operand)), steps, at - 1, with(live, spot))
     Def(spot) then rewriteBlock(lines, steps, at - 1, without(live, [spot]))
     Enter(_) then rewriteBlock(lines, steps, at - 1, live)
     Goes(_) then rewriteBlock(lines, steps, at - 1, live)
@@ -646,6 +652,12 @@ lastOrCopy: (boolean, string, string) => string
 lastOrCopy = (readAgain, spot, operand) =>
   if (readAgain) then `  call void @trellis_dup(i64 ${operand})`
   else `  store i64 0, ptr ${spot}`;
+
+// after a loan: nothing if the name is read again, and otherwise it is let go
+lastOrLeft: (boolean, string, string) => string
+lastOrLeft = (readAgain, spot, operand) =>
+  if (readAgain) then "  ; lent"
+  else `  store i64 0, ptr ${spot}\n  call void @trellis_drop(i64 ${operand})`;
 
 // build one LLVM function; `action` fills it in and gives its parameters
 build<E>: (string, () => List<string> uses {Code, E}) => void uses {Out, E}
@@ -2866,12 +2878,14 @@ fieldCode = (context, record, offset) => {
     Inline(words) then copiedOut(spot.base, spot.at, words)
     _ then loadWords(spot.base, spot.at, wordsIn(spot.held))[0]
   };
-  dropAndForget(depth);
+  giveBack(spot, depth);
   return field;
 };
 
-// where a field is: an object, the word it starts at, and how it is held there
-type Spot: { base: string, at: integer, held: Layout };
+// Where a field is: an object, the word it starts at, and how it is held there.
+// An object named by a local is read where it is, without a reference of its
+// own, and `lent` is the stack slot that holds it, if one does.
+type Spot: { base: string, at: integer, held: Layout, lent: Option<string> };
 
 located: (Context, TExpr, integer) => Spot uses {Code, Out, Types, Abort}
 located = (context, record, offset) => {
@@ -2882,13 +2896,54 @@ located = (context, record, offset) => {
       TField(outer, inner) then {
         if (!isAdapted(adaptation) && isInline(context, outer, inner)) {
           around = located(context, outer, inner);
-          return { base: around.base, at: around.at + before, held: layouts[offset] };
+          return { ...around, at: around.at + before, held: layouts[offset] };
         }
       }
       _ then {}
     }
   };
-  return { base: kept(context, record), at: before, held: layouts[offset] };
+  match localObject(context, record) {
+    Some(found) then match found {
+      Binding(kind, operand, _) then {
+        lent = match kind {
+          Slot then Some(operand)
+          Value then None
+          Box then None
+        };
+        return { base: peek(found), at: before, held: layouts[offset], lent: lent };
+      }
+    }
+    None then {}
+  };
+  return { base: kept(context, record), at: before, held: layouts[offset], lent: None };
+};
+
+// what a record is bound to, if it is written as the name of a local
+localObject: (Context, TExpr) => Option<Binding>
+localObject = (context, record) => match record {
+  TExpr(_, _, adaptation, node) then
+    if (isAdapted(adaptation)) then None
+    else match node {
+      TLocal(name) then match binding(context, name) {
+        Binding(kind, operand, isObject) then
+          if (isObject) then Some(Binding(kind, operand, isObject)) else None
+      }
+      _ then None
+    }
+};
+
+// Ends a read of the words at a spot. A record that was lent and is not read
+// again is let go here, once its words have their own references.
+giveBack: (Spot, integer) => void uses Code
+giveBack = (spot, depth) => {
+  match spot.lent {
+    Some(slot) then {
+      Code.flow(Lend(slot, spot.base, Code.here()));
+      Code.emit("; lent");
+    }
+    None then {}
+  };
+  dropAndForget(depth);
 };
 
 isInline: (Context, TExpr, integer) => boolean uses Types
@@ -2971,7 +3026,7 @@ readWords = (context, record, offset, words) => {
   depth = depthNow();
   spot = located(context, record, offset);
   operands = loadWords(spot.base, spot.at, words);
-  dropAndForget(depth);
+  giveBack(spot, depth);
   ownWords(operands, words);
   return operands;
 };

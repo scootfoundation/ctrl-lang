@@ -57,6 +57,8 @@ Run a program with `TRELLIS_CHECK_MEMORY=1` to have it report how many objects w
 
 A name that holds an object keeps its reference in a stack slot. Every read is first written as a placeholder. When the whole function has been built, `moving` in `lower.trl` works out from its jumps which slots are read again. A read with a later one takes a new reference, and the last read empties the slot, so that the release at the end of the scope finds nothing.
 
+Reading a field of a record that a name holds takes no reference to the record. The word is read where it is, and the record is let go there only if that was the last read of it.
+
 A map is a balanced tree ordered by key, so that `keys` gives them in order. One that its only holder builds up from empty is a hash table until something needs the tree: listing or removing keys, adding to it while something else holds it, another thread reaching it, or keys that collide too much. It is then turned into the tree without being moved, and stays one.
 
 The runtime's `_owned` functions and `trellis_string_append` change a part of a list, map or string where it is when its count is one, and copy it otherwise. Which of the two happens cannot be told from inside Trellis. A list built by appending, or a map updated in a loop, is then changed in place. A mutable that a handler shares gives its reference up for `name = set(name, ...)` and `name = [...name, x]`, where nothing else in the expression could read it.
