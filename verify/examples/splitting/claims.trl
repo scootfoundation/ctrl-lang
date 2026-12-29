@@ -1,4 +1,4 @@
-shell module claims exports splittingKeepsFields;
+shell module claims exports splittingKeepsFields, rewritingKeepsResult;
 
 // A claim about what `split` binds in place of a record a statement writes out.
 // `apart` is the compiler's own: it gives what to work out first, and then what
@@ -10,12 +10,13 @@ shell module claims exports splittingKeepsFields;
 // bound is a new one, carrying the number given, and each value keeps the type
 // of its field where that is a basic type, a record's name or a type parameter.
 
-import TExpr, TNode, TLocal, TRecordValue, TFieldValue from pure module typed;
+import TExpr, TNode, TLocal, TRecordValue, TFieldValue, TField, TBody, TBlockBody, TBlock, TStmt, TLet,
+  TReturn from pure module typed;
 import Type, TVar, TCon, TRigid, TRecord, Field from pure module shapes;
-import apart, Plan, Parts, Splitting from shell module split;
+import apart, inBody, Plan, Parts, Splitting from shell module split;
 import Types from shell module types;
 import length, map, all from pure module standard/list;
-import startsWith from pure module standard/string;
+import startsWith, find from pure module standard/string;
 import toString from pure module standard/number;
 import emptyMap, set from pure module standard/map;
 
@@ -228,4 +229,285 @@ each = (values, wanted, env, at) => {
     Some(found) then found == wanted[at] && each(values, wanted, env, at + 1)
     None then false
   };
+};
+
+// A second claim, `rewritingKeepsResult`, is about a whole body: `let`s that
+// each write a record out, over another record or not, or read a field of one,
+// and then a `return`. `inBody` is the compiler's own. Whichever of the written
+// records the body binds as their fields, the rewritten body returns what the
+// body returned. `split` chooses which records those are; the claim holds for
+// any choice, so it does not depend on how it chooses.
+
+// `name = { ...base, written };`, of a record of `fields`, bound as its fields
+// where `inParts` says so; or `name = record.field;`
+type Step = Writes(string, List<Field>, List<TFieldValue>, Option<string>, boolean)
+  | Reads(string, string, integer);
+
+type Held = Atom(string) | Fields(List<string>);
+
+type Binding: { name: string, held: Held };
+
+// a record written by a step, and what its fields are called
+type Shape: { name: string, fields: List<Field> };
+
+rewritingKeepsResult: (List<Step>, string, integer, List<Binding>) => boolean
+rewritingKeepsResult = (steps, result, number, env) => {
+  if (!all(env, (one) => isPlain(one.name))) { return true; }
+  if (!fit(steps, 0, map(env, (one) => one.name), [])) { return true; }
+  wanted = match follow(steps, 0, env) {
+    Some(after) then match bound(after, result, length(after) - 1) {
+      Some(found) then found
+      None then { return true; }
+    }
+    None then { return true; }
+  };
+  plan = { id: "", worker: "", params: [], records: chosen(steps, 0, emptyMap()), aliases: emptyMap() };
+  body = TBlockBody(TBlock(1, [...map(steps, asLet), TReturn(1, Some(local(result)))], true));
+  // each call for a name is given the next number, as `split` gives them
+  mutable count = number;
+  try {
+    made = inBody(plan, body);
+    return match made {
+      TBlockBody(code) then match code {
+        TBlock(_, statements, _) then gave(statements, 0, env, wanted)
+      }
+      _ then false
+    };
+  } handle {
+    on Splitting.whole do (name) => { return resume(); };
+    on Splitting.bound do (name) => { return resume(); };
+    on Splitting.looped do () => { return resume(); };
+    on Splitting.next do () => {
+      count = count + 1;
+      return resume(count);
+    };
+    on Types.newVar do (allowed) => { return resume(0); };
+    on Types.variables do () => { return resume(0); };
+    on Types.variable do (at) => { return resume({ bound: None, allowed: [] }); };
+    on Types.setVariable do (at, state) => { return resume(); };
+    on Types.newMeta do () => { return resume(0); };
+    on Types.meta do (at) => { return resume([]); };
+    on Types.setMeta do (at, found) => { return resume(); };
+  }
+};
+
+// a name of the source, which has neither of the marks `split` puts in its own
+isPlain: (string) => boolean
+isPlain = (name) => lacks(name, "#") && lacks(name, ".");
+
+lacks: (string, string) => boolean
+lacks = (name, mark) => match find(name, mark) {
+  Some(_) then false
+  None then true
+};
+
+local: (string) => TExpr
+local = (name) => TExpr(1, TCon("atom", []), None, TLocal(name));
+
+// The checker's part: each name is bound once, no field is written twice, only a
+// field of the record is written, and a record written over one that a step
+// wrote has its fields.
+fit: (List<Step>, integer, List<string>, List<Shape>) => boolean
+fit = (steps, at, names, shapes) => {
+  if (at < 0 || at >= length(steps)) { return true; }
+  return match steps[at] {
+    Writes(name, fields, written, base, _) then {
+      labels = map(fields, nameOf);
+      return isPlain(name) && !named(names, name, 0)
+        && all(labels, isPlain) && differ(labels, 0)
+        && differ(map(written, writtenName), 0)
+        && all(written, (one) => named(labels, writtenName(one), 0) && isLocalValue(one))
+        && sameShape(base, fields, shapes, 0)
+        && fit(steps, at + 1, [...names, name], [...shapes, { name: name, fields: fields }]);
+    }
+    Reads(name, _, _) then isPlain(name) && !named(names, name, 0)
+      && fit(steps, at + 1, [...names, name], shapes)
+  };
+};
+
+named: (List<string>, string, integer) => boolean
+named = (names, name, at) => {
+  if (at < 0 || at >= length(names)) { return false; }
+  return names[at] == name || named(names, name, at + 1);
+};
+
+isLocalValue: (TFieldValue) => boolean
+isLocalValue = (one) => match one {
+  TFieldValue(_, value) then match value {
+    TExpr(_, _, coercion, node) then match coercion {
+      Some(_) then false
+      None then match node {
+        TLocal(name) then isPlain(name)
+        _ then false
+      }
+    }
+  }
+};
+
+sameShape: (Option<string>, List<Field>, List<Shape>, integer) => boolean
+sameShape = (base, fields, shapes, at) => {
+  if (at < 0 || at >= length(shapes)) { return true; }
+  same = match base {
+    Some(name) then name != shapes[at].name
+      || alike(map(fields, nameOf), map(shapes[at].fields, nameOf), 0)
+    None then true
+  };
+  return same && sameShape(base, fields, shapes, at + 1);
+};
+
+chosen: (List<Step>, integer, Map<string, List<Field>>) => Map<string, List<Field>>
+chosen = (steps, at, done) => {
+  if (at < 0 || at >= length(steps)) { return done; }
+  return match steps[at] {
+    Writes(name, fields, _, _, inParts) then
+      chosen(steps, at + 1, if (inParts) then set(done, name, fields) else done)
+    Reads(_, _, _) then chosen(steps, at + 1, done)
+  };
+};
+
+asLet: (Step) => TStmt
+asLet = (step) => match step {
+  Writes(name, fields, written, base, _) then {
+    spread = match base {
+      Some(other) then Some(local(other))
+      None then None
+    };
+    value = TExpr(1, TRecord(fields), None, TRecordValue(spread, written, map(fields, nameOf)));
+    return TLet(1, name, value, false, false);
+  }
+  Reads(name, record, offset) then {
+    value = TExpr(1, TCon("atom", []), None, TField(local(record), offset));
+    return TLet(1, name, value, false, false);
+  }
+};
+
+bound: (List<Binding>, string, integer) => Option<Held>
+bound = (env, wanted, at) => {
+  if (at < 0 || at >= length(env)) { return None; }
+  if (env[at].name == wanted) { return Some(env[at].held); }
+  return bound(env, wanted, at - 1);
+};
+
+// what a body's expressions work out, in the rewritten body as in the source
+eval: (TExpr, List<Binding>) => Option<Held>
+eval = (expr, env) => match expr {
+  TExpr(_, _, _, node) then match node {
+    TLocal(name) then bound(env, name, length(env) - 1)
+    TField(record, offset) then match eval(record, env) {
+      Some(found) then match found {
+        Fields(values) then
+          if (offset >= 0 && offset < length(values)) then Some(Atom(values[offset])) else None
+        Atom(_) then None
+      }
+      None then None
+    }
+    TRecordValue(spread, written, layout) then {
+      return match spread {
+        Some(one) then match eval(one, env) {
+          Some(found) then match found {
+            Fields(values) then built(layout, written, Some(values), env)
+            Atom(_) then None
+          }
+          None then None
+        }
+        None then built(layout, written, None, env)
+      };
+    }
+    _ then None
+  }
+};
+
+built: (List<string>, List<TFieldValue>, Option<List<string>>, List<Binding>) => Option<Held>
+built = (layout, written, base, env) => match record(layout, written, base, env, 0) {
+  Some(values) then Some(Fields(values))
+  None then None
+};
+
+// each field from `at` on: what is written for it, or else what the base has
+record: (List<string>, List<TFieldValue>, Option<List<string>>, List<Binding>, integer)
+  => Option<List<string>>
+record = (layout, written, base, env, at) => {
+  if (at < 0 || at >= length(layout)) { return Some([]); }
+  return match fieldAt(layout[at], written, base, env, at) {
+    None then None
+    Some(here) then match record(layout, written, base, env, at + 1) {
+      Some(rest) then Some([here, ...rest])
+      None then None
+    }
+  };
+};
+
+fieldAt: (string, List<TFieldValue>, Option<List<string>>, List<Binding>, integer) => Option<string>
+fieldAt = (field, written, base, env, at) => match writtenFor(written, field, 0) {
+  Some(value) then atomOf(value, env)
+  None then match base {
+    Some(values) then if (at >= 0 && at < length(values)) then Some(values[at]) else None
+    None then None
+  }
+};
+
+atomOf: (TExpr, List<Binding>) => Option<string>
+atomOf = (expr, env) => match expr {
+  TExpr(_, _, _, node) then match node {
+    TLocal(name) then match bound(env, name, length(env) - 1) {
+      Some(found) then match found {
+        Atom(atom) then Some(atom)
+        Fields(_) then None
+      }
+      None then None
+    }
+    _ then None
+  }
+};
+
+// the source: each step in turn
+follow: (List<Step>, integer, List<Binding>) => Option<List<Binding>>
+follow = (steps, at, env) => {
+  if (at < 0 || at >= length(steps)) { return Some(env); }
+  return match asLet(steps[at]) {
+    TLet(_, name, value, _, _) then match eval(value, env) {
+      Some(found) then follow(steps, at + 1, [...env, { name: name, held: found }])
+      None then None
+    }
+    _ then None
+  };
+};
+
+// whether the rewritten statements return `wanted`
+gave: (List<TStmt>, integer, List<Binding>, Held) => boolean
+gave = (statements, at, env, wanted) => {
+  if (at < 0 || at >= length(statements)) { return false; }
+  return match statements[at] {
+    TLet(_, name, value, _, _) then match eval(value, env) {
+      Some(found) then gave(statements, at + 1, [...env, { name: name, held: found }], wanted)
+      None then false
+    }
+    TReturn(_, value) then match value {
+      Some(one) then match eval(one, env) {
+        Some(found) then sameHeld(found, wanted)
+        None then false
+      }
+      None then false
+    }
+    _ then false
+  };
+};
+
+alike: (List<string>, List<string>, integer) => boolean
+alike = (first, second, at) => {
+  if (length(first) != length(second)) { return false; }
+  if (at < 0 || at >= length(first) || at >= length(second)) { return true; }
+  return first[at] == second[at] && alike(first, second, at + 1);
+};
+
+sameHeld: (Held, Held) => boolean
+sameHeld = (first, second) => match first {
+  Atom(one) then match second {
+    Atom(other) then one == other
+    Fields(_) then false
+  }
+  Fields(one) then match second {
+    Atom(_) then false
+    Fields(other) then alike(one, other, 0)
+  }
 };

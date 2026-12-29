@@ -1,4 +1,4 @@
-shell module split exports split, apart, again, Plan, Parts, Splitting;
+shell module split exports split, apart, again, inBody, Plan, Parts, Splitting;
 
 // A function that calls itself in tail position passes a record to the next
 // turn as its fields, so that no turn builds it.
