@@ -1,0 +1,61 @@
+shell module main exports main;
+
+import Process from shell module standard/system;
+
+effect Ask { query ask: () => integer; }
+effect Stop { final stop: (string) => never; }
+
+type R = R(string);
+
+main: () => void uses Process
+main = () => {
+  caught(subject);
+  caught(argument);
+};
+
+caught: (() => R uses {Process, Stop}) => void uses Process
+caught = (body) => {
+  try {
+    r = body();
+    Process.print(`${text(r)}\n`);
+  } handle {
+    on Stop.stop do (s) => { Process.print(`${s}\n`); };
+  }
+};
+
+// `resume` is the subject of a `match` whose arms stop
+subject: () => R uses {Process, Stop}
+subject = () => {
+  try {
+    found = Ask.ask();
+    Process.print("carried on\n");
+    if (found == 0) { Stop.stop("never"); }
+    return R(`matched ${found}`);
+  } handle {
+    on Ask.ask do () => {
+      match resume(1) {
+        R(s) then { Stop.stop(s); }
+      };
+    };
+  }
+};
+
+// `resume` is inside the argument of a call that never returns
+argument: () => R uses {Process, Stop}
+argument = () => {
+  try {
+    found = Ask.ask();
+    Process.print("carried on\n");
+    if (found == 0) { Stop.stop("never"); }
+    return R(`passed ${found}`);
+  } handle {
+    on Ask.ask do () => {
+      Stop.stop(text(resume(2)));
+    };
+  }
+};
+
+text: (R) => string
+text = (r) => match r {
+  R(s) then s
+};

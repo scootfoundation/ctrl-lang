@@ -1267,7 +1267,11 @@ tailExpr = (context, clauseLine, value) => match value {
       tailExpr(context, clauseLine, yes);
       tailExpr(context, clauseLine, no);
     }
-    _ then { mustStop(context, line, found); }
+    _ then {
+      // an expression that never gives a value may still resume on its way
+      if (resumes(value)) { Abort.abort(context.path, line, afterResume); }
+      mustStop(context, line, found);
+    }
   }
 };
 
@@ -1351,7 +1355,10 @@ tailStatement = (context, clauseLine, statements, at, isTail) => {
 tailValue: (Context, integer, List<TStmt>, integer, TExpr, boolean) => void uses {Types, Abort}
 tailValue = (context, clauseLine, statements, at, value, isTail) => match value {
   TExpr(_, _, _, node) then match node {
-    TMatch(_, arms) then { statementArms(context, clauseLine, statements, at, arms, isTail); }
+    TMatch(subject, arms) then {
+      if (resumes(subject)) { Abort.abort(context.path, lineOf(subject), afterResume); }
+      statementArms(context, clauseLine, statements, at, arms, isTail);
+    }
     _ then { plainStatement(context, clauseLine, statements, at, value, isTail); }
   }
 };
