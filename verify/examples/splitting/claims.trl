@@ -263,6 +263,8 @@ rewritingKeepsResult = (steps, result, number, env) => {
   };
   plan = { id: "", worker: "", params: [], records: chosen(steps, 0, emptyMap()), aliases: emptyMap() };
   body = TBlockBody(TBlock(1, [...map(steps, asLet), TReturn(1, Some(local(result)))], true));
+  // each call for a name is given the next number, as `split` gives them
+  mutable count = number;
   try {
     made = inBody(plan, body);
     return match made {
@@ -275,7 +277,10 @@ rewritingKeepsResult = (steps, result, number, env) => {
     on Splitting.whole do (name) => { return resume(); };
     on Splitting.bound do (name) => { return resume(); };
     on Splitting.looped do () => { return resume(); };
-    on Splitting.next do () => { return resume(number); };
+    on Splitting.next do () => {
+      count = count + 1;
+      return resume(count);
+    };
     on Types.newVar do (allowed) => { return resume(0); };
     on Types.variables do () => { return resume(0); };
     on Types.variable do (at) => { return resume({ bound: None, allowed: [] }); };

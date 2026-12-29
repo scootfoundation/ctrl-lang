@@ -661,6 +661,25 @@ theorem run_handled {α : Type} (body : E (Unit × Unit) (Empty ⊕ Empty) α)
       | stop why => cases h
       | raised what => rcases what with x | x <;> exact nomatch x
 
+theorem run_counted {α L : Type} (init : L) (body : E (Unit × L) (Empty ⊕ Empty) α)
+    (final : Empty → E (Unit × L) Empty α) (v : α)
+    (h : run (handling (σ := Unit) (ε := Empty) (L := L) (A := Empty) init body final) = some (.ok v)) :
+    ∃ t, body ((), init) = some (.ok v, t) := by
+  rw [run_eq, handling_run] at h
+  cases e : body ((), init) with
+  | none => rw [e] at h; cases h
+  | some q =>
+    obtain ⟨r, t⟩ := q
+    rw [e] at h
+    cases r with
+    | ok a =>
+      cases h
+      exact ⟨t, rfl⟩
+    | error why =>
+      cases why with
+      | stop why => cases h
+      | raised what => rcases what with x | x <;> exact nomatch x
+
 theorem writtenName_is (w : Written) : «claims».«writtenName» w = pure (writtenName w) := by
   cases w; simp [«claims».«writtenName», writtenName]
 
@@ -2527,11 +2546,83 @@ theorem marked_part (number : Int) (f : Text) : Marked (part number f) := by
   rw [part_is]
   exact List.mem_append_left _ (marked_temp number)
 
-theorem part_ne_temp (number : Int) (f : Text) : part number f ≠ temp number := by
-  rw [part_is]
+theorem bytes_loop (b : ByteArray) : ∀ (n i : Nat) (r : List UInt8), b.size - i = n →
+    ByteArray.toList.loop b i r = r.reverse ++ b.data.toList.drop i := by
+  intro n
+  induction n with
+  | zero =>
+    intro i r h
+    rw [ByteArray.toList.loop]
+    have : ¬ i < b.size := by omega
+    have len : b.data.toList.length ≤ i := by
+      have : b.data.toList.length = b.size := by rw [Array.length_toList]; rfl
+      omega
+    rw [if_neg this, List.drop_eq_nil_of_le len, List.append_nil]
+  | succ n ih =>
+    intro i r h
+    rw [ByteArray.toList.loop]
+    have small : i < b.size := by omega
+    have len : i < b.data.toList.length := by
+      have : b.data.toList.length = b.size := by rw [Array.length_toList]; rfl
+      omega
+    rw [if_pos small, ih (i + 1) _ (by omega), List.drop_eq_getElem_cons len]
+    have : b.get! i = b.data.toList[i] := by
+      cases b with
+      | mk d =>
+        have : i < d.size := by simpa using len
+        simp [ByteArray.get!, this]
+    rw [this]; simp
+
+/-- A number written out has no dot in it. -/
+theorem no_dot (n : Int) : (46 : UInt8) ∉ ofInt n := by
+  unfold ofInt text
+  have digits : ∀ m : Nat, ∀ c ∈ Nat.toDigits 10 m, c.isDigit = true := fun m c h =>
+    Nat.isDigit_of_mem_toDigits (by omega) (by omega) h
+  have chars : ∃ l : List Char, toString n = String.ofList l ∧ ∀ c ∈ l, c.isDigit = true ∨ c = '-' := by
+    cases n with
+    | ofNat m =>
+      exact ⟨Nat.toDigits 10 m, by rw [Int.toString_eq_repr]; exact Nat.repr_eq_ofList_toDigits,
+        fun c h => .inl (digits m c h)⟩
+    | negSucc m =>
+      refine ⟨'-' :: Nat.toDigits 10 (m + 1), ?_, fun c h => ?_⟩
+      · rw [Int.toString_eq_repr]
+        show "-" ++ Nat.repr (m + 1) = _
+        rw [Nat.repr_eq_ofList_toDigits]
+        simp [← String.toList_inj]
+      · rcases List.mem_cons.mp h with rfl | h
+        · exact .inr rfl
+        · exact .inl (digits _ c h)
+  obtain ⟨l, is, each⟩ := chars
+  rw [is, String.toUTF8_eq_toByteArray, String.toByteArray_ofList]
+  unfold ByteArray.toList
+  rw [bytes_loop _ _ 0 [] rfl]
+  simp only [List.reverse_nil, List.nil_append, List.drop_zero, List.utf8Encode]
+  intro mem
+  obtain ⟨c, inL, inC⟩ := List.mem_flatMap.mp (by simpa using mem)
+  have small : c.val.toNat < 128 ∧ c.val.toNat ≠ 46 := by
+    rcases each c inL with d | rfl
+    · simp only [Char.isDigit, Bool.and_eq_true, decide_eq_true_eq] at d
+      have lo : (48 : Nat) ≤ c.val.toNat := UInt32.le_iff_toNat_le.mp d.1
+      have hi : c.val.toNat ≤ 57 := UInt32.le_iff_toNat_le.mp d.2
+      omega
+    · decide
+  have one : c.utf8Size = 1 := by
+    rw [Char.utf8Size_eq_one_iff, UInt32.le_iff_toNat_le]
+    have : (127 : UInt32).toNat = 127 := rfl
+    omega
+  rw [String.utf8EncodeChar_eq_singleton one, List.mem_singleton] at inC
+  have := congrArg UInt8.toNat inC
+  rw [UInt32.toNat_toUInt8] at this
+  have : (46 : UInt8).toNat = 46 := rfl
+  omega
+
+theorem part_ne_temp (number other : Int) (f : Text) : part number f ≠ temp other := by
   intro h
-  have := congrArg List.length h
-  simp at this
+  refine no_dot other ?_
+  have mem : (46 : UInt8) ∈ temp other := by rw [← h, part_is]; simp
+  unfold temp at mem
+  rw [hash] at mem
+  simpa using mem
 
 theorem part_inj (number : Int) (f g : Text) (h : part number f = part number g) : f = g := by
   rw [part_is, part_is] at h
@@ -2639,7 +2730,6 @@ def Later (number : Int) (x : Text) (later : Env) : Prop :=
   ∀ e ∈ later, (∃ f, e.«name» = part number f) ∨ (∃ f, Plain f ∧ e.«name» = dotted x f)
 
 theorem base_apart (records : Records) (env env' : Env) (stands : Stands records env env') (number : Int)
-    (next : ∀ s n t, S.next () s = some (.ok n, t) → n = number)
     (x b : Text) (plainX : Plain x) (plainB : Plain b) (differ : x ≠ b) (fields : List Field) (bs : List Text)
     (labels : ∀ f ∈ fields, Plain (fieldName f))
     (looks : look2 env b = some (.«Fields» bs))
@@ -2647,7 +2737,7 @@ theorem base_apart (records : Records) (env env' : Env) (stands : Stands records
     (parts : «record bindings values» (List Written) (List TE)) (s t : σ)
     (h : «split».«apart» S T (thePlan records) (localAt 1 atomKind b) fields s = some (.ok parts, t)) :
     ∃ temps : List Temp, parts.bindings = temps.map asWritten
-      ∧ (∀ a ∈ temps, a.1 = temp number ∧ a.2.1 = localAt 1 atomKind b ∧ a.2.2 = .«Fields» bs
+      ∧ (∀ a ∈ temps, (∃ m, a.1 = temp m) ∧ a.2.1 = localAt 1 atomKind b ∧ a.2.2 = .«Fields» bs
           ∧ look2 env' b = some (.«Fields» bs))
       ∧ temps.length ≤ 1
       ∧ parts.values.length = fields.length
@@ -2712,8 +2802,6 @@ theorem base_apart (records : Records) (env env' : Env) (stands : Stands records
     have got := h
     rw [«split».«readFrom»] at got
     obtain ⟨n, v, hn, got⟩ := then_ok got
-    have := next _ _ _ hn
-    subst this
     have stays := local_stays S T records 1 atomKind b e false false
     unfold localAt at stays
     rw [stays] at got
@@ -2726,7 +2814,8 @@ theorem base_apart (records : Records) (env env' : Env) (stands : Stands records
       rcases held with h | h
       · exact h
       · exact absurd e h
-    refine ⟨[(temp n, localAt 1 atomKind b, .«Fields» bs)], rfl, by simp [looks'], by simp, by simp [values_are], ?_⟩
+    refine ⟨[(temp n, localAt 1 atomKind b, .«Fields» bs)], rfl,
+      fun a m => by rw [List.mem_singleton] at m; subst m; exact ⟨⟨n, rfl⟩, rfl, rfl, looks'⟩, by simp, by simp [values_are], ?_⟩
     intro before later allParts isLater i value a at' atom r works
     dsimp only at at'
     rw [values_are, List.getElem?_map, Option.map_eq_some_iff] at at'
@@ -2742,7 +2831,7 @@ theorem base_apart (records : Records) (env env' : Env) (stands : Stands records
         rw [look2_past, look2_snoc, if_pos rfl]
         intro c m d
         rcases isLater c m with ⟨g, isPart⟩ | ⟨g, plainG, isDot⟩
-        · exact part_ne_temp n g (isPart.symm.trans d)
+        · exact part_ne_temp number n g (isPart.symm.trans d)
         · exact dotted_ne n x g plainX plainG _ (marked_temp n) (isDot.symm.trans d)
       simp only [List.map_cons, List.map_nil] at whole
       rw [show text "#s" ++ ofInt n = temp n from rfl, found] at whole
@@ -2753,8 +2842,7 @@ theorem asStatement_is (line : Int) (w : Written) :
     «split».«asStatement» line w = pure (.«TLet» line (writtenName w) (writtenValue w) false false) := by
   cases w; simp [«split».«asStatement», writtenName, writtenValue]
 
-theorem split_step (records : Records) (env env' : Env) (stands : Stands records env env') (number : Int)
-    (next : ∀ s n t, S.next () s = some (.ok n, t) → n = number)
+theorem split_step (records : Records) (env env' : Env) (stands : Stands records env env')
     (x : Text) (plainX : Plain x) (freshX : x ∉ env.map (·.«name»))
     (fields : List Field) (written : List Written) (base : Option Text) (p : Bool)
     (into' : records.get x = some fields)
@@ -2801,9 +2889,9 @@ theorem split_step (records : Records) (env env' : Env) (stands : Stands records
     obtain ⟨l, k, src, a, ex, _, _, free, _⟩ := written_is w mem
     exact ⟨l, k, src, ex, free⟩
   -- what apart gave
-  have shape : ∃ (temps : List Temp) (based : List TE),
+  have shape : ∃ (number : Int) (temps : List Temp) (based : List TE),
       parts.bindings = written.map (bound number) ++ temps.map asWritten
-      ∧ (∀ a ∈ temps, a.1 = temp number ∧ (∃ b, Plain b ∧ a.2.1 = localAt 1 atomKind b
+      ∧ (∀ a ∈ temps, (∃ m, a.1 = temp m) ∧ (∃ b, Plain b ∧ a.2.1 = localAt 1 atomKind b
           ∧ look2 env' b = some a.2.2))
       ∧ temps.length ≤ 1
       ∧ «split».«picked» fields (written.map (bound number)) number 1 based 0 [] = some (.ok parts.values)
@@ -2816,8 +2904,6 @@ theorem split_step (records : Records) (env env' : Env) (stands : Stands records
     rw [«split».«apart»] at apart
     try dsimp only at apart
     obtain ⟨n, _, hn, apart⟩ := then_ok apart
-    have := next _ _ _ hn
-    subst this
     try simp only [pure_bind] at apart
     cases base with
     | none =>
@@ -2828,7 +2914,7 @@ theorem split_step (records : Records) (env env' : Env) (stands : Stands records
       have := held_ok _ _ _ _ _ 0 [] _ _ _ plains (by omega) hg
       simp only [Int.toNat_zero, List.drop_zero, List.nil_append] at this
       subst this
-      exact ⟨[], [], by simp, by simp, by simp, lifted_ok hv,
+      exact ⟨n, [], [], by simp, by simp, by simp, lifted_ok hv,
         fun _ _ _ _ _ _ _ _ _ c => by (cases c)⟩
     | some b =>
       simp only [Option.map_some] at apart
@@ -2849,9 +2935,9 @@ theorem split_step (records : Records) (env env' : Env) (stands : Stands records
       have inEnv := look2_mem _ _ _ looks
       have plainB := plainBase b rfl inEnv
       have other : x ≠ b := fun c => freshX (c ▸ inEnv)
-      obtain ⟨temps, bindings, tempsAre, few, _, each⟩ := base_apart S T records env env' stands n next x b plainX
+      obtain ⟨temps, bindings, tempsAre, few, _, each⟩ := base_apart S T records env env' stands n x b plainX
         plainB other fields bs labels looks (same b rfl inEnv) _ _ _ hb
-      refine ⟨temps, based.values, by simp [bindings], fun a mem => ?_, few, lifted_ok hv, ?_⟩
+      refine ⟨n, temps, based.values, by simp [bindings], fun a mem => ?_, few, lifted_ok hv, ?_⟩
       · obtain ⟨name, value, held, look⟩ := tempsAre a mem
         exact ⟨name, b, plainB, value, held ▸ look⟩
       · intro before later parts' isLater i value a b' bs' isB looks' atV atB' r works
@@ -2859,7 +2945,7 @@ theorem split_step (records : Records) (env env' : Env) (stands : Stands records
         rw [looks] at looks'
         cases looks'
         exact each before later parts' isLater i value a atV atB' r works
-  obtain ⟨temps, based, bindings, tempsAre, few, picked, fromBase⟩ := shape
+  obtain ⟨number, temps, based, bindings, tempsAre, few, picked, fromBase⟩ := shape
   obtain ⟨rest, values_are, rlen, each⟩ := picked_ok _ _ _ _ _ 0 [] _ (by omega) picked
   simp only [List.nil_append, Int.toNat_zero, Nat.zero_add, Nat.sub_zero] at values_are rlen each
   subst values_are
@@ -2873,8 +2959,9 @@ theorem split_step (records : Records) (env env' : Env) (stands : Stands records
     rcases List.mem_append.mp mem with mem | mem
     · obtain ⟨w, _, rfl⟩ := List.mem_map.mp mem
       exact marked_not_plain _ (marked_part number _)
-    · rw [(tempsAre e mem).1]
-      exact marked_not_plain _ (marked_temp number)
+    · obtain ⟨m, is⟩ := (tempsAre e mem).1
+      rw [is]
+      exact marked_not_plain _ (marked_temp m)
   have run1 := runs_lets 1 first env' (fun e mem extra names r works => by
     have past : ∀ n, Plain n → look2 (env' ++ extra) n = look2 env' n := by
       intro n plainN
@@ -2956,7 +3043,8 @@ theorem split_step (records : Records) (env env' : Env) (stands : Stands records
             rw [this, isHeld]
           · intro c m d
             obtain ⟨t', m', rfl⟩ := List.mem_map.mp m
-            exact part_ne_temp number name (d.symm.trans (tempsAre t' m').1)
+            obtain ⟨other, is⟩ := (tempsAre t' m').1
+            exact part_ne_temp number other name (d.symm.trans is)
           · intro c m d
             obtain ⟨g, plainG, isDot⟩ := dottedLater c m
             exact dotted_ne number x g plainX plainG _ (marked_part number name) (isDot.symm.trans d)
@@ -3031,7 +3119,8 @@ theorem split_step (records : Records) (env env' : Env) (stands : Stands records
         rcases List.mem_append.mp m with m | m
         · obtain ⟨w, _, rfl⟩ := List.mem_map.mp m
           exact .inl (marked_part number _)
-        · exact .inl (show Marked e.1 by rw [(tempsAre e m).1]; exact marked_temp number)
+        · obtain ⟨other, is⟩ := (tempsAre e m).1
+          exact .inl (show Marked e.1 by rw [is]; exact marked_temp other)
       · obtain ⟨e, m, rfl⟩ := List.mem_map.mp mem
         obtain ⟨f, _, isDot⟩ := second_names e m
         exact .inr (.inl ⟨_, isDot⟩)
@@ -3370,8 +3459,7 @@ theorem follow_ok (steps : List Step) (at' : Int) (env after : Env) (low : 0 ≤
       rw [List.drop_eq_getElem_cons small]
       exact .cons ran later
 
-theorem all_steps (records : Records) (number : Int)
-    (next : ∀ s n t, S.next () s = some (.ok n, t) → n = number)
+theorem all_steps (records : Records)
     (statements : List TS) (result : Text) (after : Env) :
     ∀ (rest : List Step) (k : Nat) (env env' : Env) (shapes : List Shape) (done out : List TS) (s t : σ),
       statements.drop k = rest.map letOf ++ [.«TReturn» 1 (some (localAt 1 atomKind result))] →
@@ -3501,7 +3589,7 @@ theorem all_steps (records : Records) (number : Int)
           · cases good
           · simpa using good
         subst fr_is
-        obtain ⟨lets, extra, made, runs, stands'⟩ := split_step S T records env env' stands number next name
+        obtain ⟨lets, extra, made, runs, stands'⟩ := split_step S T records env env' stands name
           plainName fresh fr written base p isSplit labels labelsOnce writtenOnce into plainBase same' v source
           done more _ _ step_made
         exact finish lets extra _ made runs stands' fit plainName shaped'
@@ -3564,7 +3652,7 @@ theorem Proof.«claims».«rewritingKeepsResult».holds : Claim.«claims».«rew
   simp only [Int.toNat_zero, List.drop_zero] at records_is
   have plan_is : (⟨Map.empty, text "", [], records, text ""⟩ : Plan) = thePlan records := rfl
   rw [plan_is] at claim
-  obtain ⟨_, run_body⟩ := run_handled _ _ _ claim
+  obtain ⟨_, run_body⟩ := run_counted _ _ _ _ claim
   obtain ⟨made, u, hbody, hgave⟩ := then_ok run_body
   have plains : ∀ n ∈ env.map (·.«name»), Plain n := by
     intro n m
@@ -3593,8 +3681,8 @@ theorem Proof.«claims».«rewritingKeepsResult».holds : Claim.«claims».«rew
   try dsimp only at hb
   obtain ⟨statements, _, hs, hb⟩ := then_ok hb
   cases hb
-  obtain ⟨lets, ret, env'', is, runs, works⟩ := all_steps (number := number) _ _ records
-    (fun s n t h => by cases h; rfl) _ result after steps 0 env env [] [] statements _ _ (by simp) stands fit plains
+  obtain ⟨lets, ret, env'', is, runs, works⟩ := all_steps _ _ records
+    _ result after steps 0 env env [] [] statements _ _ (by simp) stands fit plains
     (fun r fr isFr m => by rw [absent r m] at isFr; cases isFr) goods follows hs
   dsimp only at hgave
   have gave := lifted_ok hgave
