@@ -1,0 +1,98 @@
+shell module main exports main;
+
+import Process from shell module standard/system;
+import toString from pure module standard/number;
+import length, map from pure module standard/list;
+import await from pure module standard/task;
+
+// A record a call returns, holding only numbers, can stay in the frame of the
+// function that reads its fields. One that is kept, passed on whole, given to a
+// function written there, or returned is made as usual.
+
+type P: { x: integer, y: integer };
+type Pair: { one: P, two: P };
+
+main: () => void uses Process
+main = () => {
+  Process.print(toString(read(3)) + " " + toString(deep(100000, 0)) + " " + toString(both(5)) + "\n");
+  Process.print(show(kept(7)) + " " + show(inner(4)) + " " + show(held(9)[0]) + " " + show(held(9)[1]) + " "
+    + toString(captured(2)) + "\n");
+  other = spawn read(1000);
+  Process.print(toString(await(other)) + " " + toString(length(many(0, 300, []))) + " "
+    + show(many(0, 300, [])[299]) + "\n");
+};
+
+// read a field at a time, after a statement and inside an expression
+read: (integer) => integer
+read = (n) => {
+  first = step(n, 1);
+  second = step(first.x, first.y);
+  return first.x + second.y + step(second.x, 2).x;
+};
+
+// on every turn of a deep recursion
+deep: (integer, integer) => integer
+deep = (left, sum) => {
+  if (left == 0) { return sum; }
+  found = climb(left % 50, 0);
+  return deep(left - 1, (sum + found.x + found.y) % 100003);
+};
+
+both: (integer) => integer
+both = (n) => {
+  pair = twice(n);
+  return pair.one.x + pair.one.y * 10 + pair.two.x * 100 + pair.two.y * 1000;
+};
+
+kept: (integer) => P
+kept = (n) => {
+  made = climb(n, n);
+  return made;
+};
+
+// a record read out of one in the frame is a record of its own
+inner: (integer) => P
+inner = (n) => {
+  pair = twice(n);
+  return pair.two;
+};
+
+held: (integer) => List<P>
+held = (n) => {
+  made = twice(n);
+  first = made.one;
+  return [first, made.two, climb(made.one.x, 0)];
+};
+
+captured: (integer) => integer
+captured = (n) => {
+  made = climb(n, 1);
+  return map([1, 2, 3], (k) => k * made.x)[2];
+};
+
+many: (integer, integer, List<P>) => List<P>
+many = (i, n, done) => {
+  if (i == n) { return done; }
+  pair = twice(i);
+  return many(i + 1, n, [...done, pair.one]);
+};
+
+step: (integer, integer) => P
+step = (a, b) => ({ x: a + b, y: a * 2 - b });
+
+climb: (integer, integer) => P
+climb = (left, sum) => {
+  if (left == 0) { return { x: sum, y: 1 }; }
+  below = climb(left - 1, sum + left);
+  return { x: below.x, y: below.y + 1 };
+};
+
+twice: (integer) => Pair
+twice = (n) => {
+  if (n < 0) { return { one: { x: 0, y: 0 }, two: { x: 0, y: 0 } }; }
+  first = step(n, 1);
+  return { one: { x: first.x, y: n }, two: { x: first.y, y: n + 2 } };
+};
+
+show: (P) => string
+show = (p) => toString(p.x) + "," + toString(p.y);
