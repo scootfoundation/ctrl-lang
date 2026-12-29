@@ -1244,6 +1244,7 @@ __attribute__((always_inline)) value trellis_list_flat_filter(value l, value fun
     if (!size) return 0;
     int in = items_boxed(from);
     value words = width(in);
+    if (size > FLAT / words) trellis_stop("list too long");
     item_test keeps = (item_test)(uintptr_t)function;
     list *made = new_leaf(size, in);
     for (value at = 0; at < size; at += count) {
