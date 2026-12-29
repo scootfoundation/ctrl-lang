@@ -261,7 +261,10 @@ tidy: (List<TFieldValue>, TExpr) => boolean
 tidy = (bindings, result) => {
   bound = map(bindings, fieldName);
   return isSmall(result)
-    && all(bindings, (one) => isSmall(fieldExpr(one)))
+    && plain(result)
+    && callsApart(result, bound)
+    && all(bindings, (one) => plain(fieldExpr(one)))
+    && all(bindings, (one) => callsApart(fieldExpr(one), bound))
     && noneTwice(bound, 0)
     && readsEarlier(bindings, 0)
     && all(bound, (name) => all(reads(result), (other) => !startsWith(other, `${name}.`))
@@ -269,6 +272,12 @@ tidy = (bindings, result) => {
     && wellWritten(result)
     && all(bindings, (one) => wellWritten(fieldExpr(one)));
 };
+
+// whether no call within `expr` reads a name of `bound`, and none is bound there
+callsApart: (TExpr, List<string>) => boolean
+callsApart = (expr, bound) =>
+  all(underCalls(expr), (name) => !has(bound, name, 0))
+    && all(inside(expr), (name) => !has(bound, name, 0));
 
 // whether no binding from `at` on reads its own name or a later one
 readsEarlier: (List<TFieldValue>, integer) => boolean
@@ -279,6 +288,39 @@ readsEarlier = (bindings, at) => {
     && readsEarlier(bindings, at + 1);
 };
 
+// whether an expression is made only of what is covered: what `isSmall` allows,
+// calls to named functions, and `TLetIn`
+plain: (TExpr) => boolean
+plain = (expr) => match expr {
+  TExpr(_, _, _, node) then allPlain(under(node), 0) && plainNode(node)
+};
+
+plainNode: (TNode) => boolean
+plainNode = (node) => match node {
+  TInt(_) then true
+  TNum(_) then true
+  TStr(_) then true
+  TBool(_) then true
+  TLocal(_) then true
+  TNullary(_) then true
+  TField(_, _) then true
+  TIndex(_, _) then true
+  TRecordValue(_, _, _) then true
+  TBinary(_, _, _, _) then true
+  TNot(_) then true
+  TChoose(_, _, _) then true
+  TNegate(_) then true
+  TLiteral(_) then true
+  TConstruct(_, _) then true
+  TDirect(_, _, _, _, _) then true
+  TLetIn(bindings, result) then allPlain(map(bindings, fieldExpr), 0) && plain(result)
+  _ then false
+};
+
+allPlain: (List<TExpr>, integer) => boolean
+allPlain = (exprs, at) =>
+  if (at >= length(exprs)) then true else plain(exprs[at]) && allPlain(exprs, at + 1);
+
 // whether every record written within an expression is as `tidy` asks
 wellWritten: (TExpr) => boolean
 wellWritten = (expr) => match expr {
@@ -287,6 +329,8 @@ wellWritten = (expr) => match expr {
 
 wellListed: (TNode) => boolean
 wellListed = (node) => match node {
+  TLetIn(bindings, result) then
+    allWellWritten(map(bindings, fieldExpr), 0) && wellWritten(result)
   TRecordValue(_, values, layout) then {
     written = map(values, fieldName);
     return noneTwice(written, 0)
