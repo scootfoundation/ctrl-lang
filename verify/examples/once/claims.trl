@@ -1,0 +1,120 @@
+shell module claims exports onceIsReadOnce;
+
+// A claim about the compiler's check that a value that runs once is used at most
+// one time.
+//
+// The claim: where `checkOnce` accepts a function whose body is one expression,
+// then on every path through that expression, no `once` value is read twice, and
+// each that is read is one of the function's parameters. A path takes one side
+// of each `if`. The expressions are names, literals, operators, `if`, calls of a
+// function value and of a builtin, fields and indexing.
+
+import TExpr, TNode, TInt, TNum, TStr, TBool, TLocal, TBuiltin, TClosureCall, TField,
+  TIndex, TBinary, TNot, TChoose, TNegate, TExprBody from pure module typed;
+import Type, TCon from pure module shapes;
+import World, Abort from shell module world;
+import checkOnce from shell module linear;
+import Types from shell module types;
+import length, map, all, contains from pure module standard/list;
+import emptyMap, set from pure module standard/map;
+
+onceIsReadOnce: (World, List<string>, TExpr) => boolean
+onceIsReadOnce = (world, params, value) => match paths(value) {
+  None then true
+  Some(found) then {
+    if (!accepted(world, params, value)) { return true; }
+    return all(found, (reads) => readsEachOnce(reads, params, 0));
+  }
+};
+
+accepted: (World, List<string>, TExpr) => boolean
+accepted = (world, params, value) => {
+  definitions = set(emptyMap(), "f", { params: params, body: TExprBody(value) });
+  try {
+    checkOnce(world, definitions);
+    return true;
+  } handle {
+    on Abort.abort do (path, line, message) => false;
+    on Types.newVar do (allowed) => { return resume(0); };
+    on Types.variables do () => { return resume(0); };
+    on Types.variable do (at) => { return resume({ bound: None, allowed: [] }); };
+    on Types.setVariable do (at, state) => { return resume(); };
+    on Types.newMeta do () => { return resume(0); };
+    on Types.meta do (at) => { return resume([]); };
+    on Types.setMeta do (at, found) => { return resume(); };
+  }
+};
+
+// whether no name from `at` on comes again, and each is a parameter
+readsEachOnce: (List<string>, List<string>, integer) => boolean
+readsEachOnce = (reads, params, at) => {
+  if (at < 0 || at >= length(reads)) { return true; }
+  if (!contains(params, reads[at])) { return false; }
+  if (comesAgain(reads, reads[at], at + 1)) { return false; }
+  return readsEachOnce(reads, params, at + 1);
+};
+
+comesAgain: (List<string>, string, integer) => boolean
+comesAgain = (reads, name, at) => {
+  if (at < 0 || at >= length(reads)) { return false; }
+  return reads[at] == name || comesAgain(reads, name, at + 1);
+};
+
+// for each path through an expression, the names of the `once` values it reads;
+// `None` for an expression the claim says nothing of
+paths: (TExpr) => Option<List<List<string>>>
+paths = (value) => match value {
+  TExpr(_, found, _, node) then match node {
+    TLocal(name) then Some([if (isOnce(found)) then [name] else []])
+    TInt(_) then Some([[]])
+    TNum(_) then Some([[]])
+    TStr(_) then Some([[]])
+    TBool(_) then Some([[]])
+    TNot(operand) then paths(operand)
+    TNegate(operand) then paths(operand)
+    TField(record, _) then paths(record)
+    TBinary(_, left, right, _) then andThen(paths(left), paths(right))
+    TIndex(items, index) then andThen(paths(items), paths(index))
+    TChoose(condition, yes, no) then andThen(paths(condition), oneOf(paths(yes), paths(no)))
+    TClosureCall(callee, args, _, _) then andThen(paths(callee), inTurn(args, 0))
+    TBuiltin(_, args, _) then inTurn(args, 0)
+    _ then None
+  }
+};
+
+isOnce: (Type) => boolean
+isOnce = (found) => match found {
+  TCon(name, _) then name == "once"
+  _ then false
+};
+
+inTurn: (List<TExpr>, integer) => Option<List<List<string>>>
+inTurn = (items, at) => {
+  if (at < 0 || at >= length(items)) { return Some([[]]); }
+  return andThen(paths(items[at]), inTurn(items, at + 1));
+};
+
+// a path through the first and then one through the second
+andThen: (Option<List<List<string>>>, Option<List<List<string>>>) => Option<List<List<string>>>
+andThen = (first, second) => match first {
+  None then None
+  Some(one) then match second {
+    None then None
+    Some(other) then Some(joined(one, other, 0))
+  }
+};
+
+joined: (List<List<string>>, List<List<string>>, integer) => List<List<string>>
+joined = (one, other, at) => {
+  if (at < 0 || at >= length(one)) { return []; }
+  return [...map(other, (rest) => [...one[at], ...rest]), ...joined(one, other, at + 1)];
+};
+
+oneOf: (Option<List<List<string>>>, Option<List<List<string>>>) => Option<List<List<string>>>
+oneOf = (first, second) => match first {
+  None then None
+  Some(one) then match second {
+    None then None
+    Some(other) then Some([...one, ...other])
+  }
+};
