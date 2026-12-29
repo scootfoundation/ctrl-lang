@@ -23,6 +23,10 @@ dear = 200;
 sample: integer
 sample = 16;
 
+// how many items have to have been timed for that to be said again
+many: integer
+many = 512;
+
 // It has the signature of `map`, so that the call of `map` below is not itself
 // taken to be of a function with no effects.
 spreadMap<A, B, E>: (List<A>, A => B uses E) => List<B> uses E
@@ -55,6 +59,9 @@ timed = (list, f, at, batch, start, done) => {
   more = range(list, f, at, high, done);
   if (high == size) { return more; }
   spent = ticks() - start;
+  // The sample can look dear only because the machine held it up. Once many
+  // items have proved cheap, `map` starts again, for the same reason as above.
+  if (high >= many && spent < high * dear) { return map(list, f); }
   if (spent >= alone && spent / high >= dear && spent * (size - high) / high >= worthIt
     && cores() > 1) {
     return shared(list, f, high, more);
