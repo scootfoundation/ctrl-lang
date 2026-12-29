@@ -1,0 +1,142 @@
+shell module claims exports filledIn;
+
+// A claim about what the type checker does to the type of a generic definition
+// where it is used: `substitute`, the compiler's own, puts a type in the place
+// of each type parameter.
+//
+// The claim: for a type with no variable bound, what comes out is the type that
+// went in, with each parameter that has a type given replaced by that type
+// wherever it stands, and nothing else changed. That is so of the types given
+// to effects too. No effect parameter is given: that half is issue 171.
+
+import Types, substitute from shell module types;
+import
+  Type, TVar, TCon, TRigid, TFun, TRecord, Argument, ArgumentType, ArgumentEffects, Effects,
+  EffectArgs, Field from pure module shapes;
+import length, fold, contains, all from pure module standard/list;
+import emptyMap, set from pure module standard/map;
+
+// the type given for a parameter
+type Given: { name: string, stands: Type };
+
+filledIn: (Type, List<Given>) => boolean
+filledIn = (kind, given) => {
+  types = fold(given, emptyMap(), (found, one) => set(found, one.name, one.stands));
+  try {
+    return fills(kind, substitute(kind, types, emptyMap()), given);
+  } handle {
+    on Types.newVar do (allowed) => { return resume(0); };
+    on Types.variables do () => { return resume(0); };
+    on Types.variable do (at) => { return resume({ bound: None, allowed: [] }); };
+    on Types.setVariable do (at, state) => { return resume(); };
+    on Types.newMeta do () => { return resume(0); };
+    on Types.meta do (at) => { return resume([]); };
+    on Types.setMeta do (at, found) => { return resume(); };
+  }
+};
+
+// the type given for `name`, taking the last said
+givenFor: (List<Given>, string, integer) => Option<Type>
+givenFor = (given, name, at) => {
+  if (at < 0 || at >= length(given)) { return None; }
+  if (given[at].name == name) { return Some(given[at].stands); }
+  return givenFor(given, name, at - 1);
+};
+
+// whether `after` is `before` with the types of `given` filled in
+fills: (Type, Type, List<Given>) => boolean
+fills = (before, after, given) => match before {
+  TRigid(name) then match givenFor(given, name, length(given) - 1) {
+    // a type given is put there as it is
+    Some(found) then fills(found, after, [])
+    None then match after {
+      TRigid(other) then other == name
+      _ then false
+    }
+  }
+  TVar(id) then match after {
+    TVar(other) then other == id
+    _ then false
+  }
+  TCon(name, args) then match after {
+    TCon(other, filled) then
+      other == name && length(filled) == length(args) && fillsArguments(args, filled, given, 0)
+    _ then false
+  }
+  TRecord(fields) then match after {
+    TRecord(filled) then length(filled) == length(fields) && fillsFields(fields, filled, given, 0)
+    _ then false
+  }
+  TFun(params, result, effects) then match after {
+    TFun(filled, gives, used) then
+      length(filled) == length(params) && fillsAll(params, filled, given, 0)
+        && fills(result, gives, given) && fillsEffects(effects, used, given)
+    _ then false
+  }
+};
+
+fillsAll: (List<Type>, List<Type>, List<Given>, integer) => boolean
+fillsAll = (before, after, given, at) => {
+  if (at < 0 || at >= length(before)) { return true; }
+  if (at >= length(after)) { return false; }
+  return fills(before[at], after[at], given) && fillsAll(before, after, given, at + 1);
+};
+
+fillsArguments: (List<Argument>, List<Argument>, List<Given>, integer) => boolean
+fillsArguments = (before, after, given, at) => {
+  if (at < 0 || at >= length(before)) { return true; }
+  if (at >= length(after)) { return false; }
+  here = match before[at] {
+    ArgumentType(kind) then match after[at] {
+      ArgumentType(filled) then fills(kind, filled, given)
+      _ then false
+    }
+    ArgumentEffects(effects) then match after[at] {
+      ArgumentEffects(used) then fillsEffects(effects, used, given)
+      _ then false
+    }
+  };
+  return here && fillsArguments(before, after, given, at + 1);
+};
+
+fillsFields: (List<Field>, List<Field>, List<Given>, integer) => boolean
+fillsFields = (before, after, given, at) => {
+  if (at < 0 || at >= length(before)) { return true; }
+  if (at >= length(after)) { return false; }
+  here = match before[at] {
+    Field(name, kind) then match after[at] {
+      Field(other, filled) then other == name && fills(kind, filled, given)
+    }
+  };
+  return here && fillsFields(before, after, given, at + 1);
+};
+
+// the same effects are named, and each is given its types, filled in
+fillsEffects: (Effects, Effects, List<Given>) => boolean
+fillsEffects = (before, after, given) => match before {
+  Effects(passed, held, metas, args) then match after {
+    Effects(filledPassed, filledHeld, filledMetas, filled) then
+      sameNames(passed, filledPassed) && sameNames(held, filledHeld)
+        && length(filledMetas) == length(metas)
+        && all(metas, (one) => contains(filledMetas, one))
+        && length(filled) == length(args) && fillsGiven(args, filled, given, 0)
+  }
+};
+
+// whether two lists have each other's names
+sameNames: (List<string>, List<string>) => boolean
+sameNames = (first, second) =>
+  all(first, (one) => contains(second, one)) && all(second, (one) => contains(first, one));
+
+fillsGiven: (List<EffectArgs>, List<EffectArgs>, List<Given>, integer) => boolean
+fillsGiven = (before, after, given, at) => {
+  if (at < 0 || at >= length(before)) { return true; }
+  if (at >= length(after)) { return false; }
+  here = match before[at] {
+    EffectArgs(id, args) then match after[at] {
+      EffectArgs(other, filled) then
+        other == id && length(filled) == length(args) && fillsAll(args, filled, given, 0)
+    }
+  };
+  return here && fillsGiven(before, after, given, at + 1);
+};
