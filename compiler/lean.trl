@@ -878,7 +878,7 @@ function = (context, id, generics, passed, params, signature, code) => match pru
     handlers = handlerInputs(context, passed);
     inputs = if (length(params) == 0) then " (_ : Unit)" else inputList(context, params, types, 0);
     body = match code {
-      TExprBody(value) then `do { Pure.pure ${expression(context, value)} }`
+      TExprBody(value) then whole(context, value)
       TBlockBody(block) then `do { ${join(functionLines(context, passed, block), "; ")} }`
     };
     monad = if (length(passed) == 0) then "Trellis.M" else "Trellis.E «σ» «ε»";
@@ -1129,7 +1129,7 @@ lambdaText: (Context, List<string>, TBody) => string uses {Refers, Types, Abort}
 lambdaText = (context, params, body) => {
   inputs = if (length(params) == 0) then "_" else join(map(params, localName), " ");
   code = match body {
-    TExprBody(value) then delayed(context, value)
+    TExprBody(value) then whole(context, value)
     TBlockBody(block) then `do ${blockText(context, block)}`
   };
   return `(fun ${inputs} => ${code})`;
@@ -1241,24 +1241,103 @@ statement: (Context, TStmt) => string uses {Refers, Types, Abort}
 statement = (context, one) => match one {
   TLet(line, name, value, isMutable, assigns) then {
     inside = { ...context, line: line };
-    written = expression(inside, value);
+    // a `match` with an arm that returns is a step of its own, so that the
+    // `return` leaves the function
+    leaves = returning(value);
+    written = if (leaves) then matched(inside, value) else expression(inside, value);
+    gives = if (leaves) then "←" else ":=";
     at = position(context.state, name, 0);
     if (assigns && contains(context.hidden, name)) { unsupported(inside, "assigning this `mutable`"); }
     if (at >= 0) {
-      return `let v := ${written}; Trellis.write (fun l => ${stateChanged(0, at)})`;
+      return `let v ${gives} ${written}; Trellis.write (fun l => ${stateChanged(0, at)})`;
     }
-    if (assigns) { return `${localName(name)} := ${written}`; }
+    if (assigns) { return `${localName(name)} ${gives} ${written}`; }
     keyword = if (isMutable) then "let mut" else "let";
-    return `${keyword} ${localName(name)} := ${written}`;
+    return `${keyword} ${localName(name)} ${gives} ${written}`;
   }
   TReturn(_, value) then match value {
-    Some(result) then `return ${expression(context, result)}`
+    Some(result) then
+      if (returning(result)) then tail(context, result)
+      else `return ${expression(context, result)}`
     None then "return ()"
   }
   TIf(_, condition, yes, no) then
     `if ${expression(context, condition)} then ${blockText(context, yes)} else ${elseText(context, no)}`
   TExprStmt(_, value) then discarded(context, value)
   TTry(line, _, _, _) then unsupported({ ...context, line: line }, "a `try` here")
+};
+
+// Whether this is a `match` that gives a value and has an arm with a `return`.
+returning: (TExpr) => boolean
+returning = (tree) => match tree {
+  TExpr(_, _, _, node) then match node {
+    TMatch(_, arms) then !all(arms, (arm) => !leavesEarly(arm))
+    _ then false
+  }
+};
+
+leavesEarly: (TArm) => boolean
+leavesEarly = (arm) => match arm {
+  TArm(_, _, body) then match body {
+    TBlockBody(block) then returns(block)
+    TExprBody(value) then returning(value)
+  }
+};
+
+// the body of a function that is one expression
+whole: (Context, TExpr) => string uses {Refers, Types, Abort}
+whole = (context, value) =>
+  if (returning(value)) then `do { ${tail(context, value)} }`
+  else `do { Pure.pure ${expression(context, value)} }`;
+
+// what a function gives, where a `return` in it gives the same
+tail: (Context, TExpr) => string uses {Refers, Types, Abort}
+tail = (context, tree) => match tree {
+  TExpr(line, _, _, node) then match node {
+    TMatch(subject, arms) then {
+      inside = { ...context, line: line };
+      texts = map(arms, (arm) => tailArm(inside, typeOf(subject), arm));
+      return `match ${expression(inside, subject)} with ${join(texts, " ")}`;
+    }
+    _ then `return ${expression(context, tree)}`
+  }
+};
+
+tailArm: (Context, Type, TArm) => string uses {Refers, Types, Abort}
+tailArm = (context, subject, arm) => match arm {
+  TArm(line, shape, body) then {
+    inside = { ...context, line: line };
+    code = match body {
+      TExprBody(value) then `{ ${tail(inside, value)} }`
+      TBlockBody(block) then blockText(inside, block)
+    };
+    return `| ${pattern(context, shape, subject)} => ${code}`;
+  }
+};
+
+// a `match` that gives a value to the step it is in, some of whose arms return
+matched: (Context, TExpr) => string uses {Refers, Types, Abort}
+matched = (context, tree) => match tree {
+  TExpr(line, _, _, node) then match node {
+    TMatch(subject, arms) then {
+      inside = { ...context, line: line };
+      texts = map(arms, (arm) => givingArm(inside, typeOf(subject), arm));
+      return `match ${expression(inside, subject)} with ${join(texts, " ")}`;
+    }
+    _ then `Pure.pure ${expression(context, tree)}`
+  }
+};
+
+givingArm: (Context, Type, TArm) => string uses {Refers, Types, Abort}
+givingArm = (context, subject, arm) => match arm {
+  TArm(line, shape, body) then {
+    inside = { ...context, line: line };
+    code = match body {
+      TExprBody(value) then `{ ${matched(inside, value)} }`
+      TBlockBody(block) then blockText(inside, block)
+    };
+    return `| ${pattern(context, shape, subject)} => ${code}`;
+  }
 };
 
 // the body of a function, where a `try` can come last

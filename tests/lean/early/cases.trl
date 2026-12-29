@@ -1,0 +1,58 @@
+pure module cases exports report;
+
+import toString from pure module standard/number;
+import map from pure module standard/list;
+
+report: () => List<string>
+report = () => map(
+  [first([]), first([3, 4]), bound([]), bound([5]), changed([]), changed([7]), branch(true, [1]), branch(false, []),
+    nested([], []), nested([1], []), nested([1], [2])],
+  (n) => toString(n));
+
+first: (List<integer>) => integer
+first = (list) => match list {
+  [] then 0
+  [head, ..._] then {
+    twice = head * 2;
+    return twice;
+  }
+};
+
+bound: (List<integer>) => integer
+bound = (list) => {
+  head = match list {
+    [] then { return 100; }
+    [one, ..._] then one
+  };
+  return head + 1;
+};
+
+changed: (List<integer>) => integer
+changed = (list) => {
+  mutable total = 1;
+  total = match list {
+    [] then { return 100; }
+    [one, ..._] then one + total
+  };
+  return total * 2;
+};
+
+branch: (boolean, List<integer>) => integer
+branch = (which, list) => {
+  if (which) {
+    return match list {
+      [] then 0
+      [one, ..._] then { return one + 10; }
+    };
+  }
+  return 9;
+};
+
+nested: (List<integer>, List<integer>) => integer
+nested = (left, right) => match left {
+  [] then 0
+  [a, ..._] then match right {
+    [] then { return a; }
+    [b, ..._] then a + b
+  }
+};
