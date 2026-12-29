@@ -1,0 +1,7 @@
+shell module main exports main;
+
+main: () => void
+main = () => {
+  x = html`// error: unknown escape \ 
+`;
+};
