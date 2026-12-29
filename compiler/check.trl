@@ -1817,7 +1817,7 @@ dispatch = (context, line, node, expected) => match node {
   StrLit(text) then adapted(context, made(line, stringType, TStr(text)), expected)
   BoolLit(value) then adapted(context, made(line, booleanType, TBool(value)), expected)
   VarRef(name) then adapted(context, variableRef(context, line, name), expected)
-  ResumeRef then storedResume(context, line)
+  ResumeRef then adapted(context, storedResume(context, line), expected)
   SpreadArg(_) then Abort.abort(context.path, line, "... here is only for a variadic function")
   IsExpr(subject, written) then adapted(context, isTest(context, line, subject, written), expected)
   DecodeExpr(written, text) then adapted(context, decodeText(context, line, written, text), expected)

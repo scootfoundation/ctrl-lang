@@ -1,0 +1,23 @@
+// A `resume` that an `if` chose is released when its local is dropped.
+shell module main exports main;
+
+import Process from shell module standard/system;
+
+effect Ask { pause ask: () => string; }
+
+main: () => void uses Process
+main = () => {
+  Process.print(run(true) + "\n");
+};
+
+run: (boolean) => string
+run = (yes) => {
+  try {
+    return "got " + Ask.ask();
+  } handle {
+    on Ask.ask do () => {
+      k = if (yes) then resume else resume;
+      return "left";
+    };
+  }
+};
