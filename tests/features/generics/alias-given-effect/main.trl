@@ -1,0 +1,60 @@
+// A function typed by an alias that is given effects by name is that type written
+// out: it can be defined, passed on, and taken by a function generic over them.
+shell module main exports main;
+
+import Process from shell module standard/system;
+
+effect Yield { pause yield: () => void; }
+
+type Step<E> = Done | Paused(once () => Step<E> uses E);
+
+type App<E>: () => void uses E;
+type Outer<E>: App<E>;
+type Task<E>: () => void uses {Yield, E};
+
+main: App<Process>
+main = () => {
+  twice(say);
+  twice(() => { Process.print("lambda\n"); });
+  both(say);
+  outer();
+  apply(outer);
+  run([start(say2), start(() => { Yield.yield(); Process.print("b\n"); })]);
+};
+
+say: App<Process>
+say = () => { Process.print("say\n"); };
+
+outer: Outer<Process>
+outer = () => { Process.print("outer\n"); };
+
+apply: (App<Process>) => void uses Process
+apply = (f) => { f(); };
+
+twice<E>: (App<E>) => void uses E
+twice = (f) => { f(); f(); };
+
+both: (() => void uses Process) => void uses Process
+both = (f) => { apply(f); twice(f); };
+
+say2: Task<Process>
+say2 = () => { Process.print("a1\n"); Yield.yield(); Process.print("a2\n"); };
+
+run<E>: (List<Step<E>>) => void uses E
+run = (queue) => match queue {
+  []              then {}
+  [step, ...rest] then match step {
+    Done         then run(rest)
+    Paused(work) then run([...rest, work()])
+  }
+};
+
+start<E>: (Task<E>) => Step<E> uses E
+start = (task) => {
+  try {
+    task();
+    return Done;
+  } handle {
+    on Yield.yield do () => Paused(resume);
+  }
+};

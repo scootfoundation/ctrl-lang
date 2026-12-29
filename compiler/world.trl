@@ -9,7 +9,7 @@ shell module world exports
 import union, sortedNames, plural, number from pure module util;
 import Type, Effects, EffectArgs, Field, Argument from pure module shapes;
 import
-  Types, integerType, numberType, singleType, booleanType, stringType, voidType, neverType, listOf, noEffects, onlyPassed, onlyHeld, passedWith, argsFor, argsOf, typeName, isNever, allEffects, substitute, keyNames, onceOf, isArrow, restOf, rangeType, refinedType from shell module types;
+  Types, integerType, numberType, singleType, booleanType, stringType, voidType, neverType, listOf, noEffects, onlyPassed, onlyHeld, writtenOut, passedWith, argsFor, argsOf, typeName, isNever, allEffects, substitute, keyNames, onceOf, isArrow, restOf, rangeType, refinedType from shell module types;
 import
   Name, TypeExpr, Use, FieldType, Expr, Decl, TypeBody, CaseDecl, Operation, Import, Module, Node from pure module syntax;
 import length, contains, map, filter, fold, all from pure module standard/list;
@@ -512,7 +512,8 @@ resolveWritten = (world, scope, written) => resolve(world, scope, written, empty
 expandAlias: (World, TypeInfo, List<boolean>, List<Argument>, List<string>) => Type uses {Types, Abort}
 expandAlias = (world, info, kinds, args, busy) => {
   body = aliasOf(world, info, kinds, busy);
-  return substitute(body, typeMeanings(info.params, args, 0, emptyMap()), effectMeanings(info.params, args, 0, emptyMap()));
+  effects = set(effectMeanings(info.params, args, 0, emptyMap()), writtenOut, noEffects);
+  return substitute(body, typeMeanings(info.params, args, 0, emptyMap()), effects);
 };
 
 typeMeanings: (List<string>, List<Argument>, integer, Map<string, Type>) => Map<string, Type>

@@ -1,0 +1,10 @@
+// A native program has no page to show, however the type of `main` is written.
+shell module main exports main;
+
+import Page, show from shell module standard/browser;
+import Text from pure module standard/html;
+
+type App<E>: () => void uses E;
+
+main: App<Page>   // error: main uses Page
+main = () => { show(Text("hello")); };

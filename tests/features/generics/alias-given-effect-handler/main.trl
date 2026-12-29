@@ -1,0 +1,52 @@
+// A parameter of an alias given an effect uses the handler where it is called,
+// as one with the type written out does.
+shell module main exports main;
+
+import Process from shell module standard/system;
+import toString from pure module standard/number;
+
+effect Ask { query ask: () => integer; }
+
+type Task<E>: () => integer uses E;
+
+main: () => void uses Process
+main = () => {
+  Process.print(toString(outer()) + "\n");
+  Process.print(toString(written()) + "\n");
+};
+
+outer: () => integer
+outer = () => {
+  try {
+    return inner(() => Ask.ask());
+  } handle {
+    on Ask.ask do () => resume(1);
+  }
+};
+
+inner: (Task<Ask>) => integer
+inner = (task) => {
+  try {
+    return task();
+  } handle {
+    on Ask.ask do () => resume(2);
+  }
+};
+
+written: () => integer
+written = () => {
+  try {
+    return inner2(() => Ask.ask());
+  } handle {
+    on Ask.ask do () => resume(1);
+  }
+};
+
+inner2: (() => integer uses Ask) => integer
+inner2 = (task) => {
+  try {
+    return task();
+  } handle {
+    on Ask.ask do () => resume(2);
+  }
+};
