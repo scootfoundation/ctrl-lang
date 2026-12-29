@@ -1,0 +1,84 @@
+shell module main exports main;
+
+import Process from shell module standard/system;
+import toString from pure module standard/number;
+import toSingle, fromSingle from pure module standard/single;
+import length, map, set from pure module standard/list;
+
+type P: { x: single, y: single, at: At };
+type At: { n: integer, live: boolean };
+
+// A list `map` made of records of numbers stays flat where a whole item is read
+// by position into a name that is only read for its fields.
+
+main: () => void uses Process
+main = () => {
+  ps = map(make(0, 100, []), step);
+  Process.print(sums(ps, 0, 0.0, 0) + "\n");
+  first = ps[0];
+  changed = set(set(ps, 0, { x: 4.0, y: 3.0, at: { n: 3, live: true } }), 1, { x: 7.0, y: 8.0, at: { n: 9, live: false } });
+  still = ps[0];
+  made = changed[0];
+  Process.print(shown(first) + " " + shown(still) + " " + shown(made) + "\n");
+  Process.print(both(changed, 1, 2) + "\n");
+  // a record inside an item outlives the frame the item was copied into
+  inside = [at(ps, 7), at(ps, 8)];
+  Process.print(toString(inside[0].n) + " " + toString(inside[1].n) + "\n");
+  // a function with a type parameter does not know how wide an item is
+  pairs = map([{ u: toSingle(1.0), v: toSingle(2.0) }, { u: toSingle(3.0), v: toSingle(4.0) }],
+    same);
+  Process.print(toString(fromSingle(second(pairs, 1))) + "\n");
+  p = changed[100];
+  Process.print(toString(p.at.n) + "\n");
+};
+
+same: ({ u: single, v: single }) => { u: single, v: single }
+same = (p) => { u: p.u, v: p.v };
+
+step: (P) => P
+step = (p) => { x: p.x * 2.0, y: p.y + 1.0, at: { n: p.at.n + 1, live: !p.at.live } };
+
+sums: (List<P>, integer, number, integer) => string
+sums = (ps, i, total, counts) => {
+  if (i == length(ps)) { return toString(total) + " " + toString(counts); }
+  p = ps[i];
+  inner = p.at;
+  extra = if (inner.live) then 1 else 0;
+  return sums(ps, i + 1, total + fromSingle(p.x) + fromSingle(p.y), counts + p.at.n + extra);
+};
+
+at: (List<P>, integer) => At
+at = (ps, i) => {
+  p = ps[i];
+  return p.at;
+};
+
+second<A>: (List<{ u: A, v: A }>, integer) => A
+second = (ps, i) => {
+  p = ps[i];
+  return p.v;
+};
+
+// the items are read before the list they come from is given away
+both: (List<P>, integer, integer) => string
+both = (ps, i, j) => {
+  a = ps[i];
+  b = ps[j];
+  moved = set(ps, i, { x: b.x, y: a.y, at: { n: a.at.n + b.at.n, live: true } });
+  c = moved[i];
+  return toString(fromSingle(a.x)) + " " + toString(fromSingle(c.x)) + " "
+    + toString(fromSingle(c.y)) + " " + toString(c.at.n) + " " + toString(length(moved));
+};
+
+shown: (P) => string
+shown = (p) => toString(fromSingle(p.x)) + "," + toString(fromSingle(p.y)) + "," + toString(p.at.n);
+
+make: (integer, integer, List<P>) => List<P>
+make = (i, n, done) => {
+  if (i == n) { return done; }
+  return make(i + 1, n,
+    [...done, { x: toSingle(fromInt(i)), y: 2.0, at: { n: i, live: i % 3 == 0 } }]);
+};
+
+fromInt: (integer) => number
+fromInt = (i) => if (i == 0) then 0.0 else 1.0 + fromInt(i - 1);
