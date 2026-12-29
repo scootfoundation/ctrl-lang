@@ -1,0 +1,223 @@
+shell module claims exports turnKeepsArguments;
+
+// A claim about what `split` puts in place of a function's call of itself, when
+// it has made the function a loop. `again` is the compiler's own: it binds each
+// argument, or each field of one that is passed as its fields, under a new name,
+// and calls the loop with those names.
+//
+// The claim: for a turn whose arguments are names, working out the bindings in
+// turn and then the values passed gives, in order, what each argument held, or
+// for one passed as its fields, what each of its fields held. Every name bound is
+// new, carrying the number given, and only those are passed, so that changing a
+// parameter cannot change what is still to be passed for another.
+
+import TExpr, TNode, TLocal, TDirect, TLetIn, TFieldValue from pure module typed;
+import Type, TCon, Field, Effects from pure module shapes;
+import again, Plan, Splitting from shell module split;
+import Types, noEffects from shell module types;
+import length, map, fold, all from pure module standard/list;
+import startsWith from pure module standard/string;
+import emptyMap, set from pure module standard/map;
+import toString from pure module standard/number;
+
+type Named: { name: string, value: string };
+
+// a name held as these fields
+type Held: { name: string, fields: List<Field> };
+
+// `params` are the loop's parameters and `args` the names passed for them. Those
+// named in `held` are records passed as their fields. `env` says what each name
+// holds, and `number` is what the next new name is given.
+turnKeepsArguments:
+  (List<string>, List<string>, List<Held>, integer, Type, integer, List<Named>) => boolean
+turnKeepsArguments = (params, args, held, line, kind, number, env) => {
+  if (length(args) != length(params)) { return true; }
+  if (!all(env, (one) => !startsWith(one.name, "#"))) { return true; }
+  wanted = match expected(params, args, held, env, 0, []) {
+    Some(found) then found
+    None then { return true; }
+  };
+  // two numbers written differently give names that differ
+  made = names(params, held, number, 0, []);
+  if (!differ(made, 0)) { return true; }
+  records = fold(held, emptyMap(), (found, one) => set(found, one.name, one.fields));
+  plan = { id: "", worker: "loop", params: params, records: records, aliases: emptyMap() };
+  passed = map(args, (name) => TExpr(line, kind, None, TLocal(name)));
+  try {
+    return match again(plan, passed, line, kind, [], noEffects) {
+      TLetIn(bindings, result) then match result {
+        TExpr(_, _, _, node) then match node {
+          TDirect(worker, _, values, _, _) then
+            worker == "loop"
+              && bindsNew(bindings, `#s${toString(number)}.`, 0)
+              && passesNew(values, `#s${toString(number)}.`, 0)
+              && gives(bindings, values, wanted, env)
+          _ then false
+        }
+      }
+      _ then false
+    };
+  } handle {
+    on Splitting.whole do (name) => { return resume(); };
+    on Splitting.bound do (name) => { return resume(); };
+    on Splitting.looped do () => { return resume(); };
+    on Splitting.next do () => { return resume(number); };
+    on Types.newVar do (allowed) => { return resume(0); };
+    on Types.variables do () => { return resume(0); };
+    on Types.variable do (at) => { return resume({ bound: None, allowed: [] }); };
+    on Types.setVariable do (at, state) => { return resume(); };
+    on Types.newMeta do () => { return resume(0); };
+    on Types.meta do (at) => { return resume([]); };
+    on Types.setMeta do (at, found) => { return resume(); };
+  }
+};
+
+// the fields `name` is held as, taking the last said
+fieldsOf: (List<Held>, string, integer) => Option<List<Field>>
+fieldsOf = (held, name, at) => {
+  if (at < 0 || at >= length(held)) { return None; }
+  if (held[at].name == name) { return Some(held[at].fields); }
+  return fieldsOf(held, name, at - 1);
+};
+
+lookUp: (List<Named>, string, integer) => Option<string>
+lookUp = (env, wanted, at) => {
+  if (at < 0 || at >= length(env)) { return None; }
+  if (env[at].name == wanted) { return Some(env[at].value); }
+  return lookUp(env, wanted, at - 1);
+};
+
+valueOf: (TExpr, List<Named>) => Option<string>
+valueOf = (expr, env) => match expr {
+  TExpr(_, _, _, node) then match node {
+    TLocal(name) then lookUp(env, name, length(env) - 1)
+    _ then None
+  }
+};
+
+// what `name.field` holds, for the fields from `at` on, after `done`
+fieldValues: (string, List<Field>, List<Named>, integer, List<string>) => Option<List<string>>
+fieldValues = (name, fields, env, at, done) => {
+  if (at < 0 || at >= length(fields)) { return Some(done); }
+  return match fields[at] {
+    Field(field, _) then match lookUp(env, `${name}.${field}`, length(env) - 1) {
+      Some(found) then fieldValues(name, fields, env, at + 1, [...done, found])
+      None then None
+    }
+  };
+};
+
+// what is to be passed for the parameters from `at` on, after `done`. `None`
+// where an argument does not fit its parameter or holds nothing.
+expected:
+  (List<string>, List<string>, List<Held>, List<Named>, integer, List<string>) =>
+    Option<List<string>>
+expected = (params, args, held, env, at, done) => {
+  if (at < 0 || at >= length(args) || at >= length(params)) { return Some(done); }
+  here = match fieldsOf(held, params[at], length(held) - 1) {
+    Some(fields) then match fieldsOf(held, args[at], length(held) - 1) {
+      Some(_) then fieldValues(args[at], fields, env, 0, done)
+      None then None
+    }
+    None then match fieldsOf(held, args[at], length(held) - 1) {
+      // a record held as fields is built again where it is passed whole
+      Some(_) then None
+      None then match lookUp(env, args[at], length(env) - 1) {
+        Some(found) then Some([...done, found])
+        None then None
+      }
+    }
+  };
+  return match here {
+    Some(found) then expected(params, args, held, env, at + 1, found)
+    None then None
+  };
+};
+
+// the names `again` is to bind, for the parameters from `at` on
+names: (List<string>, List<Held>, integer, integer, List<string>) => List<string>
+names = (params, held, number, at, done) => {
+  if (at < 0 || at >= length(params)) { return done; }
+  prefix = `#s${toString(number)}.${toString(at)}`;
+  here = match fieldsOf(held, params[at], length(held) - 1) {
+    Some(fields) then numbered(`${prefix}.`, length(fields), 0, done)
+    None then numbered(prefix, 1, 0, done)
+  };
+  return names(params, held, number, at + 1, here);
+};
+
+numbered: (string, integer, integer, List<string>) => List<string>
+numbered = (prefix, count, at, done) => {
+  if (at < 0 || at >= count) { return done; }
+  return numbered(prefix, count, at + 1, [...done, `${prefix}${toString(at)}`]);
+};
+
+differ: (List<string>, integer) => boolean
+differ = (list, at) => {
+  if (at < 0 || at >= length(list)) { return true; }
+  if (comesAgain(list, list[at], at + 1)) { return false; }
+  return differ(list, at + 1);
+};
+
+comesAgain: (List<string>, string, integer) => boolean
+comesAgain = (list, name, at) => {
+  if (at < 0 || at >= length(list)) { return false; }
+  return list[at] == name || comesAgain(list, name, at + 1);
+};
+
+// every name bound starts with `prefix`, which no name in scope does
+bindsNew: (List<TFieldValue>, string, integer) => boolean
+bindsNew = (bindings, prefix, at) => {
+  if (at < 0 || at >= length(bindings)) { return true; }
+  if (!startsWith(writtenName(bindings[at]), prefix)) { return false; }
+  return bindsNew(bindings, prefix, at + 1);
+};
+
+// every value passed is a name starting with `prefix`
+passesNew: (List<TExpr>, string, integer) => boolean
+passesNew = (values, prefix, at) => {
+  if (at < 0 || at >= length(values)) { return true; }
+  if (!isNew(values[at], prefix)) { return false; }
+  return passesNew(values, prefix, at + 1);
+};
+
+isNew: (TExpr, string) => boolean
+isNew = (expr, prefix) => match expr {
+  TExpr(_, _, _, node) then match node {
+    TLocal(name) then startsWith(name, prefix)
+    _ then false
+  }
+};
+
+writtenName: (TFieldValue) => string
+writtenName = (one) => match one {
+  TFieldValue(name, _) then name
+};
+
+// whether working out the bindings in turn, and then each value, gives `wanted`
+gives: (List<TFieldValue>, List<TExpr>, List<string>, List<Named>) => boolean
+gives = (bindings, values, wanted, env) => match bindAll(bindings, env, 0) {
+  None then false
+  Some(after) then length(values) == length(wanted) && each(values, wanted, after, 0)
+};
+
+bindAll: (List<TFieldValue>, List<Named>, integer) => Option<List<Named>>
+bindAll = (bindings, env, at) => {
+  if (at < 0 || at >= length(bindings)) { return Some(env); }
+  return match bindings[at] {
+    TFieldValue(name, value) then match valueOf(value, env) {
+      Some(found) then bindAll(bindings, [...env, { name: name, value: found }], at + 1)
+      None then None
+    }
+  };
+};
+
+each: (List<TExpr>, List<string>, List<Named>, integer) => boolean
+each = (values, wanted, env, at) => {
+  if (at < 0 || at >= length(values)) { return true; }
+  if (at >= length(wanted)) { return false; }
+  return match valueOf(values[at], env) {
+    Some(found) then found == wanted[at] && each(values, wanted, env, at + 1)
+    None then false
+  };
+};
