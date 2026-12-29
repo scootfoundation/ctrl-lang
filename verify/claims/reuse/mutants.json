@@ -1,0 +1,110 @@
+[
+  {
+    "claim": "everyFieldIsReadBack",
+    "file": "reuse.trl",
+    "old": "TField(held, at)",
+    "new": "TField(held, 0)"
+  },
+  {
+    "claim": "newNamesDiffer",
+    "file": "reuse.trl",
+    "old": "name = `#r${toString(Names.next())}`;",
+    "new": "name = `#r${toString(Names.next() * 0)}`;"
+  },
+  {
+    "claim": "onlyPlainRecordsAreWritten",
+    "file": "reuse.trl",
+    "old": "widest = 16;",
+    "new": "widest = 17;"
+  },
+  {
+    "claim": "onlyPlainRecordsAreWritten",
+    "file": "reuse.trl",
+    "old": "|| name == \"integer\" || name == \"boolean\";",
+    "new": "|| name == \"integer\" || name == \"boolean\" || name == \"string\";"
+  },
+  {
+    "claim": "nestedFieldsAreCounted",
+    "file": "reuse.trl",
+    "old": "return here + scalars(fields, at + 1);",
+    "new": "return here;"
+  },
+  {
+    "claim": "nestedFieldsAreCounted",
+    "file": "reuse.trl",
+    "old": "TRecord(inner) then scalars(inner, 0)",
+    "new": "TRecord(inner) then 1"
+  },
+  {
+    "claim": "onlyThatNameIsHidden",
+    "file": "reuse.trl",
+    "old": "TLocal(found) then if (found == name) then TExpr(line, kind, coercion, TInt(\"0\")) else expr",
+    "new": "TLocal(found) then TExpr(line, kind, coercion, TInt(\"0\"))"
+  },
+  {
+    "claim": "onlyBuiltRecordsAreRewritten",
+    "file": "reuse.trl",
+    "old": "if (builds(program, args[at])) then over",
+    "new": "if (true) then over"
+  },
+  {
+    "claim": "otherExpressionsAreLeft",
+    "file": "reuse.trl",
+    "old": "if (id != own.id) then expr",
+    "new": "if (id == \"\") then expr"
+  },
+  {
+    "claim": "captureIsSeen",
+    "file": "lower.trl",
+    "old": "if (present(get(freeBody(body, emptyMap()), name))) { Whole.whole(); }\n      return None;",
+    "new": "return None;"
+  },
+  {
+    "claim": "wholeReadsAreSeen",
+    "file": "lower.trl",
+    "old": "      if (found == name) { Whole.whole(); }\n      return None;\n    }\n    TField(record, _) then",
+    "new": "      return None;\n    }\n    TField(record, _) then"
+  },
+  {
+    "claim": "onlyThatNameIsHidden",
+    "file": "reuse.trl",
+    "old": "TInt(\"0\")) else expr\n    _ then expr",
+    "new": "TInt(\"0\")) else expr\n    _ then TExpr(line, kind, coercion, TInt(\"0\"))"
+  },
+  {
+    "claim": "onlyBuiltRecordsAreRewritten",
+    "file": "reuse.trl",
+    "old": "then over(own.params[at], args[at], fields)",
+    "new": "then over(own.params[0], args[at], fields)"
+  },
+  {
+    "claim": "onlyBuiltRecordsAreRewritten",
+    "file": "reuse.trl",
+    "old": "None then args[at]\n  };",
+    "new": "None then args[0]\n  };"
+  },
+  {
+    "claim": "wholeReadsAreSeen",
+    "file": "lower.trl",
+    "old": "    TField(record, _) then\n      if (!isAdapted(adaptation) && pathFrom(record) == name)",
+    "new": "    TDirect(_, _, _, _, _) then Some(expr)\n    TField(record, _) then\n      if (!isAdapted(adaptation) && pathFrom(record) == name)"
+  },
+  {
+    "claim": "wholeReadsAreSeen",
+    "file": "lower.trl",
+    "old": "if (!isAdapted(adaptation) && pathFrom(record) == name) then Some(expr) else None",
+    "new": "Some(expr)"
+  },
+  {
+    "claim": "onlyThatNameIsHidden",
+    "file": "reuse.trl",
+    "old": "TInt(\"0\")) else expr\n    _ then expr",
+    "new": "TInt(\"0\")) else expr\n    TDirect(_, _, _, _, _) then TExpr(line, kind, coercion, TInt(\"0\"))\n    _ then expr"
+  },
+  {
+    "claim": "wholeReadsAreSeen",
+    "file": "lower.trl",
+    "old": "if (!isAdapted(adaptation) && pathFrom(record) == name)",
+    "new": "if (pathFrom(record) == name)"
+  }
+]
