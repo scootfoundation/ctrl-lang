@@ -1,0 +1,85 @@
+shell module main exports main;
+
+// `map` with a function written where it is, which reads fields of its item and
+// uses names from around it, writes a flat list.
+
+import Process from shell module standard/system;
+import toString from pure module standard/number;
+import map, fold, length from pure module standard/list;
+
+type Point: { across: number, down: number };
+type Mass: { at: Point, mass: number };
+type Name: { text: string, sizes: List<integer> };
+type Count: { seen: integer, more: integer };
+type Deep: { left: integer };
+
+main: () => void uses Process
+main = () => {
+  moved();
+  Process.print(named({ text: "ab", sizes: [3, 4] }) + "\n");
+  Process.print(counted() + "\n");
+  Process.print(toString(deep(100000, [start(1.0)])) + "\n");
+  Process.print(toString(length(shifted([], 1.0))) + "\n");
+};
+
+moved: () => void uses Process
+moved = () => {
+  by = { across: 10.0, down: 20.0 };
+  scale = 2.0;
+  masses = shifted([start(1.0), start(2.0), start(3.0)], scale);
+  further = map(masses, (m) => {
+    at: { across: m.at.across + by.across, down: add(m.at.down, by.down) },
+    mass: m.mass * scale
+  });
+  again = map(further, (m) => if (m.mass > 4.0) then { at: m.at, mass: 0.0 } else { at: by, mass: m.mass });
+  Process.print(toString(fold(again, 0.0, digits)) + "\n");
+};
+
+// the names it uses are objects
+named: (Name) => string
+named = (given) => {
+  words = map([start(1.0), start(2.0)], (m) => { at: m.at, mass: m.mass + size(given.text, given.sizes) });
+  return toString(fold(words, 0.0, digits)) + given.text;
+};
+
+counted: () => string
+counted = () => {
+  mutable calls = 3;
+  masses = [start(1.0), start(2.0)];
+  made = map(masses, (m) => { at: m.at, mass: m.mass + asNumber(calls) });
+  calls = calls + 1;
+  later = map(made, (m) => { at: m.at, mass: m.mass + asNumber(calls) });
+  return toString(fold(later, 0.0, digits));
+};
+
+deep: (integer, List<Mass>) => number
+deep = (left, masses) => {
+  if (left == 0) { return fold(masses, 0.0, weigh); }
+  return deep(left - 1, map(masses, (m) => stepped(m.at, m.mass, 3)));
+};
+
+// calls itself last
+stepped: (Point, number, integer) => Mass
+stepped = (at, mass, left) => if (left == 0) then { at: at, mass: mass } else stepped(at, mass + 1.0, left - 1);
+
+shifted: (List<Mass>, number) => List<Mass>
+shifted = (masses, by) => map(masses, (m) => { at: m.at, mass: m.mass + by });
+
+start: (number) => Mass
+start = (n) => { at: { across: n, down: n * 2.0 }, mass: n };
+
+add: (number, number) => number
+add = (a, b) => a + b;
+
+size: (string, List<integer>) => number
+size = (text, sizes) => asNumber(length(sizes));
+
+asNumber: (integer) => number
+asNumber = (n) => if (n == 0) then 0.0 else 1.0 + asNumber(n - 1);
+
+// every field of every item shows in the total
+digits: (number, Mass) => number
+digits = (done, m) => done * 1000.0 + m.at.across * 100.0 + m.at.down + m.mass / 100.0;
+
+weigh: (number, Mass) => number
+weigh = (total, m) => total + m.mass;

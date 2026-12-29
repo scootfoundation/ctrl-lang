@@ -1168,6 +1168,26 @@ __attribute__((always_inline)) value trellis_list_flat_map(value l, value functi
     return VAL(made);
 }
 
+// The same for a function that takes something from around it, `with`.
+typedef value (*item_function_with)(value from, value to, value with);
+
+__attribute__((always_inline)) value trellis_list_flat_map_with(value l, value function, value words, value with) {
+    list *from = PTR(list, l);
+    value size = size_of(from), count;
+    if (!size) return 0;
+    int in = items_boxed(from), out = (int)words << 1;
+    item_function_with each = (item_function_with)(uintptr_t)function;
+    if (size > FLAT / words) trellis_stop("list too long");
+    list *made = new_leaf(size, out);
+    value *to = made->places;
+    for (value at = 0; at < size; at += count) {
+        const value *items = run_at(from, at, &count);
+        for (value i = 0; i < count; i++, to += words)
+            each(in > 1 ? VAL(items + i * width(in)) : items[i], VAL(to), with);
+    }
+    return VAL(made);
+}
+
 // `fold` in the same way: the function is given each item where it is, and what
 // has been added up so far, a number or a boolean.
 __attribute__((always_inline)) value trellis_list_flat_fold(value l, value function, value sofar) {

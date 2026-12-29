@@ -83,7 +83,11 @@ In a record, two `single`s next to each other share a word as two 32-bit floats,
 
 ### Flat lists
 
-A list of records of numbers and booleans can keep them side by side in its leaves, with no object for each. Only `map` makes one: where its function is written by name, only reads the words of the record it is given (so `unpack` has taken it apart) and gives such a record, the loop hands the words over from where the item is, and the function writes its result straight into the new list (`flatMapOf` in `lower.trl`, `trellis_list_flat_map`). A `fold` over such records reads them in place in the same way. `specialize` makes the copies of `map`, `spreadMap` and `fold` that call the function directly. A flat `map` runs on one thread.
+A list of records of numbers and booleans can keep them side by side in its leaves, with no object for each. Only `map` makes one: where its function is written by name, only reads the words of the record it is given (so `unpack` has taken it apart) and gives such a record, the loop hands the words over from where the item is, and the function writes its result straight into the new list (`flatMapOf` in `lower.trl`, `trellis_list_flat_map`). A `fold` over such records reads them in place in the same way. `specialize` makes the copies of `map`, `spreadMap` and `fold` that call the function directly.
+
+`map` with a function written where it is makes a flat list too, where that function only reads fields of the item and gives a record of numbers and booleans, whatever names it uses from around it (`lambdaMap`, `trellis_list_flat_map_with`). A flat `map` runs on one thread.
+
+Where the function ends by calling another with no effects, that one gets a copy that writes its result into the list, so the call makes no record either (`intoCopy`).
 
 Reading an item of a flat list whole makes a copy, which a program cannot tell from the original. So that a program does not pay for that again and again, `map` makes a flat list only where no item of a list of such records is read by position, taken by a pattern, or given to a generic function (`keptWhole`). Records are told apart there by the names of their fields.
 

@@ -92,7 +92,7 @@ type Binding = Binding(Kind, string, boolean);
 
 // what is true where code is being built
 type Context: {
-  world: World, path: string, name: string, boxes: boolean, rigid: Map<string, Layout>,
+  world: World, program: Program, path: string, name: string, boxes: boolean, rigid: Map<string, Layout>,
   // whether the program has tasks, and the handler note of the `try` being built
   tasks: boolean, token: string,
   names: Map<string, Binding>, evidence: Map<string, string>,
@@ -223,7 +223,7 @@ runtimeNames = [
   "trellis_object/2", "trellis_object_reusing/3", "trellis_reuse/1", "trellis_unshared/2", "trellis_decode/2", "trellis_encode/2", "trellis_string_length/1", "trellis_string_byte_at/2", "trellis_list_leaf/2", "trellis_string_slice/3",
   "trellis_string_concat/2", "trellis_string_equal/2", "trellis_string_join/2",
   "trellis_integer_to_string/1", "trellis_number_to_string/1", "trellis_single_to_string/1", "trellis_truncate/1",
-  "trellis_list_flat_fold/3", "trellis_list_flat_map/3", "trellis_list_length/1", "trellis_list_get/2", "trellis_list_update/4", "trellis_list_push/3",
+  "trellis_list_flat_fold/3", "trellis_list_flat_map/3", "trellis_list_flat_map_with/4", "trellis_list_length/1", "trellis_list_get/2", "trellis_list_update/4", "trellis_list_push/3",
   "trellis_list_concat/2", "trellis_list_concat_owned/2", "trellis_list_push_owned/3", "trellis_list_update_owned/4",
   "trellis_map_insert_owned/5", "trellis_string_append/2", "trellis_list_tail/1", "trellis_list_tail_owned/1", "trellis_list_contains/3",
   "trellis_list_sum_integer/1", "trellis_list_sum_number/1",
@@ -474,7 +474,7 @@ declaration = (program, id, name, layouts) => {
           if (isFlat(program, plan)) {
             flatMap(program, plan, name);
           } else {
-            define(program.world, info, name, layouts, found);
+            define(program, info, name, layouts, found);
           }
         }
         None then match flatFoldOf(program, id) {
@@ -483,16 +483,144 @@ declaration = (program, id, name, layouts) => {
             if (anyFlat(program, plan.item, keys(program.definitions), 0)) {
               flatFold(plan, name);
             } else {
-              define(program.world, info, name, layouts, found);
+              define(program, info, name, layouts, found);
             }
           }
-          None then { define(program.world, info, name, layouts, found); }
+          None then { define(program, info, name, layouts, found); }
         }
       };
     }
     None then {}
   };
   return true;
+};
+
+// ---- map into a flat list, with a function written where it is
+//
+// Such a function may use names from around it. Where it only reads fields of
+// the item it is given, and gives a record of numbers and booleans, the loop
+// reads the fields where the item is and writes the result straight into the new
+// list.
+
+// the function's parameter and result, and the words of the result
+type LambdaMap: { item: string, result: TExpr, captured: List<string>, width: integer };
+
+lambdaMap: (Program, string, List<Type>, List<TExpr>, List<string>) => Option<LambdaMap> uses Types
+lambdaMap = (program, id, typeArgs, args, passed) => {
+  if (id != "standard/list.map" && id != "standard/spread.spreadMap") { return None; }
+  if (length(passed) > 0 || length(args) != 2) { return None; }
+  // the item is a record, so that its fields are what is read
+  match prune(typeArgs[0]) {
+    TRecord(_) then {}
+    _ then { return None; }
+  };
+  words = match layoutOf(emptyMap(), typeArgs[1]) {
+    Inline(found) then found
+    _ then []
+  };
+  if (length(words) == 0 || !all(words, isPlainWord)) { return None; }
+  return match args[1] {
+    TExpr(_, _, adaptation, node) then
+      if (isAdapted(adaptation)) then None
+      else match node {
+        TLambda(params, body, taken) then match body {
+          TExprBody(result) then
+            if (length(params) != 1 || length(taken) > 0 || !onlyFields(result, params[0])) then None
+            else Some({ item: params[0], result: result,
+              captured: filter(keys(freeExpr(result, emptyMap())), (name) => name != params[0]),
+              width: length(words) })
+          TBlockBody(_) then None
+        }
+        _ then None
+      }
+  };
+};
+
+isSomeLambda: (Option<LambdaMap>) => boolean
+isSomeLambda = (found) => match found {
+  Some(_) then true
+  None then false
+};
+
+// whether an expression reads the name only to take a field of it
+onlyFields: (TExpr, string) => boolean uses Types
+onlyFields = (expr, name) => {
+  try {
+    walk(expr, (inner) => fieldsOnly(name, inner));
+    return true;
+  } handle {
+    on Whole.whole do () => false;
+  }
+};
+
+fieldsOnly: (string, TExpr) => Option<TExpr> uses {Whole}
+fieldsOnly = (name, expr) => match expr {
+  TExpr(_, _, adaptation, node) then match node {
+    TLocal(found) then {
+      if (found == name) { Whole.whole(); }
+      return None;
+    }
+    TField(record, _) then
+      if (!isAdapted(adaptation) && pathFrom(record) == name) then Some(expr) else None
+    // a function written here could keep the record
+    TLambda(_, body, _) then {
+      if (present(get(freeBody(body, emptyMap()), name))) { Whole.whole(); }
+      return None;
+    }
+    _ then None
+  }
+};
+
+// the name a path of field reads starts at, or one that no local has
+pathFrom: (TExpr) => string
+pathFrom = (expr) => match expr {
+  TExpr(_, _, adaptation, node) then
+    if (isAdapted(adaptation)) then ""
+    else match node {
+      TLocal(name) then name
+      TField(record, _) then pathFrom(record)
+      _ then ""
+    }
+};
+
+// the list, what the function takes from around it, and the loop over both
+flatCall: (Context, TExpr, LambdaMap) => string uses {Code, Out, Types, Abort}
+flatCall = (context, items, plan) => {
+  item = `${context.name}$item.${Out.fresh()}`;
+  into = `${item}.into`;
+  list = handedOver(context, [items])[0];
+  names = filter(keys(context.names), (one) => contains(plan.captured, one));
+  found = captureAll(context, names, false);
+  env = if (length(names) == 0) then "0" else blockOf(map(found, operandOf), map(found, keptObject));
+  build(into, () => itemCode(context, into, plan, names, found));
+  Out.define(`define internal i64 ${symbol(item)}(i64 %from, i64 %to, i64 %env) {\nentry:\n`
+    + `  %done = call tailcc i64 ${symbol(into)}(i64 %from, i64 %to, i64 %env)\n`
+    + `  ret i64 %done\n}\n`);
+  made = runtime("trellis_list_flat_map_with",
+    [list, value(`add i64 ${codeAddress(item)}, 0`), number(plan.width), env]);
+  drop(list);
+  drop(env);
+  return made;
+};
+
+// The function for one item. The record it is given is the words at `%from`, and
+// what it takes from around it stays the loop's.
+itemCode: (Context, string, LambdaMap, List<string>, List<Binding>) => List<string> uses {Code, Out, Types, Abort}
+itemCode = (context, name, plan, names, found) => {
+  loaded = borrowed("%env", names, found, 0, context.names);
+  inside = { ...context, name: name, evidence: emptyMap(), spares: [], boxes: false, token: "",
+    names: set(loaded, plan.item, Binding(Value, "%from", true)), sink: "%to", sinkWords: plan.width };
+  tailExpr(inside, plan.result);
+  return ["%from", "%to", "%env"];
+};
+
+borrowed: (string, List<string>, List<Binding>, integer, Map<string, Binding>) => Map<string, Binding> uses Code
+borrowed = (env, names, found, at, done) => {
+  if (at >= length(names)) { return done; }
+  // no name here owns what it holds, so a read takes a reference of its own
+  loaded = load(env, at);
+  next = set(done, names[at], Binding(Value, loaded, keptObject(found[at])));
+  return borrowed(env, names, found, at + 1, next);
 };
 
 // ---- map into a flat list
@@ -788,8 +916,9 @@ readsWhole = (program, wanted, expr) => match expr {
       TMatch(_, arms) then {
         if (any(arms, 0, wanted)) { Whole.whole(); }
       }
-      TDirect(id, typeArgs, _, _, _) then {
-        if (hasSignature(typeArgs, 0, wanted) && !readsInPlace(program, id)) { Whole.whole(); }
+      TDirect(id, typeArgs, args, passed, _) then {
+        if (hasSignature(typeArgs, 0, wanted) && !readsInPlace(program, id)
+          && !isSomeLambda(lambdaMap(program, id, typeArgs, args, passed))) { Whole.whole(); }
       }
       _ then {}
     };
@@ -887,14 +1016,24 @@ flatMap = (program, plan, name) => {
     + `  %words = inttoptr i64 %from to ptr\n${join(loads, "")}`
     + `  %done = call tailcc i64 ${symbol(into)}(i64 %to${itemArgs(plan.offsets, 0)})\n`
     + `  ret i64 %done\n}\n`);
-  match get(program.definitions, plan.worker) {
+  intoCopy(program, plan.worker, plan.width);
+};
+
+// the function writing the words of its result where it is told, instead of
+// making a record of them
+intoCopy: (Program, string, integer) => void uses {Out, Types, Abort}
+intoCopy = (program, id, width) => {
+  into = `${id}.into`;
+  if (Out.made(into)) { return; }
+  Out.mark(into);
+  match get(program.definitions, id) {
     Some(definition) then match definition {
       FunctionDefinition(params, passed, body) then {
-        info = valueInfo(program.world, plan.worker);
+        info = valueInfo(program.world, id);
         scope = scopeOf(program.world, info.home);
-        inside = { world: program.world, path: scope.path, name: into,
+        inside = { world: program.world, program: program, path: scope.path, name: into,
           boxes: false, rigid: emptyMap(), tasks: hasTasks(program.world), token: "",
-          names: emptyMap(), evidence: emptyMap(), spares: [], sink: "%to", sinkWords: plan.width };
+          names: emptyMap(), evidence: emptyMap(), spares: [], sink: "%to", sinkWords: width };
         build(into, () =>
           ["%to", ...functionCode(inside, params, paramsOf(info.annotation), passed, body)]);
       }
@@ -902,6 +1041,31 @@ flatMap = (program, plan, name) => {
     }
     None then {}
   };
+};
+
+// The function an expression in tail position calls, if it can have such a copy:
+// one of this program's own, with no effects and nothing generic about it.
+intoCall: (Context, TExpr) => Option<Forward> uses {Types, Abort}
+intoCall = (context, written) => match written {
+  TExpr(_, _, adaptation, node) then
+    if (isAdapted(adaptation)) then None
+    else match node {
+      TDirect(id, typeArgs, args, passed, effects) then
+        if (length(typeArgs) == 0 && length(passed) == 0 && length(allEffects(effects)) == 0
+          && isOwnFunction(context.program, id)) then Some({ id: id, args: args }) else None
+      _ then None
+    }
+};
+
+isOwnFunction: (Program, string) => boolean uses Abort
+isOwnFunction = (program, id) => match get(program.definitions, id) {
+  Some(definition) then match definition {
+    FunctionDefinition(_, passed, body) then
+      length(passed) == 0 && !present(get(freeBody(body, emptyMap()), "try"))
+        && !scopeOf(program.world, valueInfo(program.world, id).home).isTrusted
+    ConstantDefinition(_) then false
+  }
+  None then false
 };
 
 itemLoads: (List<integer>, integer) => List<string>
@@ -926,13 +1090,14 @@ itemArgs = (offsets, at) =>
   if (at >= length(offsets)) then ""
   else `, i64 %word${number(at)}` + itemArgs(offsets, at + 1);
 
-define: (World, ValueInfo, string, List<Layout>, Definition) => void uses {Out, Types, Abort}
-define = (world, info, name, layouts, found) => {
+define: (Program, ValueInfo, string, List<Layout>, Definition) => void uses {Out, Types, Abort}
+define = (program, info, name, layouts, found) => {
+  world = program.world;
   scope = scopeOf(world, info.home);
   rigid = rigidOf(info.typeParams, layouts, 0, emptyMap());
   // in a trusted module, a C effect that nothing handles goes to C
   native = if (scope.isTrusted) then nativeEvidence(world, keys(world.effects)) else emptyMap();
-  context = { world: world, path: scope.path, name: name, boxes: false, rigid: rigid,
+  context = { world: world, program: program, path: scope.path, name: name, boxes: false, rigid: rigid,
     tasks: hasTasks(world), token: "",
     names: emptyMap(), evidence: native, spares: [], sink: "", sinkWords: 0 };
   match found {
@@ -2211,6 +2376,15 @@ bodyCode = (context, body) => match body {
 tailExpr: (Context, TExpr) => void uses {Code, Out, Types, Abort}
 tailExpr = (context, written) => {
   if (context.sink != "") {
+    match intoCall(context, written) {
+      Some(call) then {
+        intoCopy(context.program, call.id, context.sinkWords);
+        operands = handedOver(context, call.args);
+        ret(callCode(symbol(`${call.id}.into`), [context.sink, ...operands], true, false));
+        return;
+      }
+      None then {}
+    };
     words = wordsCode(context, written, Inline(plainWords(context.sinkWords)));
     storeFrom(context.sink, words, 0);
     ret("0");
@@ -2996,7 +3170,13 @@ nodeCode = (context, line, found, node, tail) => match node {
   TEncode(subject, wanted) then encodeCode(context, subject, wanted)
   TBuiltin(name, args, about) then builtinCode(context, name, args, about, found)
   TDirect(id, typeArgs, args, passed, effects) then
-    directCall(context, id, typeArgs, args, passed, effects, tail)
+    match lambdaMap(context.program, id, typeArgs, args, passed) {
+      Some(plan) then
+        if (keptWhole(context.program, signature(typeArgs[1]), keys(context.program.definitions), 0))
+          then directCall(context, id, typeArgs, args, passed, effects, tail)
+          else flatCall(context, args[0], plan)
+      None then directCall(context, id, typeArgs, args, passed, effects, tail)
+    }
   TClosureCall(callee, args, passed, effects) then
     closureCall(context, callee, args, passed, effects, tail)
   TPerform(owner, index, isFinal, args, typeArgs) then
