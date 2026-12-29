@@ -1,0 +1,48 @@
+shell module main exports main;
+
+import Process from shell module standard/system;
+
+effect Yield { pause yield: () => void; }
+effect Out { query ask: () => integer; }
+
+type Step = Done | Paused(once () => Step uses Out);
+
+main: () => void uses Process
+main = () => {
+  match make() {
+    Done then { Process.print("done\n"); }
+    Paused(work) then { call(work); }
+  };
+};
+
+call: (once () => Step uses Out) => void uses Process
+call = (work) => {
+  try {
+    Process.print("calling\n");
+    work();
+    Process.print("back\n");
+  } handle {
+    on Out.ask do () => { Process.print("caller handler\n"); resume(2); };
+  }
+};
+
+make: () => Step uses Process
+make = () => {
+  try {
+    Process.print("begin\n");
+    return start();
+  } handle {
+    on Out.ask do () => resume(1);
+  }
+};
+
+start: () => Step uses {Out, Process}
+start = () => {
+  try {
+    Yield.yield();
+    Process.print(`got ${Out.ask()}\n`);
+    return Done;
+  } handle {
+    on Yield.yield do () => { return Paused(resume); };   // error: resume uses Process too
+  }
+};
