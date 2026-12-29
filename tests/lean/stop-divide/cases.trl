@@ -1,0 +1,7 @@
+pure module cases exports report;
+
+import toString from pure module standard/number;
+import map from pure module standard/list;
+
+report: () => List<string>
+report = () => map([2, 1, 0], (n) => toString(10 / n));

@@ -1,0 +1,21 @@
+state module claims exports frozenHasMoney, frozenBalanceStays;
+
+import Machine, EveryState from pure module standard/claim;
+import Account, Open, Frozen, Event, start, step from state module vault;
+
+// no account the machine can reach is frozen with nothing in it
+frozenHasMoney: Machine<Account, Event>
+frozenHasMoney = EveryState(start, step, hasMoney);
+
+// a frozen account keeps its balance, whatever the account and the event
+frozenBalanceStays: (Account, Event) => boolean
+frozenBalanceStays = (before, event) => match before.status {
+  Open   then true
+  Frozen then step(before, event).balance == before.balance
+};
+
+hasMoney: (Account) => boolean
+hasMoney = (account) => match account.status {
+  Open   then true
+  Frozen then account.balance > 0
+};

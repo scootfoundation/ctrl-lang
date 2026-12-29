@@ -1,0 +1,71 @@
+pure module cases exports report;
+
+import toString from pure module standard/number;
+import map, filter, fold, all from pure module standard/list;
+import join from pure module standard/string;
+
+type Small: Integer<0, 9>;
+
+report: () => List<string>
+report = () => {
+  numbers = [-3, 0, 4, 12];
+  return [
+    join(map(numbers, sign), " "),
+    join(map(numbers, small), " "),
+    join(map(filter(numbers, (n) => n > 0), (n) => toString(n)), " "),
+    toString(fold(numbers, 100, (sofar, n) => sofar - n)),
+    `${all(numbers, (n) => n < 20)} ${all([1, 0], (n) => 1 / n > 0)}`,
+    join(map(numbers, found), " "),
+    toString(apply(adder(5), 2)),
+    toString(total(4, 0)),
+    toString(decide(3))
+  ];
+};
+
+sign: (integer) => string
+sign = (n) => {
+  if (n < 0) { return "minus"; } else if (n == 0) { return "zero"; }
+  return "plus";
+};
+
+small: (integer) => string
+small = (n) => {
+  if (n is Small) { return twice(n); }
+  return "big";
+};
+
+twice: (Small) => string
+twice = (n) => toString(n + n);
+
+found: (integer) => string
+found = (n) => {
+  match at(n) {
+    Some(text) then { return text; }
+    None then {}
+  };
+  return "-";
+};
+
+at: (integer) => Option<string>
+at = (n) => if (n == 4) then Some("four") else None;
+
+apply: (integer => integer, integer) => integer
+apply = (f, n) => f(n);
+
+adder: (integer) => (integer => integer)
+adder = (by) => (n) => n + by;
+
+total: (integer, integer) => integer
+total = (n, sofar) => {
+  if (n <= 0) { return sofar; }
+  next = sofar + n;
+  return total(n - 1, next);
+};
+
+// names that Lean's library also has
+decide: (integer) => integer
+decide = (whole) => {
+  decide = whole + 1;
+  id = decide * 2;
+  return id;
+};

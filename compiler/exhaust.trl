@@ -1,4 +1,4 @@
-pure module exhaust exports Shape, AnyShape, CaseShape, Sibling, useful, render;
+pure module exhaust exports Shape, AnyShape, CaseShape, Sibling, useful, specialise, render;
 
 import length, map, fold from pure module standard/list;
 import join from pure module standard/string;

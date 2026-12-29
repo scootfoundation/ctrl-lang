@@ -20,6 +20,7 @@ python3 tools/run_tests.py                      # every program under tests/feat
 | `inline` | Copies the bodies of small functions that call nothing into their callers, and does not build a record that such a body only reads fields of. Before that, makes one pass of a `map`, `filter`, `fold` or `sum` over what a `map` or `filter` gives, when the functions passed are pure |
 | `split` | Gives a function that calls itself in tail position a loop of its own, which takes a record as its fields, so that no turn of it builds the record. A record is passed this way when nothing needs it whole except what the function gives back |
 | `lower` | The typed tree to LLVM IR |
+| `lean` | The typed tree to Lean, for [proofs](guide/proofs.md) |
 
 `runtime/trellis_runtime.c` has strings, lists, maps, files and stopping. `library/standard/` has the modules programs import as `standard/…`: the list and text functions written in Trellis, the external effects, and the names of the functions the compiler supplies (`intrinsicsOf` in `world.trl`).
 

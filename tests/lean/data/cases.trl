@@ -1,0 +1,81 @@
+pure module cases exports report;
+
+import toString from pure module standard/number;
+import length, contains, set, map from pure module standard/list;
+import join from pure module standard/string;
+
+type Point: { x: integer, y: integer };
+type Shape = Dot(Point) | Line(Point, Point) | Group(List<Shape>);
+type Tree<T> = Leaf | Node(Tree<T>, T, Tree<T>);
+type Colour = Red | Green;
+
+origin: Point
+origin = { x: 0, y: 0 };
+
+report: () => List<string>
+report = () => {
+  moved = { ...origin, x: 10 };
+  shapes = [Dot(origin), Line(origin, moved), Group([Dot(moved)])];
+  numbers = [5, 2, 8, 1, 9];
+  tree = insertAll(Leaf, numbers);
+  boxed = map([1, 2], Some);
+  return [
+    join(map(shapes, describe), "|"),
+    join(map(walk(tree), (n) => toString(n)), " "),
+    `${length(numbers)} ${numbers[2]} ${contains(numbers, 8)} ${contains(numbers, 3)}`,
+    join(map(set(numbers, 0, 7), (n) => toString(n)), " "),
+    join(["a", ...["b", "c"], "d\n\"e\"\\"], "+"),
+    `${firstTwo([1])} ${firstTwo([3, 4, 5])}`,
+    join(map(boxed, (one) => orZero(one)), ","),
+    `${Red == Red} ${Red != Green} ${"ab" + "c" == "abc"}`,
+    name(Green)
+  ];
+};
+
+describe: (Shape) => string
+describe = (shape) => match shape {
+  Dot(at) then `dot ${at.x}`
+  Line(a, b) then `line ${b.x - a.x}`
+  Group(inside) then "group " + join(map(inside, describe), " ")
+};
+
+insertAll: (Tree<integer>, List<integer>) => Tree<integer>
+insertAll = (tree, numbers) => match numbers {
+  [] then tree
+  [first, ...rest] then insertAll(insert(tree, first), rest)
+};
+
+insert: (Tree<integer>, integer) => Tree<integer>
+insert = (tree, value) => match tree {
+  Leaf then Node(Leaf, value, Leaf)
+  Node(left, here, right) then
+    if (value < here) then Node(insert(left, value), here, right)
+    else Node(left, here, insert(right, value))
+};
+
+walk<T>: (Tree<T>) => List<T>
+walk = (tree) => match tree {
+  Leaf then []
+  Node(left, here, right) then [...walk(left), here, ...walk(right)]
+};
+
+firstTwo: (List<integer>) => integer
+firstTwo = (list) => match list {
+  [first, ...rest] then match rest {
+    [second, ..._] then first + second
+    [] then first
+  }
+  [] then 0
+};
+
+orZero: (Option<integer>) => string
+orZero = (one) => match one {
+  Some(n) then toString(n)
+  None then "0"
+};
+
+name: (Colour) => string
+name = (colour) => match colour {
+  Red then "red"
+  _ then "other"
+};

@@ -2,13 +2,15 @@ shell module main exports main;
 
 // The command line:
 //   trellisc build <library folder> <source folder> <program.ll>
+//   trellisc lean <library folder> <source folder> <model.lean> [=<module.name>...]
 
 import Files, Process from shell module standard/system;
-import load from shell module load;
+import load, loadClaims from shell module load;
 import lower from shell module lower;
 import checkProgram from shell module check;
 import inline from shell module inline;
 import split from shell module split;
+import lean from shell module lean;
 import Abort from shell module world;
 import
   withTypes from shell module types;
@@ -24,6 +26,7 @@ main = () => match Process.arguments() {
 usage: () => void uses Process
 usage = () => {
   Process.print("usage: trellisc build <library folder> <source folder> <program.ll>\n");
+  Process.print("       trellisc lean <library folder> <source folder> <model.lean> [=<module.name>...]\n");
   Process.exit(2);
 };
 
@@ -33,7 +36,29 @@ run = (command, paths) => {
     buildProgram(paths[0], paths[1], paths[2]);
     return;
   }
+  if (command == "lean" && length(paths) >= 3) {
+    translateProgram(paths[0], paths[1], paths[2], after(paths, 3));
+    return;
+  }
   usage();
+};
+
+// the items from position `at` on
+after: (List<string>, integer) => List<string>
+after = (list, at) => if (at >= length(list)) then [] else [list[at], ...after(list, at + 1)];
+
+translateProgram: (string, string, string, List<string>) => void uses {Files, Process}
+translateProgram = (library, source, output, wanted) => {
+  try {
+    modules = loadClaims(library, source);
+    text = withTypes(() => lean(checkProgram(modules), wanted));
+    write(output, text);
+  } handle {
+    on Abort.abort do (path, line, message) => {
+      Process.print(`${path}:${line}: ${replace(message, "$html", "")}\n`);
+      Process.exit(1);
+    };
+  }
 };
 
 buildProgram: (string, string, string) => void uses {Files, Process}

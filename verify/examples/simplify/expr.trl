@@ -1,0 +1,36 @@
+pure module expr exports Expr, Num, X, Add, Sub, Mul, simplify, value;
+
+type Expr = Num(integer) | X | Add(Expr, Expr) | Sub(Expr, Expr) | Mul(Expr, Expr);
+
+simplify: (Expr) => Expr
+simplify = (e) => match e {
+  Add(a, b) then add(simplify(a), simplify(b))
+  Sub(a, b) then sub(simplify(a), simplify(b))
+  Mul(a, b) then mul(simplify(a), simplify(b))
+  Num(n) then e
+  X then e
+};
+
+value: (Expr, integer) => integer
+value = (e, x) => match e {
+  Num(n) then n
+  X then x
+  Add(a, b) then value(a, x) + value(b, x)
+  Sub(a, b) then value(a, x) - value(b, x)
+  Mul(a, b) then value(a, x) * value(b, x)
+};
+
+add: (Expr, Expr) => Expr
+add = (a, b) => if (isZero(a)) then b else if (isZero(b)) then a else Add(a, b);
+
+sub: (Expr, Expr) => Expr
+sub = (a, b) => if (isZero(b)) then a else Sub(a, b);
+
+mul: (Expr, Expr) => Expr
+mul = (a, b) => if (isZero(a) || isZero(b)) then Num(0) else Mul(a, b);
+
+isZero: (Expr) => boolean
+isZero = (e) => match e {
+  Num(n) then n == 0
+  _ then false
+};

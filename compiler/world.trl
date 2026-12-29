@@ -2,7 +2,7 @@ shell module world exports
   standardHome,
   Abort, World, Scope, TypeInfo, CaseInfo, CaseRef, EffectInfo, OperationInfo, ValueInfo,
   emptyWorld, declare, scopeOf, valueInfo, casesOf, caseInfo, effectInfo, lineOfExpr, isLambda,
-  kindsOf, resolveWritten, isNative, isHideable, exportedName, Names;
+  kindsOf, paramsOf, resolveWritten, isNative, isHideable, exportedName, Names;
 
 // Module-level names and written types.
 
