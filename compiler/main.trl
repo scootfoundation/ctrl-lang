@@ -2,11 +2,12 @@ shell module main exports main;
 
 // The command line:
 //   trellisc build <library folder> <source folder> <program.ll>
+//   trellisc lists <library folder> <source folder>
 //   trellisc lean <library folder> <source folder> <model.lean> [=<module.name>...]
 
 import Files, Process from shell module standard/system;
 import load, loadClaims from shell module load;
-import lower from shell module lower;
+import lower, listReport from shell module lower;
 import checkProgram from shell module check;
 import inline from shell module inline;
 import split from shell module split;
@@ -28,6 +29,7 @@ main = () => match Process.arguments() {
 usage: () => void uses Process
 usage = () => {
   Process.print("usage: trellisc build <library folder> <source folder> <program.ll>\n");
+  Process.print("       trellisc lists <library folder> <source folder>\n");
   Process.print("       trellisc lean <library folder> <source folder> <model.lean> [=<module.name>...]\n");
   Process.exit(2);
 };
@@ -36,6 +38,10 @@ run: (string, List<string>) => void uses {Files, Process}
 run = (command, paths) => {
   if (command == "build" && length(paths) == 3) {
     buildProgram(paths[0], paths[1], paths[2]);
+    return;
+  }
+  if (command == "lists" && length(paths) == 2) {
+    reportLists(paths[0], paths[1]);
     return;
   }
   if (command == "lean" && length(paths) >= 3) {
@@ -72,6 +78,22 @@ buildProgram = (library, source, output) => {
   } handle {
     on Abort.abort do (path, line, message) => {
       // what an html block calls is named without the mark that keeps it apart
+      Process.print(`${path}:${line}: ${replace(message, "$html", "")}\n`);
+      Process.exit(1);
+    };
+  }
+};
+
+reportLists: (string, string) => void uses {Files, Process}
+reportLists = (library, source) => {
+  try {
+    modules = load(library, source);
+    Process.print(withTypes(() => {
+      written = checkProgram(modules);
+      return listReport(unpack(split(specialize(inline(written)))), written);
+    }));
+  } handle {
+    on Abort.abort do (path, line, message) => {
       Process.print(`${path}:${line}: ${replace(message, "$html", "")}\n`);
       Process.exit(1);
     };

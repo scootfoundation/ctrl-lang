@@ -95,6 +95,8 @@ A list of records of numbers and booleans can keep them side by side in its leav
 
 Where the function ends by calling another with no effects, that one gets a copy that writes its result into the list, so the call makes no record either (`intoCopy`).
 
+`./trellis --lists <folder>` prints what was decided for each `map` and why (`listReport`).
+
 Reading an item of a flat list whole makes a copy, which a program cannot tell from the original. So that a program does not pay for that again and again, `map` makes a flat list only where no item of a list of such records is read whole by position or given to a generic function (`keptWhole`). A list pattern that takes an item of a flat list copies it, once for each time, which costs less than the maps that made the list flat save. Reading a number or boolean of an item by position (`all[i].at.x`) reads the word where it is, so it does not count. That read, and a pattern, still count against a `map` with a function written where it is that calls something, since that `map` would otherwise run on several threads and a flat one does not. Records are told apart there by the names of their fields.
 
 ## Native code

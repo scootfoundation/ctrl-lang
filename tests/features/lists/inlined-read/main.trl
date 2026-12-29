@@ -1,0 +1,14 @@
+shell module main exports main;
+
+import Process from shell module standard/system;
+import map from pure module standard/list;
+import P, head, again from pure module other;
+
+main: () => void uses Process
+main = () => {
+  ps = map([{ x: 1.0, y: 2.0 }], step);
+  Process.print(`${head(again(ps)).x}\n`);
+};
+
+step: (P) => P
+step = (p) => { x: p.y, y: p.x };

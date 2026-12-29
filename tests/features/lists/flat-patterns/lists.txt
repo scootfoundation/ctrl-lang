@@ -1,0 +1,1 @@
+main:77 map to { at, count, live }: flat, unless it runs long enough to be shared between threads

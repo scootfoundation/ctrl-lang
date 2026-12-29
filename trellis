@@ -1,6 +1,7 @@
 #!/bin/sh
 # Build a Trellis program:  ./trellis <source folder> <program>
 # Build a web page:      ./trellis --web <source folder> <out folder>   (needs Node)
+# Show which lists are flat:  ./trellis --lists <source folder>
 # Build the compiler:    ./trellis --build
 #
 # C files in the source folder are compiled and linked with the program.
@@ -13,8 +14,13 @@ if [ "${1:-}" = "--web" ]; then
     web=yes
     shift
 fi
-if [ $# -ne 2 ] && [ "${1:-}" != "--build" ]; then
-    echo "usage: $0 <source folder> <program> | --web <source folder> <out folder> | --build" >&2
+lists=
+if [ "${1:-}" = "--lists" ] && [ $# -eq 2 ]; then
+    lists=yes
+    shift
+fi
+if [ $# -ne 2 ] && [ "${1:-}" != "--build" ] && [ -z "$lists" ]; then
+    echo "usage: $0 <source folder> <program> | --web <source folder> <out folder> | --lists <source folder> | --build" >&2
     exit 2
 fi
 here=$(cd "$(dirname "$0")" && pwd)
@@ -53,6 +59,10 @@ if [ ! -x "$compiler" ] || [ ! -f "$runtime" ] || [ -n "$(find "$here/compiler" 
     link "$work/trellisc.ll" "$work/trellisc" "$work/runtime.bc"
     mv "$work/runtime.bc" "$runtime"
     mv "$work/trellisc" "$compiler"
+fi
+
+if [ -n "$lists" ]; then
+    exec "$compiler" lists "$here/library" "$1"
 fi
 
 if [ -n "$web" ]; then

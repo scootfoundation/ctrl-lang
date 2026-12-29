@@ -1,0 +1,24 @@
+pure module other exports P, head, again;
+
+import map from pure module standard/list;
+
+// `inline` copies `head` into `main`, so the read by position is found there.
+// The list is said to be kept from being flat by the line that is written, in
+// this file.
+
+// `main.trl` has no line this far down, to tell the two apart.
+
+
+
+
+
+type P: { x: number, y: number };
+
+head: (List<P>) => P
+head = (ps) => ps[0];
+
+again: (List<P>) => List<P>
+again = (ps) => map(ps, same);
+
+same: (P) => P
+same = (p) => { x: p.x, y: p.y };

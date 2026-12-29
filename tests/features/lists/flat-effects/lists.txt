@@ -1,0 +1,2 @@
+main:29 map to { x, y }: not flat: its function has effects, takes the item whole, or does not give numbers and booleans alone
+main:39 map to { x, y }: not flat: its function has effects, takes the item whole, or does not give numbers and booleans alone

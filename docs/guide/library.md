@@ -160,6 +160,17 @@ after = (at, speed, seconds) => add(at, scale(speed, seconds));
 106.25
 ```
 
+## Lists of records
+
+The list that `map` makes of records of numbers and booleans can be flat: the records side by side, with no object for each. A flat list behaves as any other and is faster to go through. `./trellis --lists <folder>` says for each such `map` whether its list is flat, and if not, what stops it:
+
+```
+main:10 map to { at, speed }: flat
+main:21 map to { at, speed }: not flat: main:30 reads an item by position
+```
+
+A list is flat where the function of the `map` has no effects, reads only fields of the item and gives a record of numbers and booleans, and no item of a list of such records is read whole by position or given to a function that takes any type. Records are told apart there by the names of their fields.
+
 ## Hashing
 
 These are in `standard/crypto`. Each takes strings, and the digests are 64 characters of hexadecimal. They are pure.

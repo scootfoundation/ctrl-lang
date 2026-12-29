@@ -1,0 +1,4 @@
+main:13 map to { x, y }: not flat: main:14 gives the items to a function that takes any type
+main:14 map to { x, y }: not flat: its function is a value, as that of two maps joined into one is
+main:15 map to { u, v }: not flat: main:33 takes an item with a pattern
+main:17 map to { x, y }: not flat: its function keeps the item whole, or does not give numbers and booleans alone
