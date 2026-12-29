@@ -1243,6 +1243,34 @@ __attribute__((always_inline)) value trellis_list_flat_fold_with(value l, value 
     return sofar;
 }
 
+// The same where the total is a record of `words` words, none an object. It is
+// held here behind the header of a constant, so that counting does nothing to
+// it, and `function` writes each new total over the one it is given, having read
+// all it reads of that one first.
+__attribute__((always_inline)) value trellis_list_flat_fold_words(value l, value function, value sofar,
+                                                                  value with, value words) {
+    value frame[2 + 8];
+    header *held = (header *)frame;
+    held->count = IMMORTAL;
+    held->words = (uint32_t)words;
+    held->info = BLOCK;
+    value *total = frame + 2;
+    memcpy(total, PTR(value, sofar), (size_t)words * sizeof(value));
+    trellis_drop(sofar);
+    list *from = PTR(list, l);
+    value size = size_of(from), count;
+    int in = items_boxed(from);
+    item_function_adding each = (item_function_adding)(uintptr_t)function;
+    for (value at = 0; at < size; at += count) {
+        const value *items = run_at(from, at, &count);
+        for (value i = 0; i < count; i++)
+            each(in > 1 ? VAL(items + i * width(in)) : items[i], VAL(total), with);
+    }
+    value made = trellis_object(words * 8, 0);
+    memcpy(PTR(value, made), total, (size_t)words * sizeof(value));
+    return made;
+}
+
 // `filter` in the same way: the items it keeps go into a leaf of the same form as
 // the list, copied if it is flat.
 typedef value (*item_test)(value, value);
