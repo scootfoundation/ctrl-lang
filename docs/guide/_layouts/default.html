@@ -31,7 +31,7 @@
     <aside class="side">
     <a class="logo" href="index.html"><span>{{ site.title }}</span> <small>by scoot</small></a>
     <nav class="pages" aria-label="Pages">
-      {% assign links = "index:Tour playground:Playground basics:Basics effects:Effects concurrency:Tasks modules:Modules web:Web_pages ui:Web_UI native:Native_code library:Standard_modules limits:What_is_missing" | split: " " %}
+      {% assign links = "index:Tour playground:Playground basics:Basics effects:Effects concurrency:Tasks modules:Modules web:Web_pages ui:Web_UI native:Native_code proofs:Proofs library:Standard_modules limits:What_is_missing" | split: " " %}
       {% for link in links %}
         {% if link == "basics:Basics" %}<span class="group">Reference</span>{% endif %}
         {% assign parts = link | split: ":" %}

@@ -1,0 +1,30 @@
+pure module cases exports report;
+
+import toString from pure module standard/number;
+import map, sum, all from pure module standard/list;
+
+report: () => List<string>
+report = () => {
+  pairs = [-7, -2, -1, 1, 2, 7];
+  return [
+    ...map(pairs, (a) => row(a, pairs)),
+    logic(0), logic(4),
+    toString(9223372036854775806 + 1),
+    toString(-9223372036854775808 % -1),
+    toString(sum([1, 2, 3]))
+  ];
+};
+
+row: (integer, List<integer>) => string
+row = (a, others) => fold(others, "", a);
+
+fold: (List<integer>, string, integer) => string
+fold = (others, sofar, a) => match others {
+  [] then sofar
+  [b, ...rest] then fold(rest,
+    sofar + `${a + b},${a - b},${a * b},${a / b},${a % b},${-a};`, a)
+};
+
+// the right side would stop the program if it were run
+logic: (integer) => string
+logic = (n) => `${n != 0 && 12 / n > 2} ${n == 0 || 12 / n > 2} ${!(n < 0)} ${n >= 4} ${n <= 0}`;
