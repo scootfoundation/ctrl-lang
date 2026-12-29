@@ -1,0 +1,54 @@
+shell module main exports main;
+
+import Process from shell module standard/system;
+import toString from pure module standard/number;
+
+effect Ask { query ask: (Option<integer>) => integer; }
+effect Stop { final stop: () => never; }
+effect Give { final give: (integer) => never; }
+
+main: () => void uses Process
+main = () => {
+  Process.print(`${toString(early(None))} ${toString(early(Some(4)))} ${toString(through())}\n`);
+};
+
+// a `return` in an arm that resumes first
+early: (Option<integer>) => integer
+early = (asked) => {
+  try {
+    return Ask.ask(asked);
+  } handle {
+    on Ask.ask do (given) => {
+      found = match given {
+        None then { return resume(1); }
+        Some(one) then one
+      };
+      return resume(found + 1);
+    };
+  }
+};
+
+// a `try` in a clause whose own clause goes further out rather than carrying on
+through: () => integer
+through = () => {
+  try {
+    return outer();
+  } handle {
+    on Give.give do (value) => value;
+  }
+};
+
+outer: () => integer uses Give
+outer = () => {
+  try {
+    return Ask.ask(None);
+  } handle {
+    on Ask.ask do (given) => {
+      try {
+        Stop.stop();
+      } handle {
+        on Stop.stop do () => Give.give(7);
+      }
+    };
+  }
+};
