@@ -4540,7 +4540,11 @@ wordsCode = (context, written, layout) => match layout {
 unpacked: (Context, TExpr, List<boolean>) => List<string> uses {Code, Out, Types, Abort}
 unpacked = (context, written, words) => {
   depth = depthNow();
-  operand = kept(context, written);
+  // a call that can write its record into the frame makes no object to copy from
+  operand = match stackCall(context, written) {
+    Some(call) then intoStack(context, call)
+    None then kept(context, written)
+  };
   operands = loadWords(operand, 0, words);
   dropAndForget(depth);
   ownWords(operands, words);

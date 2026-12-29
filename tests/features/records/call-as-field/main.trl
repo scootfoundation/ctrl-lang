@@ -1,0 +1,90 @@
+shell module main exports main;
+
+import Process from shell module standard/system;
+import toString from pure module standard/number;
+
+type P: { x: integer, y: integer };
+type Box: { at: P, size: P, more: integer };
+type Tree: { here: P, there: P };
+type Named: { name: string, at: P };
+
+main: () => void uses Process
+main = () => {
+  a = point(1, 2);
+  show({ at: point(3, 4), size: swapped(a), more: a.x });
+  // the same function twice in one record, and a call given what another made
+  show({ at: added(point(5, 6), a), size: added(a, a), more: 0 });
+  show({ at: chosen(true), size: chosen(false), more: matched(2).y });
+  show({ at: forwarded(7), size: tree(3).here, more: tree(3).there.x });
+  show({ at: named("abc").at, size: lengthed(named("de")), more: 1 });
+  show({ ...box(8), at: swapped(a) });
+  show(repeated(100000, box(0)));
+  return Process.print(`${toString(a.x)} ${toString(a.y)}\n`);
+};
+
+repeated: (integer, Box) => Box
+repeated = (left, sofar) => {
+  if (left == 0) { return sofar; }
+  return repeated(left - 1,
+    { at: added(sofar.at, point(1, 2)), size: swapped(sofar.size), more: sofar.more + 1 });
+};
+
+box: (integer) => Box
+box = (n) => { at: point(n, n), size: point(n + 1, n + 2), more: n };
+
+point: (integer, integer) => P
+point = (x, y) => {
+  if (x < 0) { return { x: 0, y: y }; }
+  return { x: x, y: y };
+};
+
+swapped: (P) => P
+swapped = (p) => {
+  x = p.x;
+  if (x == 0) { return { x: p.y, y: 0 }; }
+  return { x: p.y, y: x };
+};
+
+added: (P, P) => P
+added = (a, b) => {
+  x = a.x + b.x;
+  if (x < 0) { return { x: 0, y: a.y + b.y }; }
+  return { x: x, y: a.y + b.y };
+};
+
+chosen: (boolean) => P
+chosen = (first) => if (first) then { x: 9, y: 10 } else { x: 11, y: 12 };
+
+matched: (integer) => P
+matched = (n) => match some(n) {
+  Some(found) then { x: found, y: found * 2 }
+  None then { x: 0, y: 0 }
+};
+
+some: (integer) => Option<integer>
+some = (n) => if (n > 0) then Some(n) else None;
+
+// gives what another call returns, so it makes its record itself
+forwarded: (integer) => P
+forwarded = (n) => point(n, n + 1);
+
+tree: (integer) => Tree
+tree = (depth) => {
+  if (depth == 0) { return { here: point(0, 0), there: point(1, 1) }; }
+  below = tree(depth - 1);
+  return { here: added(below.here, below.there), there: swapped(below.there) };
+};
+
+named: (string) => Named
+named = (name) => { name: name, at: point(13, 14) };
+
+// takes a record holding a string
+lengthed: (Named) => P
+lengthed = (n) => {
+  if (n.name == "") { return { x: 0, y: 0 }; }
+  return { x: n.at.x, y: n.at.y };
+};
+
+show: (Box) => void uses Process
+show = (b) => Process.print(
+  `${toString(b.at.x)} ${toString(b.at.y)} ${toString(b.size.x)} ${toString(b.size.y)} ${toString(b.more)}\n`);
