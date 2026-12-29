@@ -20,6 +20,7 @@ The compiler accepts a [subset](https://github.com/scootfoundation/trellis-lang/
 - `is` narrows a name that cannot change, and only when it is the whole condition of an `if`.
 - Bounds are only worked out from `+`, `-`, `*`, constants and other bounded values.
 - A kept `resume` in a `query` or `mutation` clause can still be dropped without being called.
+- A kept `resume` can be called after a `try` further out has ended. An operation it then asks of that `try` stops the program, which the compiler does not refuse.
 - A clause for an operation with type parameters has to end by resuming, unless the operation is `final`. A `pause` or `external` operation takes none.
 - An effect with type parameters appears once in a `uses` list, so one function cannot use `State<integer>` and `State<string>` together. Nested `try`s can each have their own.
 
