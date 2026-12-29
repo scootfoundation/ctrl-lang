@@ -1,4 +1,5 @@
-pure module claims exports copyingKeepsValue, takingApartKeepsValue, replacingPathKeepsValue, unbuildingKeepsValue;
+pure module claims exports copyingKeepsValue, takingApartKeepsValue, replacingPathKeepsValue, tidyStepStaysTidy,
+  unbuildingKeepsValue;
 
 // Claims about what `inline` does when it copies a small function's body over a
 // call to it. `copy` is the compiler's own module: `bound` makes the bindings
@@ -238,6 +239,67 @@ under = (node) => match node {
 };
 
 // ---- the whole pass
+
+// From tidy bindings, the step at `at` is one that the two claims above are
+// about or changes nothing, and it leaves tidy bindings.
+tidyStepStaysTidy: (List<TFieldValue>, TExpr, integer) => boolean
+tidyStepStaysTidy = (bindings, result, at) => {
+  if (at < 0 || at >= length(bindings)) { return true; }
+  if (!tidy(bindings, result)) { return true; }
+  next = step(bindings, result, at);
+  return stepSafe(bindings, result, at) && tidy(next.bindings, next.result);
+};
+
+// What is asked of the bindings and what uses them:
+// - no expression among them calls anything;
+// - each binding has its own name, and reads only names bound before it, or
+//   none of theirs;
+// - no name starts with a binding's name and a `.`;
+// - each record written has each field once, the fields its type lays out, and
+//   no field whose name starts with another's and a `.`.
+tidy: (List<TFieldValue>, TExpr) => boolean
+tidy = (bindings, result) => {
+  bound = map(bindings, fieldName);
+  return isSmall(result)
+    && all(bindings, (one) => isSmall(fieldExpr(one)))
+    && noneTwice(bound, 0)
+    && readsEarlier(bindings, 0)
+    && all(bound, (name) => all(reads(result), (other) => !startsWith(other, `${name}.`))
+      && all(bindings, (one) => all(namesIn(one), (other) => !startsWith(other, `${name}.`))))
+    && wellWritten(result)
+    && all(bindings, (one) => wellWritten(fieldExpr(one)));
+};
+
+// whether no binding from `at` on reads its own name or a later one
+readsEarlier: (List<TFieldValue>, integer) => boolean
+readsEarlier = (bindings, at) => {
+  if (at >= length(bindings)) { return true; }
+  later = map(bindingsAfter(bindings, at, []), fieldName);
+  return all(reads(fieldExpr(bindings[at])), (name) => !has(later, name, 0))
+    && readsEarlier(bindings, at + 1);
+};
+
+// whether every record written within an expression is as `tidy` asks
+wellWritten: (TExpr) => boolean
+wellWritten = (expr) => match expr {
+  TExpr(_, _, _, node) then allWellWritten(under(node), 0) && wellListed(node)
+};
+
+wellListed: (TNode) => boolean
+wellListed = (node) => match node {
+  TRecordValue(_, values, layout) then {
+    written = map(values, fieldName);
+    return noneTwice(written, 0)
+      && all(layout, (field) => has(written, field, 0))
+      && all(written, (one) => all(written, (other) => !startsWith(other, `${one}.`)));
+  }
+  _ then true
+};
+
+allWellWritten: (List<TExpr>, integer) => boolean
+allWellWritten = (exprs, at) =>
+  if (at >= length(exprs)) then true
+  else wellWritten(exprs[at]) && allWellWritten(exprs, at + 1);
 
 // Whatever the operations mean: if the bindings and what uses them work out a
 // value, what `unbuilt` makes of them works out the same one.
