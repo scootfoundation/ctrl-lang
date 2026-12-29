@@ -1,0 +1,8 @@
+pure module claims exports countsEveryItem;
+
+import tally from pure module tally;
+import length from pure module standard/list;
+
+// however long the list, the handler has counted each of its items
+countsEveryItem: (List<string>) => boolean
+countsEveryItem = (items) => tally(items) == length(items);

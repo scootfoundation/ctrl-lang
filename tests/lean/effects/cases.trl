@@ -1,0 +1,257 @@
+pure module cases exports report;
+
+import toString from pure module standard/number;
+import map from pure module standard/list;
+
+effect Counter {
+  query current: () => integer;
+  mutation add: (integer) => void;
+}
+
+effect Fail { final fail: (integer, string) => never; }
+
+effect Log { mutation log: (string) => void; }
+
+report: () => List<string>
+report = () => [counted(3), counted(9), logged(4), safely(10, 2), safely(10, 0), shadowed(), toString(total(5)),
+  branching(4), noted(), toString(nested(3)), heard([1, 2]), heard([])];
+
+counted: (integer) => string
+counted = (extra) => {
+  try {
+    return count(extra);
+  } handle {
+    on Fail.fail do (code, why) => `${why} ${toString(code)}`;
+  }
+};
+
+count: (integer) => string uses Fail
+count = (extra) => {
+  mutable so = 0;
+  try {
+    return work(extra);
+  } handle {
+    on Counter.current do () => resume(so);
+    on Counter.add do (n) => {
+      so = so + n;
+      return resume();
+    };
+  }
+};
+
+work: (integer) => string uses {Counter, Fail}
+work = (extra) => {
+  Counter.add(extra);
+  Counter.add(4);
+  if (Counter.current() > 10) { Fail.fail(Counter.current(), "too big"); }
+  return toString(Counter.current());
+};
+
+// a clause that performs an effect of the function its `try` is in
+logged: (integer) => string
+logged = (n) => {
+  mutable lines = [];
+  mutable calls = 0;
+  try {
+    Log.log("start");
+    calls = calls + 1;
+    countdown(n);
+    return `${join2(lines)} after ${toString(calls)}`;
+  } handle {
+    on Log.log do (text) => {
+      lines = [...lines, text];
+      return resume();
+    };
+  }
+};
+
+countdown: (integer) => void uses Log
+countdown = (n) => {
+  if (n <= 0) { return; }
+  relayed(n);
+  countdown(n - 1);
+};
+
+relayed: (integer) => void uses Log
+relayed = (n) => {
+  mutable seen = 0;
+  try {
+    Counter.add(n);
+    Counter.add(n);
+    Log.log(toString(seen));
+  } handle {
+    on Counter.current do () => resume(seen);
+    on Counter.add do (k) => {
+      seen = seen + k;
+      Log.log(`+${toString(k)}`);
+      return resume();
+    };
+  }
+};
+
+join2: (List<string>) => string
+join2 = (lines) => match lines {
+  [] then ""
+  [first, ...rest] then `${first};${join2(rest)}`
+};
+
+safely: (integer, integer) => string
+safely = (top, bottom) => {
+  try {
+    return toString(divided(top, bottom));
+  } handle {
+    on Fail.fail do (code, why) => why;
+  }
+};
+
+divided: (integer, integer) => integer uses Fail
+divided = (top, bottom) => {
+  if (bottom == 0) { Fail.fail(1, "by zero"); }
+  return top / bottom;
+};
+
+// a `final` operation passes through a `try` that does not handle it
+shadowed: () => string
+shadowed = () => {
+  try {
+    return inner();
+  } handle {
+    on Fail.fail do (code, why) => `outer ${why}`;
+  }
+};
+
+inner: () => string uses Fail
+inner = () => {
+  mutable n = 0;
+  try {
+    Counter.add(1);
+    return toString(divided(n, n));
+  } handle {
+    on Counter.current do () => resume(n);
+    on Counter.add do (k) => {
+      n = n + k - 1;
+      return resume();
+    };
+  }
+};
+
+// state that several operations of one handler share, through recursion
+total: (integer) => integer
+total = (n) => {
+  mutable sum = 0;
+  try {
+    feed(n);
+    return sum;
+  } handle {
+    on Counter.current do () => resume(sum);
+    on Counter.add do (k) => {
+      sum = sum + k;
+      return resume();
+    };
+  }
+};
+
+feed: (integer) => void uses Counter
+feed = (n) => {
+  if (n == 0) { return; }
+  Counter.add(n);
+  feed(n - 1);
+};
+
+// clauses that resume from the arms of an `if` and a `match`
+branching: (integer) => string
+branching = (limit) => {
+  mutable seen = [];
+  try {
+    return asked(limit);
+  } handle {
+    on Ask.ask do (n) => {
+      if (n > limit) { return resume(Some(n - limit)); }
+      seen = [...seen, n];
+      return resume(None);
+    };
+    on Ask.double do (n) => match seen {
+      [] then resume(n)
+      [first, ..._] then resume(n + first)
+    };
+  }
+};
+
+effect Ask {
+  query ask: (integer) => Option<integer>;
+  query double: (integer) => integer;
+}
+
+asked: (integer) => string uses Ask
+asked = (limit) => match Ask.ask(limit + 3) {
+  Some(over) then toString(Ask.double(over))
+  None then "none"
+};
+
+// a `final` clause that performs an effect of the function its `try` is in
+noted: () => string
+noted = () => {
+  mutable lines = [];
+  try {
+    attempt();
+    return join2(lines);
+  } handle {
+    on Log.log do (text) => {
+      lines = [...lines, text];
+      return resume();
+    };
+  }
+};
+
+attempt: () => void uses Log
+attempt = () => {
+  mutable tries = 1;
+  try {
+    Fail.fail(7, "no");
+  } handle {
+    on Fail.fail do (code, why) => {
+      Log.log(`${why} ${toString(code)} ${toString(tries)}`);
+    };
+  }
+};
+
+// a `try` in a function that calls itself
+nested: (integer) => integer
+nested = (n) => {
+  mutable here = n;
+  try {
+    Counter.add(1);
+    if (n == 0) { return here; }
+    return nested(n - 1) + here;
+  } handle {
+    on Counter.current do () => resume(here);
+    on Counter.add do (k) => {
+      here = here + k;
+      return resume();
+    };
+  }
+};
+
+// a `match` that is the whole of a function, with a block for an arm
+described: (List<integer>) => void uses Log
+described = (list) => match list {
+  [] then {}
+  [first, ..._] then {
+    Log.log(toString(first * 2));
+    Log.log("seen");
+  }
+};
+
+heard: (List<integer>) => string
+heard = (list) => {
+  mutable lines = [];
+  try {
+    described(list);
+    return join2(lines);
+  } handle {
+    on Log.log do (text) => {
+      lines = [...lines, text];
+      return resume();
+    };
+  }
+};

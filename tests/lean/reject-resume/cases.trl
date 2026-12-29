@@ -1,0 +1,16 @@
+pure module cases exports report;
+
+effect Log { mutation log: (string) => void; }
+
+report: () => List<string>
+report = () => {
+  try {
+    Log.log("one");
+    return [];
+  } handle {
+    on Log.log do (text) => {
+      rest = resume();
+      return [...rest, text];
+    };
+  }
+};

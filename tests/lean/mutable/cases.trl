@@ -1,0 +1,25 @@
+pure module cases exports report;
+
+import toString from pure module standard/number;
+
+report: () => List<string>
+report = () => [toString(steps(10)), toString(steps(0)), grown(true), grown(false)];
+
+steps: (integer) => integer
+steps = (n) => {
+  mutable total = 0;
+  mutable even = 0;
+  if (n > 0) {
+    total = total + n;
+    total = total * 2;
+  }
+  if (n % 2 == 0) { even = 1; }
+  return total + even;
+};
+
+grown: (boolean) => string
+grown = (more) => {
+  mutable text = "a";
+  if (more) { text = text + "b"; } else { text = text + "c"; }
+  return text;
+};

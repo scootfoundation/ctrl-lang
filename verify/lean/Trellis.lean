@@ -64,6 +64,99 @@ abbrev fold {α β : Type} (list : List α) (start : β) (f : β → α → M β
 /-- Stops at the first value that fails the test. -/
 abbrev all {α : Type} (list : List α) (test : α → M Bool) : M Bool := list.allM test
 
+/-!
+Effects. A computation that performs them runs over the state `σ` that its
+handlers keep, and can be left by a `final` operation that carries an `ε`.
+A handler is a record of its operations, which each program declares.
+-/
+
+/-- Why a computation with handlers ended early. -/
+inductive Why (ε : Type) where
+  | stop (why : Stop)
+  | raised (what : ε)
+
+abbrev E (σ ε : Type) := ExceptT (Why ε) (StateT σ Option)
+
+instance {σ ε : Type} : MonadLift M (E σ ε) where
+  monadLift x := ExceptT.mk (fun s => Option.map (fun r => (r.mapError Why.stop, s)) x)
+
+/-- A handler from outside a `try`, as used in its block. -/
+def widen {σ ε L A α : Type} (x : E σ ε α) : E (σ × L) (ε ⊕ A) α :=
+  ExceptT.mk (fun s => Option.map (fun (r, t) => (r.mapError (fun
+    | .stop why => .stop why
+    | .raised what => .raised (.inl what)), (t, s.2))) (x.run s.1))
+
+/-- A handler from outside a `try`, as used in its `final` clauses. -/
+def beside {σ ε L α : Type} (x : E σ ε α) : E (σ × L) ε α :=
+  ExceptT.mk (fun s => Option.map (fun (r, t) => (r, (t, s.2))) (x.run s.1))
+
+/--
+A `try`: the block runs with the mutables `init` beside the state, and if a
+`final` operation of its own leaves it, the clause for that gives the result.
+-/
+def handling {σ ε L A α : Type} (init : L) (body : E (σ × L) (ε ⊕ A) α) (final : A → E (σ × L) ε α) :
+    E σ ε α :=
+  ExceptT.mk (fun s => (body.run (s, init)).bind (fun (r, t) =>
+    match r with
+    | .ok v => some (.ok v, t.1)
+    | .error (.stop why) => some (.error (.stop why), t.1)
+    | .error (.raised (.inl what)) => some (.error (.raised what), t.1)
+    | .error (.raised (.inr what)) => Option.map (fun (r, u) => (r, u.1)) ((final what).run t)))
+
+/-- A `try` in a function that uses no effects. -/
+def run {α : Type} (x : E Unit Empty α) : M α :=
+  ExceptT.mk (Option.map (fun (r, _) => r.mapError (fun
+    | .stop why => why
+    | .raised what => nomatch what)) (x.run ()))
+
+def read {σ L ε α : Type} (get : L → α) : E (σ × L) ε α := do
+  pure (get (← getThe (σ × L)).2)
+
+def write {σ L ε : Type} (put : L → L) : E (σ × L) ε Unit :=
+  modifyThe (σ × L) (fun s => (s.1, put s.2))
+
+/-- An operation that returns `never`. -/
+def stopped {σ ε α : Type} (x : E σ ε Empty) : E σ ε α := do
+  nomatch (← x)
+
+/-! So that a function that recurses inside a `try`, or through a handler, can be defined. -/
+
+section
+open Lean.Order
+
+theorem option_map_mono {α β : Type} (f : α → β) {x y : Option α} (h : x ⊑ y) :
+    Option.map f x ⊑ Option.map f y := by
+  cases h with
+  | bot => exact FlatOrder.rel.bot
+  | refl => exact PartialOrder.rel_refl
+
+@[partial_fixpoint_monotone]
+theorem monotone_handling {γ : Sort _} [PartialOrder γ] {σ ε L A α : Type} (init : L)
+    (body : γ → E (σ × L) (ε ⊕ A) α) (final : γ → A → E (σ × L) ε α)
+    (hb : monotone body) (hf : monotone final) :
+    monotone (fun x => handling init (body x) (final x)) := by
+  intro x y h s
+  refine PartialOrder.rel_trans (MonoBind.bind_mono_left (m := Option) (hb x y h (s, init)))
+    (MonoBind.bind_mono_right (m := Option) (fun ⟨r, t⟩ => ?_))
+  cases r with
+  | ok v => exact PartialOrder.rel_refl
+  | error e =>
+    cases e with
+    | stop why => exact PartialOrder.rel_refl
+    | raised what =>
+      cases what with
+      | inl w => exact PartialOrder.rel_refl
+      | inr w => exact option_map_mono _ (hf x y h w t)
+
+@[partial_fixpoint_monotone]
+theorem monotone_run {γ : Sort _} [PartialOrder γ] {α : Type} (x : γ → E Unit Empty α) (h : monotone x) :
+    monotone (fun g => run (x g)) := fun a b r => option_map_mono _ (h a b r ())
+
+@[partial_fixpoint_monotone]
+theorem monotone_lifted {γ : Sort _} [PartialOrder γ] {σ ε α : Type} (x : γ → M α) (h : monotone x) :
+    monotone (fun g => (liftM (x g) : E σ ε α)) := fun a b r _ => option_map_mono _ (h a b r)
+end
+
 /-! For proofs: what it takes for one step and then another to give a value. -/
 
 theorem bind_ok {α β : Type} (x : M α) (f : α → M β) (b : β) :
@@ -85,5 +178,45 @@ theorem checked_eq_ok (n v : Int) :
   split
   · rw [pure_ok]; simp [*]
   · exact ⟨nofun, fun h => absurd h.1 ‹_›⟩
+
+/-!
+For proofs about effects: what each step does from a state `s`.
+-/
+
+theorem bind_run {σ ε α β : Type} (x : E σ ε α) (f : α → E σ ε β) (s : σ) :
+    (x >>= f) s = Option.bind (x s) (fun (r, t) =>
+      match r with
+      | .ok a => f a t
+      | .error why => some (.error why, t)) := by
+  show Option.bind (x s) _ = Option.bind (x s) _
+  congr 1
+  funext ⟨r, t⟩
+  cases r <;> rfl
+
+theorem pure_run {σ ε α : Type} (a : α) (s : σ) : (pure a : E σ ε α) s = some (.ok a, s) := rfl
+
+theorem read_run {σ L ε α : Type} (get : L → α) (s : σ) (l : L) :
+    (read get : E (σ × L) ε α) (s, l) = some (.ok (get l), (s, l)) := rfl
+
+theorem write_run {σ L ε : Type} (put : L → L) (s : σ) (l : L) :
+    (write put : E (σ × L) ε Unit) (s, l) = some (.ok (), (s, put l)) := rfl
+
+/-- A step that uses no effects, such as arithmetic. -/
+theorem lift_run {σ ε α : Type} (x : M α) (s : σ) :
+    (liftM x : E σ ε α) s = Option.map (fun r => (r.mapError Why.stop, s)) x := rfl
+
+theorem handling_run {σ ε L A α : Type} (init : L) (body : E (σ × L) (ε ⊕ A) α)
+    (final : A → E (σ × L) ε α) (s : σ) :
+    handling init body final s = (body (s, init)).bind (fun (r, t) =>
+      match r with
+      | .ok v => some (.ok v, t.1)
+      | .error (.stop why) => some (.error (.stop why), t.1)
+      | .error (.raised (.inl what)) => some (.error (.raised what), t.1)
+      | .error (.raised (.inr what)) => Option.map (fun (r, u) => (r, u.1)) (final what t)) := rfl
+
+theorem run_eq {α : Type} (x : E Unit Empty α) :
+    run x = Option.map (fun (r, _) => r.mapError (fun
+      | .stop why => why
+      | .raised what => nomatch what)) (x ()) := rfl
 
 end Trellis

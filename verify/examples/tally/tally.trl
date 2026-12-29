@@ -1,0 +1,26 @@
+pure module tally exports tally;
+
+effect Count { mutation one: () => void; }
+
+tally: (List<string>) => integer
+tally = (items) => {
+  mutable count = 0;
+  try {
+    visit(items);
+    return count;
+  } handle {
+    on Count.one do () => {
+      count = count + 1;
+      return resume();
+    };
+  }
+};
+
+visit: (List<string>) => void uses Count
+visit = (items) => match items {
+  [] then {}
+  [_, ...rest] then {
+    Count.one();
+    visit(rest);
+  }
+};
