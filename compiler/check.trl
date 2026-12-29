@@ -1065,9 +1065,10 @@ checkExit = (context, performed, used, id) => {
   return true;
 };
 
+// an effect variable may stand for an effect with a `final` operation
 hasFinal: (World, string) => boolean uses Abort
 hasFinal = (world, id) =>
-  if (!hasDot(id)) then false
+  if (!hasDot(id)) then true
   else length(filter(effectInfo(world, id).operations, (one) => one.kind == "final")) > 0;
 
 // ---- every path of a query or mutation clause calls or stores `resume`

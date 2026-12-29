@@ -1,0 +1,30 @@
+shell module main exports main;
+
+import Process from shell module standard/system;
+
+effect Yield { pause yield: () => void; }
+
+type Step = Done | Paused(once () => Step);
+
+main: () => void uses Process
+main = () => {
+  match start(() => { Process.exit(1); }) {
+    Done then {}
+    Paused(work) then { work(); }
+  };
+};
+
+// `E` may stand for an effect with a `final` operation, which would leave
+// through `resume`
+start<E>: (() => void uses E) => Step uses E
+start = (leave) => {
+  try {
+    Yield.yield();
+    return Done;
+  } handle {
+    on Yield.yield do () => {
+      leave();   // error: a clause that keeps resume cannot use E unless the try block does
+      return Paused(resume);
+    };
+  }
+};
