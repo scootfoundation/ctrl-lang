@@ -88,8 +88,10 @@ reportLists: (string, string) => void uses {Files, Process}
 reportLists = (library, source) => {
   try {
     modules = load(library, source);
-    Process.print(
-      withTypes(() => listReport(unpack(split(specialize(inline(checkProgram(modules))))))));
+    Process.print(withTypes(() => {
+      written = checkProgram(modules);
+      return listReport(unpack(split(specialize(inline(written)))), written);
+    }));
   } handle {
     on Abort.abort do (path, line, message) => {
       Process.print(`${path}:${line}: ${replace(message, "$html", "")}\n`);

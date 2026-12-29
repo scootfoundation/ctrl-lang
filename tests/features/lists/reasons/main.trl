@@ -14,10 +14,14 @@ main = () => {
   Process.print(`${length(twice(one))} ${length(map(map([1, 2, 3], pair), step))}\n`);
   others = map([{ u: 1.0, v: 2.0 }], (q) => other(q.u, q.v));
   Process.print(`${first(others)}\n`);
+  Process.print(`${length(map(one, same))}\n`);
 };
 
 step: (P) => P
 step = (p) => { x: p.y, y: p.x };
+
+same: (P) => P
+same = (p) => p;
 
 pair: (integer) => P
 pair = (n) => { x: 1.0, y: 2.0 };

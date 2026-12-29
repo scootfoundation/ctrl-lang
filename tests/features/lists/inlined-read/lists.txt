@@ -1,0 +1,2 @@
+main:9 map to { x, y }: not flat: other:18 reads an item by position
+other:21 map to { x, y }: not flat: other:18 reads an item by position

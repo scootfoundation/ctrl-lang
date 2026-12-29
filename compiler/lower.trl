@@ -850,12 +850,19 @@ isFlat = (program, plan) =>
 
 effect Listing { mutation listed: (string) => void; }
 
-listReport: (Program) => string uses {Types, Abort}
-listReport = (program) => {
+// Something a line of the source does. `inline` copies the body of a small
+// function into its caller, so the definition an expression is found in does not
+// say which file its line is of. The program as it was written does.
+type Place: { what: string, line: integer, file: string };
+
+listReport: (Program, Program) => string uses {Types, Abort}
+listReport = (program, written) => {
+  places = allPlaces(written);
   mutable report = "";
   mutable seen = emptyMap();
   try {
-    reportFrom(program, keys(program.definitions), 0);
+    reportFrom(program, keys(program.definitions), 0,
+      (inside, expr) => reportsOn(program, places, inside, expr));
     return report;
   } handle {
     on Listing.listed do (said) => {
@@ -869,43 +876,89 @@ listReport = (program) => {
   }
 };
 
-reportFrom: (Program, List<string>, integer) => void uses {Types, Abort, Listing}
-reportFrom = (program, ids, at) => {
+effect Placing { mutation placed: (Place) => void; }
+
+allPlaces: (Program) => List<Place>
+allPlaces = (written) => {
+  mutable places = [];
+  try {
+    reportFrom(written, keys(written.definitions), 0, (inside, expr) => placesOf(inside, expr));
+    return places;
+  } handle {
+    on Placing.placed do (place) => {
+      places = [...places, place];
+      return resume();
+    };
+  }
+};
+
+// asks `look` about each expression written outside the standard library
+reportFrom<E>: (Program, List<string>, integer, (string, TExpr) => Option<TExpr> uses E) => void uses E
+reportFrom = (program, ids, at, look) => {
   if (at < length(ids)) {
     id = ids[at];
     if (!startsWith(id, "standard/")) {
       match get(program.definitions, id) {
         Some(definition) then match definition {
           FunctionDefinition(_, _, body) then {
-            walkBody(body, (expr) => reportsOn(program, id, expr));
+            walkBody(body, (expr) => look(id, expr));
           }
           ConstantDefinition(value) then {
-            walk(value, (expr) => reportsOn(program, id, expr));
+            walk(value, (expr) => look(id, expr));
           }
         }
         None then {}
       };
     }
-    reportFrom(program, ids, at + 1);
+    reportFrom(program, ids, at + 1, look);
   }
 };
 
-reportsOn: (Program, string, TExpr) => Option<TExpr> uses {Types, Abort, Listing}
-reportsOn = (program, inside, expr) => match expr {
+placesOf: (string, TExpr) => Option<TExpr> uses Placing
+placesOf = (inside, expr) => match expr {
+  TExpr(line, _, _, node) then {
+    what = match node {
+      TIndex(_, _) then "index"
+      TMatch(_, _) then "match"
+      TDirect(id, _, _, _, _) then if (isMapCall(id)) then "map" else "call"
+      _ then ""
+    };
+    if (what != "") { Placing.placed({ what: what, line: line, file: moduleOf(inside) }); }
+    return None;
+  }
+};
+
+isMapCall: (string) => boolean
+isMapCall = (id) =>
+  startsWith(id, "standard/list.map") || startsWith(id, "standard/spread.spreadMap");
+
+// The module of the file that does `what` on `line`: the one the definition is
+// in if that does, and else the only other that does.
+writtenIn: (List<Place>, string, integer, string) => string
+writtenIn = (places, what, line, inside) => {
+  here = filter(places, (place) => place.what == what && place.line == line);
+  if (length(here) == 0 || length(filter(here, (place) => place.file == inside)) > 0) {
+    return inside;
+  }
+  return here[0].file;
+};
+
+reportsOn: (Program, List<Place>, string, TExpr) => Option<TExpr> uses {Types, Abort, Listing}
+reportsOn = (program, places, inside, expr) => match expr {
   TExpr(line, _, _, node) then {
     match node {
       TDirect(id, typeArgs, args, passed, _) then {
         spread = startsWith(id, "standard/spread.spreadMap");
         named = if (startsWith(id, mapPrefix)) then slice(id, length(mapPrefix), length(id))
-          else if (startsWith(id, `${spreadPrefix}`)) then slice(id, length(spreadPrefix), length(id))
+          else if (startsWith(id, spreadPrefix)) then slice(id, length(spreadPrefix), length(id))
           else "";
-        spot = `${moduleOf(inside)}:${toString(line)}`;
+        spot = `${writtenIn(places, "map", line, moduleOf(inside))}:${toString(line)}`;
         if (named != "") {
           wanted = resultOf(program, named);
           if (wanted != "") {
             said = match flatMapOf(program, mapPrefix + named) {
               None then "not flat: its function keeps the item whole, or does not give numbers and booleans alone"
-              Some(_) then saysOf(keptWhole(program, wanted, true, keys(program.definitions), 0),
+              Some(_) then saysOf(places, keptWhole(program, wanted, true, keys(program.definitions), 0),
                 if (spread) then "flat, unless it runs long enough to be shared between threads" else "flat")
             };
             Listing.listed(`${spot} map to { ${replace(wanted, ",", ", ")} }: ${said}`);
@@ -920,7 +973,7 @@ reportsOn = (program, inside, expr) => match expr {
                   _ then "not flat: its function is a value, as that of two maps joined into one is"
                 }
               }
-              Some(_) then saysOf(
+              Some(_) then saysOf(places,
                 keptWhole(program, wanted, !spread, keys(program.definitions), 0), "flat")
             };
             Listing.listed(`${spot} map to { ${replace(wanted, ",", ", ")} }: ${said}`);
@@ -936,11 +989,13 @@ reportsOn = (program, inside, expr) => match expr {
 spreadPrefix: string
 spreadPrefix = "standard/spread.spreadMap@1=";
 
-saysOf: (Option<Blocker>, string) => string
-saysOf = (blocker, flat) => match blocker {
+saysOf: (List<Place>, Option<Blocker>, string) => string
+saysOf = (places, blocker, flat) => match blocker {
   None then flat
-  Some(found) then
-    `not flat: ${moduleOf(found.id)}:${toString(found.line)} ${found.how}`
+  Some(found) then {
+    file = writtenIn(places, found.what, found.line, moduleOf(found.id));
+    return `not flat: ${file}:${toString(found.line)} ${found.how}`;
+  }
 };
 
 // the module a definition, or a copy of one, was written in
@@ -1135,9 +1190,9 @@ keptWhole = (program, wanted, words, ids, at) => {
 };
 
 // where an item is read whole, and how
-type Blocker: { id: string, line: integer, how: string };
+type Blocker: { id: string, line: integer, what: string, how: string };
 
-effect Found { final found: (integer, string) => never; }
+effect Found { final found: (integer, string, string) => never; }
 
 isBlocked: (Option<Blocker>) => boolean
 isBlocked = (found) => match found {
@@ -1165,7 +1220,7 @@ definitionKeeps = (program, wanted, words, id) => {
     };
     return None;
   } handle {
-    on Found.found do (line, how) => Some({ id: id, line: line, how: how });
+    on Found.found do (line, what, how) => Some({ id: id, line: line, what: what, how: how });
   }
 };
 
@@ -1184,18 +1239,18 @@ readsWhole = (program, wanted, words, expr) => match expr {
         }
         None then {}
       }
-      TIndex(_, _) then { if (signature(found) == wanted) { Found.found(line, "reads an item by position"); } }
+      TIndex(_, _) then { if (signature(found) == wanted) { Found.found(line, "index", "reads an item by position"); } }
       // A pattern copies each item it takes once, which the maps that make a
       // flat list have more than paid for.
       TMatch(_, arms) then {
-        if (!words && any(arms, 0, wanted)) { Found.found(line, "takes an item with a pattern"); }
+        if (!words && any(arms, 0, wanted)) { Found.found(line, "match", "takes an item with a pattern"); }
       }
       TDirect(id, typeArgs, args, passed, _) then {
         if (hasSignature(typeArgs, 0, wanted) && !readsInPlace(program, id)
           && !isSomeLambda(lambdaMap(program, id, typeArgs, args, passed))
           && !isSomeFoldLambda(lambdaFold(id, typeArgs, args, passed))
           && !isSomeFilter(lambdaFilter(id, typeArgs, args, passed))) {
-          Found.found(line, "gives the items to a function that takes any type");
+          Found.found(line, "call", "gives the items to a function that takes any type");
         }
       }
       _ then {}
