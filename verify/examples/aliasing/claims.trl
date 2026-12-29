@@ -1,0 +1,161 @@
+shell module claims exports aliasesReadOneRecord;
+
+// A claim about what `split` does with `let`s that give a record held as its
+// fields another name, as the copies `inline` makes have. `apart` is the
+// compiler's own.
+//
+// The claim: for `let`s that each bind a name to a name, and give one that is a
+// name of the record at the end, what `apart` gives reads each field of that one
+// record, under whatever name it was reached. A `let` that names something else
+// is still bound, in order, and to what it was bound to before.
+
+import TExpr, TNode, TLocal, TLetIn, TFieldValue from pure module typed;
+import Type, TCon, Field from pure module shapes;
+import apart, Plan, Parts, Splitting from shell module split;
+import Types from shell module types;
+import length, map, all from pure module standard/list;
+import startsWith from pure module standard/string;
+import emptyMap, set from pure module standard/map;
+
+type Named: { name: string, value: string };
+
+// `name = of;`
+type Let: { name: string, of: string };
+
+// what the `let`s have bound so far: the names of the record, the other names
+// bound, and what every other name holds
+type Seen: { record: List<string>, plain: List<Named>, env: List<Named> };
+
+// `root` is a record held as `fields`, and `env` says what each name holds
+aliasesReadOneRecord:
+  (string, List<Field>, List<Let>, string, integer, Type, List<Named>) => boolean
+aliasesReadOneRecord = (root, fields, lets, result, line, kind, env) => {
+  if (!all(env, (one) => !startsWith(one.name, "#"))) { return true; }
+  seen = match follow(root, lets, 0, { record: [root], plain: [], env: env }) {
+    Some(found) then found
+    None then { return true; }
+  };
+  if (!among(seen.record, result, 0)) { return true; }
+  wanted = match fieldValues(root, fields, env, 0, []) {
+    Some(found) then found
+    None then { return true; }
+  };
+  plan = {
+    id: "", worker: "", params: [], records: set(emptyMap(), root, fields), aliases: emptyMap()
+  };
+  bindings = map(lets, (one) => TFieldValue(one.name, local(one.of, line, kind)));
+  expr = TExpr(line, kind, None, TLetIn(bindings, local(result, line, kind)));
+  try {
+    parts = apart(plan, expr, fields);
+    return length(parts.bindings) == length(seen.plain) && gives(parts, seen.plain, wanted, env);
+  } handle {
+    on Splitting.whole do (name) => { return resume(); };
+    on Splitting.bound do (name) => { return resume(); };
+    on Splitting.looped do () => { return resume(); };
+    on Splitting.next do () => { return resume(1); };
+    on Types.newVar do (allowed) => { return resume(0); };
+    on Types.variables do () => { return resume(0); };
+    on Types.variable do (at) => { return resume({ bound: None, allowed: [] }); };
+    on Types.setVariable do (at, state) => { return resume(); };
+    on Types.newMeta do () => { return resume(0); };
+    on Types.meta do (at) => { return resume([]); };
+    on Types.setMeta do (at, found) => { return resume(); };
+  }
+};
+
+local: (string, integer, Type) => TExpr
+local = (name, line, kind) => TExpr(line, kind, None, TLocal(name));
+
+among: (List<string>, string, integer) => boolean
+among = (list, name, at) => {
+  if (at < 0 || at >= length(list)) { return false; }
+  return list[at] == name || among(list, name, at + 1);
+};
+
+lookUp: (List<Named>, string, integer) => Option<string>
+lookUp = (env, wanted, at) => {
+  if (at < 0 || at >= length(env)) { return None; }
+  if (env[at].name == wanted) { return Some(env[at].value); }
+  return lookUp(env, wanted, at - 1);
+};
+
+// whether a name is one that is already in use
+taken: (string, string, Seen) => boolean
+taken = (name, root, seen) =>
+  name == root || among(seen.record, name, 0) || held(seen.env, name);
+
+held: (List<Named>, string) => boolean
+held = (env, name) => match lookUp(env, name, length(env) - 1) {
+  Some(_) then true
+  None then false
+};
+
+// the `let`s from `at` on. `None` where one binds a name already in use, which
+// the compiler never writes, or reads a name that holds nothing.
+follow: (string, List<Let>, integer, Seen) => Option<Seen>
+follow = (root, lets, at, seen) => {
+  if (at < 0 || at >= length(lets)) { return Some(seen); }
+  one = lets[at];
+  if (taken(one.name, root, seen) || startsWith(one.name, "#")) { return None; }
+  if (among(seen.record, one.of, 0)) {
+    return follow(root, lets, at + 1, { ...seen, record: [...seen.record, one.name] });
+  }
+  return match lookUp(seen.env, one.of, length(seen.env) - 1) {
+    Some(found) then follow(root, lets, at + 1, { ...seen,
+      plain: [...seen.plain, { name: one.name, value: found }],
+      env: [...seen.env, { name: one.name, value: found }] })
+    None then None
+  };
+};
+
+// what `name.field` holds, for the fields from `at` on, after `done`
+fieldValues: (string, List<Field>, List<Named>, integer, List<string>) => Option<List<string>>
+fieldValues = (name, fields, env, at, done) => {
+  if (at < 0 || at >= length(fields)) { return Some(done); }
+  return match fields[at] {
+    Field(field, _) then match lookUp(env, `${name}.${field}`, length(env) - 1) {
+      Some(found) then fieldValues(name, fields, env, at + 1, [...done, found])
+      None then None
+    }
+  };
+};
+
+valueOf: (TExpr, List<Named>) => Option<string>
+valueOf = (expr, env) => match expr {
+  TExpr(_, _, _, node) then match node {
+    TLocal(name) then lookUp(env, name, length(env) - 1)
+    _ then None
+  }
+};
+
+// whether working out the bindings in turn gives each name of `plain` what it
+// held, and then each value gives `wanted`
+gives: (Parts, List<Named>, List<string>, List<Named>) => boolean
+gives = (parts, plain, wanted, env) => match bindAll(parts.bindings, plain, env, 0) {
+  None then false
+  Some(after) then length(parts.values) == length(wanted) && each(parts.values, wanted, after, 0)
+};
+
+bindAll: (List<TFieldValue>, List<Named>, List<Named>, integer) => Option<List<Named>>
+bindAll = (bindings, plain, env, at) => {
+  if (at < 0 || at >= length(bindings) || at >= length(plain)) { return Some(env); }
+  return match bindings[at] {
+    TFieldValue(name, value) then match valueOf(value, env) {
+      Some(found) then
+        if (name == plain[at].name && found == plain[at].value)
+          then bindAll(bindings, plain, [...env, { name: name, value: found }], at + 1)
+          else None
+      None then None
+    }
+  };
+};
+
+each: (List<TExpr>, List<string>, List<Named>, integer) => boolean
+each = (values, wanted, env, at) => {
+  if (at < 0 || at >= length(values)) { return true; }
+  if (at >= length(wanted)) { return false; }
+  return match valueOf(values[at], env) {
+    Some(found) then found == wanted[at] && each(values, wanted, env, at + 1)
+    None then false
+  };
+};
