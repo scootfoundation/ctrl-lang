@@ -600,7 +600,9 @@ def break_translation(text):
     return MUTANTS[MUTANT](text)
 
 
-FAILURES = ("MISMATCH", "lean-rejects", "lean-run-failed", "compiled-crashed", "compiled-timeout")
+# every program is meant to compile and translate, so one that does not is a failure too
+FAILURES = ("MISMATCH", "lean-rejects", "lean-run-failed", "compiled-crashed", "compiled-timeout",
+            "generator-rejected", "translator-refused")
 
 
 def main():
