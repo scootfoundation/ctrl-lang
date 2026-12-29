@@ -1,0 +1,105 @@
+pure module cases exports report;
+
+import toString from pure module standard/number;
+import map, filter, fold, all from pure module standard/list;
+
+effect Log { mutation log: (string) => void; }
+effect Fail { final fail: (string) => never; }
+
+report: () => List<string>
+report = () => [logged([1, 2, 3]), traced(), failing([2, 0])];
+
+// functions that use the effects in reach, given to the list functions
+logged: (List<integer>) => string
+logged = (list) => {
+  mutable lines = [];
+  try {
+    doubled = map(list, (n) => noted(n));
+    named = map(list, noted);
+    big = filter(list, (n) => {
+      Log.log(`test ${toString(n)}`);
+      return n > 1;
+    });
+    total = fold(list, 0, (sum, n) => sum + noted(n));
+    small = all(list, (n) => noted(n) < 2);
+    pure = map(list, (n) => n + 1);
+    kept = map(list, twice);
+    return `${show(doubled)} ${show(named)} ${show(big)} ${toString(total)} ${show(pure)} ${show(kept)} ${join2(lines)}`;
+  } handle {
+    on Log.log do (text) => {
+      lines = [...lines, text];
+      return resume();
+    };
+  }
+};
+
+noted: (integer) => integer uses Log
+noted = (n) => {
+  Log.log(toString(n));
+  return n * 2;
+};
+
+twice: (integer) => integer
+twice = (n) => n * 2;
+
+show: (List<integer>) => string
+show = (list) => fold(list, "", (sofar, n) => `${sofar}${toString(n)},`);
+
+join2: (List<string>) => string
+join2 = (lines) => fold(lines, "", (sofar, line) => `${sofar}${line};`);
+
+// a function value whose handler is the one in reach where it is called
+traced: () => string
+traced = () => {
+  mutable outer = [];
+  try {
+    inside = gathered("in", () => {
+      Log.log("thunk");
+      return 1;
+    });
+    also = gathered("by name", single);
+    Log.log("after");
+    return `${inside} ${also} ${join2(outer)}`;
+  } handle {
+    on Log.log do (text) => {
+      outer = [...outer, text];
+      return resume();
+    };
+  }
+};
+
+single: () => integer uses Log
+single = () => {
+  Log.log("single");
+  return 2;
+};
+
+gathered: (string, () => integer uses Log) => string
+gathered = (label, work) => {
+  mutable own = [];
+  try {
+    result = work();
+    Log.log(label);
+    return `${toString(result)}[${join2(own)}]`;
+  } handle {
+    on Log.log do (text) => {
+      own = [...own, text];
+      return resume();
+    };
+  }
+};
+
+failing: (List<integer>) => string
+failing = (list) => {
+  try {
+    return show(map(list, (n) => divided(10, n)));
+  } handle {
+    on Fail.fail do (why) => why;
+  }
+};
+
+divided: (integer, integer) => integer uses Fail
+divided = (top, bottom) => {
+  if (bottom == 0) { Fail.fail("by zero"); }
+  return top / bottom;
+};

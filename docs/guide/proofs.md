@@ -105,7 +105,7 @@ step = (count, event) => match event {
 0
 ```
 
-`verify/examples/vault` has a claim like this and its proof. `verify/examples/simplify` proves that simplifying an expression keeps its value, and `verify/examples/coverage` proves a property of the compiler's check that a `match` covers every case.
+`verify/examples/vault` has a claim like this and its proof. `verify/examples/simplify` proves that simplifying an expression keeps its value, and `verify/examples/coverage` proves that the compiler's check that a `match` covers every case misses none: where it finds no value left over, every value of the types is matched. The proof is about `compiler/exhaust.trl` itself, and takes it that the compiler gives that check patterns that fit the types.
 
 ## What a proof is worth
 
@@ -120,7 +120,7 @@ A proof is checked by Lean's kernel, so a wrong step in it is not accepted. It s
 
 `integer` and ranges such as `Integer<0, 100>`, `boolean`, `string`, lists, maps, `Option`, records, unions, functions as values, `match`, `if`, `return`, `is`, `mutable`, and `map`, `filter`, `fold`, `all`, `sum` and `contains`. Effects and `try` are translated when every clause ends by resuming, or is for a `final` operation. Recursion needs no proof that it ends before something is proved about it.
 
-`tools/verify.py` says so when a claim reaches something else. Not yet translated: a clause that keeps `resume` or does work after it, function values that use effects (so `map` with a function that performs one), effects and operations with type parameters, generic effects, native effects, `number`, tasks, `decode` and `encode`, a `where` type in a claim's inputs, a `mutable` of a `try` read inside a function value, and a `return` in a `match` that is part of a larger expression. There are no generated test inputs yet: a claim is proved or not, and is not first tried on examples.
+`tools/verify.py` says so when a claim reaches something else. Lean can still refuse what is written, mostly where a function calls itself inside a function it passes to another. Not yet translated: a clause that keeps `resume` or does work after it, effects and operations with type parameters, your own functions that are generic over effects (`map`, `filter`, `fold` and `all` are fine), native effects, `number`, tasks, `decode` and `encode`, a `where` type in a claim's inputs, a `mutable` of a `try` read inside a function value, and a `return` in a `match` that is part of a larger expression. There are no generated test inputs yet: a claim is proved or not, and is not first tried on examples.
 
 A claim is itself about a function that uses no effects, which may call functions that handle their own.
 

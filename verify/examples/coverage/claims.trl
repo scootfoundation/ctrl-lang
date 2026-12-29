@@ -1,12 +1,32 @@
-pure module claims exports specialiseKeepsMatches;
+pure module claims exports specialiseKeepsMatches, noCaseMissed;
 
-// A claim about the compiler's check that a `match` covers every case.
-// `specialise` turns the rows of patterns that could match a case into rows
-// about its arguments. The algorithm rests on that losing no match and adding
-// none.
+// Claims about the compiler's check that a `match` covers every case.
+// `noCaseMissed` is what it is for: when `useful` finds no value that the rows
+// miss, there is none. `specialise` turns the rows of patterns that could match
+// a case into rows about its arguments, and the algorithm rests on that losing
+// no match and adding none.
 
-import Shape, AnyShape, CaseShape, specialise from pure module exhaust;
+import Shape, AnyShape, CaseShape, Sibling, useful, specialise from pure module exhaust;
 import length from pure module standard/list;
+
+// A type is a place in a list of types, each given by its cases. One with no
+// cases is a type that patterns cannot take apart, such as `integer`.
+type Case: { name: string, takes: List<integer> };
+
+// Whatever the types, the rows and the value: if the value matches `vector`,
+// and `useful` says no such value is missed, a row matches it. The compiler
+// asks with a `vector` of one `AnyShape`.
+noCaseMissed: (List<List<Case>>, List<integer>, List<List<Shape>>, List<Shape>, List<Shape>) => boolean
+noCaseMissed = (types, columns, rows, vector, values) => {
+  if (!rowsFit(types, rows, columns)) { return true; }
+  if (!patternsFit(types, vector, columns)) { return true; }
+  if (!valuesFit(types, values, columns)) { return true; }
+  if (!rowMatches(vector, values)) { return true; }
+  return match useful(rows, vector) {
+    Some(_) then true
+    None then anyMatches(rows, values)
+  };
+};
 
 // specialising the rows for a case loses no match and adds none. `name` and
 // `args` are a value, and `rest` the values after it
@@ -63,4 +83,86 @@ isEmpty: (List<Shape>) => boolean
 isEmpty = (values) => match values {
   [] then true
   [_, ..._] then false
+};
+
+// ---- what it is for patterns and values to be of the types
+
+casesOf: (List<List<Case>>, integer) => List<Case>
+casesOf = (types, at) => if (at >= 0 && at < length(types)) then types[at] else [];
+
+rowsFit: (List<List<Case>>, List<List<Shape>>, List<integer>) => boolean
+rowsFit = (types, rows, columns) => match rows {
+  [] then true
+  [row, ...others] then patternsFit(types, row, columns) && rowsFit(types, others, columns)
+};
+
+patternsFit: (List<List<Case>>, List<Shape>, List<integer>) => boolean
+patternsFit = (types, patterns, columns) => match patterns {
+  [] then match columns {
+    [] then true
+    [_, ..._] then false
+  }
+  [first, ...rest] then match columns {
+    [] then false
+    [column, ...others] then
+      patternFits(types, first, casesOf(types, column)) && patternsFit(types, rest, others)
+  }
+};
+
+// a case pattern names a case of the type, and carries all the type's cases
+patternFits: (List<List<Case>>, Shape, List<Case>) => boolean
+patternFits = (types, pattern, cases) => match pattern {
+  AnyShape then true
+  CaseShape(name, args, siblings) then
+    lists(siblings, cases) && patternArgsFit(types, name, args, cases)
+};
+
+patternArgsFit: (List<List<Case>>, string, List<Shape>, List<Case>) => boolean
+patternArgsFit = (types, name, args, cases) => match cases {
+  [] then false
+  [first, ...rest] then
+    if (first.name == name) then patternsFit(types, args, first.takes)
+    else patternArgsFit(types, name, args, rest)
+};
+
+lists: (List<Sibling>, List<Case>) => boolean
+lists = (siblings, cases) => match siblings {
+  [] then match cases {
+    [] then true
+    [_, ..._] then false
+  }
+  [sibling, ...more] then match cases {
+    [] then false
+    [first, ...rest] then
+      sibling.name == first.name && sibling.arity == length(first.takes) && lists(more, rest)
+  }
+};
+
+// A value is a case with values as arguments, or, of a type with no cases,
+// `AnyShape`.
+valuesFit: (List<List<Case>>, List<Shape>, List<integer>) => boolean
+valuesFit = (types, values, columns) => match values {
+  [] then match columns {
+    [] then true
+    [_, ..._] then false
+  }
+  [first, ...rest] then match columns {
+    [] then false
+    [column, ...others] then
+      valueFits(types, first, casesOf(types, column)) && valuesFit(types, rest, others)
+  }
+};
+
+valueFits: (List<List<Case>>, Shape, List<Case>) => boolean
+valueFits = (types, value, cases) => match value {
+  AnyShape then length(cases) == 0
+  CaseShape(name, args, _) then valueArgsFit(types, name, args, cases)
+};
+
+valueArgsFit: (List<List<Case>>, string, List<Shape>, List<Case>) => boolean
+valueArgsFit = (types, name, args, cases) => match cases {
+  [] then false
+  [first, ...rest] then
+    if (first.name == name) then valuesFit(types, args, first.takes)
+    else valueArgsFit(types, name, args, rest)
 };
