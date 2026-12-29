@@ -1,0 +1,51 @@
+shell module main exports main;
+
+// A function that only reads the fields of a record is passed those fields.
+// Nothing about that can be seen, whatever it is called with.
+
+import Process from shell module standard/system;
+import length, map from pure module standard/list;
+import toString from pure module standard/number;
+
+type Name: { first: string, last: string };
+type Person: { name: Name, age: integer };
+
+main: () => void uses Process
+main = () => {
+  ada = { name: { first: "Ada", last: "Lovelace" }, age: 36 };
+  Process.print(full(ada.name) + " " + initial(ada) + " " + full(renamed(ada.name)) + "\n");
+  Process.print(describe(ada, 3) + "\n");
+  Process.print(even(ada.name, 5) + "\n");
+  Process.print(kept(ada.name, 2)[1].last + " " + toString(length(kept(ada.name, 2))) + "\n");
+  Process.print(map([ada, older(ada)], (one) => full(one.name) + toString(one.age))[1] + "\n");
+};
+
+full: (Name) => string
+full = (name) => name.first + " " + name.last;
+
+// passes a record within its record on
+initial: (Person) => string
+initial = (person) => full(person.name);
+
+// calls itself, once in a branch that is not its last act
+describe: (Person, integer) => string
+describe = (person, left) => {
+  if (left == 0) { return person.name.first; }
+  return describe(person, left - 1) + toString(person.age);
+};
+
+even: (Name, integer) => string
+even = (name, left) => if (left == 0) then name.first else odd(name, left - 1);
+
+odd: (Name, integer) => string
+odd = (name, left) => if (left == 0) then name.last else even(name, left - 1);
+
+// needs the record whole
+kept: (Name, integer) => List<Name>
+kept = (name, left) => if (left == 0) then [] else [name, ...kept(name, left - 1)];
+
+renamed: (Name) => Name
+renamed = (name) => { ...name, first: name.first + "!" };
+
+older: (Person) => Person
+older = (person) => { ...person, age: person.age + 1 };

@@ -19,6 +19,7 @@ python3 tools/run_tests.py                      # every program under tests/feat
 | `linear` | That a `once` value is used at most once, on the typed tree. A generic function is walked again for type parameters filled with `once` values. |
 | `inline` | Copies the bodies of small functions that call nothing into their callers, and does not build a record that such a body only reads fields of. Before that, makes one pass of a `map`, `filter`, `fold` or `sum` over what a `map` or `filter` gives, when the functions passed are pure |
 | `split` | Gives a function that calls itself in tail position a loop of its own, which takes a record as its fields, so that no turn of it builds the record. A record is passed this way when nothing needs it whole except what the function gives back |
+| `unpack` | Makes a function that only reads the fields of a record take those fields, so that a record laid out in another is not copied to be passed |
 | `lower` | The typed tree to LLVM IR |
 | `lean` | The typed tree to Lean, for [proofs](guide/proofs.md) |
 
@@ -68,7 +69,7 @@ For `[first, ...rest]` the arm takes the subject over once `first` is bound, and
 
 A field that is a record of at most 16 words is laid out in the record that holds it, so the two are one object. A path such as `a.b.c` reads the word where it is. Reading `a.b` whole makes a copy, which a program cannot tell from the original, since records have no identity.
 
-`inline` reads the fields of a small function's argument through the path it was given (`p.at.x`), so that no copy is made for it. A record passed whole to a function that is not copied in is still allocated at each call, which is the price of laying it out: in a loop that does little else, twice as slow as passing a pointer that was already there.
+`inline` reads the fields of a small function's argument through the path it was given (`p.at.x`), and `unpack` passes a function that only reads a record's fields those fields, so neither makes a copy. A record that is kept whole, in a list or a union case, is still copied out of the record that held it.
 
 ## Native code
 
