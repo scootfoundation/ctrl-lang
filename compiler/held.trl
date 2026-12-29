@@ -11,8 +11,8 @@ import
   TRecordValue, TListValue, TLambda, TMatch, TBinary, TNot, TChoose, TNegate, TLiteral,
   TConstructValue, TNullary, TConstruct, TLetIn, TFieldValue, TItem, TStmt, TLet, TReturn, TIf,
   TExprStmt, TTry, TBlock, TElse, TNoElse, TElseIf, TElseBlock, TClause, TArm, TBody, TExprBody,
-  TBlockBody from pure module typed;
-import map, all, contains from pure module standard/list;
+  TBlockBody, TPattern, TPName, TPCons, TPCase, TPAny, TPNil from pure module typed;
+import map, all, contains, fold from pure module standard/list;
 
 // `resumes` says whether a function value's body calls or keeps `resume`
 readingHeld: (TBody, (TBody) => boolean) => TBody
@@ -42,6 +42,12 @@ inTurn = (statements, held, resumes) => match statements {
       }
       return [TLet(line, name, written, isMutable, assigns), ...inTurn(rest, held, resumes)];
     }
+    // a value that only holds it, built and left there, is dropped
+    TExprStmt(line, value) then {
+      written = read(value, held, resumes);
+      kept = if (holds(written, resumes)) then unheld(written, resumes) else written;
+      return [TExprStmt(line, kept), ...inTurn(rest, held, resumes)];
+    }
     _ then [statement(first, held, resumes), ...inTurn(rest, held, resumes)]
   }
 };
@@ -65,7 +71,8 @@ elsePart = (otherwise, held, resumes) => match otherwise {
   TElseBlock(code) then TElseBlock(inBlock(code, held, resumes))
 };
 
-// whether the value only holds `resume`: it is it, or is built around it
+// Whether the value only holds `resume`: it is it, or is built around it, or is
+// taken from what is. A choice holds it where every side does.
 holds: (TExpr, (TBody) => boolean) => boolean
 holds = (value, resumes) => match value {
   TExpr(_, _, _, node) then match node {
@@ -75,12 +82,24 @@ holds = (value, resumes) => match value {
     TListValue(items) then !all(items, (item) => match item {
       TItem(_, one) then !holds(one, resumes)
     })
+    TField(record, _) then holds(record, resumes)
+    TIndex(items, _) then holds(items, resumes)
+    TChoose(_, yes, no) then holds(yes, resumes) && holds(no, resumes)
+    TMatch(_, arms) then all(arms, (arm) => match arm {
+      TArm(_, _, body) then bodyHolds(body, resumes)
+    })
     TRecordValue(spread, values, _) then holdsSpread(spread, resumes)
       || !all(values, (field) => match field {
         TFieldValue(_, one) then !holds(one, resumes)
       })
     _ then false
   }
+};
+
+bodyHolds: (TBody, (TBody) => boolean) => boolean
+bodyHolds = (body, resumes) => match body {
+  TExprBody(value) then holds(value, resumes)
+  TBlockBody(_) then false
 };
 
 holdsSpread: (Option<TExpr>, (TBody) => boolean) => boolean
@@ -94,6 +113,16 @@ unheld: (TExpr, (TBody) => boolean) => TExpr
 unheld = (value, resumes) => match value {
   TExpr(line, kind, coercion, node) then TExpr(line, kind, coercion, match node {
     TResumeValue then TInt("0")
+    TField(record, offset) then TField(unheld(record, resumes), offset)
+    TIndex(items, index) then TIndex(unheld(items, resumes), index)
+    TChoose(condition, yes, no) then
+      TChoose(condition, unheld(yes, resumes), unheld(no, resumes))
+    TMatch(subject, arms) then TMatch(subject, map(arms, (arm) => match arm {
+      TArm(at, pattern, body) then match body {
+        TExprBody(one) then TArm(at, pattern, TExprBody(unheld(one, resumes)))
+        TBlockBody(_) then arm
+      }
+    }))
     TLambda(_, body, _) then if (resumes(body)) then TInt("0") else node
     TConstruct(tag, args) then TConstruct(tag, map(args, (one) => unheld(one, resumes)))
     TListValue(items) then TListValue(map(items, (item) => match item {
@@ -152,9 +181,7 @@ readNode = (node, held, resumes) => match node {
   TListValue(items) then TListValue(map(items, (item) => match item {
     TItem(spread, one) then TItem(spread, read(one, held, resumes))
   }))
-  TMatch(subject, arms) then TMatch(read(subject, held, resumes), map(arms, (arm) => match arm {
-    TArm(line, pattern, body) then TArm(line, pattern, inBody(body, held, resumes))
-  }))
+  TMatch(subject, arms) then matched(read(subject, held, resumes), arms, held, resumes)
   TBinary(operator, left, right, about) then
     TBinary(operator, read(left, held, resumes), read(right, held, resumes), about)
   TNot(operand) then TNot(read(operand, held, resumes))
@@ -176,4 +203,24 @@ readNode = (node, held, resumes) => match node {
   TResumeValue then node
   TConstructValue(_, _) then node
   TNullary(_) then node
+};
+
+// what a pattern takes from a value that holds `resume` holds it too
+matched: (TExpr, List<TArm>, List<string>, (TBody) => boolean) => TNode
+matched = (subject, arms, held, resumes) => {
+  taken = holds(subject, resumes);
+  written = map(arms, (arm) => match arm {
+    TArm(at, pattern, body) then
+      TArm(at, pattern, inBody(body, if (taken) then [...held, ...names(pattern)] else held, resumes))
+  });
+  return TMatch(if (taken) then unheld(subject, resumes) else subject, written);
+};
+
+names: (TPattern) => List<string>
+names = (pattern) => match pattern {
+  TPName(name, _) then [name]
+  TPCons(_, head, tail) then [...names(head), ...names(tail)]
+  TPCase(_, _, parts) then fold(parts, [], (found, part) => [...found, ...names(part)])
+  TPAny then []
+  TPNil then []
 };

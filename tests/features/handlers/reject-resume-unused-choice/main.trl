@@ -1,0 +1,30 @@
+// Every side of the choice holds `resume`, so the local does too.
+shell module main exports main;
+
+effect Ask { query ask: () => string; }
+
+type Step = Later(once (string) => string) | Gone;
+
+main: () => void
+main = () => { x = run(true); };
+
+run: (boolean) => string
+run = (yes) => {
+  try {
+    return Ask.ask();
+  } handle {
+    on Ask.ask do () => {   // error: has to call or store resume on every path
+      k = match Some(1) {
+        Some(n) then if (yes) then Later(resume) else Later(resume)
+        None then Later(resume)
+      };
+      return "left";
+    };
+  }
+};
+
+force: (Step) => string
+force = (step) => match step {
+  Later(work) then work("x")
+  Gone then "g"
+};

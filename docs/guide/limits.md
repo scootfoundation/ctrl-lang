@@ -16,6 +16,7 @@ The compiler accepts a [subset](https://github.com/scootfoundation/trellis-lang/
 ## Differences from the reference
 
 - The rules for `once` values are stricter than they need to be: reading one field of a record that holds one uses the whole record, and a function written inside cannot capture one even if it runs once itself.
+- A `query` or `mutation` clause that passes `resume` to a function counts as keeping it, even if the function ignores it.
 - A constant for a `where` type is not checked when compiling: use `is`.
 - `is` narrows a name that cannot change, and only when it is the whole condition of an `if`.
 - Bounds are only worked out from `+`, `-`, `*`, constants and other bounded values.
