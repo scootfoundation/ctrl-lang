@@ -1144,10 +1144,22 @@ static list *replaced_owned(list *n, value index, value item, int boxed) {
     return n;
 }
 
-value trellis_list_update_owned(value l, value index, value item, value boxed) {
+static __attribute__((noinline)) value update_elsewhere(value l, value index, value item, value boxed) {
     if (index < 0 || index >= size_of(PTR(list, l))) trellis_stop("list index out of range");
     int form = form_of(PTR(list, l), boxed);
     return VAL(replaced_owned(PTR(list, l), index, held_item(item, form), form));
+}
+
+// Kept apart from the above, so that writing a number into a list of one leaf
+// that nothing else holds is a store where it is called.
+__attribute__((always_inline)) value trellis_list_update_owned(value l, value index, value item, value boxed) {
+    list *n = PTR(list, l);
+    if (!boxed && n && HEADER(VAL(n))->info == LIST && n->height == 1 && alone(n)
+        && (uint64_t)index < (uint64_t)n->size) {
+        n->places[n->start + index] = item;
+        return l;
+    }
+    return update_elsewhere(l, index, item, boxed);
 }
 
 // `trellis_list_update_owned` for a record of `words` words that are no objects,
