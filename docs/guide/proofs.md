@@ -118,9 +118,15 @@ A proof is checked by Lean's kernel, so a wrong step in it is not accepted. It s
 
 ## What can be translated
 
-`integer` and ranges such as `Integer<0, 100>`, `boolean`, `string`, lists, `Option`, records, unions, functions as values, `match`, `if`, `return`, `is`, and `map`, `filter`, `fold`, `all`, `sum` and `contains`. Recursion needs no proof that it ends before something is proved about it.
+`integer` and ranges such as `Integer<0, 100>`, `boolean`, `string`, lists, `Option`, records, unions, functions as values, `match`, `if`, `return`, `is`, `mutable`, and `map`, `filter`, `fold`, `all`, `sum` and `contains`. Effects and `try` are translated when every clause ends by resuming, or is for a `final` operation. Recursion needs no proof that it ends before something is proved about it.
 
-`tools/verify.py` says so when a claim reaches something else. Not yet translated: effects and `try`, `mutable`, `number`, maps, tasks, `decode` and `encode`, the length or bytes of a `string`, a `where` type in a claim's inputs, and `return` inside a `match` that gives a value. There are no generated test inputs yet: a claim is proved or not, and is not first tried on examples.
+`tools/verify.py` says so when a claim reaches something else. Not yet translated: a clause that keeps `resume` or does work after it, function values that use effects (so `map` with a function that performs one), effects and operations with type parameters, generic effects, native effects, `number`, maps, tasks, `decode` and `encode`, the length or bytes of a `string`, a `where` type in a claim's inputs, a `mutable` of a `try` read inside a function value, and `return` inside a `match` that gives a value. There are no generated test inputs yet: a claim is proved or not, and is not first tried on examples.
+
+A claim is itself about a function that uses no effects, which may call functions that handle their own.
+
+## Effects in a proof
+
+A function that uses effects takes a handler for each, a record of its operations, and runs in `Trellis.E`, over the state the handlers keep. A `try` is `Trellis.handling`, and its mutables are that state. `verify/lean/Trellis.lean` has a lemma for what each step does from a state, such as `bind_run` and `read_run`, and `verify/examples/tally` proves a claim about a handler with them.
 
 ## Lean
 
