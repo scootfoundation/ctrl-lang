@@ -1,4 +1,4 @@
-shell module unpack exports unpack;
+shell module unpack exports unpack, walk, walkBody, walkAll;
 
 // A function that only reads the fields of a record it is given takes those
 // fields instead, so that a call given a record laid out inside another reads
@@ -130,7 +130,7 @@ checked = (program, plans, id) => match get(plans, id) {
   None then plans
 };
 
-neededWhole: (Program, Map<string, Plan>, Map<string, List<Field>>, string) => Map<string, boolean>
+neededWhole: (Program, Map<string, Plan>, Map<string, List<Field>>, string) => Map<string, boolean> uses Types
 neededWhole = (program, plans, names, id) => {
   mutable needed = emptyMap();
   try {
@@ -171,7 +171,7 @@ without = (plan, needed, at) => {
 };
 
 // says which of `names` an expression needs whole
-visit: (Map<string, Plan>, Map<string, List<Field>>, TExpr) => Option<TExpr> uses Needs
+visit: (Map<string, Plan>, Map<string, List<Field>>, TExpr) => Option<TExpr> uses {Needs, Types}
 visit = (plans, names, expr) => match expr {
   TExpr(_, _, _, node) then match node {
     TLocal(name) then {
@@ -229,7 +229,7 @@ clear = (names, pattern) => {
 
 // A record passed on to a parameter that takes fields is not needed whole, if
 // every argument that would be read in fields can be.
-visitArgs: (Map<string, Plan>, Map<string, List<Field>>, string, List<TExpr>, integer) => void uses Needs
+visitArgs: (Map<string, Plan>, Map<string, List<Field>>, string, List<TExpr>, integer) => void uses {Needs, Types}
 visitArgs = (plans, names, id, args, at) => {
   if (at >= length(args)) { return; }
   if (!(takesFields(plans, id, at) && isSome(get(names, localName(args[at]))) && allPaths(plans, id, args, 0))) {
@@ -244,10 +244,25 @@ takesFields = (plans, id, at) => match get(plans, id) {
   None then false
 };
 
-allPaths: (Map<string, Plan>, string, List<TExpr>, integer) => boolean
-allPaths = (plans, id, args, at) =>
-  at >= length(args)
-    || ((!takesFields(plans, id, at) || isPath(args[at])) && allPaths(plans, id, args, at + 1));
+allPaths: (Map<string, Plan>, string, List<TExpr>, integer) => boolean uses Types
+allPaths = (plans, id, args, at) => {
+  if (at >= length(args)) { return true; }
+  if (takesFields(plans, id, at) && !readable(args[at])) { return false; }
+  return allPaths(plans, id, args, at + 1);
+};
+
+// A path whose type says which fields it has. In a generic function, or a copy
+// of one, it may be typed only by a parameter.
+readable: (TExpr) => boolean uses Types
+readable = (expr) => if (!isPath(expr)) then false else isRecordTyped(expr);
+
+isRecordTyped: (TExpr) => boolean uses Types
+isRecordTyped = (expr) => match expr {
+  TExpr(_, found, _, _) then match prune(found) {
+    TRecord(_) then true
+    _ then false
+  }
+};
 
 // a name, or a field of one: reading it again, or in parts, changes nothing
 isPath: (TExpr) => boolean
@@ -286,7 +301,7 @@ worker: (string) => string
 worker = (id) => id + ".unpacked";
 
 // Sends calls to the new functions, and makes the new function of one chosen.
-rewrite: (Program, Map<string, Plan>, string) => Program
+rewrite: (Program, Map<string, Plan>, string) => Program uses Types
 rewrite = (program, chosen, id) => match get(program.definitions, id) {
   Some(definition) then match definition {
     ConstantDefinition(value) then {
@@ -310,7 +325,7 @@ rewrite = (program, chosen, id) => match get(program.definitions, id) {
 };
 
 // `names` are the parameters of this function that are now their fields
-redirected: (Map<string, Plan>, Map<string, List<Field>>, TExpr) => Option<TExpr>
+redirected: (Map<string, Plan>, Map<string, List<Field>>, TExpr) => Option<TExpr> uses Types
 redirected = (chosen, names, expr) => match expr {
   TExpr(line, kind, coercion, node) then match node {
     TField(record, offset) then {
@@ -337,7 +352,7 @@ fieldName = (field) => match field {
   Field(name, _) then name
 };
 
-spreadArgs: (Map<string, Plan>, Map<string, List<Field>>, Plan, List<TExpr>, integer) => List<TExpr>
+spreadArgs: (Map<string, Plan>, Map<string, List<Field>>, Plan, List<TExpr>, integer) => List<TExpr> uses Types
 spreadArgs = (chosen, names, plan, args, at) => {
   if (at >= length(args)) { return []; }
   own = match plan.records[at] {

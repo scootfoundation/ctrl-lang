@@ -10,6 +10,7 @@ import lower from shell module lower;
 import checkProgram from shell module check;
 import inline from shell module inline;
 import split from shell module split;
+import specialize from shell module specialize;
 import unpack from shell module unpack;
 import lean from shell module lean;
 import Abort from shell module world;
@@ -66,7 +67,7 @@ buildProgram: (string, string, string) => void uses {Files, Process}
 buildProgram = (library, source, output) => {
   try {
     modules = load(library, source);
-    text = withTypes(() => lower(unpack(split(inline(checkProgram(modules))))));
+    text = withTypes(() => lower(unpack(split(specialize(inline(checkProgram(modules)))))));
     write(output, text);
   } handle {
     on Abort.abort do (path, line, message) => {
