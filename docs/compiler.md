@@ -147,6 +147,8 @@ The value holds the paused code. Dropping it unrun unwinds that code the way a `
 
 A `Task` holds the runtime's handle for its task, a counted object. Releasing the last reference cancels the task, so cancellation needs nothing from the compiler beyond what it does for any value. The task itself is allocated apart from the handle, and is freed by whichever of the handle and its thread is done with it last.
 
+A list's large leaf is split into a tree when it is first to be shared between threads, since a change to one splits it in place and no thread may change a shared list. The split leaves a copy of the items side by side, `whole`, which a read by position goes to (`share_split`, `leaf_of`), at 8 bytes more for each word of the list. What `spreadMap` shares out it appends back into one leaf, so that the list it gives is read the same way once shared.
+
 `inline` also turns a `map` whose function has no effects, and calls something, into `spreadMap`, from `standard/spread`, which `load` adds to any program that has `standard/list`. For a list of more than 256 items it times 16, and leaves the list to `map` if they took less than 0.2 µs each. Otherwise it works alone, looking at the clock as it goes, and shares the rest of the list only once that has taken 1 ms and at least 4 ms are left.
 
 The runtime has a thread for each core but one, which take tasks from a queue. A task no thread has taken when it is awaited runs there, as an ordinary call, so `TRELLIS_THREADS=0` and the web need no threads at all.
