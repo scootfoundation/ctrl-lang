@@ -1,5 +1,5 @@
-// A kept `resume` called after a `try` further out has ended is handed the
-// handlers its type names, and releases them.
+// A kept `resume` called after a `try` further out has ended uses the handlers
+// of whoever calls it, not those of the `try` that is gone.
 shell module main exports main;
 
 import Process from shell module standard/system;

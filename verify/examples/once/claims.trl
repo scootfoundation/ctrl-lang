@@ -274,7 +274,7 @@ runNode = (node, held, choices, at) => match node {
       Barred then run
     };
   }
-  TResumeValue then read("resume", held, at)
+  TResumeValue(_) then read("resume", held, at)
   TIs(subject, _, _) then runExpr(subject, held, choices, at)
   TDecode(subject, _) then runExpr(subject, held, choices, at)
   TEncode(subject, _) then runExpr(subject, held, choices, at)

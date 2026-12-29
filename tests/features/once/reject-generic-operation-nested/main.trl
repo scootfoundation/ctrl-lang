@@ -33,5 +33,5 @@ run = () => {
   }
 };
 
-drop<E>: (List<once () => void uses {E}>) => void
+drop<T>: (T) => void
 drop = (actions) => {};

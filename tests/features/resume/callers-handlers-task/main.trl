@@ -1,0 +1,54 @@
+// A task started by paused code asks the handlers of whoever carries the code
+// on, as the code itself does.
+shell module main exports main;
+
+import Process from shell module standard/system;
+import await from pure module standard/task;
+import toString from pure module standard/number;
+
+effect Yield { pause yield: () => void; }
+effect Count { query next: (integer) => integer; }
+
+type Step = Done | Paused(once () => Step uses {Count, Process});
+
+main: () => void uses Process
+main = () => {
+  match under(1000000, start) {
+    Done then {}
+    Paused(work) then { under(20000, work); }
+  };
+};
+
+under: (integer, once () => Step uses {Count, Process}) => Step uses Process
+under = (base, work) => {
+  try {
+    return work();
+  } handle {
+    on Count.next do (n) => resume(base + n);
+  }
+};
+
+start: () => Step uses {Count, Process}
+start = () => {
+  try {
+    job();
+    return Done;
+  } handle {
+    on Yield.yield do () => Paused(resume);
+  }
+};
+
+job: () => void uses {Yield, Count, Process}
+job = () => {
+  first = spawn total(2000, 0);
+  Process.print(toString(await(first)) + "\n");
+  Yield.yield();
+  second = spawn total(2000, 0);
+  here = total(2000, 0);
+  Process.print(toString(here) + "\n");
+  Process.print(toString(await(second)) + "\n");
+};
+
+total: (integer, integer) => integer uses Count
+total = (left, sum) =>
+  if (left == 0) then sum else total(left - 1, sum + Count.next(0) / 1000);

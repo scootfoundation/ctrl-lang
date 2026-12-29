@@ -2664,7 +2664,7 @@ theorem expr_fine (H : Handlers σ ε) : (x : TE) → ExprFine H x
       refine then_fine part (by stays run o) (fun now e within => ?_)
       rw [e] at run; simp only [bind_pure, pure_bind] at run
       exact used H _ _ _ _ _ marked _ _ _ run within
-    | «TResumeValue» =>
+    | «TResumeValue» _ =>
       rw [shape] at walked run
       try simp only [bind_pure, pure_bind] at walked run
       rw [«claims».«runNode».eq_def] at run

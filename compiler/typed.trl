@@ -28,7 +28,7 @@ type TNode = TInt(string)
   | TFunctionRef(string, List<Type>)
   | TConstantRef(string)
   | TResume(Option<TExpr>)
-  | TResumeValue
+  | TResumeValue(List<string>)
   | TIs(TExpr, Type, string)
   | TDecode(TExpr, JsonType)
   | TEncode(TExpr, JsonType)

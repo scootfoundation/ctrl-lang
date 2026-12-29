@@ -76,7 +76,7 @@ elsePart = (otherwise, held, resumes) => match otherwise {
 holds: (TExpr, (TBody) => boolean) => boolean
 holds = (value, resumes) => match value {
   TExpr(_, _, _, node) then match node {
-    TResumeValue then true
+    TResumeValue(_) then true
     TLambda(_, body, _) then resumes(body)
     TConstruct(_, args) then !all(args, (one) => !holds(one, resumes))
     TListValue(items) then !all(items, (item) => match item {
@@ -112,7 +112,7 @@ holdsSpread = (spread, resumes) => match spread {
 unheld: (TExpr, (TBody) => boolean) => TExpr
 unheld = (value, resumes) => match value {
   TExpr(line, kind, coercion, node) then TExpr(line, kind, coercion, match node {
-    TResumeValue then TInt("0")
+    TResumeValue(_) then TInt("0")
     TField(record, offset) then TField(unheld(record, resumes), offset)
     TIndex(items, index) then TIndex(unheld(items, resumes), index)
     TChoose(condition, yes, no) then
@@ -159,7 +159,7 @@ option = (value, held, resumes) => match value {
 
 readNode: (TNode, List<string>, (TBody) => boolean) => TNode
 readNode = (node, held, resumes) => match node {
-  TLocal(name) then if (contains(held, name)) then TResumeValue else node
+  TLocal(name) then if (contains(held, name)) then TResumeValue([]) else node
   TResume(argument) then TResume(option(argument, held, resumes))
   TIs(subject, wanted, check) then TIs(read(subject, held, resumes), wanted, check)
   TDecode(subject, kind) then TDecode(read(subject, held, resumes), kind)
@@ -200,7 +200,7 @@ readNode = (node, held, resumes) => match node {
   TBool(_) then node
   TFunctionRef(_, _) then node
   TConstantRef(_) then node
-  TResumeValue then node
+  TResumeValue(_) then node
   TConstructValue(_, _) then node
   TNullary(_) then node
 };

@@ -1,0 +1,21 @@
+start notes begin
+start notes a pause at start
+frame 1 notes my own
+frame 1 notes a pause at frame 1
+frame 2 notes my own
+frame 2 notes a pause at frame 2
+frame 3 notes frame 3
+frame 3 notes a pause at frame 3
+frame 4 stops the job
+outer notes outer
+outer notes a pause
+inner notes inner
+end of the job
+before notes before
+before notes a pause at before
+before notes a pause at before
+middle notes middle
+early notes early
+late notes late
+first is told before the pause
+first is told after it

@@ -20,7 +20,7 @@ shell module lower exports
 import sortedNames, number, without, hasDot, shortName from pure module util;
 import Type, Effects, Field, Argument from pure module shapes;
 import
-  Types, prune, typeName, allEffects, widen, isRange, bounds from shell module types;
+  Types, prune, unonce, typeName, allEffects, widen, isRange, bounds from shell module types;
 import
   World, Abort, Scope, ValueInfo, EffectInfo, OperationInfo, scopeOf, valueInfo, effectInfo, isNative, isHideable from shell module world;
 import Program, Definition, FunctionDefinition, ConstantDefinition from shell module check;
@@ -239,6 +239,7 @@ runtimeNames = [
   "trellis_crypto_digest/1", "trellis_crypto_mac/2", "trellis_crypto_derive/3", "trellis_crypto_equals/2",
   "trellis_random_between/2", "trellis_random_hex/1", "trellis_clock_now/0", "trellis_clock_ticks/0", "trellis_clock_sleep/1", "trellis_process_exit/1", "trellis_fiber_new/0", "trellis_fiber_id/1",
   "trellis_fiber_load/2", "trellis_fiber_switch/3", "trellis_fiber_result/1", "trellis_fiber_operation/1",
+  "trellis_standin/1", "trellis_handler/1", "trellis_repoint/2", "trellis_restore/2",
   "trellis_fiber_take/2", "trellis_fiber_suspensions/1", "trellis_fiber_arg/2", "trellis_fiber_suspend/2",
   "trellis_task_spawn/2", "trellis_task_claim/1", "trellis_task_next/1", "trellis_task_first/1",
   "trellis_task_none/0", "trellis_ticks/0", "trellis_cores/0", "trellis_task_result/1", "trellis_concurrent_winner/1",
@@ -2457,7 +2458,8 @@ freeNode: (TNode, Map<string, boolean>) => Map<string, boolean>
 freeNode = (node, found) => match node {
   TLocal(name) then noted(found, name)
   TResume(argument)  then freeOption(argument, noted(found, "resume"))
-  TResumeValue then noted(found, "resume")
+  TResumeValue(effects) then
+    fold(effects, noted(found, "resume"), (sofar, one) => noted(sofar, standInName(one)))
   TIs(subject, _, _) then freeExpr(subject, found)
   TDecode(subject, _) then freeExpr(subject, found)
   TEncode(subject, _) then freeExpr(subject, found)
@@ -3509,9 +3511,10 @@ pausable = (context, token, tried, clauses, handled) => {
   fiber = runtime("trellis_fiber_new", []);
   Code.own(Held(fiber));
   id = runtime("trellis_fiber_id", [fiber]);
-  paused = keptClauses(context, clauses);
-  handlers = pausingHandlers(context, token, id, clauses, handled, 0, emptyMap());
-  inside = { ...context, evidence: addAll(context.evidence, handled, handlers) };
+  around = standingIn(context, reachedByResume(context, clauses));
+  paused = keptClauses(around, clauses);
+  handlers = pausingHandlers(around, token, id, clauses, handled, 0, emptyMap());
+  inside = { ...around, evidence: addAll(around.evidence, handled, handlers) };
   body = closure(inside, "try", [], [], [], freeBlock(tried, emptyMap()), true,
     (inner) => returning(inner, tried));
   runtime("trellis_fiber_load", [fiber, body]);
@@ -3524,6 +3527,92 @@ pausable = (context, token, tried, clauses, handled) => {
   env = blockOf([codeAddress(`${name}.none`), fiber, token, "0", ...paused.values],
     [false, true, true, false, ...trues(paused.values)]);
   callValue(env, [], true, false);
+};
+
+// ---- stand-ins
+//
+// A kept `resume` uses the handlers of whoever calls it. The paused code and the
+// clauses are given a stand-in for each of those, which passes every operation on
+// to the handler it points to: the one around the `try`, until a call of `resume`
+// points it at its own for as long as that call lasts.
+
+standInName: (string) => string
+standInName = (effectName) => `resume:${effectName}`;
+
+isHandled: (Context, string) => boolean
+isHandled = (context, key) => match get(context.evidence, key) {
+  Some(_) then true
+  None    then false
+};
+
+// the effects that some clause hands to whoever calls `resume`
+reachedByResume: (Context, List<TClause>) => List<string>
+reachedByResume = (context, clauses) => {
+  mentioned = fold(clauses, emptyMap(), (found, clause) => match clause {
+    TClause(_, _, _, _, _, _, body, _, _) then freeBody(body, found)
+  });
+  return filter(keys(context.evidence),
+    (one) => present(get(mentioned, standInName(one))));
+};
+
+standingIn: (Context, List<string>) => Context uses {Code, Out}
+standingIn = (context, effects) => match effects {
+  [] then context
+  [first, ...rest] then {
+    around = lookup(context.evidence, first);
+    dup(around);
+    made = runtime("trellis_standin", [around]);
+    Code.own(Held(made));
+    evidence = set(set(context.evidence, first, made), standInName(first), made);
+    return standingIn({ ...context, evidence: evidence }, rest);
+  }
+};
+
+// `resume` kept as a value: a function that takes the handlers for those effects
+// and points the stand-ins at them while it runs
+resumeValueCode: (Context, Type, List<string>) => string uses {Code, Out, Types, Abort}
+resumeValueCode = (context, found, effects) => {
+  original = read(context, "resume");
+  if (length(effects) == 0) { return original; }
+  kind = unonce(found);
+  wanted = sortedNames(passedOf(Some(kind)));
+  standing = filter(wanted, (one) => isHandled(context, standInName(one)));
+  name = `resumption.${Out.fresh()}`;
+  flags = boxedAll(context.rigid, paramsOf(Some(kind)));
+  build(name, () => resumptionCode(wanted, standing, flags));
+  operands = map(standing, (one) => lookup(context.evidence, standInName(one)));
+  dupAll(operands, 0);
+  return blockOf([codeAddress(name), original, ...operands], [false, true, ...trues(standing)]);
+};
+
+resumptionCode: (List<string>, List<string>, List<boolean>) => List<string> uses Code
+resumptionCode = (wanted, standing, flags) => {
+  env = temp("env");
+  evidence = temps("ev", wanted);
+  args = temps("arg", counted(flags));
+  original = load(env, 1);
+  dup(original);
+  standIns = loadEvidence(env, standing, 0, 2, emptyMap());
+  drop(env);
+  table = pairUp(emptyMap(), wanted, evidence, 0);
+  before = map(standing,
+    (one) => runtime("trellis_repoint", [lookup(standIns, one), lookup(table, one)]));
+  // a handler with no stand-in is not used
+  map(filter(wanted, (one) => !contains(standing, one)), (one) => drop(lookup(table, one)));
+  result = callValue(original, args, false, false);
+  restoreAll(standIns, standing, before, 0);
+  checkUnwinding();
+  ret(result);
+  return [env, ...evidence, ...args];
+};
+
+restoreAll: (Map<string, string>, List<string>, List<string>, integer) => void uses Code
+restoreAll = (standIns, standing, before, at) => {
+  if (at >= length(standing)) { return; }
+  standIn = lookup(standIns, standing[at]);
+  runtime("trellis_restore", [standIn, before[at]]);
+  drop(standIn);
+  restoreAll(standIns, standing, before, at + 1);
 };
 
 // the clauses the driver calls, and whether each is given an answer by resuming
@@ -3845,7 +3934,7 @@ nodeCode = (context, line, found, node, tail) => match node {
   TFunctionRef(id, typeArgs) then functionRef(context, id, typeArgs)
   TConstantRef(id) then value(`call tailcc i64 ${symbol(id)}()`)
   TResume(argument) then resumeCode(context, argument, tail)
-  TResumeValue then read(context, "resume")
+  TResumeValue(effects) then resumeValueCode(context, found, effects)
   TIs(subject, target, check) then isCode(context, subject, target, check)
   TDecode(subject, wanted) then decodeCode(context, subject, wanted)
   TEncode(subject, wanted) then encodeCode(context, subject, wanted)
@@ -4120,8 +4209,9 @@ closureCall = (context, callee, args, passed, effects, tail) => {
 
 perform: (Context, string, integer, boolean, List<TExpr>, List<Type>, boolean) => string uses {Code, Out, Types, Abort}
 perform = (context, owner, index, isFinal, args, typeArgs, tail) => {
-  handler = lookup(context.evidence, owner);
   operands = handedOver(context, args);
+  // the handler there may only stand in for another
+  handler = runtime("trellis_handler", [lookup(context.evidence, owner)]);
   slot = slotOf(owner, effectInfo(context.world, owner).operations, index);
   variant = variantOf(`${owner}.${number(index)}`, layoutsOf(context.rigid, typeArgs));
   operation = load(handler, 1 + slot + variant);

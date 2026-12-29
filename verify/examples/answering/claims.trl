@@ -102,7 +102,7 @@ runNode = (node, done, choices, at) => match node {
       Stopped then run
     };
   }
-  TResumeValue then { end: Goes(true), at: at }
+  TResumeValue(_) then { end: Goes(true), at: at }
   TIs(subject, _, _) then runExpr(subject, done, choices, at)
   TDecode(subject, _) then runExpr(subject, done, choices, at)
   TEncode(subject, _) then runExpr(subject, done, choices, at)

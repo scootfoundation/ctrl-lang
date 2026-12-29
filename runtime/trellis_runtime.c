@@ -301,6 +301,48 @@ void trellis_drop(value v) {
 // An object of `bytes` bytes whose words marked in `boxed` are objects.
 value trellis_object(value bytes, value boxed) { return VAL(allocate((size_t)bytes, BLOCK, (uint64_t)boxed)); }
 
+// A handler is a block of the token of its `try` and a function for each
+// operation. A stand-in is a block of STAND_IN, which no token is, and the
+// handler it points to. The code paused by a `try` that keeps `resume` is given
+// stand-ins, which each call of `resume` points at the caller's handlers.
+#define STAND_IN 1
+
+static void share(value v);
+
+value trellis_standin(value handler) {
+    value made = trellis_object(16, 2);
+    PTR(value, made)[0] = STAND_IN;
+    PTR(value, made)[1] = handler;
+    return made;
+}
+
+// the handler that operations performed on this one go to
+value trellis_handler(value handler) {
+    while (PTR(value, handler)[0] == STAND_IN) handler = PTR(value, handler)[1];
+    return handler;
+}
+
+// Points a stand-in at `handler`, which it takes, and gives what it pointed at.
+// A handler that already goes through this stand-in changes nothing, and gives 0.
+value trellis_repoint(value standin, value handler) {
+    for (value at = handler; PTR(value, at)[0] == STAND_IN; at = PTR(value, at)[1]) {
+        if (at == standin) {
+            trellis_drop(handler);
+            return 0;
+        }
+    }
+    if (IS_SHARED(COUNT(HEADER(standin)))) share(handler);
+    value before = PTR(value, standin)[1];
+    PTR(value, standin)[1] = handler;
+    return before;
+}
+
+void trellis_restore(value standin, value before) {
+    if (!before) return;
+    trellis_drop(PTR(value, standin)[1]);
+    PTR(value, standin)[1] = before;
+}
+
 // ---- reuse
 
 // The arm of a `match` is done with its subject. If nothing else holds it, what

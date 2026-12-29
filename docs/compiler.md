@@ -149,6 +149,8 @@ A clause pauses the code that asked if it is a `pause` clause, does more work af
 
 The value holds the paused code. Dropping it unrun unwinds that code the way a `final` operation does, releasing what it holds.
 
+Calling a kept `resume` hands over the caller's handlers. For each effect named in its type, the `try` gives the block and the clauses a stand-in: a block that holds a mark and the handler it points to, at first the one around the `try`. Every operation follows stand-ins to a handler (`trellis_handler`). The value given out for `resume` takes a handler for each of those effects, points the stand-in at it, carries on, and points it back. A handler that already leads to the stand-in changes nothing, so no stand-in comes to point at itself.
+
 ## Tasks
 
 `spawn x` is read by the parser as a call to `started` in `library/standard/task.trl`, under the name `spawn$`, which a program cannot write. The rest of the feature is that module, `standard/race`, a few built-in operations on a task, and the runtime.
