@@ -7,7 +7,7 @@ shell module linear exports checkOnce;
 import shortName from pure module util;
 import Type, Argument, Effects, Field from pure module shapes;
 import Types, prune from shell module types;
-import World, Abort, CaseInfo, casesOf, valueInfo from shell module world;
+import World, Abort, CaseInfo, casesOf, effectInfo, valueInfo from shell module world;
 import
   TExpr, TNode, TInt, TNum, TStr, TBool, TLocal, TFunctionRef, TConstantRef, TResume,
   TResumeValue, TIs, TDecode, TEncode, TBuiltin, TDirect, TClosureCall, TPerform, TField, TIndex, TRecordValue,
@@ -18,6 +18,7 @@ import
   TBody, TExprBody, TBlockBody, typeOf from pure module typed;
 import length, map, filter, fold from pure module standard/list;
 import join from pure module standard/string;
+import toString from pure module standard/number;
 import emptyMap, get, remove, keys, set from pure module standard/map;
 
 // the names bound in the function being walked, and those already used
@@ -28,7 +29,18 @@ effect Flow {
   mutation setNames: (Names) => void;
   query seen: (string) => boolean;
   mutation see: (string) => void;
+  mutation handled: (Handled) => void;
+  mutation given: (Given) => void;
+  query clauses: () => List<Handled>;
+  query givens: () => List<Given>;
 }
+
+// a clause for an operation with type parameters
+type Handled: { walk: Walk, id: string, operation: integer, line: integer, kind: string,
+  params: List<string>, body: TBody };
+
+// a once value given to such an operation, as its type parameter number `at`
+type Given: { path: string, line: integer, id: string, operation: integer, at: integer };
 
 // `linear` names the type parameters that are filled with once values
 type Walk: {
@@ -43,10 +55,14 @@ checkOnce: (World, Map<string, Body>) => void uses {Types, Abort}
 checkOnce = (world, definitions) => {
   mutable current = { bound: emptyMap(), spent: emptyMap() };
   mutable done = emptyMap();
+  mutable handledSoFar = [];
+  mutable givenSoFar = [];
   start = { world: world, definitions: definitions, path: "", linear: emptyMap(),
     onceUnions: onceUnionsOf(world, emptyMap()) };
   try {
     each(start, keys(definitions), 0);
+    // every clause is known now, and walking one again may add to what is given
+    clausesFor(Flow.clauses(), 0);
   } handle {
     on Flow.names do () => resume(current);
     on Flow.setNames do (names) => {
@@ -58,6 +74,16 @@ checkOnce = (world, definitions) => {
       done = set(done, key, true);
       return resume();
     };
+    on Flow.handled do (clause) => {
+      handledSoFar = [...handledSoFar, clause];
+      return resume();
+    };
+    on Flow.given do (one) => {
+      givenSoFar = [...givenSoFar, one];
+      return resume();
+    };
+    on Flow.clauses do () => resume(handledSoFar);
+    on Flow.givens do () => resume(givenSoFar);
   }
 };
 
@@ -211,6 +237,53 @@ filled = (names, flags, at, done) =>
   if (at >= length(names)) then done
   else filled(names, flags, at + 1, set(done, names[at], flags[at]));
 
+// ---- operations with type parameters
+
+// Which clauses handle an operation is not known where it is performed, so one
+// given a once value must be used as such by every clause the program has for it.
+given: (Walk, integer, string, integer, List<Type>, integer) => void uses {Types, Flow}
+given = (walk, line, id, operation, typeArgs, at) => {
+  if (at >= length(typeArgs)) { return; }
+  if (linear(walk, typeArgs[at])) {
+    key = `${id}.${toString(operation)}.${toString(at)}`;
+    if (!Flow.seen(key)) {
+      Flow.see(key);
+      Flow.given({ path: walk.path, line: line, id: id, operation: operation, at: at });
+    }
+  }
+  given(walk, line, id, operation, typeArgs, at + 1);
+};
+
+// walks the clauses again for what is given, from number `at` on
+clausesFor: (List<Handled>, integer) => void uses {Types, Abort, Flow}
+clausesFor = (clauses, at) => {
+  givens = Flow.givens();
+  if (at >= length(givens)) { return; }
+  clauseFor(clauses, givens[at], 0);
+  clausesFor(clauses, at + 1);
+};
+
+clauseFor: (List<Handled>, Given, integer) => void uses {Types, Abort, Flow}
+clauseFor = (clauses, one, at) => {
+  if (at >= length(clauses)) { return; }
+  clause = clauses[at];
+  if (clause.id == one.id && clause.operation == one.operation) { again(clause, one); }
+  clauseFor(clauses, one, at + 1);
+};
+
+again: (Handled, Given) => void uses {Types, Abort, Flow}
+again = (clause, one) => {
+  operation = effectInfo(clause.walk.world, clause.id).operations[clause.operation];
+  inside = { ...clause.walk, linear: set(emptyMap(), operation.typeParams[one.at], true) };
+  try {
+    handler(inside, clause.kind, clause.params, clause.body);
+  } handle {
+    on Abort.abort do (path, at, message) => Abort.abort(one.path, one.line, `the clause for `
+      + `${shortName(clause.id)}.${operation.name} at ${clause.walk.path}:${toString(clause.line)} `
+      + "uses what it is given more than once, so it cannot be given a once value");
+  }
+};
+
 // ---- expressions
 
 walkBody: (Walk, TBody) => void uses {Types, Abort, Flow}
@@ -257,7 +330,10 @@ expr = (walk, value) => match value {
       exprs(walk, args, 0);
     }
     TBuiltin(_, args, _) then { exprs(walk, args, 0); }
-    TPerform(_, _, _, args, _) then { exprs(walk, args, 0); }
+    TPerform(id, operation, _, args, typeArgs) then {
+      exprs(walk, args, 0);
+      given(walk, line, id, operation, typeArgs, 0);
+    }
     TConstruct(_, args) then { exprs(walk, args, 0); }
     TField(record, _) then { expr(walk, record); }
     TIndex(items, index) then {
@@ -477,7 +553,13 @@ handlers: (Walk, List<TClause>, integer) => void uses {Types, Abort, Flow}
 handlers = (walk, clauses, at) => {
   if (at >= length(clauses)) { return; }
   match clauses[at] {
-    TClause(_, _, _, kind, _, params, body, _, _) then { handler(walk, kind, params, body); }
+    TClause(line, id, operation, kind, _, params, body, _, _) then {
+      handler(walk, kind, params, body);
+      if (length(effectInfo(walk.world, id).operations[operation].typeParams) > 0) {
+        Flow.handled({ walk: walk, id: id, operation: operation, line: line, kind: kind,
+          params: params, body: body });
+      }
+    }
   };
   handlers(walk, clauses, at + 1);
 };

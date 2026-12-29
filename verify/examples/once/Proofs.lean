@@ -140,6 +140,10 @@ structure Handlers (σ ε : Type) where
   view : σ → Names
   names : ∀ s, flow.«names» () s = some (.ok (view s), s)
   setNames : ∀ n s, ∃ t, flow.«setNames» n s = some (.ok (), t) ∧ view t = n
+  seen : ∀ k s b t, flow.«seen» k s = some (.ok b, t) → view t = view s
+  see : ∀ k s t, flow.«see» k s = some (.ok (), t) → view t = view s
+  handled : ∀ c s t, flow.«handled» c s = some (.ok (), t) → view t = view s
+  given : ∀ g s t, flow.«given» g s = some (.ok (), t) → view t = view s
   unfilled : ∀ at_, types.«variable» at_ = pure («record allowed bound».mk [] none)
   aborts : ∀ path line message s r t, abort.«abort» path line message s ≠ some (.ok r, t)
 
@@ -594,6 +598,80 @@ theorem holds_keeps (unions rigid : Unions) (kind : «shapes».«Type») : ∀ (
             exact more (n + 1) (by omega) _ _ _ run
       exact among 0 _ _ _ run
 
+theorem pure_state {α : Type} {a b : α} {s t : σ} (h : (pure a : E σ ε α) s = some (.ok b, t)) : a = b ∧ t = s := by
+  cases h; exact ⟨rfl, rfl⟩
+
+/-- Noting what an operation is given leaves the names alone. -/
+theorem given_keeps (walk : _) (line : Int) (id : Text) (op : Int) (types : List «shapes».«Type») :
+    ∀ (n : Nat) (s t : σ),
+      («linear».«given» H.flow H.types walk line id op types n : E σ ε Unit) s = some (.ok (), t) →
+      H.view t = H.view s := by
+  intro n
+  induction m : types.length - n generalizing n with
+  | zero =>
+    intro s t run
+    have high : (n : Int) ≥ Trellis.length types := by
+      unfold Trellis.length; simp only [Int.ofNat_eq_natCast]; omega
+    rw [«linear».«given».eq_def] at run
+    simp [high, pure_run] at run
+    subst run
+    rfl
+  | succ m more =>
+    intro s t run
+    have small : n < types.length := by omega
+    have low : ¬ (n : Int) < 0 := by omega
+    have high : ¬ (n : Int) ≥ Trellis.length types := by
+      unfold Trellis.length; simp only [Int.ofNat_eq_natCast]; omega
+    have rest : ∀ u v : σ,
+        (do
+          let next ← (liftM (Trellis.add (n : Int) (1 : Int)) : E σ ε Int)
+          «linear».«given» H.flow H.types walk line id op types next
+          pure ()) u = some (.ok (), v) → H.view v = H.view u := by
+      intro u v h
+      obtain ⟨n', s1, add, h⟩ := then_ok h
+      have keep := lift_state add
+      subst keep
+      have : n' = ((n + 1 : Nat) : Int) := by have := add_ok _ _ _ (lift_eq add); omega
+      subst this
+      obtain ⟨_, s2, again, h⟩ := then_ok h
+      obtain ⟨_, rfl⟩ := pure_state h
+      exact more (n + 1) (by omega) _ _ again
+    rw [«linear».«given».eq_def] at run
+    simp only [high, decide_false, Bool.false_eq_true, if_false, pure_bind, bind_pure,
+      index_of types n _ (List.getElem?_eq_getElem small), lifted_value] at run
+    obtain ⟨is, s1, asked, run⟩ := then_ok run
+    unfold «linear».«linear» at asked
+    try simp only [bind_pure, pure_bind] at asked
+    have keep := holds_keeps H _ _ _ _ _ _ asked
+    subst keep
+    cases is with
+    | false =>
+      simp only [Bool.false_eq_true, if_false, pure_bind] at run
+      exact rest _ _ run
+    | true =>
+      simp only [if_true, pure_bind, bind_assoc] at run
+      obtain ⟨met, s2, ask, run⟩ := then_ok run
+      have first := H.seen _ _ _ _ ask
+      cases met with
+      | true =>
+        simp only [Bool.not_true, Bool.false_eq_true, if_false, pure_bind] at run
+        exact (rest _ _ run).trans first
+      | false =>
+        simp only [Bool.not_false, if_true, pure_bind, bind_assoc] at run
+        obtain ⟨_, s3, noted, run⟩ := then_ok run
+        obtain ⟨_, s4, told, run⟩ := then_ok run
+        exact (rest _ _ run).trans ((H.given _ _ _ told).trans ((H.see _ _ _ noted).trans first))
+
+theorem effect_keeps (w : _) (id : Text) (s t : σ) (r : _)
+    (run : («world».«effectInfo» H.abort w id : E σ ε _) s = some (.ok r, t)) : t = s := by
+  unfold «world».«effectInfo» at run
+  cases found : Map.get w.«effects» id <;> rw [found] at run <;> try simp only [bind_pure, pure_bind] at run
+  · unfold Trellis.stopped at run
+    try simp only [bind_assoc] at run
+    obtain ⟨x, _, _, _⟩ := then_ok run
+    exact x.elim
+  · exact (pure_state run).2
+
 /-! Every expression the claim speaks of. -/
 
 theorem walks (e : TE) : Walks H e := by
@@ -775,8 +853,10 @@ theorem walks (e : TE) : Walks H e := by
       | «TPerform» effect index resumes args types =>
         try simp only at run found
         obtain ⟨_, u, one, run⟩ := then_ok run
+        obtain ⟨_, v, two, run⟩ := then_ok run
         rw [pure_run] at run
         cases run
+        rw [given_keeps H walk _ _ _ _ 0 _ _ two]
         refine expr_exprs H walk args (fun x member => sub x ?_) 0 _ _ _ one found
         have := List.sizeOf_lt_of_mem member
         simp
@@ -898,7 +978,9 @@ theorem walks (e : TE) : Walks H e := by
 abbrev Ran := Unit × Unit
 abbrev Raised := Empty ⊕ ((Text × (Int × (Text × Unit))) ⊕ Empty)
 abbrev Done := Map Text Bool
-abbrev Inner := Ran × (Names × (Done × Unit))
+abbrev Noted := («record body id kind line operation params walk» «typed».«TBody» Trellis.Text Trellis.Text Int Int (List Trellis.Text) («record definitions linear onceUnions path world» (Trellis.Map Trellis.Text («record body params» «typed».«TBody» (List Trellis.Text))) (Trellis.Map Trellis.Text Bool) (Trellis.Map Trellis.Text Bool) Trellis.Text («record cases effects kinds order scopes types values» (Trellis.Map Trellis.Text (List («record fields index name union» (List «shapes».«Type») Int Trellis.Text Trellis.Text))) (Trellis.Map Trellis.Text («record id isExternal name operations params» Trellis.Text Bool Trellis.Text (List («record index kind name params result typeParams» Int Trellis.Text Trellis.Text (List «shapes».«Type») «shapes».«Type» (List Trellis.Text))) (List Trellis.Text))) (Trellis.Map Trellis.Text (List Bool)) (List Trellis.Text) (Trellis.Map Trellis.Text («record exported home isTrusted line own ownEffects ownTypes ownValues path visible» («record cases effects types values» (Trellis.Map Trellis.Text («record name union» Trellis.Text Trellis.Text)) (Trellis.Map Trellis.Text Trellis.Text) (Trellis.Map Trellis.Text Trellis.Text) (Trellis.Map Trellis.Text Trellis.Text)) Trellis.Text Bool Int («record cases effects types values» (Trellis.Map Trellis.Text («record name union» Trellis.Text Trellis.Text)) (Trellis.Map Trellis.Text Trellis.Text) (Trellis.Map Trellis.Text Trellis.Text) (Trellis.Map Trellis.Text Trellis.Text)) (List Trellis.Text) (List Trellis.Text) (List Trellis.Text) Trellis.Text («record cases effects types values» (Trellis.Map Trellis.Text («record name union» Trellis.Text Trellis.Text)) (Trellis.Map Trellis.Text Trellis.Text) (Trellis.Map Trellis.Text Trellis.Text) (Trellis.Map Trellis.Text Trellis.Text)))) (Trellis.Map Trellis.Text («record body home id line name params» «syntax».«TypeBody» Trellis.Text Trellis.Text Int Trellis.Text (List Trellis.Text))) (Trellis.Map Trellis.Text («record annotation effectParams home id isFunction line name typeParams value valueLine» (Option «shapes».«Type») (List Trellis.Text) Trellis.Text Trellis.Text Bool Int Trellis.Text (List Trellis.Text) «syntax».«Expr» Int)))))
+abbrev Given := («record at id line operation path» Int Trellis.Text Int Int Trellis.Text)
+abbrev Inner := Ran × (Names × (Done × (List Noted × (List Given × Unit))))
 
 /-- The handlers the claim gives. -/
 def unfilled : «types».«Types».Ops Ran Raised :=
@@ -922,12 +1004,31 @@ def keeping : Handlers Inner (Raised ⊕ Empty) where
       «see» := (fun key_ => do
         let v := (Map.set (← Trellis.read (fun l => l.2.1)) key_ true)
         Trellis.write (fun l => (l.1, (v, l.2.2)))
-        return ()) }
+        return ()),
+      «handled» := (fun clause_ => do
+        let v := (← Trellis.read (fun l => l.2.2.1)) ++ [clause_]
+        Trellis.write (fun l => (l.1, (l.2.1, (v, l.2.2.2))))
+        return ()),
+      «given» := (fun one_ => do
+        let v := (← Trellis.read (fun l => l.2.2.2.1)) ++ [one_]
+        Trellis.write (fun l => (l.1, (l.2.1, (l.2.2.1, (v, l.2.2.2.2)))))
+        return ()),
+      «clauses» := (fun _ => do pure (← Trellis.read (fun l => l.2.2.1))),
+      «givens» := (fun _ => do pure (← Trellis.read (fun l => l.2.2.2.1))) }
   types := unfilled.via Trellis.widen
   abort := refusing.via Trellis.widen
   view := fun s => s.2.1
   names := fun _ => rfl
   setNames := fun n s => ⟨(s.1, (n, s.2.2)), rfl, rfl⟩
+  seen := fun k s b t h => by
+    have : («linear».«marked» (Map.get s.2.2.1 k) : M Bool) = pure ((Map.get s.2.2.1 k).getD false) := by
+      unfold «linear».«marked»; cases Map.get s.2.2.1 k <;> rfl
+    change (do let v ← (liftM («linear».«marked» (Map.get s.2.2.1 k) : M Bool) : E Inner (Raised ⊕ Empty) Bool); pure v) s = _ at h
+    simp only [this, lifted_pure, pure_bind] at h
+    cases h; rfl
+  see := fun _ _ _ h => by cases h; rfl
+  handled := fun _ _ _ h => by cases h; rfl
+  given := fun _ _ _ h => by cases h; rfl
   unfilled := fun _ => by funext s; rfl
   aborts := fun _ _ _ _ _ _ h => by cases h
 
@@ -1203,9 +1304,6 @@ theorem fine_spent {e : End} {A : Names} {b m1 m2 : Map Text Bool}
 theorem fine_merge {e : End} {A M : Names} {made : Map Text Bool} (h : Fine e A M)
     (more : ∀ n, Spent M n → (made.get n).getD false = true) : Fine e A («record bound spent».mk A.«bound» made) :=
   ⟨h.1, fun S x => ⟨fun n bn ns => (h.2 S x).1 n ((h.2 S x).2 n bn) (fun a => ns (more n a)), fun _ hn => hn⟩⟩
-
-theorem pure_state {α : Type} {a b : α} {s t : σ} (h : (pure a : E σ ε α) s = some (.ok b, t)) : a = b ∧ t = s := by
-  cases h; exact ⟨rfl, rfl⟩
 
 theorem filter_is (S : List Text) (name : Text) :
     Trellis.filter (m := M) S (fun other => pure (other != name)) = pure (S.filter (fun other => other != name)) := by
@@ -2231,13 +2329,31 @@ theorem handlers_walked (walk : W) (clauses : List «typed».«TClause») : ∀ 
     | «TClause» a b c kind e params body g i =>
       rw [shape] at h
       dsimp only at h
-      obtain ⟨_, s1, one, h⟩ := then_ok h
-      obtain ⟨n', s2, add, h⟩ := then_ok h
+      obtain ⟨_, s0, one, later⟩ := then_ok h
+      obtain ⟨info, s0a, asked, after⟩ := then_ok later
+      have keep := effect_keeps H _ _ _ _ _ asked
+      rw [keep] at after
+      obtain ⟨operation, s0b, indexed, branch⟩ := then_ok after
+      have keep := lift_state indexed
+      rw [keep] at branch
+      have noted : ∃ s1, H.view s1 = H.view s0 ∧
+          (do
+            let next ← (liftM (Trellis.add (n : Int) (1 : Int)) : E σ ε Int)
+            «linear».«handlers» H.flow H.types H.abort walk clauses next
+            pure ()) s1 = some (.ok (), t) := by
+        split at branch
+        · try simp only [bind_assoc, pure_bind] at branch
+          obtain ⟨_, s1, told, rest⟩ := then_ok branch
+          exact ⟨s1, H.handled _ _ _ told, rest⟩
+        · try simp only [pure_bind] at branch
+          exact ⟨_, rfl, branch⟩
+      obtain ⟨s1, same, last⟩ := noted
+      obtain ⟨n', s2, add, h⟩ := then_ok last
       have keep := lift_state add
       subst keep
       have : n' = ((n + 1 : Nat) : Int) := by have := add_ok _ _ _ (lift_eq add); omega
       subst this
-      have own : H.view s2 = H.view s ∧ ∃ u v,
+      have own : H.view s0 = H.view s ∧ ∃ u v,
           («linear».«walkBody» H.flow H.types H.abort walk body : E σ ε Unit) u = some (.ok (), v)
           ∧ Held (if kind == text "final" then params else params ++ [text "resume"]) (H.view u) := by
         rw [«linear».«handler».eq_def] at one
@@ -2257,7 +2373,7 @@ theorem handlers_walked (walk : W) (clauses : List «typed».«TClause») : ∀ 
       obtain ⟨_, s5, h, last⟩ := then_ok h
       obtain ⟨_, rfl⟩ := pure_state last
       have later := more (n + 1) (by omega) _ _ h
-      refine ⟨later.1.trans own.1, fun c' member => ?_⟩
+      refine ⟨later.1.trans (same.trans own.1), fun c' member => ?_⟩
       rcases List.mem_cons.mp member with rfl | member
       · exact own.2
       · exact later.2 c' member
@@ -2398,7 +2514,9 @@ theorem expr_fine (H : Handlers σ ε) : (x : TE) → ExprFine H x
       rw [«claims».«runNode».eq_def] at run
       try simp only [bind_pure, pure_bind] at run
       obtain ⟨_, s1, two, walked⟩ := then_ok walked
+      obtain ⟨_, s2, three, walked⟩ := then_ok walked
       obtain ⟨_, rfl⟩ := pure_state walked
+      rw [given_keeps H walk _ _ _ _ 0 _ _ three]
       exact run_exprs H walk xs (fun z hz => expr_fine H z) _ _ _ _ _ _ (by simpa using exprs_walked H walk xs 0 _ _ two) run inv
     | «TConstruct» y xs =>
       rw [shape] at walked run
