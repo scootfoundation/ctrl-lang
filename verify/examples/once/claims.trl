@@ -7,10 +7,12 @@ shell module claims exports onceIsReadOnce;
 // then on every path through that expression, no `once` value is read twice, and
 // each that is read is one of the function's parameters. A path takes one side
 // of each `if`. The expressions are names, literals, operators, `if`, calls of a
-// function value and of a builtin, fields and indexing.
+// function value, of a builtin and of a function by name that is given no types,
+// effect operations, constructors, records and lists, fields and indexing.
 
 import TExpr, TNode, TInt, TNum, TStr, TBool, TLocal, TBuiltin, TClosureCall, TField,
-  TIndex, TBinary, TNot, TChoose, TNegate, TExprBody from pure module typed;
+  TIndex, TBinary, TNot, TChoose, TNegate, TExprBody, TDirect, TPerform, TConstruct, TRecordValue,
+  TListValue, TItem, TFieldValue from pure module typed;
 import Type, TCon from pure module shapes;
 import World, Abort from shell module world;
 import checkOnce from shell module linear;
@@ -78,6 +80,12 @@ paths = (value) => match value {
     TChoose(condition, yes, no) then andThen(paths(condition), oneOf(paths(yes), paths(no)))
     TClosureCall(callee, args, _, _) then andThen(paths(callee), inTurn(args, 0))
     TBuiltin(_, args, _) then inTurn(args, 0)
+    TDirect(_, typeArgs, args, _, _) then
+      if (length(typeArgs) == 0) then inTurn(args, 0) else None
+    TPerform(_, _, _, args, _) then inTurn(args, 0)
+    TConstruct(_, args) then inTurn(args, 0)
+    TRecordValue(spread, values, _) then andThen(ifThere(spread), inFields(values, 0))
+    TListValue(items) then inItems(items, 0)
     _ then None
   }
 };
@@ -92,6 +100,28 @@ inTurn: (List<TExpr>, integer) => Option<List<List<string>>>
 inTurn = (items, at) => {
   if (at < 0 || at >= length(items)) { return Some([[]]); }
   return andThen(paths(items[at]), inTurn(items, at + 1));
+};
+
+ifThere: (Option<TExpr>) => Option<List<List<string>>>
+ifThere = (found) => match found {
+  Some(value) then paths(value)
+  None then Some([[]])
+};
+
+inFields: (List<TFieldValue>, integer) => Option<List<List<string>>>
+inFields = (values, at) => {
+  if (at < 0 || at >= length(values)) { return Some([[]]); }
+  return match values[at] {
+    TFieldValue(_, value) then andThen(paths(value), inFields(values, at + 1))
+  };
+};
+
+inItems: (List<TItem>, integer) => Option<List<List<string>>>
+inItems = (items, at) => {
+  if (at < 0 || at >= length(items)) { return Some([[]]); }
+  return match items[at] {
+    TItem(_, value) then andThen(paths(value), inItems(items, at + 1))
+  };
 };
 
 // a path through the first and then one through the second
