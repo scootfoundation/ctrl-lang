@@ -13,12 +13,14 @@ import
   Pattern, PatternKind, PWild, PName, PCase, PNil, PCons,
   Decl, TypeDecl, EffectDecl, ValueDecl, TypeBody, Cases, Alias, Refined, CaseDecl, Operation,
   Import, Module from pure module syntax;
-import length, contains, filter from pure module standard/list;
+import length, contains, filter, map, set from pure module standard/list;
 
 // where the parser has got to
 effect Cursor {
   query peek: (integer) => Token;
   mutation advance: () => Token;
+  // is the `)` matching the current `(` followed by `=>`?
+  query arrowAfter: () => boolean;
 }
 
 effect Fail { final fail: (integer, string) => never; }
@@ -41,9 +43,11 @@ parsed = (tokens) => {
 parseTokens: (List<Token>) => Module uses Fail
 parseTokens = (tokens) => {
   mutable at = 0;
+  arrows = arrowsFrom(tokens, 0, [], map(tokens, (token) => false));
   try {
     return withMarkup(withTasks(sourceModule(), tokens), tokens);
   } handle {
+    on Cursor.arrowAfter do () => resume(arrows[at]);
     on Cursor.peek do (ahead) => resume(tokens[smaller(at + ahead, length(tokens) - 1)]);
     on Cursor.advance do () => {
       token = tokens[at];
@@ -51,6 +55,25 @@ parseTokens = (tokens) => {
       return resume(token);
     };
   }
+};
+
+// Marks each `(` whose `)` is followed by `=>`. This is done once, because
+// looking for the `)` from each `(` takes quadratic time when they nest. `open`
+// holds where the brackets not yet closed are, the innermost first.
+arrowsFrom: (List<Token>, integer, List<integer>, List<boolean>) => List<boolean>
+arrowsFrom = (tokens, at, open, marks) => {
+  if (at >= length(tokens)) { return marks; }
+  if (matches(tokens[at], "(")) { return arrowsFrom(tokens, at + 1, [at, ...open], marks); }
+  if (matches(tokens[at], ")")) {
+    match open {
+      [] then {}
+      [opened, ...rest] then {
+        arrow = at + 1 < length(tokens) && matches(tokens[at + 1], "=>");
+        return arrowsFrom(tokens, at + 1, rest, set(marks, opened, arrow));
+      }
+    };
+  }
+  return arrowsFrom(tokens, at + 1, open, marks);
 };
 
 smaller: (integer, integer) => integer
@@ -139,21 +162,8 @@ arguments = () => {
   return separated(expression, ")");
 };
 
-// is the `)` matching the current `(` followed by `=>`?
-followedByArrow: (integer, integer) => boolean uses Cursor
-followedByArrow = (ahead, depth) => {
-  token = Cursor.peek(ahead);
-  if (token.kind == "end") { return false; }
-  if (matches(token, "(")) { return followedByArrow(ahead + 1, depth + 1); }
-  if (matches(token, ")")) {
-    if (depth == 1) { return matches(Cursor.peek(ahead + 1), "=>"); }
-    return followedByArrow(ahead + 1, depth - 1);
-  }
-  return followedByArrow(ahead + 1, depth);
-};
-
 opensLambda: () => boolean uses Cursor
-opensLambda = () => next("(") && followedByArrow(0, 0) || bareLambda();
+opensLambda = () => next("(") && Cursor.arrowAfter() || bareLambda();
 
 // a lambda of one argument, written without brackets
 bareLambda: () => boolean uses Cursor
@@ -363,7 +373,7 @@ typeExpression = () => {
   line = current().line;
   if (take("once")) { return TypeName(line, "once", [typeExpression()]); }
   if (next("(")) {
-    if (!followedByArrow(0, 0)) { return plainType(); }
+    if (!Cursor.arrowAfter()) { return plainType(); }
     Cursor.advance();
     if (take(")")) { return functionType(line, []); }
     return functionType(line, separated(parameterType, ")"));
