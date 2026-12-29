@@ -169,7 +169,7 @@ main:10 map to { at, speed }: flat
 main:21 map to { at, speed }: not flat: main:30 reads an item by position
 ```
 
-A list is flat where the function of the `map` has no effects, reads only fields of the item and gives a record of numbers and booleans, and no item of a list of such records is read whole by position or given to a function that takes any type. Giving a name to an item, as in `p = list[i]`, does not count as reading it whole where only fields of `p` are read after it, in a function with no `try`. Passing `p` to a small function that only reads its fields is still reading its fields. Records are told apart there by the names of their fields.
+A list is flat where the function of the `map` has no effects, reads only fields of the item and gives a record of numbers and booleans, and no item of a list of such records is read whole by position or given to a function that takes any type. Giving a name to an item, as in `p = list[i]`, does not count as reading it whole where only fields of `p` are read after it, in a function with no `try`. Reading one inside a function value or a `spawn` does count. Passing `p` to a small function that only reads its fields is still reading its fields. Records are told apart there by the names of their fields.
 
 ## Hashing
 
