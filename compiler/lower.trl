@@ -1016,7 +1016,8 @@ effect Whole { final whole: () => never; }
 // Whether an item of a list of these records is anywhere read as a whole value:
 // by position, by a pattern, or by a generic function that is given the record
 // type. The maps and folds that read items in place do not count, and nor, where
-// `words` says so, does reading one number or boolean of an item by position.
+// `words` says so, do patterns and reading one number or boolean of an item by
+// position.
 keptWhole: (Program, string, boolean, List<string>, integer) => boolean uses {Types, Abort}
 keptWhole = (program, wanted, words, ids, at) => {
   if (at >= length(ids)) { return false; }
@@ -1065,8 +1066,10 @@ readsWhole = (program, wanted, words, expr) => match expr {
         None then {}
       }
       TIndex(_, _) then { if (signature(found) == wanted) { Whole.whole(); } }
+      // A pattern copies each item it takes once, which the maps that make a
+      // flat list have more than paid for.
       TMatch(_, arms) then {
-        if (any(arms, 0, wanted)) { Whole.whole(); }
+        if (!words && any(arms, 0, wanted)) { Whole.whole(); }
       }
       TDirect(id, typeArgs, args, passed, _) then {
         if (hasSignature(typeArgs, 0, wanted) && !readsInPlace(program, id)
