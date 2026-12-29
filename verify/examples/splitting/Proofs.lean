@@ -751,6 +751,133 @@ theorem gives_ok (parts : «record bindings values» (List Written) (List TE)) (
   simp only [long, ite_true, bind_pure, pure_bind] at h
   exact each_ok _ _ _ 0 b (by omega) same right h
 
+/-- A value of the field's type, with nothing to convert. -/
+def typedAs (f : Field) (e : TE) : Prop :=
+  match f with
+  | .«Field» _ kind => ∃ line node, e = «typed».«TExpr».«TExpr» line kind none node
+
+theorem keepsType_ok (e : TE) (f : Field) (r : Bool) (is : typedAs f e)
+    (h : «claims».«keepsType» e f = some (.ok r)) : r = true := by
+  obtain ⟨field, kind⟩ := f
+  obtain ⟨line, node, rfl⟩ := is
+  unfold «claims».«keepsType» at h
+  simp only [pure_bind, bind_pure] at h
+  cases kind with
+  | TCon name arguments =>
+    simp only [«claims».«isNamed», pure_bind, bind_pure] at h
+    by_cases none' : Trellis.length arguments = 0
+    · simp [none', pure_ok] at h
+      exact h
+    · simp [none', pure_ok] at h
+      exact h
+  | _ =>
+    simp [«claims».«isVariable», «claims».«isParameter», pure_ok] at h
+    exact h
+
+theorem keepsTypes_ok (values : List TE) (fields : List Field)
+    (right : ∀ (i : Nat) (e : TE) (f : Field), values[i]? = some e → fields[i]? = some f → typedAs f e)
+    (at' : Int) (r : Bool) (low : 0 ≤ at')
+    (h : «claims».«keepsTypes» values fields at' = some (.ok r)) : r = true := by
+  induction size : values.length - at'.toNat generalizing at' with
+  | zero =>
+    have high : at' ≥ Trellis.length values := by
+      unfold Trellis.length; simp only [Int.ofNat_eq_natCast]; omega
+    have low' : ¬ at' < 0 := by omega
+    rw [«claims».«keepsTypes»] at h
+    simp only [low', high, decide_true, decide_false, Bool.false_eq_true, ite_false, ite_true, pure_bind, bind_pure, pure_ok] at h
+    exact h.symm
+  | succ k ih =>
+    have high : ¬ at' ≥ Trellis.length values := by
+      unfold Trellis.length; simp only [Int.ofNat_eq_natCast]; omega
+    have low' : ¬ at' < 0 := by omega
+    rw [«claims».«keepsTypes»] at h
+    by_cases past : at' ≥ Trellis.length fields
+    · simp only [low', high, past, decide_true, decide_false, Bool.false_eq_true, ite_false, ite_true, pure_bind, bind_pure, pure_ok] at h
+      exact h.symm
+    · simp only [low', high, past, decide_false, Bool.false_eq_true, ite_false, pure_bind, bind_pure, bind_ok] at h
+      obtain ⟨e, he, f, hf, one, hone, h⟩ := h
+      have := keepsType_ok _ _ _ (right _ _ _ (index_ok _ _ _ he).2 (index_ok _ _ _ hf).2) hone
+      subst this
+      simp only [Bool.not_true, Bool.false_eq_true, ite_false, bind_ok] at h
+      obtain ⟨sum, hsum, h⟩ := h
+      cases add_ok _ _ _ hsum
+      exact ih (at' + 1) (by omega) h (by omega)
+
+theorem matches_start (part' rest : Text) (done : Int) (r : Bool)
+    (low : 0 ≤ done) (high : done ≤ Trellis.length part')
+    (h : «standard/string».«matchesAt» (part' ++ rest) part' 0 done = some (.ok r)) : r = true := by
+  induction size : part'.length - done.toNat generalizing done with
+  | zero =>
+    have at_end : (done == Trellis.length part') = true := by
+      unfold Trellis.length at high ⊢; simp only [Int.ofNat_eq_natCast, beq_iff_eq] at high ⊢; omega
+    rw [«standard/string».«matchesAt»] at h
+    simp only [at_end, ite_true, pure_ok] at h
+    exact h.symm
+  | succ k ih =>
+    have inside : done.toNat < part'.length := by omega
+    have not_end : ¬ (done == Trellis.length part') = true := by
+      unfold Trellis.length; simp only [Int.ofNat_eq_natCast, beq_iff_eq]; omega
+    rw [«standard/string».«matchesAt»] at h
+    simp only [not_end, ite_false, pure_bind] at h
+    obtain ⟨place, hplace, h⟩ := (bind_ok _ _ _).mp h
+    obtain ⟨one, hone, h⟩ := (bind_ok _ _ _).mp h
+    obtain ⟨other, hother, h⟩ := (bind_ok _ _ _).mp h
+    have place_is : place = done := by
+      have := add_ok _ _ _ hplace; omega
+    subst place_is
+    have same : Trellis.byteAt (part' ++ rest) place = Trellis.byteAt part' place := by
+      have small : place < Trellis.length part' := by
+        unfold Trellis.length; simp only [Int.ofNat_eq_natCast]; omega
+      have small' : place < Trellis.length (part' ++ rest) := by
+        unfold Trellis.length; simp only [Int.ofNat_eq_natCast, List.length_append]; omega
+      have not_low : ¬ place < 0 := by omega
+      unfold Trellis.byteAt Trellis.index
+      simp [not_low, List.getElem?_append_left inside]
+    rw [same, hother] at hone
+    cases hone
+    simp only [bne_self_eq_false, Bool.false_eq_true, ite_false, bind_ok] at h
+    obtain ⟨sum, hsum, h⟩ := h
+    cases add_ok _ _ _ hsum
+    refine ih (place + 1) (by omega) ?_ h (by omega)
+    unfold Trellis.length; simp only [Int.ofNat_eq_natCast]; omega
+
+theorem bindsNew_ok (bs : List Written) (start : Text)
+    (all : ∀ b ∈ bs, ∃ rest, writtenName b = start ++ rest)
+    (at' : Int) (r : Bool) (low : 0 ≤ at')
+    (h : «claims».«bindsNew» bs start at' = some (.ok r)) : r = true := by
+  induction size : bs.length - at'.toNat generalizing at' with
+  | zero =>
+    have high : at' ≥ Trellis.length bs := by
+      unfold Trellis.length; simp only [Int.ofNat_eq_natCast]; omega
+    have low' : ¬ at' < 0 := by omega
+    rw [«claims».«bindsNew»] at h
+    simp only [low', high, decide_true, decide_false, Bool.false_eq_true, ite_false, ite_true, pure_bind, bind_pure, pure_ok] at h
+    exact h.symm
+  | succ k ih =>
+    have high : ¬ at' ≥ Trellis.length bs := by
+      unfold Trellis.length; simp only [Int.ofNat_eq_natCast]; omega
+    have low' : ¬ at' < 0 := by omega
+    rw [«claims».«bindsNew»] at h
+    simp only [low', high, decide_false, Bool.false_eq_true, ite_false, pure_bind, bind_pure, bind_ok] at h
+    obtain ⟨here, hhere, name, hname, starts', hstarts, h⟩ := h
+    have mem := List.mem_of_getElem? (index_ok _ _ _ hhere).2
+    obtain ⟨rest, is⟩ := all _ mem
+    rw [writtenName_is, pure_ok] at hname
+    subst hname
+    rw [is] at hstarts
+    have yes : starts' = true := by
+      unfold «standard/string».«startsWith» at hstarts
+      have long : Trellis.length start ≤ Trellis.length (start ++ rest) := by
+        unfold Trellis.length; simp only [Int.ofNat_eq_natCast, List.length_append]; omega
+      simp only [long, decide_true, ite_true, pure_bind, bind_pure] at hstarts
+      exact matches_start _ _ 0 _ (by omega)
+        (by unfold Trellis.length; simp only [Int.ofNat_eq_natCast]; omega) hstarts
+    subst yes
+    simp only [Bool.not_true, Bool.false_eq_true, ite_false, bind_ok] at h
+    obtain ⟨sum, hsum, h⟩ := h
+    cases add_ok _ _ _ hsum
+    exact ih (at' + 1) (by omega) h (by omega)
+
 theorem Proof.«claims».«splittingKeepsFields».holds : Claim.«claims».«splittingKeepsFields».holds := by
   intro fields written base line kind number env claim
   unfold «claims».«splittingKeepsFields» at claim
@@ -789,7 +916,6 @@ theorem Proof.«claims».«splittingKeepsFields».holds : Claim.«claims».«spl
   rw [plan_is] at claim
   obtain ⟨_, run_body⟩ := run_handled _ _ _ claim
   obtain ⟨parts, u, happly, hgives⟩ := then_ok run_body
-  have gave := lifted_ok hgives
   -- the values written
   have held : ∀ w ∈ written, (∃ line kind, writtenValue w
         = «typed».«TExpr».«TExpr» line kind none («typed».«TNode».«TLocal» (source w)))
@@ -980,5 +1106,51 @@ theorem Proof.«claims».«splittingKeepsFields».holds : Claim.«claims».«spl
         intro d there
         obtain ⟨y, ymem, rfl⟩ := List.mem_map.mp there
         exact past _ w found_v y ymem
-  have := right false gave
+  -- every name bound is new, and every value has its field's type
+  have part_at : part number [] = (text "#s" ++ ofInt number) ++ text "." := by simp [part]
+  obtain ⟨new, u1, hnew, hgives⟩ := then_ok hgives
+  have new_is : new = true := by
+    refine bindsNew_ok _ _ ?_ 0 _ (by omega) (lifted_ok hnew)
+    intro b mem
+    obtain ⟨w, _, rfl⟩ := from_bound b mem
+    exact ⟨writtenName w, rfl⟩
+  subst new_is
+  simp only [ite_true] at hgives
+  obtain ⟨kept, u2, hkept, hgives⟩ := then_ok hgives
+  have kept_is : kept = true := by
+    refine keepsTypes_ok _ _ ?_ 0 _ (by omega) (lifted_ok hkept)
+    intro i e f gote gotf
+    obtain ⟨v, gotv, picked⟩ := each i f gotf
+    rw [gote] at gotv
+    cases gotv
+    obtain ⟨field, fkind⟩ := f
+    unfold PartIs at picked
+    dsimp only at picked
+    split at picked
+    · exact ⟨line, _, picked⟩
+    · cases base with
+      | none =>
+        obtain ⟨w, gotw, want⟩ := wants i _ gotf
+        rename_i absent
+        unfold Wants at want
+        cases found : written.find? (fun x => writtenName x == fieldName (.«Field» field fkind)) with
+        | none => rw [found] at want; obtain ⟨_, is, _⟩ := want; cases is
+        | some x =>
+          have xmem := List.mem_of_find?_eq_some found
+          have xname : writtenName x = field := by
+            simpa [fieldName] using List.find?_some found
+          refine absurd (List.any_eq_true.mpr ⟨bound number x, ?_, ?_⟩) absent
+          · rw [given_is]; exact List.mem_map.mpr ⟨x, xmem, rfl⟩
+          · show (part number (writtenName x) == part number field) = true
+            rw [xname]; simp
+      | some name =>
+        rw [based_is name rfl, List.getElem?_map, gotf] at picked
+        simp only [Option.map_some, Option.some.injEq] at picked
+        exact ⟨line, _, picked.symm⟩
+  subst kept_is
+  simp only [ite_true] at hgives
+  obtain ⟨given_all, u3, hall, hgives⟩ := then_ok hgives
+  have : given_all = false := by cases hgives; rfl
+  subst this
+  have := right false (lifted_ok hall)
   cases this
