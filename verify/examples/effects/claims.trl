@@ -1,0 +1,59 @@
+shell module claims exports absorbedEffectsAreTaken;
+
+// Claims about how the type checker takes the effects of one function type into
+// another, which is how it finds that a function uses no effect it may not.
+
+import Types, absorb, allEffects from shell module types;
+import Type, Effects, VarState from pure module shapes;
+import within from pure module util;
+import emptyMap, get, set from pure module standard/map;
+
+// Whatever is known so far, once `absorb` says `target` took the effects of
+// `source`, it has every one of them: none is lost on the way. The handler keeps
+// the store as `withTypes` does.
+absorbedEffectsAreTaken: (Map<integer, VarState>, Map<integer, List<string>>, Effects, Effects) => boolean
+absorbedEffectsAreTaken = (variables, unknowns, source, target) => {
+  mutable bound = variables;
+  mutable metas = unknowns;
+  mutable variableCount = 0;
+  mutable metaCount = 0;
+  try {
+    if (!absorb(source, target)) { return true; }
+    return within(allEffects(source), allEffects(target));
+  } handle {
+    on Types.newVar do (allowed) => {
+      id = variableCount;
+      variableCount = variableCount + 1;
+      bound = set(bound, id, { bound: None, allowed: allowed });
+      return resume(id);
+    };
+    on Types.variables do () => resume(variableCount);
+    on Types.variable do (id) => resume(stored(get(bound, id)));
+    on Types.setVariable do (id, state) => {
+      bound = set(bound, id, state);
+      return resume();
+    };
+    on Types.newMeta do () => {
+      id = metaCount;
+      metaCount = metaCount + 1;
+      return resume(id);
+    };
+    on Types.meta do (id) => resume(items(get(metas, id)));
+    on Types.setMeta do (id, found) => {
+      metas = set(metas, id, found);
+      return resume();
+    };
+  }
+};
+
+stored: (Option<VarState>) => VarState
+stored = (found) => match found {
+  Some(state) then state
+  None then { bound: None, allowed: [] }
+};
+
+items: (Option<List<string>>) => List<string>
+items = (found) => match found {
+  Some(names) then names
+  None then []
+};
