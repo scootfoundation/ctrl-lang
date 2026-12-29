@@ -1,0 +1,8 @@
+shell module main exports main;
+
+import Process from shell module standard/system;
+import report from pure module cases;
+import join from pure module standard/string;
+
+main: () => void uses Process
+main = () => Process.print(join(report(), "\n") + "\n");

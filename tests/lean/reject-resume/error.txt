@@ -1,0 +1,1 @@
+a clause that does not end by resuming cannot be translated
