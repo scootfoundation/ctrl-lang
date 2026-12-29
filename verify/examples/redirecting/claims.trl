@@ -4,8 +4,9 @@ shell module claims exports redirectingPassesTheFields;
 // of a record in place of the record. `redirected` is the compiler's own: it
 // rewrites a call, and says what to pass for each parameter.
 //
-// The claim: where the arguments of a call are names, what is passed after the
-// rewrite is, in order, the value of each argument, or for one whose fields are
+// The claim: where the arguments of a call are names, the rewritten call is of
+// the function of the same name with `.unpacked` added, hands on the same
+// effects, and what it passes is, in order, the value of each argument, or for one whose fields are
 // taken, each field of its value. An argument may be a record the caller itself
 // was given as fields, which `redirected` then passes from the names they are
 // under. It says nothing of arguments other than names, nor of a call that
@@ -42,7 +43,7 @@ redirectingPassesTheFields = (chosen, split, line, kind, id, typeArgs, given, pa
   call = TExpr(line, kind, None, TDirect(id, typeArgs, args, passed, effects));
   try {
     return match redirected(chosen, split, call) {
-      Some(made) then passes(made, wanted, env)
+      Some(made) then passes(made, `${id}.unpacked`, passed, wanted, env)
       None then true
     };
   } handle {
@@ -56,13 +57,22 @@ redirectingPassesTheFields = (chosen, split, line, kind, id, typeArgs, given, pa
   }
 };
 
-// whether a call passes arguments that work out to `wanted`
-passes: (TExpr, List<Value>, List<Named>) => boolean
-passes = (made, wanted, env) => match made {
+// whether a call is of `target`, hands on the effects `passed`, and passes
+// arguments that work out to `wanted`
+passes: (TExpr, string, List<string>, List<Value>, List<Named>) => boolean
+passes = (made, target, passed, wanted, env) => match made {
   TExpr(_, _, _, node) then match node {
-    TDirect(_, _, args, _, _) then length(args) == length(wanted) && each(args, wanted, env, 0)
+    TDirect(to, _, args, names, _) then
+      to == target && sameNames(names, passed, 0) && length(args) == length(wanted) &&
+        each(args, wanted, env, 0)
     _ then false
   }
+};
+
+sameNames: (List<string>, List<string>, integer) => boolean
+sameNames = (one, other, at) => {
+  if (at >= length(one)) { return length(one) == length(other); }
+  return at < length(other) && one[at] == other[at] && sameNames(one, other, at + 1);
 };
 
 each: (List<TExpr>, List<Value>, List<Named>, integer) => boolean

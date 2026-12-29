@@ -528,15 +528,39 @@ theorem each_holds (env : List Named) (args : List TE) (w : List Value) (vals : 
     subst this
     exact more (n + 1) b rest (by omega)
 
+theorem same_names (names : List Text) (n : Nat) (within : n ≤ names.length) (b : Bool)
+    (run : «claims».«sameNames» names names n = some (.ok b)) : b = true := by
+  induction k : names.length - n generalizing n b with
+  | zero =>
+    have done_ : n = names.length := by omega
+    rw [«claims».«sameNames».eq_def] at run
+    simp [high names n (by omega), pure_ok, Trellis.length, done_] at run
+    exact run
+  | succ k more =>
+    have small : n < names.length := by omega
+    rw [«claims».«sameNames».eq_def] at run
+    have inside : (n : Int) < Trellis.length names := by unfold Trellis.length; exact Int.ofNat_lt.mpr small
+    simp only [low names n small, inside, decide_true, decide_false, Bool.false_eq_true, if_true,
+      if_false, pure_bind, bind_pure, index_of names n _ (List.getElem?_eq_getElem small), ok_bind,
+      beq_self_eq_true] at run
+    obtain ⟨next, add, rest⟩ := (bind_ok _ _ _).mp run
+    have : next = ((n + 1 : Nat) : Int) := by have := add_ok _ _ _ add; omega
+    subst this
+    exact more (n + 1) (by omega) b rest (by omega)
+
 theorem passes_holds (env : List Named) (line : Int) (kind : «shapes».«Type») (id : Text)
     (types : List «shapes».«Type») (args : List TE) (passed : List Text) (effects : «shapes».«Effects»)
     (w : List Value) (vals : Vals env args w) (b : Bool)
-    (run : «claims».«passes» (.«TExpr» line kind none (.«TDirect» id types args passed effects)) w env =
-      some (.ok b)) : b = true := by
+    (run : «claims».«passes» (.«TExpr» line kind none (.«TDirect» id types args passed effects)) id passed
+      w env = some (.ok b)) : b = true := by
   rw [«claims».«passes».eq_def] at run
   have : (Trellis.length args == Trellis.length w) = true := by
     unfold Trellis.length; simp [vals.length]
-  simp only [this, if_true, bind_pure, pure_bind] at run
+  simp only [beq_self_eq_true, this, if_true, bind_pure, pure_bind] at run
+  obtain ⟨same, compared, run⟩ := (bind_ok _ _ _).mp run
+  have := same_names passed 0 (Nat.zero_le _) _ compared
+  subst this
+  simp only [if_true, bind_pure, pure_bind] at run
   exact each_holds env args w vals 0 b run
 
 theorem run_false (body : E (Unit × Unit) (Empty ⊕ Empty) Bool) (final : Empty → E (Unit × Unit) Empty Bool)
@@ -605,7 +629,10 @@ theorem Proof.«claims».«redirectingPassesTheFields».holds : Claim.«claims»
         rw [if_neg refused] at redirect
         obtain ⟨constants, _, held_, redirect⟩ := then_ok redirect
         cases no_constants _ _ _ _ _ _ _ _ _ held_
-        obtain ⟨worker, _, _, redirect⟩ := then_ok redirect
+        obtain ⟨worker, _, naming, redirect⟩ := then_ok redirect
+        have naming := lift_eq naming
+        rw [«unpack».«worker».eq_def, pure_ok] at naming
+        subst naming
         obtain ⟨renamed, _, names, redirect⟩ := then_ok redirect
         have := named_locs _ _ _ _ _ _ _ _ _ names
         simp only [List.drop_zero] at this
