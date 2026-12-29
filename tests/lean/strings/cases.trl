@@ -1,0 +1,36 @@
+pure module cases exports report;
+
+import toString from pure module standard/number;
+import map from pure module standard/list;
+import length, byteAt, slice, join, find, split, replace, startsWith, endsWith, trim, toUpper, parseInteger
+  from pure module standard/string;
+import emptyMap, set, keys from pure module standard/map;
+
+report: () => List<string>
+report = () => {
+  accented = "né";
+  return [
+    toString(length(accented)),
+    toString(byteAt(accented, 1)),
+    // two halves of a letter, put back together
+    slice(accented, 0, 2) + slice(accented, 2, 3),
+    join(split("a,b,,c", ","), "|"),
+    replace("aaa", "a", "bb"),
+    trim("  x y \n"),
+    toUpper("abc-é"),
+    shown(find("hello", "ll")),
+    shown(parseInteger("-42")),
+    shown(parseInteger("4x")),
+    if (startsWith("hello", "he") && !endsWith("hello", "he")) then "yes" else "no",
+    join(map([1, -20], (n) => `<${toString(n)}>`), ""),
+    join(keys(set(set(set(emptyMap(), "é", 1), "z", 1), "Z", 1)), " "),
+    "quote \" and \\ and \t tab",
+    slice("abc", 2, 1)
+  ];
+};
+
+shown: (Option<integer>) => string
+shown = (found) => match found {
+  Some(n) then toString(n)
+  None then "none"
+};

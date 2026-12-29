@@ -83,7 +83,7 @@ theorem anything_is (count : Nat) : ∀ made, «exhaust».«anything» (Int.ofNa
     rw [ih shorter hs] at h
     simp [← h, List.replicate_succ]
 
-theorem specialise_keeps (name : String) (args rest : List Shape) :
+theorem specialise_keeps (name : Text) (args rest : List Shape) :
     ∀ rows : List (List Shape),
       «claims».«rightArity» rows name (Trellis.length args) = some (.ok true) →
       ∀ narrowed, «exhaust».«specialise» rows name (Trellis.length args) = some (.ok narrowed) →

@@ -15,7 +15,7 @@ private theorem one_runs (n : Int) :
     simp [counter, bind_run, pure_run, read_run, write_run, lift_run, Trellis.add, checked, fits] <;> rfl
 
 /-- Visiting adds the length of the list to the count, unless the count overflows. -/
-private theorem visit_runs (items : List String) : ∀ n : Int,
+private theorem visit_runs (items : List Text) : ∀ n : Int,
     «tally».«visit» counter items ((), (n, ())) = some (.ok (), ((), (n + items.length, ()))) ∨
     ∃ m, «tally».«visit» counter items ((), (n, ())) = some (.error (.stop .overflow), ((), (m, ()))) := by
   induction items with
