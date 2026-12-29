@@ -691,8 +691,8 @@ value trellis_truncate(value bits) {
 // Inside these functions a node passed in is owned by the callee, and `boxed`
 // says whether items are objects: 1 if they are and 0 if not. It may instead be
 // twice a number of words, for records of that many words, none an object, which
-// are kept side by side in the leaves. A list that has items keeps the form it
-// has, whatever a caller says, and reading a record from one gives a copy.
+// are kept side by side in the leaves. A flat list stays flat, whatever a caller
+// says, and reading a record from one gives a copy.
 
 static value size_of(list *l) { return l ? l->size : 0; }
 static value height_of(list *l) { return l ? l->height : 0; }
@@ -706,10 +706,19 @@ static int items_boxed(list *l) { return l ? (int)BOXED(HEADER(VAL(l))) : 0; }
 static value width(int boxed) { return boxed > 1 ? boxed >> 1 : 1; }
 static value *items_of(list *leaf) { return leaf->places + leaf->start * width(items_boxed(leaf)); }
 
+// what to go by for a list: its own form if it is flat, else what the caller says
+static int form_of(list *l, value boxed) {
+    int form = items_boxed(l);
+    return form > 1 ? form : (int)boxed;
+}
+
 static value held(value item, int boxed) {
-    if (boxed == 1) trellis_dup(item);
+    if (boxed) trellis_dup(item);
     return item;
 }
+
+// the same for an item of a list: a flat one is copied in, so nothing is held
+static value held_item(value item, int boxed) { return held(item, boxed == 1); }
 
 static list *new_leaf(value size, int boxed) {
     list *n = allocate(3 * sizeof(value) + (size_t)(size * width(boxed)) * sizeof(value), LIST, (uint64_t)boxed);
@@ -724,7 +733,7 @@ static void copy_items(value *to, const value *from, value count, int boxed) {
         memcpy(to, from, (size_t)(count * width(boxed)) * sizeof(value));
         return;
     }
-    for (value i = 0; i < count; i++) to[i] = held(from[i], boxed);
+    for (value i = 0; i < count; i++) to[i] = held_item(from[i], boxed);
 }
 
 // puts an item, already held, in a place
@@ -806,14 +815,15 @@ static list *join_lists(list *a, list *b, int boxed);
 
 static list *converted(list *l, int boxed) {
     int from = items_boxed(l);
-    if (!l || from == boxed) return l;
+    // lists that are not flat are left as they are, whichever flag each has
+    if (!l || from == boxed || (from <= 1 && boxed <= 1)) return l;
     value size = l->size;
     list *result = NULL;
     for (value at = 0; at < size; at++) {
         value count;
         const value *place = run_at(l, at, &count);
         list *one = new_leaf(1, boxed);
-        value item = from > 1 ? record_at(place, from) : held(*place, from);
+        value item = from > 1 ? record_at(place, from) : held_item(*place, from);
         put_item(one->places, item, boxed);
         if (boxed > 1) trellis_drop(item);
         result = join_lists(result, one, boxed);
@@ -903,7 +913,7 @@ value trellis_list_get(value l, value index) {
     value count;
     const value *place = run_at(PTR(list, l), index, &count);
     int boxed = items_boxed(PTR(list, l));
-    return boxed > 1 ? record_at(place, boxed) : held(*place, boxed);
+    return boxed > 1 ? record_at(place, boxed) : held_item(*place, boxed);
 }
 
 // The leaf that holds the item at `index`, which is a list in its own right.
@@ -938,13 +948,13 @@ static list *replaced(list *n, value index, value item, int boxed) {
 
 value trellis_list_update(value l, value index, value item, value boxed) {
     if (index < 0 || index >= size_of(PTR(list, l))) trellis_stop("list index out of range");
-    int form = items_boxed(PTR(list, l));
-    return VAL(replaced(keep(PTR(list, l)), index, held(item, form), form));
+    int form = form_of(PTR(list, l), boxed);
+    return VAL(replaced(keep(PTR(list, l)), index, held_item(item, form), form));
 }
 
 value trellis_list_push(value l, value item, value boxed) {
-    if (l) boxed = items_boxed(PTR(list, l));
-    return VAL(join_lists(keep(PTR(list, l)), single(held(item, (int)boxed), (int)boxed), (int)boxed));
+    boxed = form_of(PTR(list, l), boxed);
+    return VAL(join_lists(keep(PTR(list, l)), single(held_item(item, (int)boxed), (int)boxed), (int)boxed));
 }
 
 // The `_owned` forms are handed their first argument. Where nothing else holds
@@ -982,8 +992,8 @@ static list *pushed_in_place(list *n, value item, value most, int boxed) {
 }
 
 value trellis_list_push_owned(value l, value item, value boxed) {
-    if (l) boxed = items_boxed(PTR(list, l));
-    value kept = held(item, (int)boxed);
+    boxed = form_of(PTR(list, l), boxed);
+    value kept = held_item(item, (int)boxed);
     list *n = PTR(list, l);
     if (n) {
         list *changed = pushed_in_place(n, kept, FLAT / width((int)boxed), (int)boxed);
@@ -1007,8 +1017,8 @@ static list *replaced_owned(list *n, value index, value item, int boxed) {
 
 value trellis_list_update_owned(value l, value index, value item, value boxed) {
     if (index < 0 || index >= size_of(PTR(list, l))) trellis_stop("list index out of range");
-    int form = items_boxed(PTR(list, l));
-    return VAL(replaced_owned(PTR(list, l), index, held(item, form), form));
+    int form = form_of(PTR(list, l), boxed);
+    return VAL(replaced_owned(PTR(list, l), index, held_item(item, form), form));
 }
 
 // Everything after the head. An unshared path only moves its start along.
@@ -1046,9 +1056,9 @@ value trellis_list_concat_owned(value a, value b) {
     // A small leaf added to a leaf that is ours alone leaves one leaf. Only a small
     // one, or `[x, ...list]`, which comes here too, would copy the whole list.
     if (first && second && first != second && first->height == 1 && second->height == 1 && alone(first)
-        && items_boxed(second) == boxed && boxed <= 1
+        && items_boxed(second) <= 1 && boxed <= 1
         && second->size <= CHUNK && first->size + second->size <= FLAT) {
-        for (value i = 0; i < second->size; i++) first = pushed_in_place(first, held(items_of(second)[i], boxed), FLAT, boxed);
+        for (value i = 0; i < second->size; i++) first = pushed_in_place(first, held_item(items_of(second)[i], boxed), FLAT, boxed);
         return VAL(first);
     }
     return VAL(join_lists(first, keep(second), boxed));
