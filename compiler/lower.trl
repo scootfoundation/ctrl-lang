@@ -35,8 +35,8 @@ import
   TBlockBody, typeOf from pure module typed;
 import length, contains, map, filter, fold, all from pure module standard/list;
 import
-  Layout, Word, Pointed, Inline, letters, isPointer, widest, recordOf, placed, wordsIn, allWords, size,
-  offsetOf from pure module layout;
+  Layout, Word, Single, Pointed, Inline, letters, isPointer, widest, recordOf, placed, wordsIn, allWords, size,
+  offsetOf, halfOf from pure module layout;
 import byteAt, slice, join, startsWith from pure module standard/string;
 import emptyMap, get, remove, keys, set from pure module standard/map;
 
@@ -385,8 +385,8 @@ boxedAll = (rigid, types) => match types {
 layoutOf: (Map<string, Layout>, Type) => Layout uses Types
 layoutOf = (rigid, found) => match widen(found) {
   TCon(name, _) then
-    if (name == "integer" || name == "number" || name == "single" || name == "boolean"
-      || name == "void" || name == "never"
+    if (name == "single") then Single
+    else if (name == "integer" || name == "number" || name == "boolean" || name == "void" || name == "never"
       || name == "Pointer") then Word else Pointed
   TRigid(name) then match get(rigid, name) {
     Some(held) then held
@@ -505,8 +505,9 @@ declaration = (program, id, name, layouts) => {
 // is read from, and the words of a result
 type FlatMap: { given: string, worker: string, offsets: List<integer>, width: integer };
 
-// part of an item: the word it starts at, and whether its words are all there
-type Part: { at: integer, kind: Type, inPlace: boolean };
+// part of an item: the word it starts at, which half of it for a `single`, and
+// whether its words are all there
+type Part: { at: integer, half: integer, kind: Type, inPlace: boolean };
 
 mapPrefix: string
 mapPrefix = "standard/list.map@1=";
@@ -524,7 +525,7 @@ flatMapOf = (program, id) => {
             if (!all(words, isPlainWord)) then None
             else match definitionParams(program, given) {
               Some(names) then {
-                whole = set(emptyMap(), names[0], { at: 0, kind: params[0], inPlace: true });
+                whole = set(emptyMap(), names[0], { at: 0, half: -1, kind: params[0], inPlace: true });
                 return match forwarded(program, given, whole, false) {
                   Some(found) then Some({ given: given, worker: found.worker,
                     offsets: found.offsets, width: length(words) })
@@ -545,6 +546,7 @@ flatMapOf = (program, id) => {
 isWord: (Layout) => boolean
 isWord = (found) => match found {
   Word then true
+  Single then true
   _ then false
 };
 
@@ -563,7 +565,7 @@ definitionParams = (program, id) => match get(program.definitions, id) {
   None then None
 };
 
-// the function that takes single words, and the word each of them is
+// the function that takes single words, and where each of them is (`spotCode`)
 type Words: { worker: string, offsets: List<integer> };
 
 // Whether this `map` is to make a flat list. Where an item of its records is
@@ -604,8 +606,8 @@ flatFoldOf = (program, id) => {
         if (!isWord(layoutOf(emptyMap(), params[0]))) { return None; }
         return match definitionParams(program, given) {
           Some(names) then {
-            sofar = set(emptyMap(), names[0], { at: sofarMark, kind: params[0], inPlace: false });
-            both = set(sofar, names[1], { at: 0, kind: params[1], inPlace: true });
+            sofar = set(emptyMap(), names[0], { at: sofarMark, half: -1, kind: params[0], inPlace: false });
+            both = set(sofar, names[1], { at: 0, half: -1, kind: params[1], inPlace: true });
             return match forwarded(program, given, both, false) {
               Some(found) then Some({ worker: found.worker, offsets: found.offsets,
                 item: signature(params[1]) })
@@ -699,24 +701,28 @@ fieldPart = (around, offset) => match prune(around.kind) {
     };
     return match fields[offset] {
       Field(_, kind) then
-        Some({ at: around.at + offsetOf(layouts, offset), kind: kind, inPlace: inPlace })
+        Some({ at: around.at + offsetOf(layouts, offset), half: halfOf(layouts, offset), kind: kind,
+          inPlace: inPlace })
     };
   }
   _ then None
 };
 
-// the words the parameters are, if each is a single number or boolean
+// a word of an item, and the half of it if the value is a `single`, as one number
+spotCode: (Part) => integer
+spotCode = (part) => if (part.at == sofarMark) then sofarMark else 4 * part.at + part.half + 1;
+
+// where the parameters are, if each is a number or boolean
 offsetsOf: (List<string>, Map<string, Part>, integer) => Option<List<integer>> uses Types
 offsetsOf = (params, parts, at) => {
   if (at >= length(params)) { return Some([]); }
   return match get(parts, params[at]) {
-    Some(part) then match layoutOf(emptyMap(), part.kind) {
-      Word then match offsetsOf(params, parts, at + 1) {
-        Some(rest) then Some([part.at, ...rest])
+    Some(part) then
+      if (!isWord(layoutOf(emptyMap(), part.kind))) then None
+      else match offsetsOf(params, parts, at + 1) {
+        Some(rest) then Some([spotCode(part), ...rest])
         None then None
       }
-      _ then None
-    }
     None then None
   };
 };
@@ -902,8 +908,16 @@ itemLoads: (List<integer>, integer) => List<string>
 itemLoads = (offsets, at) => {
   if (at >= length(offsets)) { return []; }
   if (offsets[at] == sofarMark) { return itemLoads(offsets, at + 1); }
-  one = `  %at${number(at)} = getelementptr i64, ptr %words, i64 ${number(offsets[at])}\n`
-    + `  %word${number(at)} = load i64, ptr %at${number(at)}\n`;
+  n = number(at);
+  half = offsets[at] % 4 - 1;
+  get = `  %at${n} = getelementptr i64, ptr %words, i64 ${number(offsets[at] / 4)}\n`;
+  one = if (half < 0) then get + `  %word${n} = load i64, ptr %at${n}\n`
+    else get + `  %both${n} = load i64, ptr %at${n}\n`
+      + `  %shifted${n} = lshr i64 %both${n}, ${number(32 * half)}\n`
+      + `  %bits${n} = trunc i64 %shifted${n} to i32\n`
+      + `  %narrow${n} = bitcast i32 %bits${n} to float\n`
+      + `  %wide${n} = fpext float %narrow${n} to double\n`
+      + `  %word${n} = bitcast double %wide${n} to i64\n`;
   return [one, ...itemLoads(offsets, at + 1)];
 };
 
@@ -2564,7 +2578,7 @@ slotOf = (owner, operations, index) => fold(operations, 0, (total, one) => {
 variantOf: (string, List<Layout>) => integer uses Out
 variantOf = (key, layouts) => {
   mask = maskOf(map(layouts, isPointer), 1, 0);
-  if (length(filter(layouts, isRecord)) == 0) { return mask; }
+  if (length(filter(layouts, isWider)) == 0) { return mask; }
   name = join(map(layouts, letters), "");
   Out.performed(key, { name: name, layouts: layouts });
   known = map(Out.wider(key), variantName);
@@ -2573,9 +2587,11 @@ variantOf = (key, layouts) => {
   return powerOfTwo(length(layouts)) + placeOf(known, name, 0);
 };
 
-isRecord: (Layout) => boolean
-isRecord = (found) => match found {
+// whether a clause built for objects and plain words would not do
+isWider: (Layout) => boolean
+isWider = (found) => match found {
   Inline(_) then true
+  Single then true
   _ then false
 };
 
@@ -3104,8 +3120,10 @@ fieldShapes = (fields, layouts, at) => {
     JsonField(name, wanted) then {
       label = intern(name);
       inner = shapeData(wanted);
+      // -1 and -2 are a `single` in the low and high half of a word
       words = match layouts[at] {
         Inline(found) then length(found)
+        Single then -1 - halfOf(layouts, at)
         _ then 0
       };
       return [label, inner, number(words), ...fieldShapes(fields, layouts, at + 1)];
@@ -3123,7 +3141,7 @@ jsonLayout: (JsonType) => Layout
 jsonLayout = (wanted) => match wanted {
   JInteger then Word
   JNumber then Word
-  JSingle then Word
+  JSingle then Single
   JBoolean then Word
   JString then Pointed
   JRange(_, _) then Word
@@ -3345,6 +3363,7 @@ fieldCode = (context, record, offset) => {
   spot = located(context, record, offset);
   field = match spot.held {
     Inline(words) then copiedOut(spot.base, spot.at, words)
+    Single then fromHalf(load(spot.base, spot.at), spot.half)
     _ then loadWords(spot.base, spot.at, wordsIn(spot.held))[0]
   };
   giveBack(spot, depth);
@@ -3354,7 +3373,7 @@ fieldCode = (context, record, offset) => {
 // Where a field is: an object, the word it starts at, and how it is held there.
 // An object named by a local is read where it is, without a reference of its
 // own, and `lent` is the stack slot that holds it, if one does.
-type Spot: { base: string, at: integer, held: Layout, lent: Option<string> };
+type Spot: { base: string, at: integer, half: integer, held: Layout, lent: Option<string> };
 
 located: (Context, TExpr, integer) => Spot uses {Code, Out, Types, Abort}
 located = (context, record, offset) => {
@@ -3365,7 +3384,7 @@ located = (context, record, offset) => {
       TField(outer, inner) then {
         if (!isAdapted(adaptation) && isInline(context, outer, inner)) {
           around = located(context, outer, inner);
-          return { ...around, at: around.at + before, held: layouts[offset] };
+          return { ...around, at: around.at + before, half: halfOf(layouts, offset), held: layouts[offset] };
         }
       }
       _ then {}
@@ -3379,12 +3398,14 @@ located = (context, record, offset) => {
           Value then None
           Box then None
         };
-        return { base: peek(found), at: before, held: layouts[offset], lent: lent };
+        return { base: peek(found), at: before, half: halfOf(layouts, offset), held: layouts[offset],
+          lent: lent };
       }
     }
     None then {}
   };
-  return { base: kept(context, record), at: before, held: layouts[offset], lent: None };
+  return { base: kept(context, record), at: before, half: halfOf(layouts, offset), held: layouts[offset],
+    lent: None };
 };
 
 // what a record is bound to, if it is written as the name of a local
@@ -3671,7 +3692,8 @@ replacedWords: (Map<string, List<string>>, Fields, integer) => List<boolean>
 replacedWords = (given, fields, at) => {
   if (at >= length(fields.names)) { return []; }
   isGiven = present(isGivenAt(given, fields.names[at]));
-  own = map(wordsIn(fields.layouts[at]), (word) => isGiven);
+  // a word that two fields share is written once, with the first of them
+  own = if (halfOf(fields.layouts, at) == 1) then [] else map(wordsIn(fields.layouts[at]), (word) => isGiven);
   return [...own, ...replacedWords(given, fields, at + 1)];
 };
 
@@ -3685,21 +3707,67 @@ storeGiven: (string, Map<string, List<string>>, Fields, integer) => void uses Co
 storeGiven = (record, given, fields, at) => {
   if (at >= length(fields.names)) { return; }
   match get(given, fields.names[at]) {
-    Some(operands) then { storeFrom(record, operands, offsetOf(fields.layouts, at)); }
+    Some(operands) then {
+      half = halfOf(fields.layouts, at);
+      place = offsetOf(fields.layouts, at);
+      if (half < 0) { storeFrom(record, operands, place); }
+      else { storeHalf(record, operands[0], place, half); }
+    }
     None then {}
   };
   storeGiven(record, given, fields, at + 1);
 };
 
+// writes a `single` into its half of a word, leaving the other
+storeHalf: (string, string, integer, integer) => void uses Code
+storeHalf = (record, operand, place, half) => {
+  other = if (half == 0) then "-4294967296" else "4294967295";
+  left = value(`and i64 ${load(record, place)}, ${other}`);
+  store(record, place, value(`or i64 ${left}, ${toHalf(operand, half)}`));
+};
+
 // the words of a record written without a base, in the order of its type
-arranged: (Map<string, List<string>>, Fields, integer) => List<string>
+arranged: (Map<string, List<string>>, Fields, integer) => List<string> uses Code
 arranged = (given, fields, at) => {
   if (at >= length(fields.names)) { return []; }
-  own = match get(given, fields.names[at]) {
-    Some(operands) then operands
-    None then map(wordsIn(fields.layouts[at]), (word) => "0")
-  };
-  return [...own, ...arranged(given, fields, at + 1)];
+  if (halfOf(fields.layouts, at) < 0) {
+    own = givenTo(given, fields, at);
+    return [...own, ...arranged(given, fields, at + 1)];
+  }
+  low = toHalf(givenTo(given, fields, at)[0], 0);
+  if (!sharesNext(fields.layouts, at)) { return [low, ...arranged(given, fields, at + 1)]; }
+  high = toHalf(givenTo(given, fields, at + 1)[0], 1);
+  both = value(`or i64 ${low}, ${high}`);
+  return [both, ...arranged(given, fields, at + 2)];
+};
+
+givenTo: (Map<string, List<string>>, Fields, integer) => List<string>
+givenTo = (given, fields, at) => match get(given, fields.names[at]) {
+  Some(operands) then operands
+  None then map(wordsIn(fields.layouts[at]), (word) => "0")
+};
+
+// whether the field after this one is in the same word
+sharesNext: (List<Layout>, integer) => boolean
+sharesNext = (layouts, at) => at + 1 < length(layouts) && halfOf(layouts, at + 1) == 1;
+
+// a `number` that is a `single`, as the 32 bits of one half of a word
+toHalf: (string, integer) => string uses Code
+toHalf = (operand, half) => {
+  narrow = value(`fptrunc double ${asDouble(operand)} to float`);
+  bits = value(`bitcast float ${narrow} to i32`);
+  low = value(`zext i32 ${bits} to i64`);
+  return if (half == 0) then low else value(`shl i64 ${low}, 32`);
+};
+
+// the `single` in one half of a word, as the `number` equal to it
+fromHalf: (string, integer) => string uses Code
+fromHalf = (word, half) => {
+  down = if (half == 0) then word else value(`lshr i64 ${word}, 32`);
+  bits = value(`trunc i64 ${down} to i32`);
+  narrow = value(`bitcast i32 ${bits} to float`);
+  wide = value(`fpext float ${narrow} to double`);
+  return value(`bitcast double ${wide} to i64`);
 };
 
 listCode: (Context, List<TItem>, string, boolean) => string uses {Code, Out, Types, Abort}

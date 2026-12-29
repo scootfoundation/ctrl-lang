@@ -1754,12 +1754,20 @@ static const value *record_shape(const value *shape) {
 }
 
 // how many words a record of this shape has, and which of them are objects
+// How many words a field adds to a record, given what its shape says of it: the
+// words of a record laid out there, -1 or -2 for a `single` in the low or high
+// half of a word, or 0 for one word of anything else.
+static value field_words(value kind) {
+    return kind > 0 ? kind : kind == -2 ? 0 : 1;
+}
+
 static value record_words(const value *shape, value *mask) {
     value at = 0;
     *mask = 0;
     for (value i = 0; i < shape[1]; i++) {
         const value *field = PTR(value, shape[3 + 3 * i]);
-        if (shape[4 + 3 * i]) {
+        if (shape[4 + 3 * i] == -2) continue;        // shares the word before
+        if (shape[4 + 3 * i] > 0) {
             value inner;
             value words = record_words(record_shape(field), &inner);
             *mask |= inner << at;
@@ -1905,12 +1913,17 @@ static int decode_value(reader *r, const value *shape, value *out) {
                 if (!decode_value(r, wanted, &found)) ok = 0;
                 else {
                     value at = 0;
-                    for (value j = 0; j < i; j++) at += shape[4 + 3 * j] ? shape[4 + 3 * j] : 1;
-                    value words = shape[4 + 3 * i] ? shape[4 + 3 * i] : 1;
+                    value kind = shape[4 + 3 * i];
+                    for (value j = 0; j < i; j++) at += field_words(shape[4 + 3 * j]);
+                    if (kind == -2) at--;
+                    value words = kind > 0 ? kind : 1;
                     // the field may have been written twice
                     for (value j = at; j < at + words; j++)
                         if (mask >> j & 1) trellis_drop(fields[j]);
-                    if (!shape[4 + 3 * i]) {
+                    if (kind < 0) {
+                        float narrow = (float)as_double(found);
+                        memcpy((char *)&fields[at] + (kind == -2 ? 4 : 0), &narrow, sizeof narrow);
+                    } else if (!kind) {
                         fields[at] = found;
                     } else {
                         // the record read for the field is taken apart
@@ -2012,7 +2025,15 @@ static void encode_record(writer *w, const value *fields, const value *shape) {
         if (i) put(w, ",", 1);
         put_string(w, shape[2 + 3 * i]);
         put(w, ":", 1);
-        if (shape[4 + 3 * i]) {
+        if (shape[4 + 3 * i] < 0) {
+            int high = shape[4 + 3 * i] == -2;
+            float narrow;
+            memcpy(&narrow, (const char *)&fields[high ? at - 1 : at++] + (high ? 4 : 0), sizeof narrow);
+            double wide = narrow;
+            value bits;
+            memcpy(&bits, &wide, sizeof bits);
+            encode_value(w, bits, field);
+        } else if (shape[4 + 3 * i]) {
             encode_record(w, fields + at, record_shape(field));
             at += shape[4 + 3 * i];
         } else {

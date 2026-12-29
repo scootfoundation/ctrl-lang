@@ -1,0 +1,103 @@
+shell module main exports main;
+
+// Two `single`s that are next to each other in a record share a word.
+
+import Process from shell module standard/system;
+import toString from pure module standard/number;
+import toSingle, fromSingle from pure module standard/single;
+import map, fold from pure module standard/list;
+import encode, decode from pure module standard/json;
+
+type Vec: { x: single, y: single, z: single };
+type Particle: { at: Vec, speed: Vec };
+// a lone `single`, a word, a pair and a string
+type Mixed: { a: single, b: integer, c: single, d: single, e: string };
+type Pair<T>: { left: T, right: T };
+// only mapped and folded, so these are kept side by side in their list
+type Dot: { px: single, py: single, pz: single, weight: number };
+
+effect Twice { query both<T>: (T) => Pair<T>; }
+
+main: () => void uses Process
+main = () => {
+  flat();
+  Process.print(doubled() + "\n");
+  v = { x: 1.5, y: -2.25, z: 0.1 };
+  Process.print(show(v) + " " + show({ ...v, y: v.y + 1.0 }) + " " + show({ ...v, x: v.z, z: v.x }) + "\n");
+
+  m = { a: 0.1, b: 7, c: 2.5, d: 3.5, e: "name" };
+  changed = { ...m, d: m.d * 2.0, a: m.c, e: m.e + "d" };
+  Process.print(mixed(m) + " " + mixed(changed) + "\n");
+
+  particles = map(map([v, { ...v, x: 8.0 }], start), step);
+  map(particles, (p) => Process.print(show(p.at) + " " + show(p.speed) + "\n"));
+  Process.print(toString(fold(particles, 0.0, height)) + "\n");
+
+  Process.print(encode(m) + encode(particles) + "\n");
+  Process.print(first(decode<List<Mixed>>("[{\"d\": 4.5, \"c\": 0.3, \"b\": 1, \"a\": 2, \"e\": \"x\"}]")) + "\n");
+  Process.print(back(decode<Particle>(encode(particles[1]))) + "\n");
+
+  both = swapped({ left: toSingle(1.25), right: toSingle(2.25) });
+  Process.print(`${both.left} ${both.right} ${swapped({ left: "a", right: "b" }).left}\n`);
+};
+
+first: (Decoded<List<Mixed>>) => string
+first = (decoded) => match decoded {
+  Valid(found) then mixed(found[0])
+  Invalid(_) then "invalid"
+};
+
+back: (Decoded<Particle>) => string
+back = (decoded) => match decoded {
+  Valid(p) then show(p.at) + show(p.speed)
+  Invalid(_) then "invalid"
+};
+
+flat: () => void uses Process
+flat = () => {
+  dots = [dot(1.5), dot(2.5), dot(3.5)];
+  halfway = map(dots, shift);
+  moved = map(halfway, shift);
+  Process.print(toString(fold(moved, 0.0, total)) + "\n");
+};
+
+dot: (number) => Dot
+dot = (n) => { px: toSingle(n), py: 0.25, pz: 2, weight: n };
+
+shift: (Dot) => Dot
+shift = (d) => { px: d.px + d.py, py: d.py, pz: d.pz * 2.0, weight: d.weight };
+
+total: (number, Dot) => number
+total = (sum, d) => sum + fromSingle(d.px) + fromSingle(d.py) + fromSingle(d.pz) + d.weight;
+
+doubled: () => string
+doubled = () => {
+  try {
+    single = Twice.both(toSingle(0.5));
+    text = Twice.both("t");
+    return `${single.left} ${single.right} ${text.right}`;
+  } handle {
+    on Twice.both do (x) => resume({ left: x, right: x });
+  }
+};
+
+start: (Vec) => Particle
+start = (at) => { at: at, speed: { x: 0.0, y: 1.0, z: at.x } };
+
+step: (Particle) => Particle
+step = (p) => {
+  at: { x: p.at.x + p.speed.x, y: p.at.y + p.speed.y, z: p.at.z + p.speed.z },
+  speed: p.speed
+};
+
+height: (number, Particle) => number
+height = (total, p) => total + fromSingle(p.at.y);
+
+swapped<T>: (Pair<T>) => Pair<T>
+swapped = (pair) => { left: pair.right, right: pair.left };
+
+show: (Vec) => string
+show = (v) => `(${v.x},${v.y},${v.z})`;
+
+mixed: (Mixed) => string
+mixed = (m) => `${m.a} ${m.b} ${m.c} ${m.d} ${m.e};`;

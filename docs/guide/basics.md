@@ -119,6 +119,8 @@ A `single` holds about 7 significant digits where a `number` holds about 16. It 
 
 A literal with a point is a `single` where one is wanted, and a `number` otherwise. So is a whole-number literal. A `single` and a `number` do not mix: `toSingle` and `fromSingle`, from `standard/single`, convert between them. `toSingle` rounds to the nearest `single`, and the result of each operation on two `single`s is rounded the same way.
 
+A record holds two `single`s in the 8 bytes of one `number`, where their fields come next to each other in alphabetical order. A `single` anywhere else takes 8 bytes.
+
 ```typescript
 shell module main exports main;
 

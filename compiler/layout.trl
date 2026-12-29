@@ -1,16 +1,18 @@
-pure module layout exports Layout, Word, Pointed, Inline, letters, isPointer, widest, recordOf, placed, wordsIn, allWords,
-  size, offsetOf;
+pure module layout exports Layout, Word, Single, Pointed, Inline, letters, isPointer, widest, recordOf, placed, wordsIn, allWords,
+  size, offsetOf, halfOf;
 
 // How a value of a type is held. Generic code is built once for each way of
 // holding its type parameters.
 
-import length, map, fold from pure module standard/list;
+import length, map from pure module standard/list;
 import join from pure module standard/string;
 
-// A `Word` is a number or a boolean, and `Pointed` an object. `Inline` is a
+// A `Word` is a number or a boolean, and `Pointed` an object. A `Single` takes a
+// word of its own, except in a record, where two that are next to each other
+// share one. `Inline` is a
 // record small enough to be laid out inside another one: for each of its words,
 // records within it included, whether it is an object.
-type Layout = Word | Pointed | Inline(List<boolean>);
+type Layout = Word | Single | Pointed | Inline(List<boolean>);
 
 // The most words such a record has. A wider one is only ever pointed at, which
 // keeps the number of layouts finite, however a generic function calls itself.
@@ -21,6 +23,7 @@ widest = 16;
 isPointer: (Layout) => boolean
 isPointer = (found) => match found {
   Word then false
+  Single then false
   Pointed then true
   Inline(_) then true
 };
@@ -29,6 +32,7 @@ isPointer = (found) => match found {
 wordsIn: (Layout) => List<boolean>
 wordsIn = (found) => match found {
   Word then [false]
+  Single then [false]
   Pointed then [true]
   Inline(words) then words
 };
@@ -36,12 +40,66 @@ wordsIn = (found) => match found {
 size: (Layout) => integer
 size = (found) => length(wordsIn(found));
 
-allWords: (List<Layout>) => List<boolean>
-allWords = (fields) => fold(fields, [], (done, one) => [...done, ...wordsIn(one)]);
+// Whether the first field of these and the one after it are two `single`s, which
+// share a word
+pairFirst: (List<Layout>) => boolean
+pairFirst = (fields) => match fields {
+  [first, ...rest] then isSingle(first) && startsSingle(rest)
+  [] then false
+};
 
-// which word of a record its field number `at` starts at
+startsSingle: (List<Layout>) => boolean
+startsSingle = (fields) => match fields {
+  [first, ..._] then isSingle(first)
+  [] then false
+};
+
+isSingle: (Layout) => boolean
+isSingle = (found) => match found {
+  Single then true
+  _ then false
+};
+
+// the list without its first item
+after: (List<Layout>) => List<Layout>
+after = (fields) => match fields {
+  [_, ...rest] then rest
+  [] then []
+};
+
+allWords: (List<Layout>) => List<boolean>
+allWords = (fields) => match fields {
+  [] then []
+  [first, ...rest] then
+    if (pairFirst(fields)) then [false, ...allWords(after(rest))]
+    else [...wordsIn(first), ...allWords(rest)]
+};
+
+// which word of a record its field number `at` starts in
 offsetOf: (List<Layout>, integer) => integer
-offsetOf = (fields, at) => if (at == 0) then 0 else offsetOf(fields, at - 1) + size(fields[at - 1]);
+offsetOf = (fields, at) => match fields {
+  [] then 0
+  [first, ...rest] then
+    if (pairFirst(fields)) then
+      if (at < 2) then 0 else 1 + offsetOf(after(rest), at - 2)
+    else
+      if (at == 0) then 0 else size(first) + offsetOf(rest, at - 1)
+};
+
+// Which half of that word a `single` field is in, 0 the low one and 1 the high
+// one. Any other field gives -1.
+halfOf: (List<Layout>, integer) => integer
+halfOf = (fields, at) => match fields {
+  [] then -1
+  [first, ...rest] then
+    if (pairFirst(fields)) then
+      if (at < 2) then at else halfOf(after(rest), at - 2)
+    else
+      if (at == 0) then lowHalf(first) else halfOf(rest, at - 1)
+};
+
+lowHalf: (Layout) => integer
+lowHalf = (found) => if (isSingle(found)) then 0 else -1;
 
 // How the fields of a record are held in it, given how each would be. An object
 // says which of its words are objects in the bits of one word, so a record too
@@ -66,6 +124,7 @@ recordOf = (fields) => {
 letters: (Layout) => string
 letters = (found) => match found {
   Word then "w"
+  Single then "s"
   Pointed then "o"
   Inline(words) then `r${join(map(words, wordLetter), "")}.`
 };
