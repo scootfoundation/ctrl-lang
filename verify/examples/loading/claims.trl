@@ -4,9 +4,10 @@ shell module claims exports loadOrdersModules;
 // the order the checker takes them in. `load` is the compiler's own, its parser
 // with it. The files are any at all.
 //
-// The claim: where `load` gives an order, every module in it comes after all
-// the modules it imports, and no name comes twice. Where it gives up, as on an
-// import cycle, the claim says nothing.
+// The claim: where `load` gives an order, `main` is in it, every module in it
+// comes after all the modules it imports, and no name comes twice. So it holds
+// every module that `main` imports, directly or not. Where `load` gives up, as
+// on an import cycle, the claim says nothing.
 
 import load from shell module load;
 import Files from shell module standard/system;
@@ -19,11 +20,22 @@ import emptyMap, get from pure module standard/map;
 loadOrdersModules: (Map<string, string>, string, string) => boolean
 loadOrdersModules = (files, library, root) => {
   try {
-    return ordered(load(library, root), 0, []);
+    order = load(library, root);
+    return has(order, "main") && ordered(order, 0, []);
   } handle {
     on Files.read do (path) => { return resume(get(files, path)); };
     on Files.write do (path, text) => { return resume(true); };
     on Abort.abort do (path, line, message) => { return true; };
+  }
+};
+
+has: (List<Pair>, string) => boolean
+has = (order, wanted) => match order {
+  [] then false
+  [first, ...rest] then match first {
+    Pair(tree, _) then match tree {
+      Module(_, _, name, _, _, _, _) then name == wanted || has(rest, wanted)
+    }
   }
 };
 

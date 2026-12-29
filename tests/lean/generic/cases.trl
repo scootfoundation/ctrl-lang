@@ -9,7 +9,7 @@ type Tree = Leaf(integer) | Node(List<Tree>);
 effect Tally { mutation add: (integer) => void; }
 
 report: () => List<string>
-report = () => [counted(1), counted(10), both(), acted(), nested()];
+report = () => [counted(1), counted(10), both(), acted(), nested(), kept()];
 
 // a generic walk inside a recursion of its own, whose function recurses
 counted: (integer) => string
@@ -94,6 +94,28 @@ times: (integer, integer, (integer) => integer uses Tally) => integer uses Tally
 times = (count, total, one) => {
   if (count == 0) { return total; }
   return times(count - 1, total + one(count), one);
+};
+
+// a generic function that passes on unchanged an input that is not a function
+kept: () => string
+kept = () => {
+  mutable total = 0;
+  try {
+    done = repeated(3, 5, (n) => { Tally.add(n); });
+    return `${toString(done)} ${toString(total)}`;
+  } handle {
+    on Tally.add do (n) => {
+      total = total + n;
+      return resume();
+    };
+  }
+};
+
+repeated<E>: (integer, integer, (integer) => void uses E) => integer uses E
+repeated = (count, step, action) => {
+  if (count == 0) { return step; }
+  action(step);
+  return repeated(count - 1, step, action);
 };
 
 applied<E>: (integer, (integer) => integer uses E) => integer uses E

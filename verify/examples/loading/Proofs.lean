@@ -364,25 +364,49 @@ theorem ordered_holds (order : List Pair) (n : Nat) (seen : List Text) (b : Bool
 theorem good_start : Good («record done order».mk (Trellis.Map.empty : Trellis.Map Text Bool) []) :=
   ⟨trivial, fun n => by simp [names, Map.get_empty]⟩
 
+theorem has_holds (wanted : Text) : ∀ (order : List Pair) (b : Bool), wanted ∈ names order →
+    «claims».«has» order wanted = some (.ok b) → b = true := by
+  intro order
+  induction order with
+  | nil => intro b here; exact absurd here (List.not_mem_nil)
+  | cons first rest ih =>
+    intro b here h
+    rw [«claims».«has».eq_def] at h
+    obtain ⟨⟨x0, x1, name, x3, x4, x5, x6⟩, source⟩ := first
+    by_cases is : name = wanted
+    · have : (name == wanted) = true := by simpa using is
+      simp [this, pure_ok] at h
+      exact h
+    · have : (name == wanted) = false := by simpa using is
+      simp only [this, Bool.false_eq_true, if_false, bind_pure, pure_bind] at h
+      refine ih b ?_ h
+      rcases List.mem_cons.mp here with e | e
+      · exact absurd (by simpa [nameOf] using e.symm) is
+      · exact e
+
 theorem loading_right {σ ε : Type} (files : «standard/system».«Files».Ops σ ε) (abort : «world».«Abort».Ops σ ε)
-    (library root : Text) : Yields (Sorted []) («load».«load» files abort library root) := by
+    (library root : Text) :
+    Yields (fun order => Sorted [] order ∧ text "main" ∈ names order) («load».«load» files abort library root) := by
   intro s order t run
   rw [«load».«load».eq_def] at run
   simp only [pure_bind, bind_pure] at run
   obtain ⟨others, _, _, run⟩ := then_ok run
   obtain ⟨main, _, _, run⟩ := then_ok run
   obtain ⟨found, _, first, run⟩ := then_ok run
-  have good := ((visiting files abort _ _ _ _ _ _ _ _ _ first).1 good_start).1
+  have said := visiting files abort _ _ _ _ _ _ _ _ _ first
+  have good := (said.1 good_start).1
+  have main := said.2 good_start
   obtain ⟨listed, _, _, run⟩ := then_ok run
   by_cases no : (!listed) = true
   · rw [if_pos no] at run
     cases pure_eq run
-    exact good.1
+    exact ⟨good.1, main⟩
   · rw [if_neg no] at run
     obtain ⟨spread, _, _, run⟩ := then_ok run
     obtain ⟨all, _, second, run⟩ := then_ok run
     cases pure_eq run
-    exact ((visiting files abort _ _ _ _ _ _ _ _ _ second).1 good).1.1
+    have more := (visiting files abort _ _ _ _ _ _ _ _ _ second).1 good
+    exact ⟨more.1.1, more.2.1 _ main⟩
 
 /-- A claim whose clauses never give `false` is only false where its body is. -/
 theorem run_false {A : Type} (body : E (Unit × Unit) (Empty ⊕ A) Bool) (final : A → E (Unit × Unit) Empty Bool)
@@ -429,5 +453,15 @@ theorem Proof.«claims».«loadOrdersModules».holds : Claim.«claims».«loadOr
     · cases h
     · exact nomatch what) h
   obtain ⟨order, _, loads, checks⟩ := then_ok body
-  have right := loading_right _ _ _ _ _ _ _ loads
-  exact Bool.noConfusion (ordered_holds order 0 [] false right (lift_eq checks))
+  obtain ⟨right, main⟩ := loading_right _ _ _ _ _ _ _ loads
+  obtain ⟨_, _, same, checks⟩ := then_ok checks
+  cases pure_eq same
+  obtain ⟨found, _, has, checks⟩ := then_ok checks
+  have := has_holds _ _ _ main (lift_eq has)
+  subst this
+  simp only [if_true] at checks
+  obtain ⟨sorted, _, ordered, checks⟩ := then_ok checks
+  obtain ⟨_, _, same, checks⟩ := then_ok checks
+  cases pure_eq same
+  cases pure_eq checks
+  exact Bool.noConfusion (ordered_holds order 0 [] false right (lift_eq ordered))

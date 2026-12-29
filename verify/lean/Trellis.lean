@@ -265,7 +265,7 @@ elab "trellis_fixpoint " induct:ident : tactic => withMainContext do
     if info.isExplicit then
       if used < given.size then
         unless ← isDefEq domain (← inferType given[used]!) do
-          throwError "a function generic over effects passes on an input other than a function unchanged, which is not yet supported"
+          throwError "trellis_fixpoint: what is held fixed has another type here"
         applied := mkApp applied given[used]!
         type := body.instantiate1 given[used]!
         used := used + 1
