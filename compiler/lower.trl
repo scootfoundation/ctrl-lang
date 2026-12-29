@@ -770,7 +770,7 @@ type Words: { worker: string, offsets: List<integer> };
 // read whole again and again, a flat list costs more than it saves.
 isFlat: (Program, FlatMap) => boolean uses {Types, Abort}
 isFlat = (program, plan) =>
-  !keptWhole(program, resultOf(program, plan.given), keys(program.definitions), 0);
+  !keptWhole(program, resultOf(program, plan.given), true, keys(program.definitions), 0);
 
 // whether some `map` makes a flat list of the records told apart by `wanted`
 anyFlat: (Program, string, List<string>, integer) => boolean uses {Types, Abort}
@@ -945,29 +945,30 @@ effect Whole { final whole: () => never; }
 
 // Whether an item of a list of these records is anywhere read as a whole value:
 // by position, by a pattern, or by a generic function that is given the record
-// type. The maps and folds that read items in place do not count.
-keptWhole: (Program, string, List<string>, integer) => boolean uses {Types, Abort}
-keptWhole = (program, wanted, ids, at) => {
+// type. The maps and folds that read items in place do not count, and nor, where
+// `words` says so, does reading one number or boolean of an item by position.
+keptWhole: (Program, string, boolean, List<string>, integer) => boolean uses {Types, Abort}
+keptWhole = (program, wanted, words, ids, at) => {
   if (at >= length(ids)) { return false; }
   id = ids[at];
-  if (!isListCode(id) && definitionKeeps(program, wanted, id)) { return true; }
-  return keptWhole(program, wanted, ids, at + 1);
+  if (!isListCode(id) && definitionKeeps(program, wanted, words, id)) { return true; }
+  return keptWhole(program, wanted, words, ids, at + 1);
 };
 
 // the list functions themselves, and the copies of them
 isListCode: (string) => boolean
 isListCode = (id) => startsWith(id, "standard/list.") || startsWith(id, "standard/spread.");
 
-definitionKeeps: (Program, string, string) => boolean uses {Types, Abort}
-definitionKeeps = (program, wanted, id) => {
+definitionKeeps: (Program, string, boolean, string) => boolean uses {Types, Abort}
+definitionKeeps = (program, wanted, words, id) => {
   try {
     match get(program.definitions, id) {
       Some(definition) then match definition {
         FunctionDefinition(_, _, body) then {
-          walkBody(body, (expr) => readsWhole(program, wanted, expr));
+          walkBody(body, (expr) => readsWhole(program, wanted, words, expr));
         }
         ConstantDefinition(value) then {
-          walk(value, (expr) => readsWhole(program, wanted, expr));
+          walk(value, (expr) => readsWhole(program, wanted, words, expr));
         }
       }
       None then {}
@@ -978,16 +979,18 @@ definitionKeeps = (program, wanted, id) => {
   }
 };
 
-readsWhole: (Program, string, TExpr) => Option<TExpr> uses {Types, Abort, Whole}
-readsWhole = (program, wanted, expr) => match expr {
+readsWhole: (Program, string, boolean, TExpr) => Option<TExpr> uses {Types, Abort, Whole}
+readsWhole = (program, wanted, words, expr) => match expr {
   TExpr(_, found, _, node) then {
     match node {
       // a number or boolean of an item, read where it is
       TField(record, offset) then match indexedWord(emptyMap(), record, offset) {
         Some(word) then {
-          walk(word.items, (inner) => readsWhole(program, wanted, inner));
-          walk(word.index, (inner) => readsWhole(program, wanted, inner));
-          return Some(expr);
+          if (words) {
+            walk(word.items, (inner) => readsWhole(program, wanted, words, inner));
+            walk(word.index, (inner) => readsWhole(program, wanted, words, inner));
+            return Some(expr);
+          }
         }
         None then {}
       }
@@ -3334,7 +3337,11 @@ nodeCode = (context, line, found, node, tail) => match node {
   TDirect(id, typeArgs, args, passed, effects) then
     match lambdaMap(context.program, id, typeArgs, args, passed) {
       Some(plan) then
-        if (keptWhole(context.program, signature(typeArgs[1]), keys(context.program.definitions), 0))
+        // A function written where it is that calls something is otherwise run on
+        // several threads, which a flat list is not worth giving up for a read of
+        // one word here and there.
+        if (keptWhole(context.program, signature(typeArgs[1]), !startsWith(id, "standard/spread."),
+          keys(context.program.definitions), 0))
           then directCall(context, id, typeArgs, args, passed, effects, tail)
           else flatCall(context, args[0], plan)
       None then match lambdaFold(id, typeArgs, args, passed) {
