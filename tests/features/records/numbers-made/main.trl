@@ -1,0 +1,48 @@
+shell module main exports main;
+
+import Process from shell module standard/system;
+import toString from pure module standard/number;
+import toSingle, fromSingle from pure module standard/single;
+import Vec3, vec3, add, scale from pure module standard/vector;
+
+type P: { at: Vec3, speed: Vec3 };
+
+// A small function's record argument is read field by field even where another
+// argument makes one kind of number from another, and what each argument reads
+// is what was there when it was its turn.
+
+main: () => void uses Process
+main = () => {
+  p = step({ at: vec3(1.0, 2.0, 3.0), speed: vec3(4.0, 5.0, 6.0) }, 0.5);
+  Process.print(show(p.at) + " " + show(p.speed) + "\n");
+  Process.print(ordered() + "\n");
+};
+
+step: (P, number) => P
+step = (p, dt) => {
+  speed = add(p.speed, vec3(0.0, toSingle(-0.25), toSingle(dt)));
+  return { at: add(p.at, scale(speed, toSingle(dt))), speed: speed };
+};
+
+effect Count { mutation bump: () => Vec3; }
+
+// a conversion after a call that assigns to what it converts
+ordered: () => string
+ordered = () => {
+  mutable count = 1.0;
+  try {
+    first = scale(add(Count.bump(), vec3(1.0, 1.0, 1.0)), toSingle(count));
+    second = add(vec3(toSingle(count), 0.0, 0.0),
+      add(Count.bump(), vec3(toSingle(count), 0.0, 0.0)));
+    return show(first) + " " + show(second);
+  } handle {
+    on Count.bump do () => {
+      count = count + 1.0;
+      return resume(vec3(0.0, 0.0, 0.0));
+    };
+  }
+};
+
+show: (Vec3) => string
+show = (v) => toString(fromSingle(v.x)) + "," + toString(fromSingle(v.y)) + ","
+  + toString(fromSingle(v.z));

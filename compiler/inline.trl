@@ -17,12 +17,13 @@ import World, ValueInfo from shell module world;
 import Type, TFun from pure module shapes;
 import Types, prune, allEffects, typeName, noEffects from shell module types;
 import
-  TExpr, TNode, TInt, TNum, TStr, TBool, TLocal, TFunctionRef, TConstantRef, TResume, TResumeValue,
+  Coercion, TExpr, TNode, TInt, TNum, TStr, TBool, TLocal, TFunctionRef, TConstantRef, TResume, TResumeValue,
   TIs, TDecode, TEncode, TBuiltin, TDirect, TClosureCall, TPerform, TField, TIndex, TRecordValue,
   TListValue, TLambda, TMatch, TBinary, TNot, TChoose, TNegate, TLiteral, TConstructValue, TNullary,
   TConstruct, TLetIn, TFieldValue, TItem, TStmt, TLet, TReturn, TIf, TExprStmt, TTry, TBlock, TElse,
   TNoElse, TElseIf, TElseBlock, TClause, TArm, TBody, TExprBody, TBlockBody from pure module typed;
-import length, map, fold, sum from pure module standard/list;
+import length, map, fold, sum, all from pure module standard/list;
+import endsWith from pure module standard/string;
 import bound, renamed, unbuilt, fieldExpr, size from pure module copy;
 import toString from pure module standard/number;
 import emptyMap, get, keys, set from pure module standard/map;
@@ -380,6 +381,105 @@ summed = (inner, list) => {
 copied: (Callee, List<TExpr>) => TNode uses {Copies, Types}
 copied = (callee, args) => {
   copy = `#${toString(Copies.next())}.`;
-  bindings = bound(callee.params, args, copy, 0, []);
-  return unbuilt(bindings, renamed(callee.body, copy), 0);
+  lifted = fold(args, { first: [], args: [], quiet: true }, (done, arg) => lift(done, arg));
+  bindings = bound(callee.params, lifted.args, copy, 0, []);
+  made = unbuilt(bindings, renamed(callee.body, copy), 0);
+  return if (length(lifted.first) == 0) then made
+    else match callee.body {
+      TExpr(line, kind, _, _) then TLetIn(lifted.first, TExpr(line, kind, None, made))
+    };
+};
+
+// A number made another kind of number (`toSingle(dt)`) is bound before the
+// copy. Among the copy's own bindings it would count as a call, which could
+// assign to a local, and so keep a record that is passed by name from being
+// read field by field. It can do nothing, so working it out early is the same.
+// `quiet` says that no argument so far calls anything that could assign to a
+// local, so that what comes next can be worked out before them.
+type Lifted: { first: List<TFieldValue>, args: List<TExpr>, quiet: boolean };
+
+lift: (Lifted, TExpr) => Lifted uses Copies
+lift = (done, arg) => match arg {
+  TExpr(line, kind, coercion, node) then {
+    kept = { ...done, args: [...done.args, arg], quiet: done.quiet && isCalm(arg) };
+    if (!done.quiet || isCoerced(coercion)) { return kept; }
+    if (isConversion(arg)) {
+      name = `#${toString(Copies.next())}.number`;
+      return { ...done, first: [...done.first, TFieldValue(name, arg)],
+        args: [...done.args, TExpr(line, kind, None, TLocal(name))] };
+    }
+    return match node {
+      // what an inner copy lifted goes on out
+      TLetIn(bindings, result) then
+        if (all(bindings, (one) => isLifted(one)))
+          then lift({ ...done, first: [...done.first, ...bindings] }, result)
+          else kept
+      _ then kept
+    };
+  }
+};
+
+// whether working this out can assign to nothing
+isCalm: (TExpr) => boolean
+isCalm = (expr) => match expr {
+  TExpr(_, _, _, node) then match node {
+    TBuiltin(name, args, _) then isNumberKind(name) && all(args, (one) => isCalm(one))
+    TLetIn(bindings, result) then all(bindings, (one) => isCalmBinding(one)) && isCalm(result)
+    _ then match size(expr) {
+      Some(_) then true
+      None then false
+    }
+  }
+};
+
+isCalmBinding: (TFieldValue) => boolean
+isCalmBinding = (binding) => match binding {
+  TFieldValue(_, value) then isCalm(value)
+};
+
+// a builtin that only turns a number into another kind of number
+isNumberKind: (string) => boolean
+isNumberKind = (name) => name == "toSingle" || name == "fromSingle" || name == "toNumber";
+
+isCoerced: (Option<Coercion>) => boolean
+isCoerced = (found) => match found {
+  Some(_) then true
+  None then false
+};
+
+// a conversion of a number written down or of a local
+isConversion: (TExpr) => boolean
+isConversion = (expr) => match expr {
+  TExpr(_, _, coercion, node) then if (isCoerced(coercion)) then false else match node {
+    TBuiltin(name, args, _) then
+      isNumberKind(name) && all(args, (one) => isGiven(one))
+    _ then false
+  }
+};
+
+isGiven: (TExpr) => boolean
+isGiven = (expr) => match expr {
+  TExpr(_, _, coercion, node) then match node {
+    TNum(_) then true
+    TInt(_) then true
+    TLocal(_) then true
+    // negating a local integer can overflow, which is not to be moved
+    TNegate(operand) then isLiteral(operand)
+    _ then false
+  }
+};
+
+isLiteral: (TExpr) => boolean
+isLiteral = (expr) => match expr {
+  TExpr(_, _, coercion, node) then if (isCoerced(coercion)) then false else match node {
+    TNum(_) then true
+    TInt(_) then true
+    _ then false
+  }
+};
+
+// one of the bindings that `lift` made
+isLifted: (TFieldValue) => boolean
+isLifted = (binding) => match binding {
+  TFieldValue(name, value) then endsWith(name, ".number") && isConversion(value)
 };
