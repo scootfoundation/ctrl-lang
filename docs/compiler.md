@@ -71,7 +71,13 @@ For `[first, ...rest]` the arm takes the subject over once `first` is bound, and
 
 A field that is a record of at most 16 words is laid out in the record that holds it, so the two are one object. A path such as `a.b.c` reads the word where it is. Reading `a.b` whole makes a copy, which a program cannot tell from the original, since records have no identity.
 
-`inline` reads the fields of a small function's argument through the path it was given (`p.at.x`), and `unpack` passes a function that only reads a record's fields those fields, so neither makes a copy. A record that is kept whole, in a list or a union case, is still copied out of the record that held it.
+`inline` reads the fields of a small function's argument through the path it was given (`p.at.x`), and `unpack` passes a function that only reads a record's fields those fields, so neither makes a copy. A record that is kept whole, in a list that is not flat or a union case, is still copied out of the record that held it.
+
+### Flat lists
+
+A list of records of numbers and booleans can keep them side by side in its leaves, with no object for each. Only `map` makes one: where its function is written by name, only reads the words of the record it is given (so `unpack` has taken it apart) and gives such a record, the loop hands the words over from where the item is, and the function writes its result straight into the new list (`flatMapOf` in `lower.trl`, `trellis_list_flat_map`). A `fold` over such records reads them in place in the same way. `specialize` makes the copies of `map`, `spreadMap` and `fold` that call the function directly. A flat `map` runs on one thread.
+
+Reading an item of a flat list whole makes a copy, which a program cannot tell from the original. So that a program does not pay for that again and again, `map` makes a flat list only where no item of a list of such records is read by position, taken by a pattern, or given to a generic function (`keptWhole`). Records are told apart there by the names of their fields.
 
 ## Native code
 

@@ -1094,6 +1094,43 @@ value trellis_list_tail(value l) {
     return VAL(without_first(keep(PTR(list, l)), items_boxed(PTR(list, l))));
 }
 
+// `map` for a function that reads the words of each item where they are and
+// writes the words of its result straight into the new list, which is flat.
+// Items of a flat list are its words; those of another are the records.
+typedef value (*item_function)(value from, value to);
+
+__attribute__((always_inline)) value trellis_list_flat_map(value l, value function, value words) {
+    list *from = PTR(list, l);
+    value size = size_of(from), count;
+    if (!size) return 0;
+    int in = items_boxed(from), out = (int)words << 1;
+    item_function each = (item_function)(uintptr_t)function;
+    if (size > FLAT / words) trellis_stop("list too long");
+    list *made = new_leaf(size, out);
+    value *to = made->places;
+    for (value at = 0; at < size; at += count) {
+        const value *items = run_at(from, at, &count);
+        for (value i = 0; i < count; i++, to += words)
+            each(in > 1 ? VAL(items + i * width(in)) : items[i], VAL(to));
+    }
+    return VAL(made);
+}
+
+// `fold` in the same way: the function is given each item where it is, and what
+// has been added up so far, a number or a boolean.
+__attribute__((always_inline)) value trellis_list_flat_fold(value l, value function, value sofar) {
+    list *from = PTR(list, l);
+    value size = size_of(from), count;
+    int in = items_boxed(from);
+    item_function each = (item_function)(uintptr_t)function;
+    for (value at = 0; at < size; at += count) {
+        const value *items = run_at(from, at, &count);
+        for (value i = 0; i < count; i++)
+            sofar = each(in > 1 ? VAL(items + i * width(in)) : items[i], sofar);
+    }
+    return sofar;
+}
+
 // kind: 0 compares words, 1 numbers, 2 strings
 static int equal(value a, value b, value kind) {
     if (kind == 1) return as_double(a) == as_double(b);

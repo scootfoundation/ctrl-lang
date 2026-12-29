@@ -1,16 +1,18 @@
 shell module specialize exports specialize;
 
-// A function given a named function, which it only calls or passes on, is made
-// a copy of that calls it directly: `map(list, move)` becomes a loop that calls
-// `move`, not one that calls whatever function value it holds.
+// `map` given a named function, which takes a record and gives a record of
+// numbers and booleans, is made a copy of that calls the function directly, and
+// so are `spreadMap`, and `fold` with a function that adds records up. `lower`
+// then has the function read each item where it is.
 //
-// The copy keeps the type parameters of the original, so it is built for their
-// layouts as the original is.
+// Each function the list is passed through on the way is copied too. A copy
+// keeps the type parameters of the original, so it is built for their layouts
+// as the original is.
 
 import Program, Definition, FunctionDefinition, ConstantDefinition from shell module check;
 import ValueInfo from shell module world;
-import Type, TFun, Effects from pure module shapes;
-import Types, prune, allEffects, noEffects from shell module types;
+import Type, TFun, TRecord, Field, Effects from pure module shapes;
+import Types, prune, typeName, allEffects, noEffects from shell module types;
 import
   TExpr, TNode, TLocal, TFunctionRef, TDirect, TClosureCall, TBody from pure module typed;
 import walk, walkBody, walkAll from shell module unpack;
@@ -25,6 +27,8 @@ effect Wanted { mutation copy: (Copy) => void; }
 
 specialize: (Program) => Program uses Types
 specialize = (program) => {
+  // most programs have no such function, and are left as they are
+  if (!any(program, keys(program.definitions), 0)) { return program; }
   mutable wanted = [];
   mutable asked = emptyMap();
   try {
@@ -44,6 +48,62 @@ specialize = (program) => {
     };
     on Queued.at do (index) =>
       resume(if (index < length(wanted)) then Some(wanted[index]) else None);
+  }
+};
+
+any: (Program, List<string>, integer) => boolean uses Types
+any = (program, ids, at) => {
+  if (at >= length(ids)) { return false; }
+  if (mapsRecords(program, ids[at]) || foldsRecords(program, ids[at])) { return true; }
+  return any(program, ids, at + 1);
+};
+
+// whether a function takes a record and gives a record of numbers and booleans
+mapsRecords: (Program, string) => boolean uses Types
+mapsRecords = (program, id) => match get(program.world.values, id) {
+  Some(info) then match info.annotation {
+    Some(annotation) then match prune(annotation) {
+      TFun(params, result, _) then
+        if (length(params) != 1) then false
+        else if (!isRecord(params[0]) || !isRecord(result)) then false
+        else plain(result)
+      _ then false
+    }
+    None then false
+  }
+  None then false
+};
+
+// whether a function adds a record to a number or boolean, as a `fold` does
+foldsRecords: (Program, string) => boolean uses Types
+foldsRecords = (program, id) => match get(program.world.values, id) {
+  Some(info) then match info.annotation {
+    Some(annotation) then match prune(annotation) {
+      TFun(params, result, _) then
+        if (length(params) != 2) then false
+        else if (isRecord(params[0]) || !isRecord(params[1])) then false
+        else plain(params[0]) && plain(result)
+      _ then false
+    }
+    None then false
+  }
+  None then false
+};
+
+isRecord: (Type) => boolean uses Types
+isRecord = (kind) => match prune(kind) {
+  TRecord(_) then true
+  _ then false
+};
+
+plain: (Type) => boolean uses Types
+plain = (kind) => match prune(kind) {
+  TRecord(fields) then all(fields, (field) => match field {
+    Field(_, own) then plain(own)
+  })
+  _ then {
+    name = typeName(kind);
+    return name == "number" || name == "integer" || name == "boolean";
   }
 };
 
@@ -101,13 +161,21 @@ redirect = (program, name, given, expr) => match expr {
 findKnown: (Program, string, List<TExpr>, string, string, integer) => integer uses Types
 findKnown = (program, id, args, name, given, at) => {
   if (at >= length(args)) { return 0 - 1; }
-  if (isKnown(program, args[at], name) && onlyCalls(program, id, at, emptyMap())) { return at; }
+  if (wantsCopy(program, id, args[at], name) && onlyCalls(program, id, at, emptyMap())) { return at; }
   return findKnown(program, id, args, name, given, at + 1);
 };
 
-isKnown: (Program, TExpr, string) => boolean uses Types
-isKnown = (program, arg, name) =>
-  if (name != "" && localName(arg) == name) then true else isNamedFunction(program, arg);
+// Whether a call is to be sent to a copy for what it passes: one of the maps,
+// given a function that writes into a flat list, or, inside a copy, anything
+// the copy's own function is passed on to.
+wantsCopy: (Program, string, TExpr, string) => boolean uses Types
+wantsCopy = (program, id, arg, name) => {
+  if (name != "") { return localName(arg) == name; }
+  if (!isNamedFunction(program, arg)) { return false; }
+  if (id == "standard/list.fold") { return foldsRecords(program, functionName(arg)); }
+  if (id != "standard/list.map" && id != "standard/spread.spreadMap") { return false; }
+  return mapsRecords(program, functionName(arg));
+};
 
 // a function written by name, that is pure and has no type parameters
 isNamedFunction: (Program, TExpr) => boolean uses Types

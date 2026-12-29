@@ -23,6 +23,7 @@ import
 import
   World, Abort, Scope, ValueInfo, EffectInfo, OperationInfo, scopeOf, valueInfo, effectInfo, isNative, isHideable from shell module world;
 import Program, Definition, FunctionDefinition, ConstantDefinition from shell module check;
+import walk, walkBody from shell module unpack;
 import
   Coercion, TExpr, TNode, TInt, TNum, TStr, TBool, TLocal, TFunctionRef, TConstantRef,
   TResume, TResumeValue, TIs, TDecode, TEncode, JsonType, JInteger, JNumber, JBoolean, JString, JRange, JWhere,
@@ -32,7 +33,7 @@ import
   TFieldValue, TItem, TStmt, TLet, TReturn, TIf, TExprStmt, TTry, TBlock, TElse, TNoElse, TElseIf,
   TElseBlock, TClause, TArm, TPattern, TPAny, TPName, TPNil, TPCons, TPCase, TBody, TExprBody,
   TBlockBody, typeOf from pure module typed;
-import length, contains, map, filter, fold from pure module standard/list;
+import length, contains, map, filter, fold, all from pure module standard/list;
 import
   Layout, Word, Pointed, Inline, letters, isPointer, widest, recordOf, placed, wordsIn, allWords, size,
   offsetOf from pure module layout;
@@ -96,7 +97,10 @@ type Context: {
   tasks: boolean, token: string,
   names: Map<string, Binding>, evidence: Map<string, string>,
   // memory that a match has finished with, for a new value of the same size
-  spares: List<Spare>
+  spares: List<Spare>,
+  // where to write the words of the record returned, instead of making it, and
+  // how many there are; "" if it is made as usual
+  sink: string, sinkWords: integer
 };
 
 // the slot holding it, and its size in words
@@ -219,7 +223,7 @@ runtimeNames = [
   "trellis_object/2", "trellis_object_reusing/3", "trellis_reuse/1", "trellis_unshared/2", "trellis_decode/2", "trellis_encode/2", "trellis_string_length/1", "trellis_string_byte_at/2", "trellis_list_leaf/2", "trellis_string_slice/3",
   "trellis_string_concat/2", "trellis_string_equal/2", "trellis_string_join/2",
   "trellis_integer_to_string/1", "trellis_number_to_string/1", "trellis_truncate/1",
-  "trellis_list_length/1", "trellis_list_get/2", "trellis_list_update/4", "trellis_list_push/3",
+  "trellis_list_flat_fold/3", "trellis_list_flat_map/3", "trellis_list_length/1", "trellis_list_get/2", "trellis_list_update/4", "trellis_list_push/3",
   "trellis_list_concat/2", "trellis_list_concat_owned/2", "trellis_list_push_owned/3", "trellis_list_update_owned/4",
   "trellis_map_insert_owned/5", "trellis_string_append/2", "trellis_list_tail/1", "trellis_list_tail_owned/1", "trellis_list_contains/3",
   "trellis_list_sum_integer/1", "trellis_list_sum_number/1",
@@ -462,11 +466,450 @@ maskOf = (flags, bit, at) => {
 declaration: (Program, string, string, List<Layout>) => boolean uses {Out, Types, Abort}
 declaration = (program, id, name, layouts) => {
   match get(program.definitions, id) {
-    Some(found) then { define(program.world, valueInfo(program.world, id), name, layouts, found); }
+    Some(found) then {
+      info = valueInfo(program.world, id);
+      match flatMapOf(program, id) {
+        Some(plan) then {
+          if (isFlat(program, plan)) {
+            flatMap(program, plan, name);
+          } else {
+            define(program.world, info, name, layouts, found);
+          }
+        }
+        None then match flatFoldOf(program, id) {
+          // only worth it where some list of these records is flat
+          Some(plan) then {
+            if (anyFlat(program, plan.item, keys(program.definitions), 0)) {
+              flatFold(plan, name);
+            } else {
+              define(program.world, info, name, layouts, found);
+            }
+          }
+          None then { define(program.world, info, name, layouts, found); }
+        }
+      };
+    }
     None then {}
   };
   return true;
 };
+
+// ---- map into a flat list
+//
+// `map` with a function that only reads the words of a record, and gives a
+// record of numbers and booleans, hands the words over from where the item is
+// and has the function write its result straight into the new list.
+
+// the function that does the work, the word of the item each of its parameters
+// is read from, and the words of a result
+type FlatMap: { given: string, worker: string, offsets: List<integer>, width: integer };
+
+// part of an item: the word it starts at, and whether its words are all there
+type Part: { at: integer, kind: Type, inPlace: boolean };
+
+mapPrefix: string
+mapPrefix = "standard/list.map@1=";
+
+flatMapOf: (Program, string) => Option<FlatMap> uses {Types, Abort}
+flatMapOf = (program, id) => {
+  if (!startsWith(id, mapPrefix)) { return None; }
+  given = slice(id, length(mapPrefix), length(id));
+  return match valueInfo(program.world, given).annotation {
+    Some(annotation) then match prune(annotation) {
+      TFun(params, result, _) then {
+        if (length(params) != 1) { return None; }
+        return match layoutOf(emptyMap(), result) {
+          Inline(words) then
+            if (!all(words, isPlainWord)) then None
+            else match definitionParams(program, given) {
+              Some(names) then {
+                whole = set(emptyMap(), names[0], { at: 0, kind: params[0], inPlace: true });
+                return match forwarded(program, given, whole, false) {
+                  Some(found) then Some({ given: given, worker: found.worker,
+                    offsets: found.offsets, width: length(words) })
+                  None then None
+                };
+              }
+              None then None
+            }
+          _ then None
+        };
+      }
+      _ then None
+    }
+    None then None
+  };
+};
+
+isWord: (Layout) => boolean
+isWord = (found) => match found {
+  Word then true
+  _ then false
+};
+
+isPlainWord: (boolean) => boolean
+isPlainWord = (isObject) => !isObject;
+
+plainWords: (integer) => List<boolean>
+plainWords = (count) => if (count == 0) then [] else [false, ...plainWords(count - 1)];
+
+definitionParams: (Program, string) => Option<List<string>>
+definitionParams = (program, id) => match get(program.definitions, id) {
+  Some(definition) then match definition {
+    FunctionDefinition(params, passed, _) then if (length(passed) == 0) then Some(params) else None
+    ConstantDefinition(_) then None
+  }
+  None then None
+};
+
+// the function that takes single words, and the word each of them is
+type Words: { worker: string, offsets: List<integer> };
+
+// Whether this `map` is to make a flat list. Where an item of its records is
+// read whole again and again, a flat list costs more than it saves.
+isFlat: (Program, FlatMap) => boolean uses {Types, Abort}
+isFlat = (program, plan) =>
+  !keptWhole(program, resultOf(program, plan.given), keys(program.definitions), 0);
+
+// whether some `map` makes a flat list of the records told apart by `wanted`
+anyFlat: (Program, string, List<string>, integer) => boolean uses {Types, Abort}
+anyFlat = (program, wanted, ids, at) => {
+  if (at >= length(ids)) { return false; }
+  made = match flatMapOf(program, ids[at]) {
+    Some(plan) then resultOf(program, plan.given) == wanted && isFlat(program, plan)
+    None then false
+  };
+  return made || anyFlat(program, wanted, ids, at + 1);
+};
+
+// `fold` with such a function: the word of the item each parameter of the
+// worker is read from, or -1 for what has been added up so far
+type FlatFold: { worker: string, offsets: List<integer>, item: string };
+
+foldPrefix: string
+foldPrefix = "standard/list.fold@2=";
+
+sofarMark: integer
+sofarMark = 0 - 1;
+
+flatFoldOf: (Program, string) => Option<FlatFold> uses {Types, Abort}
+flatFoldOf = (program, id) => {
+  if (!startsWith(id, foldPrefix)) { return None; }
+  given = slice(id, length(foldPrefix), length(id));
+  return match valueInfo(program.world, given).annotation {
+    Some(annotation) then match prune(annotation) {
+      TFun(params, _, _) then {
+        if (length(params) != 2) { return None; }
+        if (!isWord(layoutOf(emptyMap(), params[0]))) { return None; }
+        return match definitionParams(program, given) {
+          Some(names) then {
+            sofar = set(emptyMap(), names[0], { at: sofarMark, kind: params[0], inPlace: false });
+            both = set(sofar, names[1], { at: 0, kind: params[1], inPlace: true });
+            return match forwarded(program, given, both, false) {
+              Some(found) then Some({ worker: found.worker, offsets: found.offsets,
+                item: signature(params[1]) })
+              None then None
+            };
+          }
+          None then None
+        };
+      }
+      _ then None
+    }
+    None then None
+  };
+};
+
+// Follows a function that only passes parts of its parameters on, as `unpack`
+// leaves one, to the function that takes the single words.
+forwarded: (Program, string, Map<string, Part>, boolean) => Option<Words> uses {Types, Abort}
+forwarded = (program, id, parts, moved) => match get(program.definitions, id) {
+  Some(definition) then match definition {
+    FunctionDefinition(params, _, body) then match forwardedCall(id, body) {
+      Some(call) then match definitionParams(program, call.id) {
+        Some(names) then match partsOf(call.args, names, parts, 0, emptyMap()) {
+          Some(next) then forwarded(program, call.id, next, true)
+          None then None
+        }
+        None then None
+      }
+      None then {
+        if (!moved || present(get(freeBody(body, emptyMap()), "try"))) { return None; }
+        return match offsetsOf(params, parts, 0) {
+          Some(offsets) then Some({ worker: id, offsets: offsets })
+          None then None
+        };
+      }
+    }
+    ConstantDefinition(_) then None
+  }
+  None then None
+};
+
+type Forward: { id: string, args: List<TExpr> };
+
+// the call a body is nothing but, to a function `unpack` made of this one
+forwardedCall: (string, TBody) => Option<Forward>
+forwardedCall = (id, body) => match body {
+  TExprBody(expr) then match expr {
+    TExpr(_, _, adaptation, node) then match node {
+      TDirect(next, _, args, _, _) then
+        if (!isAdapted(adaptation) && startsWith(next, `${id}.unpacked`))
+          then Some({ id: next, args: args })
+          else None
+      _ then None
+    }
+  }
+  TBlockBody(_) then None
+};
+
+partsOf: (List<TExpr>, List<string>, Map<string, Part>, integer, Map<string, Part>) => Option<Map<string, Part>> uses Types
+partsOf = (args, names, parts, at, done) => {
+  if (at >= length(args)) { return Some(done); }
+  return match partRead(args[at], parts) {
+    Some(part) then partsOf(args, names, parts, at + 1, set(done, names[at], part))
+    None then None
+  };
+};
+
+partRead: (TExpr, Map<string, Part>) => Option<Part> uses Types
+partRead = (expr, parts) => match expr {
+  TExpr(_, _, adaptation, node) then {
+    if (isAdapted(adaptation)) { return None; }
+    return match node {
+      TLocal(name) then get(parts, name)
+      TField(record, offset) then match partRead(record, parts) {
+        Some(around) then
+          if (!around.inPlace) then None else fieldPart(around, offset)
+        None then None
+      }
+      _ then None
+    };
+  }
+};
+
+fieldPart: (Part, integer) => Option<Part> uses Types
+fieldPart = (around, offset) => match prune(around.kind) {
+  TRecord(fields) then {
+    layouts = fieldsOf(emptyMap(), around.kind).layouts;
+    inPlace = match layouts[offset] {
+      Pointed then false
+      _ then true
+    };
+    return match fields[offset] {
+      Field(_, kind) then
+        Some({ at: around.at + offsetOf(layouts, offset), kind: kind, inPlace: inPlace })
+    };
+  }
+  _ then None
+};
+
+// the words the parameters are, if each is a single number or boolean
+offsetsOf: (List<string>, Map<string, Part>, integer) => Option<List<integer>> uses Types
+offsetsOf = (params, parts, at) => {
+  if (at >= length(params)) { return Some([]); }
+  return match get(parts, params[at]) {
+    Some(part) then match layoutOf(emptyMap(), part.kind) {
+      Word then match offsetsOf(params, parts, at + 1) {
+        Some(rest) then Some([part.at, ...rest])
+        None then None
+      }
+      _ then None
+    }
+    None then None
+  };
+};
+
+resultOf: (Program, string) => string uses {Types, Abort}
+resultOf = (program, id) => match valueInfo(program.world, id).annotation {
+  Some(annotation) then match prune(annotation) {
+    TFun(_, result, _) then signature(result)
+    _ then ""
+  }
+  None then ""
+};
+
+// the fields of a record type, by which two of them are told apart here
+signature: (Type) => string uses Types
+signature = (found) => match prune(found) {
+  TRecord(fields) then join(map(fields, fieldName), ",")
+  _ then ""
+};
+
+effect Whole { final whole: () => never; }
+
+// Whether an item of a list of these records is anywhere read as a whole value:
+// by position, by a pattern, or by a generic function that is given the record
+// type. The maps and folds that read items in place do not count.
+keptWhole: (Program, string, List<string>, integer) => boolean uses {Types, Abort}
+keptWhole = (program, wanted, ids, at) => {
+  if (at >= length(ids)) { return false; }
+  id = ids[at];
+  if (!isListCode(id) && definitionKeeps(program, wanted, id)) { return true; }
+  return keptWhole(program, wanted, ids, at + 1);
+};
+
+// the list functions themselves, and the copies of them
+isListCode: (string) => boolean
+isListCode = (id) => startsWith(id, "standard/list.") || startsWith(id, "standard/spread.");
+
+definitionKeeps: (Program, string, string) => boolean uses {Types, Abort}
+definitionKeeps = (program, wanted, id) => {
+  try {
+    match get(program.definitions, id) {
+      Some(definition) then match definition {
+        FunctionDefinition(_, _, body) then {
+          walkBody(body, (expr) => readsWhole(program, wanted, expr));
+        }
+        ConstantDefinition(value) then {
+          walk(value, (expr) => readsWhole(program, wanted, expr));
+        }
+      }
+      None then {}
+    };
+    return false;
+  } handle {
+    on Whole.whole do () => true;
+  }
+};
+
+readsWhole: (Program, string, TExpr) => Option<TExpr> uses {Types, Abort, Whole}
+readsWhole = (program, wanted, expr) => match expr {
+  TExpr(_, found, _, node) then {
+    match node {
+      TIndex(_, _) then { if (signature(found) == wanted) { Whole.whole(); } }
+      TMatch(_, arms) then {
+        if (any(arms, 0, wanted)) { Whole.whole(); }
+      }
+      TDirect(id, typeArgs, _, _, _) then {
+        if (hasSignature(typeArgs, 0, wanted) && !readsInPlace(program, id)) { Whole.whole(); }
+      }
+      _ then {}
+    };
+    return None;
+  }
+};
+
+readsInPlace: (Program, string) => boolean uses {Types, Abort}
+readsInPlace = (program, id) => {
+  if (startsWith(id, "standard/spread.spreadMap@1=")) {
+    given = slice(id, length("standard/spread.spreadMap@1="), length(id));
+    return isSomeMap(flatMapOf(program, mapPrefix + given));
+  }
+  return isSomeMap(flatMapOf(program, id)) || isSomeFold(flatFoldOf(program, id));
+};
+
+isSomeMap: (Option<FlatMap>) => boolean
+isSomeMap = (found) => match found {
+  Some(_) then true
+  None then false
+};
+
+isSomeFold: (Option<FlatFold>) => boolean
+isSomeFold = (found) => match found {
+  Some(_) then true
+  None then false
+};
+
+hasSignature: (List<Type>, integer, string) => boolean uses Types
+hasSignature = (types, at, wanted) => {
+  if (at >= length(types)) { return false; }
+  if (signature(types[at]) == wanted) { return true; }
+  return hasSignature(types, at + 1, wanted);
+};
+
+any: (List<TArm>, integer, string) => boolean uses Types
+any = (arms, at, wanted) => {
+  if (at >= length(arms)) { return false; }
+  found = match arms[at] {
+    TArm(_, pattern, _) then takesItem(pattern, wanted)
+  };
+  return found || any(arms, at + 1, wanted);
+};
+
+takesItem: (TPattern, string) => boolean uses Types
+takesItem = (pattern, wanted) => match pattern {
+  TPCons(item, first, rest) then
+    signature(item) == wanted || takesItem(first, wanted) || takesItem(rest, wanted)
+  TPCase(_, _, patterns) then anyTakes(patterns, 0, wanted)
+  _ then false
+};
+
+anyTakes: (List<TPattern>, integer, string) => boolean uses Types
+anyTakes = (patterns, at, wanted) => {
+  if (at >= length(patterns)) { return false; }
+  return takesItem(patterns[at], wanted) || anyTakes(patterns, at + 1, wanted);
+};
+
+flatFold: (FlatFold, string) => void uses Out
+flatFold = (plan, name) => {
+  item = `${plan.worker}.add`;
+  Out.define(`define internal tailcc i64 ${symbol(name)}(i64 %list, i64 %start) {\nentry:\n`
+    + `  %made = call i64 @trellis_list_flat_fold(i64 %list, i64 ${codeAddress(item)}, i64 %start)\n`
+    + `  call void @trellis_drop(i64 %list)\n  ret i64 %made\n}\n`);
+  if (Out.made(item)) { return; }
+  Out.mark(item);
+  loads = itemLoads(plan.offsets, 0);
+  Out.define(`define internal i64 ${symbol(item)}(i64 %from, i64 %sofar) {\nentry:\n`
+    + `  %words = inttoptr i64 %from to ptr\n${join(loads, "")}`
+    + `  %done = call tailcc i64 ${symbol(plan.worker)}(${foldArgs(plan.offsets, 0)})\n`
+    + `  ret i64 %done\n}\n`);
+};
+
+foldArgs: (List<integer>, integer) => string
+foldArgs = (offsets, at) => {
+  if (at >= length(offsets)) { return ""; }
+  one = if (offsets[at] == sofarMark) then "i64 %sofar" else `i64 %word${number(at)}`;
+  return (if (at == 0) then one else `, ${one}`) + foldArgs(offsets, at + 1);
+};
+
+// the loop, the function the runtime calls for each item, and the worker
+// writing where it is told
+flatMap: (Program, FlatMap, string) => void uses {Out, Types, Abort}
+flatMap = (program, plan, name) => {
+  into = `${plan.worker}.into`;
+  item = `${plan.worker}.item`;
+  Out.define(`define internal tailcc i64 ${symbol(name)}(i64 %list) {\nentry:\n`
+    + `  %made = call i64 @trellis_list_flat_map(i64 %list, i64 ${codeAddress(item)}, `
+    + `i64 ${number(plan.width)})\n`
+    + `  call void @trellis_drop(i64 %list)\n  ret i64 %made\n}\n`);
+  if (Out.made(item)) { return; }
+  Out.mark(item);
+  loads = itemLoads(plan.offsets, 0);
+  Out.define(`define internal i64 ${symbol(item)}(i64 %from, i64 %to) {\nentry:\n`
+    + `  %words = inttoptr i64 %from to ptr\n${join(loads, "")}`
+    + `  %done = call tailcc i64 ${symbol(into)}(i64 %to${itemArgs(plan.offsets, 0)})\n`
+    + `  ret i64 %done\n}\n`);
+  match get(program.definitions, plan.worker) {
+    Some(definition) then match definition {
+      FunctionDefinition(params, passed, body) then {
+        info = valueInfo(program.world, plan.worker);
+        scope = scopeOf(program.world, info.home);
+        inside = { world: program.world, path: scope.path, name: into,
+          boxes: false, rigid: emptyMap(), tasks: hasTasks(program.world), token: "",
+          names: emptyMap(), evidence: emptyMap(), spares: [], sink: "%to", sinkWords: plan.width };
+        build(into, () =>
+          ["%to", ...functionCode(inside, params, paramsOf(info.annotation), passed, body)]);
+      }
+      ConstantDefinition(_) then {}
+    }
+    None then {}
+  };
+};
+
+itemLoads: (List<integer>, integer) => List<string>
+itemLoads = (offsets, at) => {
+  if (at >= length(offsets)) { return []; }
+  if (offsets[at] == sofarMark) { return itemLoads(offsets, at + 1); }
+  one = `  %at${number(at)} = getelementptr i64, ptr %words, i64 ${number(offsets[at])}\n`
+    + `  %word${number(at)} = load i64, ptr %at${number(at)}\n`;
+  return [one, ...itemLoads(offsets, at + 1)];
+};
+
+itemArgs: (List<integer>, integer) => string
+itemArgs = (offsets, at) =>
+  if (at >= length(offsets)) then ""
+  else `, i64 %word${number(at)}` + itemArgs(offsets, at + 1);
 
 define: (World, ValueInfo, string, List<Layout>, Definition) => void uses {Out, Types, Abort}
 define = (world, info, name, layouts, found) => {
@@ -476,7 +919,7 @@ define = (world, info, name, layouts, found) => {
   native = if (scope.isTrusted) then nativeEvidence(world, keys(world.effects)) else emptyMap();
   context = { world: world, path: scope.path, name: name, boxes: false, rigid: rigid,
     tasks: hasTasks(world), token: "",
-    names: emptyMap(), evidence: native, spares: [] };
+    names: emptyMap(), evidence: native, spares: [], sink: "", sinkWords: 0 };
   match found {
     FunctionDefinition(params, passed, body) then {
       inside = { ...context, boxes: present(get(freeBody(body, emptyMap()), "try")) };
@@ -1752,6 +2195,12 @@ bodyCode = (context, body) => match body {
 
 tailExpr: (Context, TExpr) => void uses {Code, Out, Types, Abort}
 tailExpr = (context, written) => {
+  if (context.sink != "") {
+    words = wordsCode(context, written, Inline(plainWords(context.sinkWords)));
+    storeFrom(context.sink, words, 0);
+    ret("0");
+    return;
+  }
   operand = expression(context, written, true);
   ret(operand);
 };
@@ -2571,7 +3020,7 @@ functionRef = (context, id, typeArgs) => {
 lambdaCode: (Context, List<string>, TBody, List<string>, Type) => string uses {Code, Out, Types, Abort}
 lambdaCode = (context, params, body, passed, found) => {
   flags = boxedAll(context.rigid, paramsOf(Some(prune(found))));
-  return closure(context, "lambda", params, flags, passed, freeBody(body, emptyMap()), false,
+  return closure({ ...context, sink: "" }, "lambda", params, flags, passed, freeBody(body, emptyMap()), false,
     (inner) => bodyCode(inner, body));
 };
 

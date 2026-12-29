@@ -1,0 +1,61 @@
+shell module main exports main;
+
+// What `map` gives from a function that only reads the words of a record is a
+// flat list: its records side by side. It behaves as any other list does.
+
+import map, fold, length, set from pure module standard/list;
+import toString from pure module standard/number;
+import encode from pure module standard/json;
+import Process from shell module standard/system;
+
+type Vec: { x: integer, y: integer };
+type Body: { at: Vec, speed: Vec };
+
+main: () => void uses Process
+main = () => {
+  moved = frames(3, map(fill(100, []), move));
+  Process.print(total(moved) + "\n");
+
+  // added to and joined with lists that are not flat
+  longer = [...moved, { at: { x: 1, y: 2 }, speed: { x: 3, y: 4 } }];
+  both = [...fill(2, []), ...moved, ...longer];
+  Process.print(toString(length(both)) + " " + total(both) + " " + total(moved) + "\n");
+
+  // written out whole
+  Process.print(encode(frames(1, fill(2, []))) + "\n");
+
+  // records that are also read whole, so their list is not flat
+  pairs = map([{ x: 1, y: 2 }, { x: 3, y: 4 }], swap);
+  Process.print(toString(pairs[1].x) + " " + show(pairs[0]) + "\n");
+};
+
+swap: (Vec) => Vec
+swap = (v) => { x: v.y, y: v.x };
+
+show: (Vec) => string
+show = (v) => toString(v.x) + "," + toString(v.y);
+
+frames: (integer, List<Body>) => List<Body>
+frames = (left, all) => {
+  if (left == 0) { return all; }
+  return frames(left - 1, map(all, move));
+};
+
+move: (Body) => Body
+move = (body) => {
+  at: { x: body.at.x + body.speed.x, y: body.at.y + body.speed.y },
+  speed: { x: body.speed.x, y: body.speed.y - 1 }
+};
+
+total: (List<Body>) => string
+total = (all) => toString(fold(all, 0, add));
+
+add: (integer, Body) => integer
+add = (sofar, body) => sofar + body.at.x + body.at.y;
+
+fill: (integer, List<Body>) => List<Body>
+fill = (count, done) => {
+  if (length(done) == count) { return done; }
+  n = length(done);
+  return fill(count, [...done, { at: { x: n, y: 0 }, speed: { x: 1, y: 5 } }]);
+};
