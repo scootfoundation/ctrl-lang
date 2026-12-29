@@ -100,7 +100,10 @@ type Context: {
   spares: List<Spare>,
   // where to write the words of the record returned, instead of making it, and
   // how many there are; "" if it is made as usual
-  sink: string, sinkWords: integer
+  sink: string, sinkWords: integer,
+  // the names declared `mutable` so far: what each holds can be assigned, by a
+  // handler or a `match`, while something else is being worked out
+  mutables: Map<string, boolean>
 };
 
 // the slot holding it, and its size in words
@@ -1034,7 +1037,8 @@ intoCopy = (program, id, width) => {
         scope = scopeOf(program.world, info.home);
         inside = { world: program.world, program: program, path: scope.path, name: into,
           boxes: false, rigid: emptyMap(), tasks: hasTasks(program.world), token: "",
-          names: emptyMap(), evidence: emptyMap(), spares: [], sink: "%to", sinkWords: width };
+          names: emptyMap(), evidence: emptyMap(), spares: [], sink: "%to", sinkWords: width,
+          mutables: emptyMap() };
         build(into, () =>
           ["%to", ...functionCode(inside, params, paramsOf(info.annotation), passed, body)]);
       }
@@ -1100,7 +1104,8 @@ define = (program, info, name, layouts, found) => {
   native = if (scope.isTrusted) then nativeEvidence(world, keys(world.effects)) else emptyMap();
   context = { world: world, program: program, path: scope.path, name: name, boxes: false, rigid: rigid,
     tasks: hasTasks(world), token: "",
-    names: emptyMap(), evidence: native, spares: [], sink: "", sinkWords: 0 };
+    names: emptyMap(), evidence: native, spares: [], sink: "", sinkWords: 0,
+    mutables: emptyMap() };
   match found {
     FunctionDefinition(params, passed, body) then {
       inside = { ...context, boxes: present(get(freeBody(body, emptyMap()), "try")) };
@@ -2516,15 +2521,16 @@ letCode = (context, name, written, isMutable, assigns) => {
   if (!isMutable) {
     return named(context, name, holdingIf(isHeld, operand));
   }
+  declared = { ...context, mutables: set(context.mutables, name, true) };
   if (context.boxes) {
     box = blockOf([operand], [isHeld]);
     Code.own(Held(box));
-    return named(context, name, Binding(Box, box, isHeld));
+    return named(declared, name, Binding(Box, box, isHeld));
   }
   spot = resultSlot();
   store1(spot, operand);
   if (isHeld) { Code.own(InSlot(spot)); }
-  return named(context, name, Binding(Slot, spot, isHeld));
+  return named(declared, name, Binding(Slot, spot, isHeld));
 };
 
 named: (Context, string, Binding) => Context
@@ -3172,7 +3178,7 @@ keptWhere: (Context, List<TExpr>, boolean, integer, Map<integer, string>) => Map
   uses {Code, Out, Types, Abort}
 keptWhere = (context, items, names, at, done) => {
   if (at >= length(items)) { return done; }
-  next = if (isLocal(items[at]) != names) then done
+  next = if (isFixedName(context, items[at]) != names) then done
     else set(done, at, kept(context, items[at]));
   return keptWhere(context, items, names, at + 1, next);
 };
@@ -3185,46 +3191,13 @@ inOrder = (found, at, count) =>
     None then inOrder(found, at + 1, count)
   };
 
-// whether working these out runs no statement, which could assign to a name
-assignsNothing: (List<TExpr>, integer) => boolean
-assignsNothing = (items, at) =>
-  if (at >= length(items)) then true
-  else hasNoBlock(items[at]) && assignsNothing(items, at + 1);
-
-hasNoBlock: (TExpr) => boolean
-hasNoBlock = (expr) => {
-  try {
-    walk(expr, (inner) => matchesBlocks(inner));
-    return true;
-  } handle {
-    on Whole.whole do () => false;
-  }
-};
-
-isLocal: (TExpr) => boolean
-isLocal = (written) => match localName(written) {
-  Some(_) then true
+// Whether an expression is the name of a local that nothing can assign, so that
+// it reads the same whenever it is read. A `mutable` can be assigned by a handler
+// that another expression's effect runs, or by a block inside a `match`.
+isFixedName: (Context, TExpr) => boolean
+isFixedName = (context, written) => match localName(written) {
+  Some(name) then !present(get(context.mutables, name))
   None then false
-};
-
-matchesBlocks: (TExpr) => Option<TExpr> uses {Whole}
-matchesBlocks = (expr) => match expr {
-  TExpr(_, _, _, node) then match node {
-    TMatch(_, arms) then { if (anyBlock(arms, 0)) { Whole.whole(); } return None; }
-    _ then None
-  }
-};
-
-anyBlock: (List<TArm>, integer) => boolean
-anyBlock = (arms, at) => {
-  if (at >= length(arms)) { return false; }
-  found = match arms[at] {
-    TArm(_, _, body) then match body {
-      TBlockBody(_) then true
-      TExprBody(_) then false
-    }
-  };
-  return found || anyBlock(arms, at + 1);
 };
 
 handedOver: (Context, List<TExpr>) => List<string> uses {Code, Out, Types, Abort}
@@ -3316,7 +3289,7 @@ nodeCode = (context, line, found, node, tail) => match node {
 letInCode: (Context, List<TFieldValue>, TExpr, boolean) => string uses {Code, Out, Types, Abort}
 letInCode = (context, bindings, result, tail) => {
   depth = depthNow();
-  inside = boundNames(context, aliasesLast(bindings), 0);
+  inside = boundNames(context, aliasesLast(context, bindings), 0);
   operand = expression(inside, result, tail);
   endScope(depth);
   return operand;
@@ -3324,24 +3297,16 @@ letInCode = (context, bindings, result, tail) => {
 
 // As with the arguments of a call (`namesLast`): a binding that only names a
 // local again, and that the other bindings do not read, is made after them.
-aliasesLast: (List<TFieldValue>) => List<TFieldValue>
-aliasesLast = (bindings) => {
-  if (!assignsNothing(map(bindings, boundValue), 0)) { return bindings; }
-  return [
-    ...filter(bindings, (one) => !isAlias(one, bindings)),
-    ...filter(bindings, (one) => isAlias(one, bindings))
-  ];
-};
+aliasesLast: (Context, List<TFieldValue>) => List<TFieldValue>
+aliasesLast = (context, bindings) => [
+  ...filter(bindings, (one) => !isAlias(context, one, bindings)),
+  ...filter(bindings, (one) => isAlias(context, one, bindings))
+];
 
-boundValue: (TFieldValue) => TExpr
-boundValue = (binding) => match binding {
-  TFieldValue(_, written) then written
-};
-
-isAlias: (TFieldValue, List<TFieldValue>) => boolean
-isAlias = (binding, bindings) => match binding {
+isAlias: (Context, TFieldValue, List<TFieldValue>) => boolean
+isAlias = (context, binding, bindings) => match binding {
   TFieldValue(name, written) then
-    isLocal(written) && !present(get(freeFields(bindings, emptyMap()), name))
+    isFixedName(context, written) && !present(get(freeFields(bindings, emptyMap()), name))
 };
 
 boundNames: (Context, List<TFieldValue>, integer) => Context uses {Code, Out, Types, Abort}
@@ -3517,8 +3482,7 @@ resumePaused = (context, argument, tail) => {
 directCall: (Context, string, List<Type>, List<TExpr>, List<string>, Effects, boolean) => string uses {Code, Out, Types, Abort}
 directCall = (context, id, typeArgs, args, passed, effects, tail) => {
   effectful = length(allEffects(effects)) > 0;
-  operands = if (assignsNothing(args, 0)) then namesLast(context, args)
-    else handedOver(context, args);
+  operands = namesLast(context, args);
   target = specialized(context.world, id, layoutsOf(context.rigid, typeArgs));
   evidence = evidenceFor(context, passed);
   return callCode(symbol(target), [...evidence, ...operands], tail, effectful);
@@ -3577,7 +3541,8 @@ type Seen: { operand: string, lent: Option<string> };
 
 seen: (Context, TExpr) => Seen uses {Code, Out, Types, Abort}
 seen = (context, written) => {
-  match localObject(context, written) {
+  local = if (isFixedName(context, written)) then localObject(context, written) else None;
+  match local {
     Some(found) then match found {
       Binding(kind, operand, _) then match kind {
         Slot then { return { operand: peek(found), lent: Some(operand) }; }

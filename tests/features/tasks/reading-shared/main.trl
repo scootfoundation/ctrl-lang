@@ -18,6 +18,8 @@ main = () => {
   Process.print(assigned(Change) + " " + assigned(Keep) + "\n");
   Process.print(toString(lastUses(make(0, 70, []))) + " " + lastItem(make(0, 70, [])).name + "\n");
   Process.print(toString(length(make(0, 40, []))) + " " + toString(caught()) + "\n");
+  Process.print(byHandler() + "\n");
+  Process.print(toString(inLoop()) + " " + indexed() + "\n");
   Process.print(both([points[1].name, "b"], points[1].name, points[3].inner.y) + "\n");
 };
 
@@ -67,6 +69,72 @@ assigned = (choice) => {
     }
     Keep then word
   });
+};
+
+effect Tally { mutation tick: () => integer; }
+
+// A name that a handler can assign is read in its turn, however the effect that
+// runs the handler comes about: performed where it is, in a function called, or
+// in a function held as a value.
+byHandler: () => string
+byHandler = () => {
+  mutable count = 1;
+  try {
+    direct = pairUp(count, Tally.tick());
+    called = pairUp(count, ticked(0));
+    through = ticked;
+    held = pairUp(count, through(0));
+    inside = pairUp(count, pairUp(count, Tally.tick()));
+    return toString(direct) + " " + toString(called) + " " + toString(held) + " "
+      + toString(inside);
+  } handle {
+    on Tally.tick do () => {
+      count = count + 100;
+      return resume(5);
+    };
+  }
+};
+
+ticked: (integer) => integer uses Tally
+ticked = (n) => if (n < 0) then ticked(n + 1) else Tally.tick();
+
+pairUp: (integer, integer) => integer
+pairUp = (a, b) => if (a < 0) then pairUp(a + 1, b) else a * 1000 + b;
+
+// the same where a function calls itself last
+inLoop: () => integer
+inLoop = () => {
+  mutable count = 1;
+  try {
+    return again(3, count, 0);
+  } handle {
+    on Tally.tick do () => {
+      count = count + 100;
+      return resume(count);
+    };
+  }
+};
+
+again: (integer, integer, integer) => integer uses Tally
+again = (n, seen, total) => {
+  if (n == 0) { return total + seen; }
+  return again(n - 1, seen, total + seen + Tally.tick());
+};
+
+// a list that is assigned while the position to read it at is worked out
+indexed: () => string
+indexed = () => {
+  mutable words = ["first", "second"];
+  try {
+    before = words[Tally.tick()];
+    sizes = words[Tally.tick() - 1] + words[Tally.tick()];
+    return before + " " + sizes;
+  } handle {
+    on Tally.tick do () => {
+      words = [...words, "more"];
+      return resume(1);
+    };
+  }
 };
 
 join: (string, string) => string
