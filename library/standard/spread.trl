@@ -67,7 +67,15 @@ shared<A, B, E>: (List<A>, A => B uses E, integer, List<B>) => List<B> uses E
 shared = (list, f, at, done) => {
   grain = (length(list) - at) / (cores() * 4) + 1;
   rest = split(list, f, at, length(list), grain);
-  return [...done, ...rest];
+  // Appended one at a time, so that the result is one leaf as `map` gives, and
+  // reading it by position does not walk a tree.
+  return appended(done, rest, 0);
+};
+
+appended<B>: (List<B>, List<B>, integer) => List<B>
+appended = (done, more, at) => {
+  if (at >= length(more)) { return done; }
+  return appended([...done, more[at]], more, at + 1);
 };
 
 // halved until small, with the second half offered to the threads
