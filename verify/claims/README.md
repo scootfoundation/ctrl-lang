@@ -14,7 +14,7 @@ The first needs no Lean. `verify.py` says `not proved` for each claim without a 
 | Module | Proved | Open | Run on every input | Cannot be written yet |
 | --- | --- | --- | --- | --- |
 | `specialize.trl` | 0 | 5 | 3 | 4 |
-| `reuse.trl` | 0 | 8 | 1 | 5 |
+| `reuse.trl` | 1 | 7 | 1 | 5 |
 
 "Run on every input": the claim has only finitely many different cases, and `main.trl` runs them all, so a proof would add nothing. They are `wantedOnlyForPurePlainMaps`, `readingAsValueIsRefused`, `passingOnIsFollowed` (up to 8 functions) and `wholeReadsAreSeen`. That holds of the compiled claim, run by `check_claims.py`, not of Lean's translation of it.
 
@@ -30,7 +30,6 @@ Easiest first:
 
 | Claim | What it says | How the proof goes |
 | --- | --- | --- |
-| reuse `onlyThatNameIsHidden` | `notReturned` changes a read of that name and no other | cases on `name == found`; no recursion |
 | specialize `copyLeavesOtherCalls` | in a copy, a call of another function value is left | unfold `redirect` once |
 | reuse `otherExpressionsAreLeft` | `calling` changes only the function's calls of itself | unfold `calling` once for each of the two expressions |
 | specialize `removesThatItem` | `without` gives the other items, in order | induction on the index with `Steps.upto`; PR 217 proves the length already |
