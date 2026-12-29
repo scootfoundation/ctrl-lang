@@ -1,4 +1,4 @@
-pure module claims exports copyingKeepsValue, takingApartKeepsValue;
+pure module claims exports copyingKeepsValue, takingApartKeepsValue, replacingPathKeepsValue;
 
 // Claims about what `inline` does when it copies a small function's body over a
 // call to it. `copy` is the compiler's own module: `bound` makes the bindings
@@ -6,7 +6,9 @@ pure module claims exports copyingKeepsValue, takingApartKeepsValue;
 // names. `copyingKeepsValue` says the copy works out what the call did.
 // `takingApartKeepsValue` is about `step`, which `unbuilt` takes a binding at a
 // time: when it binds a record's fields apart instead of building the record,
-// what uses them works out as before.
+// what uses them works out as before. `replacingPathKeepsValue` is about its
+// other kind of step, which reads a path such as `p.at` wherever the name bound
+// to it was read.
 //
 // What an expression works out is said by `valueOf`, below, which is part of
 // the claims. It says how names, records and their fields, `&&`, `||`, a choice
@@ -103,6 +105,46 @@ takingApartKeepsValue = (meaning, bindings, result, at, outer) => {
     None then true
   };
 };
+
+// Whatever the operations mean: if the bindings and what uses them work out a
+// value, they work out the same one after the step taken at a path.
+//
+// What uses the bindings is small, as a copied body is. No binding before the
+// path's reads its name, and no binding after it binds that name again or a
+// name that the path reads.
+replacingPathKeepsValue: (Meaning, List<TFieldValue>, TExpr, integer, List<Named>) => boolean
+replacingPathKeepsValue = (meaning, bindings, result, at, outer) => {
+  if (at < 0 || at >= length(bindings)) { return true; }
+  if (!isPathToReplace(bindings, result, at)) { return true; }
+  return match within(meaning, bindings, 0, result, outer) {
+    Some(value) then {
+      next = step(bindings, result, at);
+      return same(within(meaning, next.bindings, 0, next.result, outer), Some(value));
+    }
+    None then true
+  };
+};
+
+isPathToReplace: (List<TFieldValue>, TExpr, integer) => boolean
+isPathToReplace = (bindings, result, at) => match bindings[at] {
+  TFieldValue(name, value) then match value {
+    TExpr(_, _, _, node) then match node {
+      TField(_, _) then {
+        later = map(bindingsAfter(bindings, at + 1, []), fieldName);
+        return isSmall(result)
+          && !has(later, name, 0)
+          && all(reads(value), (read) => !has(later, read, 0))
+          && all(bindingsBefore(bindings, at, 0, []), (one) => !has(reads(fieldExpr(one)), name, 0));
+      }
+      _ then false
+    }
+  }
+};
+
+bindingsBefore: (List<TFieldValue>, integer, integer, List<TFieldValue>) => List<TFieldValue>
+bindingsBefore = (bindings, stop, at, done) =>
+  if (at >= stop) then done
+  else bindingsBefore(bindings, stop, at + 1, [...done, bindings[at]]);
 
 isRecordToTake: (List<TFieldValue>, TExpr, integer) => boolean
 isRecordToTake = (bindings, result, at) => match bindings[at] {
