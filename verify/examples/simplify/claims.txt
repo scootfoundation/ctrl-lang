@@ -1,0 +1,2 @@
+# simplifying an expression does not change its value
+expr.keepsValue

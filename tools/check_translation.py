@@ -8,7 +8,8 @@ that `main` prints. It is compiled and run, and its translation is run by Lean,
 and the two must print the same, or both stop. A folder with `error.txt` is a
 program that must not be translated, with that in the message.
 
-With no `lean` to be had, this says so and fails. See docs/guide/proofs.md.
+It then checks the proofs of verify/examples/. With no `lean` to be had, this
+says so and fails. See docs/guide/proofs.md.
 """
 
 import subprocess
@@ -71,6 +72,16 @@ def main():
                 failures += 1
                 print(f"{case.name}: {result}")
     print(f"{len(cases) - failures} of {len(cases)} translations passed")
+    for example in sorted((Lean.ROOT / "verify" / "examples").iterdir()):
+        if sys.argv[1:] and not any(word in example.name for word in sys.argv[1:]):
+            continue
+        proved = subprocess.run([sys.executable, Lean.ROOT / "tools" / "verify.py", example],
+                                capture_output=True, text=True)
+        if proved.returncode:
+            failures += 1
+            print(f"{example.name}: {proved.stdout}{proved.stderr}")
+        else:
+            print(proved.stdout, end="")
     return 1 if failures or not cases else 0
 
 

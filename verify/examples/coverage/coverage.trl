@@ -1,0 +1,65 @@
+pure module coverage exports specialiseKeepsMatches;
+
+// A claim about the compiler's check that a `match` covers every case.
+// `specialise` turns the rows of patterns that could match a case into rows
+// about its arguments. The algorithm rests on that losing no match and adding
+// none.
+
+import Shape, AnyShape, CaseShape, specialise from pure module exhaust;
+import length from pure module standard/list;
+
+// `name` and `args` are a value, and `rest` the values after it
+specialiseKeepsMatches: (List<List<Shape>>, string, List<Shape>, List<Shape>) => boolean
+specialiseKeepsMatches = (rows, name, args, rest) => {
+  if (!rightArity(rows, name, length(args))) { return true; }
+  narrowed = specialise(rows, name, length(args));
+  return anyMatches(narrowed, [...args, ...rest])
+    == anyMatches(rows, [CaseShape(name, args, []), ...rest]);
+};
+
+// that every pattern of this case has as many arguments as the value
+rightArity: (List<List<Shape>>, string, integer) => boolean
+rightArity = (rows, name, arity) => match rows {
+  [] then true
+  [row, ...others] then headArity(row, name, arity) && rightArity(others, name, arity)
+};
+
+headArity: (List<Shape>, string, integer) => boolean
+headArity = (row, name, arity) => match row {
+  [] then true
+  [head, ..._] then match head {
+    AnyShape then true
+    CaseShape(other, args, _) then other != name || length(args) == arity
+  }
+};
+
+anyMatches: (List<List<Shape>>, List<Shape>) => boolean
+anyMatches = (rows, values) => match rows {
+  [] then false
+  [row, ...others] then rowMatches(row, values) || anyMatches(others, values)
+};
+
+// whether each pattern of the row matches the value in its place
+rowMatches: (List<Shape>, List<Shape>) => boolean
+rowMatches = (row, values) => match row {
+  [] then isEmpty(values)
+  [pattern, ...patterns] then match values {
+    [] then false
+    [value, ...others] then oneMatches(pattern, value) && rowMatches(patterns, others)
+  }
+};
+
+oneMatches: (Shape, Shape) => boolean
+oneMatches = (pattern, value) => match pattern {
+  AnyShape then true
+  CaseShape(name, args, _) then match value {
+    AnyShape then false
+    CaseShape(other, inside, _) then name == other && rowMatches(args, inside)
+  }
+};
+
+isEmpty: (List<Shape>) => boolean
+isEmpty = (values) => match values {
+  [] then true
+  [_, ..._] then false
+};
