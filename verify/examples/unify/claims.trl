@@ -1,0 +1,137 @@
+shell module claims exports unifiedAreAlike;
+
+// Claims about the type checker's unification.
+
+import Types, unify, prune from shell module types;
+import
+  Type, TVar, TCon, TRigid, TFun, TRecord, Argument, ArgumentType, ArgumentEffects, Effects, Field,
+  VarState from pure module shapes;
+import length from pure module standard/list;
+import emptyMap, get, set from pure module standard/map;
+
+// Whatever the type variables hold and whatever two types, if `unify` says it
+// made them the same, they are: following what each variable has become, both
+// spell out the same type. The effects on function types are not compared.
+// The handler keeps the variables as `withTypes` does.
+unifiedAreAlike: (Map<integer, VarState>, Map<integer, List<string>>, Type, Type) => boolean
+unifiedAreAlike = (variables, unknowns, first, second) => {
+  mutable bound = variables;
+  mutable metas = unknowns;
+  mutable variableCount = 0;
+  mutable metaCount = 0;
+  try {
+    if (!unify(first, second)) { return true; }
+    return alike(first, second);
+  } handle {
+    on Types.newVar do (allowed) => {
+      id = variableCount;
+      variableCount = variableCount + 1;
+      bound = set(bound, id, { bound: None, allowed: allowed });
+      return resume(id);
+    };
+    on Types.variables do () => resume(variableCount);
+    on Types.variable do (id) => resume(stored(get(bound, id)));
+    on Types.setVariable do (id, state) => {
+      bound = set(bound, id, state);
+      return resume();
+    };
+    on Types.newMeta do () => {
+      id = metaCount;
+      metaCount = metaCount + 1;
+      return resume(id);
+    };
+    on Types.meta do (id) => resume(items(get(metas, id)));
+    on Types.setMeta do (id, found) => {
+      metas = set(metas, id, found);
+      return resume();
+    };
+  }
+};
+
+stored: (Option<VarState>) => VarState
+stored = (found) => match found {
+  Some(state) then state
+  None then { bound: None, allowed: [] }
+};
+
+items: (Option<List<string>>) => List<string>
+items = (found) => match found {
+  Some(names) then names
+  None then []
+};
+
+alike: (Type, Type) => boolean uses Types
+alike = (first, second) => {
+  a = prune(first);
+  b = prune(second);
+  return match a {
+    TVar(id) then match b {
+      TVar(other) then id == other
+      _ then false
+    }
+    TRigid(name) then match b {
+      TRigid(other) then name == other
+      _ then false
+    }
+    TCon(name, args) then match b {
+      TCon(other, theirs) then name == other && alikeArguments(args, theirs)
+      _ then false
+    }
+    TFun(params, result, _) then match b {
+      TFun(theirs, given, _) then alikeAll(params, theirs) && alike(result, given)
+      _ then false
+    }
+    TRecord(fields) then match b {
+      TRecord(theirs) then alikeFields(fields, theirs)
+      _ then false
+    }
+  };
+};
+
+alikeAll: (List<Type>, List<Type>) => boolean uses Types
+alikeAll = (first, second) => match first {
+  [] then match second {
+    [] then true
+    [_, ..._] then false
+  }
+  [x, ...xs] then match second {
+    [] then false
+    [y, ...ys] then alike(x, y) && alikeAll(xs, ys)
+  }
+};
+
+alikeArguments: (List<Argument>, List<Argument>) => boolean uses Types
+alikeArguments = (first, second) => match first {
+  [] then match second {
+    [] then true
+    [_, ..._] then false
+  }
+  [x, ...xs] then match second {
+    [] then false
+    [y, ...ys] then alikeArgument(x, y) && alikeArguments(xs, ys)
+  }
+};
+
+alikeArgument: (Argument, Argument) => boolean uses Types
+alikeArgument = (first, second) => match first {
+  ArgumentType(x) then match second {
+    ArgumentType(y) then alike(x, y)
+    ArgumentEffects(_) then false
+  }
+  ArgumentEffects(_) then match second {
+    ArgumentType(_) then false
+    ArgumentEffects(_) then true
+  }
+};
+
+alikeFields: (List<Field>, List<Field>) => boolean uses Types
+alikeFields = (first, second) => match first {
+  [] then match second {
+    [] then true
+    [_, ..._] then false
+  }
+  [Field(name, x), ...xs] then match second {
+    [] then false
+    [Field(other, y), ...ys] then name == other && alike(x, y) && alikeFields(xs, ys)
+  }
+};
