@@ -1,0 +1,23 @@
+// A generic function passed before the value it will run: the effects that value
+// turns out to have are still the caller's to list.
+shell module main exports main;
+
+import length from pure module standard/string;
+
+effect Cell<S> { query get: () => S; }
+
+type Task<E> = Task(() => integer uses E);
+
+main: () => void
+main = () => {};
+
+wrong: (Task<Cell<string>>) => integer
+wrong = (task) => apply(open, task);   // error: does not say it uses Cell
+
+apply<A, B, E>: ((A) => B uses E, A) => B uses E
+apply = (f, a) => f(a);
+
+open<E>: (Task<E>) => integer uses E
+open = (task) => match task {
+  Task(work) then work()
+};

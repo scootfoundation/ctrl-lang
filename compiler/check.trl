@@ -63,7 +63,18 @@ effect Store {
   mutation define: (string, Definition) => void;
   query busy: (string) => boolean;
   mutation setBusy: (string) => void;
+  // the effect unknowns made for the value being checked, in the order made
+  query unknowns: () => List<integer>;
+  mutation setUnknowns: (List<integer>) => void;
+  // what each of them held at the end of the last time the value was checked
+  query seeds: () => List<Seed>;
+  mutation setSeeds: (List<Seed>) => void;
+  // how many frames the value being checked has opened itself
+  query opened: () => integer;
+  mutation setOpened: (integer) => void;
 }
+
+type Seed: { names: List<string>, given: List<EffectArgs> };
 
 type Checked: { found: Type, tree: TExpr };
 type BlockResult: { done: boolean, tree: TBlock };
@@ -78,6 +89,9 @@ checkProgram = (modules) => {
   mutable constants = emptyMap();
   mutable definitions = emptyMap();
   mutable working = emptyMap();
+  mutable made = [];
+  mutable seeded = [];
+  mutable opened = 0;
   try {
     world = checkModules(emptyWorld, modules, emptyMap());
     checkMain(world);
@@ -88,6 +102,7 @@ checkProgram = (modules) => {
       id = frameCount;
       frameCount = frameCount + 1;
       frames = set(frames, id, emptyMap());
+      opened = opened + 1;
       return resume(id);
     };
     on Store.note do (id, effectName, line) => {
@@ -108,6 +123,21 @@ checkProgram = (modules) => {
     on Store.checked do (id) => resume(isDefined(get(definitions, id)));
     on Store.define do (id, definition) => {
       definitions = set(definitions, id, definition);
+      return resume();
+    };
+    on Store.unknowns do () => resume(made);
+    on Store.setUnknowns do (ids) => {
+      made = ids;
+      return resume();
+    };
+    on Store.seeds do () => resume(seeded);
+    on Store.setSeeds do (seeds) => {
+      seeded = seeds;
+      return resume();
+    };
+    on Store.opened do () => resume(opened);
+    on Store.setOpened do (count) => {
+      opened = count;
       return resume();
     };
     on Store.busy do (id) => resume(isMarked(get(working, id)));
@@ -346,24 +376,86 @@ checkValue: (World, string) => void uses {Types, Abort, Store}
 checkValue = (world, id) => {
   if (!Store.checked(id)) {
     info = valueInfo(world, id);
-    scope = scopeOf(world, info.home);
     start = Types.variables();
-    firstLiteral = length(Store.literals());
-    context = { world: world, path: scope.path, home: info.home, name: info.name,
-      locals: emptyMap(), frames: [], given: emptyMap(), result: voidType, resumption: NoResume, depth: 0 };
-    definition = defineValue(context, info);
-    finish(context, start, firstLiteral);
-    Store.define(id, definition);
+    context = valueContext(world, info, []);
+    if (!info.isFunction) {
+      if (Store.busy(info.id)) {
+        Abort.abort(context.path, info.line, `${info.name} is defined by itself`);
+      }
+      Store.setBusy(info.id);
+    }
+    // another value may be checked in the middle of this one
+    outerUnknowns = Store.unknowns();
+    outerSeeds = Store.seeds();
+    outerOpened = Store.opened();
+    Store.setOpened(0);
+    checked = settled(context, info, []);
+    // the frames a constant opens are its lambdas'
+    if (!info.isFunction && Store.opened() > 0) { writtenIfOpen(context, info); }
+    Store.setOpened(outerOpened);
+    Store.setUnknowns(outerUnknowns);
+    Store.setSeeds(outerSeeds);
+    finish(context, start, checked.firstLiteral);
+    Store.define(id, checked.definition);
   }
+};
+
+// A lambda in a constant has been checked before any use of the constant says
+// what its effect unknowns are, so such a constant has to have its type written.
+writtenIfOpen: (Context, ValueInfo) => void uses {Types, Abort, Store}
+writtenIfOpen = (context, info) => match Store.constantType(info.id) {
+  Some(found) then {
+    if (length(unknownsIn(found, [])) > 0) {
+      Abort.abort(context.path, info.line, `${info.name} needs a type line`);
+    }
+  }
+  None then {}
+};
+
+type Settled: { definition: Definition, firstLiteral: integer };
+
+// An effect unknown can gain effects after something has already read it, as
+// when a generic function is passed before the value it will run. So a value is
+// checked again, with its unknowns starting from what they ended with, until
+// none of them gains anything.
+settled: (Context, ValueInfo, List<Seed>) => Settled uses {Types, Abort, Store}
+settled = (context, info, seeds) => {
+  Store.setUnknowns([]);
+  Store.setSeeds(seeds);
+  firstLiteral = length(Store.literals());
+  definition = defineValue(context, info);
+  ended = map(Store.unknowns(), (id) => { names: Types.meta(id), given: Types.metaGiven(id) });
+  if (!gained(ended, seeds, 0)) { return { definition: definition, firstLiteral: firstLiteral }; }
+  return settled(context, info, ended);
+};
+
+gained: (List<Seed>, List<Seed>, integer) => boolean
+gained = (ended, seeds, at) => {
+  if (at >= length(ended)) { return false; }
+  had = if (at < length(seeds)) then length(seeds[at].names) else 0;
+  return length(ended[at].names) > had || gained(ended, seeds, at + 1);
+};
+
+// an unknown for the effects a generic value will turn out to have
+newUnknown: () => Effects uses {Types, Store}
+newUnknown = () => onlyMeta(newUnknownId());
+
+newUnknownId: () => integer uses {Types, Store}
+newUnknownId = () => {
+  id = Types.newMeta();
+  made = Store.unknowns();
+  seeds = Store.seeds();
+  Store.setUnknowns([...made, id]);
+  if (length(made) < length(seeds)) {
+    Types.setMeta(id, seeds[length(made)].names);
+    Types.setMetaGiven(id, seeds[length(made)].given);
+  }
+  return id;
 };
 
 defineValue: (Context, ValueInfo) => Definition uses {Types, Abort, Store}
 defineValue = (context, info) => {
   if (info.isFunction) { return defineFunction(context, info, info.annotation); }
-  if (Store.busy(info.id)) {
-    Abort.abort(context.path, info.line, `${info.name} is defined by itself`);
-  }
-  Store.setBusy(info.id);
   inside = { ...context, frames: [Fixed([])] };
   checked = expression(inside, info.value, info.annotation);
   match info.annotation {
@@ -1970,26 +2062,139 @@ valueType = (context, line, info) => {
     None then {}
   };
   match Store.constantType(info.id) {
-    Some(found) then { return found; }
+    Some(found) then { return usedType(found); }
     None then {}
   };
   checkValue(context.world, info.id);
   return match Store.constantType(info.id) {
-    Some(found) then found
+    Some(found) then usedType(found)
     None then Abort.abort(context.path, line, `${info.name} is defined by itself`)
   };
+};
+
+// A constant made from a generic value has effects each use can fill in
+// differently, so a use gets the constant's type with unknowns of its own, which
+// are those of the value that uses it.
+usedType: (Type) => Type uses {Types, Store}
+usedType = (found) => {
+  old = unknownsIn(found, []);
+  if (length(old) == 0) { return found; }
+  return renewed(found, fold(old, emptyMap(), (fresh, id) => copied(fresh, id)));
+};
+
+// those in the types given to an effect come before the one that holds it
+unknownsIn: (Type, List<integer>) => List<integer> uses Types
+unknownsIn = (kind, found) => match prune(kind) {
+  TVar(_) then found
+  TRigid(_) then found
+  TCon(_, args) then fold(args, found, (sofar, one) => unknownsInArgument(one, sofar))
+  TFun(params, result, effects) then
+    unknownsInEffects(effects, unknownsIn(result, unknownsInAll(params, found)))
+  TRecord(fields) then fold(fields, found, (sofar, one) => unknownsInField(one, sofar))
+};
+
+unknownsInAll: (List<Type>, List<integer>) => List<integer> uses Types
+unknownsInAll = (kinds, found) => fold(kinds, found, (sofar, kind) => unknownsIn(kind, sofar));
+
+unknownsInArgument: (Argument, List<integer>) => List<integer> uses Types
+unknownsInArgument = (argument, found) => match argument {
+  ArgumentType(kind) then unknownsIn(kind, found)
+  ArgumentEffects(effects) then unknownsInEffects(effects, found)
+};
+
+unknownsInField: (Field, List<integer>) => List<integer> uses Types
+unknownsInField = (field, found) => match field {
+  Field(_, kind) then unknownsIn(kind, found)
+};
+
+unknownsInEffects: (Effects, List<integer>) => List<integer> uses Types
+unknownsInEffects = (effects, found) => match effects {
+  Effects(_, _, metas, args) then
+    fold(metas, unknownsInGiven(args, found), (sofar, id) => {
+      if (contains(sofar, id)) { return sofar; }
+      return [...unknownsInGiven(Types.metaGiven(id), sofar), id];
+    })
+};
+
+unknownsInGiven: (List<EffectArgs>, List<integer>) => List<integer> uses Types
+unknownsInGiven = (args, found) => fold(args, found, (sofar, one) => match one {
+  EffectArgs(_, kinds) then unknownsInAll(kinds, sofar)
+});
+
+// adds to `fresh` an unknown holding what `id` holds
+copied: (Map<integer, integer>, integer) => Map<integer, integer> uses {Types, Store}
+copied = (fresh, id) => {
+  copy = newUnknownId();
+  Types.setMeta(copy, union(Types.meta(copy), Types.meta(id)));
+  had = Types.metaGiven(copy);
+  more = filter(renewedGiven(Types.metaGiven(id), fresh), (one) => lacksGiven(had, one));
+  Types.setMetaGiven(copy, [...had, ...more]);
+  return set(fresh, id, copy);
+};
+
+lacksGiven: (List<EffectArgs>, EffectArgs) => boolean
+lacksGiven = (had, one) => match one {
+  EffectArgs(id, _) then match argsFor(had, id) {
+    Some(_) then false
+    None then true
+  }
+};
+
+renewed: (Type, Map<integer, integer>) => Type uses Types
+renewed = (kind, fresh) => match prune(kind) {
+  TVar(id) then TVar(id)
+  TRigid(name) then TRigid(name)
+  TCon(name, args) then TCon(name, map(args, (one) => renewedArgument(one, fresh)))
+  TFun(params, result, effects) then TFun(renewedAll(params, fresh), renewed(result, fresh),
+    renewedEffects(effects, fresh))
+  TRecord(fields) then TRecord(map(fields, (one) => renewedField(one, fresh)))
+};
+
+renewedAll: (List<Type>, Map<integer, integer>) => List<Type> uses Types
+renewedAll = (kinds, fresh) => map(kinds, (kind) => renewed(kind, fresh));
+
+renewedArgument: (Argument, Map<integer, integer>) => Argument uses Types
+renewedArgument = (argument, fresh) => match argument {
+  ArgumentType(kind) then ArgumentType(renewed(kind, fresh))
+  ArgumentEffects(effects) then ArgumentEffects(renewedEffects(effects, fresh))
+};
+
+renewedField: (Field, Map<integer, integer>) => Field uses Types
+renewedField = (field, fresh) => match field {
+  Field(name, kind) then Field(name, renewed(kind, fresh))
+};
+
+renewedEffects: (Effects, Map<integer, integer>) => Effects uses Types
+renewedEffects = (effects, fresh) => match effects {
+  Effects(passed, held, metas, args) then
+    Effects(passed, held, map(metas, (id) => match get(fresh, id) {
+      Some(copy) then copy
+      None then id
+    }), renewedGiven(args, fresh))
+};
+
+renewedGiven: (List<EffectArgs>, Map<integer, integer>) => List<EffectArgs> uses Types
+renewedGiven = (args, fresh) => map(args, (one) => match one {
+  EffectArgs(id, kinds) then EffectArgs(id, renewedAll(kinds, fresh))
+});
+
+valueContext: (World, ValueInfo, List<Frame>) => Context uses Abort
+valueContext = (world, info, frames) => {
+  scope = scopeOf(world, info.home);
+  return { world: world, path: scope.path, home: info.home, name: info.name,
+    locals: emptyMap(), frames: frames, given: emptyMap(), result: voidType, resumption: NoResume, depth: 0 };
 };
 
 // a type for one use of a value, and what stands for each type parameter in it
 type Instance: { found: Type, typeArgs: List<Type> };
 
-instantiate: (ValueInfo, Type) => Instance uses Types
+instantiate: (ValueInfo, Type) => Instance uses {Types, Store}
 instantiate = (info, found) => {
   if (length(info.typeParams) == 0 && length(info.effectParams) == 0) {
     return { found: found, typeArgs: [] };
   }
   types = fold(info.typeParams, emptyMap(), (sofar, name) => set(sofar, name, anyVar()));
-  effects = fold(info.effectParams, emptyMap(), (sofar, name) => set(sofar, name, onlyMeta(Types.newMeta())));
+  effects = fold(info.effectParams, emptyMap(), (sofar, name) => set(sofar, name, newUnknown()));
   typeArgs = map(info.typeParams, (name) => typeAt(get(types, name)));
   return { found: substitute(found, types, effects), typeArgs: typeArgs };
 };
@@ -2359,7 +2564,7 @@ scannedNames = (name) =>
 type CaseType: { union: Type, fields: List<Type> };
 
 // the union type a case belongs to, and its fields, for one use
-caseType: (Context, CaseInfo) => CaseType uses {Types, Abort}
+caseType: (Context, CaseInfo) => CaseType uses {Types, Abort, Store}
 caseType = (context, one) => {
   if (one.union == "Option") {
     item = anyVar();
@@ -2378,7 +2583,7 @@ optionFields = (one, item) => if (length(one.fields) == 0) then [] else [item];
 decodedFields: (CaseInfo, Type) => List<Type>
 decodedFields = (one, item) => if (one.index == 0) then [item] else one.fields;
 
-declaredCaseType: (Context, CaseInfo) => CaseType uses {Types, Abort}
+declaredCaseType: (Context, CaseInfo) => CaseType uses {Types, Abort, Store}
 declaredCaseType = (context, one) => {
   info = unionInfo(context.world, one.union);
   kinds = info.kinds;
@@ -2415,11 +2620,11 @@ typeSlots = (params, kinds, at, done) => {
   return typeSlots(params, kinds, at + 1, set(done, params[at], slot));
 };
 
-effectSlots: (List<string>, List<boolean>, integer, Map<string, Effects>) => Map<string, Effects> uses Types
+effectSlots: (List<string>, List<boolean>, integer, Map<string, Effects>) => Map<string, Effects> uses {Types, Store}
 effectSlots = (params, kinds, at, done) => {
   if (at >= length(params)) { return done; }
   if (!kinds[at]) { return effectSlots(params, kinds, at + 1, done); }
-  slot = onlyMeta(Types.newMeta());
+  slot = newUnknown();
   return effectSlots(params, kinds, at + 1, set(done, params[at], slot));
 };
 

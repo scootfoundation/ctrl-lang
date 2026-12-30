@@ -1,0 +1,22 @@
+// And the types given to those effects are compared.
+shell module main exports main;
+
+import length from pure module standard/string;
+
+effect Cell<S> { query get: () => S; }
+
+type Task<E> = Task(() => integer uses E);
+
+main: () => void
+main = () => {};
+
+wrong: (Task<Cell<string>>) => integer uses Cell<integer>
+wrong = (task) => apply(open, task);   // error: Cell<string> is wanted, but here it is Cell<integer>
+
+apply<A, B, E>: ((A) => B uses E, A) => B uses E
+apply = (f, a) => f(a);
+
+open<E>: (Task<E>) => integer uses E
+open = (task) => match task {
+  Task(work) then work()
+};

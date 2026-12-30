@@ -1,0 +1,41 @@
+// A generic function can be passed before the value it will run, through a call,
+// a data type or a lambda.
+shell module main exports main;
+
+import Process from shell module standard/system;
+import toString from pure module standard/number;
+import length from pure module standard/string;
+
+effect Cell<S> { query get: () => S; }
+
+type Task<E> = Task(() => integer uses E);
+type Job<A, E> = Job((A) => integer uses E, A);
+
+main: () => void uses Process
+main = () => {
+  try {
+    Process.print(toString(all(Task(size))) + "\n");
+  } handle {
+    on Cell.get do () => resume("four");
+  }
+};
+
+all: (Task<Cell<string>>) => integer uses Cell<string>
+all = (task) =>
+  apply(open, task) + go(Job(open, task)) + apply((one) => open(one), task);
+
+go<A, E>: (Job<A, E>) => integer uses E
+go = (job) => match job {
+  Job(f, a) then f(a)
+};
+
+apply<A, B, E>: ((A) => B uses E, A) => B uses E
+apply = (f, a) => f(a);
+
+open<E>: (Task<E>) => integer uses E
+open = (task) => match task {
+  Task(work) then work()
+};
+
+size: () => integer uses Cell<string>
+size = () => length(Cell.get());

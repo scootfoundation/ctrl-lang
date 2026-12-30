@@ -1,0 +1,22 @@
+// A function passed where a pure one is wanted cannot turn out to use an effect.
+shell module main exports main;
+
+import length from pure module standard/string;
+
+effect Cell<S> { query get: () => S; }
+
+type Task<E> = Task(() => integer uses E);
+
+main: () => void
+main = () => {};
+
+wrong: (Task<Cell<string>>) => integer
+wrong = (task) => call(open, task);   // error: expected a function that uses nothing
+
+call<A>: ((A) => integer, A) => integer
+call = (f, a) => f(a);
+
+open<E>: (Task<E>) => integer uses E
+open = (task) => match task {
+  Task(work) then work()
+};

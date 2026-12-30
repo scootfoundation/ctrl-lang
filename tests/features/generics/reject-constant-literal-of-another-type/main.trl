@@ -1,0 +1,27 @@
+// Each use of a constant takes new effect unknowns, but the rest of its type is
+// the constant's own.
+shell module main exports main;
+
+import Process from shell module standard/system;
+import toString from pure module standard/number;
+
+effect Log { query level: () => integer; }
+
+same<T>: (T) => T
+same = (x) => x;
+
+one<E>: (() => integer uses E) => integer uses E
+one = (f) => f();
+
+size: () => integer
+size = () => 41;
+
+held = { f: same(one), xs: [7, 8] };
+
+main: () => void uses Process
+main = () => {
+  Process.print(toString(take(held.xs[0])) + "\n");   // error: expected number
+};
+take: (number) => number
+take = (x) => x * 2.0;
+
