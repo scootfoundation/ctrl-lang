@@ -1,0 +1,47 @@
+// Two jobs, each paused by its own `try`, hand on to each other from their
+// clauses. Each call binds the other's handlers, and the stack does not grow.
+shell module main exports main;
+
+import Process from shell module standard/system;
+import toString from pure module standard/number;
+
+effect Yield { pause yield: (Step) => Step; }
+effect Count { query tick: () => integer; }
+
+type Step = Done(integer) | Paused(once (Step) => Step uses Count);
+
+main: () => void uses Process
+main = () => {
+  match under(1) {
+    Done(sum) then { Process.print(toString(sum) + "\n"); }
+    Paused(_) then {}
+  };
+};
+
+under: (integer) => Step
+under = (each) => {
+  try {
+    return start(30000000, start(30000000, Done(0)));
+  } handle {
+    on Count.tick do () => resume(each);
+  }
+};
+
+start: (integer, Step) => Step uses Count
+start = (left, partner) => {
+  try {
+    return job(left, 0, partner);
+  } handle {
+    on Yield.yield do (other) => match other {
+      Done(_)      then Paused(resume)
+      Paused(work) then work(Paused(resume))
+    };
+  }
+};
+
+job: (integer, integer, Step) => Step uses {Yield, Count}
+job = (left, sum, partner) => {
+  if (left == 0) { return Done(sum); }
+  next = Yield.yield(partner);
+  return job(left - 1, sum + Count.tick(), next);
+};

@@ -239,7 +239,7 @@ runtimeNames = [
   "trellis_crypto_digest/1", "trellis_crypto_mac/2", "trellis_crypto_derive/3", "trellis_crypto_equals/2",
   "trellis_random_between/2", "trellis_random_hex/1", "trellis_clock_now/0", "trellis_clock_ticks/0", "trellis_clock_sleep/1", "trellis_process_exit/1", "trellis_fiber_new/0", "trellis_fiber_id/1",
   "trellis_fiber_load/2", "trellis_fiber_switch/3", "trellis_fiber_result/1", "trellis_fiber_operation/1",
-  "trellis_standin/1", "trellis_handler/1", "trellis_bind/2", "trellis_unbind/1", "trellis_task_bindings/1",
+  "trellis_standin/1", "trellis_handler/1", "trellis_bind/2", "trellis_bindings/0", "trellis_restore/1", "trellis_task_bindings/1",
   "trellis_fiber_take/2", "trellis_fiber_suspensions/1", "trellis_fiber_arg/2", "trellis_fiber_suspend/2",
   "trellis_task_spawn/2", "trellis_task_claim/1", "trellis_task_next/1", "trellis_task_first/1",
   "trellis_task_none/0", "trellis_ticks/0", "trellis_cores/0", "trellis_task_result/1", "trellis_concurrent_winner/1",
@@ -283,6 +283,7 @@ emitProgram = (program) => {
   map(world.order, (home) => emitModule(program, home));
   emitJobs(program, 0);
   Out.define(handlerFound(Out.made(standIns)));
+  Out.define(bindingsKept(Out.made(standIns)));
   Out.define(taskBody(Out.made(standIns) && Out.made("trellis$bound")));
   scope = scopeOf(world, "main");
   id = lookup(scope.own.values, "main");
@@ -290,7 +291,9 @@ emitProgram = (program) => {
   passed = sortedNames(passedOf(annotationOf(info)));
   args = map(passed,
     (effectName) => externalEvidence(effectInfo(world, effectName), hasTasks(world)));
-  return `define void @trellis_entry() {\n  %r = call tailcc i64 ${symbol(id)}(${parameters(args)})\n  ret void\n}\n`;
+  return `define void @trellis_entry() {\n  %before = call i64 @"trellis$bindings"()\n`
+    + `  %r = call tailcc i64 ${symbol(id)}(${parameters(args)})\n`
+    + `  %after = call i64 @"trellis$restore"(i64 %before)\n  ret void\n}\n`;
 };
 
 // marked where the program has a stand-in
@@ -305,6 +308,23 @@ handlerFound = (looks) => join([
   if (looks) then "  %found = call i64 @trellis_handler(i64 %given)"
   else "  %found = add i64 %given, 0",
   "  ret i64 %found",
+  "}",
+  ""
+], "\n");
+
+// what a call that is not a tail call does around it, which is nothing where
+// there are no stand-ins
+bindingsKept: (boolean) => string
+bindingsKept = (looks) => join([
+  "define internal i64 @\"trellis$bindings\"() alwaysinline {",
+  if (looks) then "  %list = call i64 @trellis_bindings()"
+  else "  %list = add i64 0, 0",
+  "  ret i64 %list",
+  "}",
+  "define internal i64 @\"trellis$restore\"(i64 %list) alwaysinline {",
+  if (looks) then "  %done = call i64 @trellis_restore(i64 %list)"
+  else "  %done = add i64 0, 0",
+  "  ret i64 %done",
   "}",
   ""
 ], "\n");
@@ -2447,7 +2467,10 @@ callCode = (target, args, tail, effectful) => {
     Code.close();
     return "0";
   }
+  // the call may bind stand-ins and leave them bound, which ends with it
+  before = value(`call i64 @"trellis$bindings"()`);
   result = value(`call tailcc i64 ${target}(${parameters(args)})`);
+  value(`call i64 @"trellis$restore"(i64 ${before})`);
   if (effectful) { checkUnwinding(); }
   return result;
 };
@@ -3552,8 +3575,9 @@ pausable = (context, token, tried, clauses, handled) => {
 // A kept `resume` uses the handlers of whoever calls it. The paused code and the
 // clauses are given a stand-in for each of those, which passes every operation on
 // to the handler around the `try`, or to the one a call of `resume` has bound it
-// to for as long as that call lasts. A task sees what was bound where it was
-// started.
+// to for as long as that call lasts. The call of `resume` binds and no more: a
+// call that is not a tail call puts back what was bound before it. A task sees
+// what was bound where it was started.
 
 standInName: (string) => string
 standInName = (effectName) => `resume:${effectName}`;
@@ -3589,7 +3613,7 @@ standingIn = (context, effects) => match effects {
 };
 
 // `resume` kept as a value: a function that takes the handlers for those effects
-// and binds the stand-ins to them while it runs
+// and binds the stand-ins to them
 resumeValueCode: (Context, Type, List<string>) => string uses {Code, Out, Types, Abort}
 resumeValueCode = (context, found, effects) => {
   original = read(context, "resume");
@@ -3615,33 +3639,13 @@ resumptionCode = (wanted, standing, flags) => {
   standIns = loadEvidence(env, standing, 0, 2, emptyMap());
   drop(env);
   table = pairUp(emptyMap(), wanted, evidence, 0);
-  before = map(standing,
+  map(standing,
     (one) => runtime("trellis_bind", [lookup(standIns, one), lookup(table, one)]));
+  map(standing, (one) => drop(lookup(standIns, one)));
   // a handler with no stand-in is not used
   map(filter(wanted, (one) => !contains(standing, one)), (one) => drop(lookup(table, one)));
-  // where nothing was bound there is nothing to undo, and the call is a tail call
-  bound = fold(before, "0", (any, one) => value(`or i64 ${any}, ${one}`));
-  nothing = value(`icmp eq i64 ${bound}, 0`);
-  names = labels(["carry", "undo"]);
-  branch(nothing, names[0], names[1]);
-  Code.enter(names[0]);
-  map(standing, (one) => drop(lookup(standIns, one)));
   callValue(original, args, true, true);
-  Code.enter(names[1]);
-  result = callValue(original, args, false, false);
-  restoreAll(standIns, standing, before, 0);
-  checkUnwinding();
-  ret(result);
   return [env, ...evidence, ...args];
-};
-
-// the last bound is the first to be undone
-restoreAll: (Map<string, string>, List<string>, List<string>, integer) => void uses Code
-restoreAll = (standIns, standing, before, at) => {
-  if (at >= length(standing)) { return; }
-  restoreAll(standIns, standing, before, at + 1);
-  runtime("trellis_unbind", [before[at]]);
-  drop(lookup(standIns, standing[at]));
 };
 
 // the clauses the driver calls, and whether each is given an answer by resuming
@@ -4299,9 +4303,10 @@ boundCode = () => {
   bindings = load(env, 2);
   dup(bindings);
   drop(env);
-  binding = runtime("trellis_bind", ["0", bindings]);
+  before = runtime("trellis_bindings", []);
+  runtime("trellis_bind", ["0", bindings]);
   result = callValue(body, [], false, false);
-  runtime("trellis_unbind", [binding]);
+  runtime("trellis_restore", [before]);
   checkUnwinding();
   ret(result);
   return [env];

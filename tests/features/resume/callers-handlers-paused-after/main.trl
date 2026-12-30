@@ -1,0 +1,80 @@
+// A call of `resume` keeps meaning what the caller means by its handlers, also
+// where the caller is carried on by someone else in the meantime.
+shell module main exports main;
+
+import Process from shell module standard/system;
+
+effect Yield { pause yield: () => void; }
+effect Park { pause park: () => void; }
+effect Where { query name: () => string; }
+
+type Step = Done
+  | Paused(once () => Step uses {Where, Park, Process})
+  | Parked(once () => Step uses {Where, Process});
+
+main: () => void uses Process
+main = () => {
+  match under("A", flow) {
+    Parked(rest) then { under("D", rest); }
+    _ then {}
+  };
+};
+
+under: (string, once () => Step uses {Where, Process}) => Step uses Process
+under = (place, work) => {
+  try {
+    return work();
+  } handle {
+    on Where.name do () => resume(place);
+  }
+};
+
+// make the paused job, then carry it on from inside a second paused block
+flow: () => Step uses {Where, Process}
+flow = () => match outside() {
+  Paused(work) then wrap(work)
+  _ then Done
+};
+
+outside: () => Step uses {Where, Process}
+outside = () => {
+  try {
+    return start();
+  } handle {
+    on Park.park do () => { resume(); return Done; };
+  }
+};
+
+start: () => Step uses {Where, Park, Process}
+start = () => {
+  try {
+    job();
+    return Done;
+  } handle {
+    on Yield.yield do () => Paused(resume);
+  }
+};
+
+wrap: (once () => Step uses {Where, Park, Process}) => Step uses {Where, Process}
+wrap = (work) => {
+  try {
+    return caller(work);
+  } handle {
+    on Park.park do () => Parked(resume);
+  }
+};
+
+caller: (once () => Step uses {Where, Park, Process}) => Step uses {Where, Park, Process}
+caller = (work) => {
+  ignored = work();
+  Process.print("caller, after: " + Where.name() + "\n");
+  return Done;
+};
+
+job: () => void uses {Yield, Where, Park, Process}
+job = () => {
+  Yield.yield();
+  Process.print("job, before: " + Where.name() + "\n");
+  Park.park();
+  Process.print("job, after: " + Where.name() + "\n");
+};
