@@ -399,6 +399,8 @@ redirected = (program, name, given, expr) => {
     on Types.newMeta do () => { count = count + 1; return resume(count); };
     on Types.meta do (var) => resume([]);
     on Types.setMeta do (var, held) => resume();
+    on Types.metaGiven do (var) => resume([]);
+    on Types.setMetaGiven do (var, found) => resume();
     on Wanted.copy do (copy) => resume();
   }
 };
@@ -416,6 +418,8 @@ wanted = (program, id, arg) => {
     on Types.newMeta do () => { count = count + 1; return resume(count); };
     on Types.meta do (var) => resume([]);
     on Types.setMeta do (var, held) => resume();
+    on Types.metaGiven do (var) => resume([]);
+    on Types.setMetaGiven do (var, found) => resume();
   }
 };
 
@@ -432,6 +436,8 @@ calledOnly = (program, id, param) => {
     on Types.newMeta do () => { count = count + 1; return resume(count); };
     on Types.meta do (var) => resume([]);
     on Types.setMeta do (var, held) => resume();
+    on Types.metaGiven do (var) => resume([]);
+    on Types.setMetaGiven do (var, found) => resume();
   }
 };
 
@@ -448,6 +454,8 @@ known = (program, id, args, gone) => {
     on Types.newMeta do () => { count = count + 1; return resume(count); };
     on Types.meta do (var) => resume([]);
     on Types.setMeta do (var, held) => resume();
+    on Types.metaGiven do (var) => resume([]);
+    on Types.setMetaGiven do (var, found) => resume();
   }
 };
 
@@ -464,6 +472,8 @@ copied = (source, copy) => {
     on Types.newMeta do () => { count = count + 1; return resume(count); };
     on Types.meta do (var) => resume([]);
     on Types.setMeta do (var, held) => resume();
+    on Types.metaGiven do (var) => resume([]);
+    on Types.setMetaGiven do (var, found) => resume();
     on Wanted.copy do (asked) => resume();
   }
 };

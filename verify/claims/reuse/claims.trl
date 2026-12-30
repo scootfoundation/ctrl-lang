@@ -450,6 +450,8 @@ isPlain = (kind) => {
     on Types.newMeta do () => { count = count + 1; return resume(count); };
     on Types.meta do (var) => resume([]);
     on Types.setMeta do (var, held) => resume();
+    on Types.metaGiven do (var) => resume([]);
+    on Types.setMetaGiven do (var, found) => resume();
   }
 };
 
@@ -466,6 +468,8 @@ rewritten = (program, own, args) => {
     on Types.newMeta do () => { count = count + 1; return resume(count); };
     on Types.meta do (var) => resume([]);
     on Types.setMeta do (var, held) => resume();
+    on Types.metaGiven do (var) => resume([]);
+    on Types.setMetaGiven do (var, found) => resume();
     on Names.next do () => { count = count + 1; return resume(count); };
   }
 };
@@ -483,6 +487,8 @@ unchanged = (own, expr) => {
     on Types.newMeta do () => { count = count + 1; return resume(count); };
     on Types.meta do (var) => resume([]);
     on Types.setMeta do (var, held) => resume();
+    on Types.metaGiven do (var) => resume([]);
+    on Types.setMetaGiven do (var, found) => resume();
     on Names.next do () => { count = count + 1; return resume(count); };
   }
 };
@@ -500,5 +506,7 @@ fieldsAlone = (body, name) => {
     on Types.newMeta do () => { count = count + 1; return resume(count); };
     on Types.meta do (var) => resume([]);
     on Types.setMeta do (var, held) => resume();
+    on Types.metaGiven do (var) => resume([]);
+    on Types.setMetaGiven do (var, found) => resume();
   }
 };

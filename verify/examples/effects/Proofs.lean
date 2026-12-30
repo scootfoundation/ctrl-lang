@@ -132,11 +132,12 @@ end
 /-! ## The handler -/
 
 abbrev Var := «record allowed bound» (List Text) (Option «shapes».«Type»)
-abbrev Held := Unit × (Map Int Var × (Map Int (List Text) × (Int × (Int × Unit))))
+abbrev Held := Unit × (Map Int Var × (Map Int (List Text) × (Int × (Int ×
+  (Map Int (List «shapes».«EffectArgs») × Unit)))))
 
 /-- The handler the claim gives `Types`, as `claims.trl` writes it. -/
 def handler : «types».«Types».Ops Held (Empty ⊕ Empty) :=
-  { «newVar» := (fun «allowed_» => do { let «id_» ← Pure.pure (← Trellis.read (fun l => l.2.2.1)); let v := (← Trellis.add (← Trellis.read (fun l => l.2.2.1)) (1 : Int)); Trellis.write (fun l => (l.1, (l.2.1, (v, l.2.2.2)))); let v := (Trellis.Map.set (← Trellis.read (fun l => l.1)) «id_» («record allowed bound».mk «allowed_» (Option.none : (Option «shapes».«Type»)))); Trellis.write (fun l => (v, l.2)); return «id_» }), «variables» := (fun _ => do { Pure.pure (← Trellis.read (fun l => l.2.2.1)) }), «variable» := (fun «id_» => do { Pure.pure (← «claims».«stored» (Trellis.Map.get (← Trellis.read (fun l => l.1)) «id_»)) }), «setVariable» := (fun «id_» «state_» => do { let v := (Trellis.Map.set (← Trellis.read (fun l => l.1)) «id_» «state_»); Trellis.write (fun l => (v, l.2)); return () }), «newMeta» := (fun _ => do { let «id_» ← Pure.pure (← Trellis.read (fun l => l.2.2.2.1)); let v := (← Trellis.add (← Trellis.read (fun l => l.2.2.2.1)) (1 : Int)); Trellis.write (fun l => (l.1, (l.2.1, (l.2.2.1, (v, l.2.2.2.2))))); return «id_» }), «meta» := (fun «id_» => do { Pure.pure (← «claims».«items» (Trellis.Map.get (← Trellis.read (fun l => l.2.1)) «id_»)) }), «setMeta» := (fun «id_» «found_» => do { let v := (Trellis.Map.set (← Trellis.read (fun l => l.2.1)) «id_» «found_»); Trellis.write (fun l => (l.1, (v, l.2.2))); return () }) }
+  { «newVar» := (fun «allowed_» => do { let «id_» ← Pure.pure (← Trellis.read (fun l => l.2.2.1)); let v := (← Trellis.add (← Trellis.read (fun l => l.2.2.1)) (1 : Int)); Trellis.write (fun l => (l.1, (l.2.1, (v, l.2.2.2)))); let v := (Trellis.Map.set (← Trellis.read (fun l => l.1)) «id_» («record allowed bound».mk «allowed_» (Option.none : (Option «shapes».«Type»)))); Trellis.write (fun l => (v, l.2)); return «id_» }), «variables» := (fun _ => do { Pure.pure (← Trellis.read (fun l => l.2.2.1)) }), «variable» := (fun «id_» => do { Pure.pure (← «claims».«stored» (Trellis.Map.get (← Trellis.read (fun l => l.1)) «id_»)) }), «setVariable» := (fun «id_» «state_» => do { let v := (Trellis.Map.set (← Trellis.read (fun l => l.1)) «id_» «state_»); Trellis.write (fun l => (v, l.2)); return () }), «newMeta» := (fun _ => do { let «id_» ← Pure.pure (← Trellis.read (fun l => l.2.2.2.1)); let v := (← Trellis.add (← Trellis.read (fun l => l.2.2.2.1)) (1 : Int)); Trellis.write (fun l => (l.1, (l.2.1, (l.2.2.1, (v, l.2.2.2.2))))); return «id_» }), «meta» := (fun «id_» => do { Pure.pure (← «claims».«items» (Trellis.Map.get (← Trellis.read (fun l => l.2.1)) «id_»)) }), «setMeta» := (fun «id_» «found_» => do { let v := (Trellis.Map.set (← Trellis.read (fun l => l.2.1)) «id_» «found_»); Trellis.write (fun l => (l.1, (v, l.2.2))); return () }), «metaGiven» := (fun «id_» => do { Pure.pure (← «claims».«givenItems» (Trellis.Map.get (← Trellis.read (fun l => l.2.2.2.2.1)) «id_»)) }), «setMetaGiven» := (fun «id_» «found_» => do { let v := (Trellis.Map.set (← Trellis.read (fun l => l.2.2.2.2.1)) «id_» «found_»); Trellis.write (fun l => (l.1, (l.2.1, (l.2.2.1, (l.2.2.2.1, (v, l.2.2.2.2.2)))))); return () }) }
 
 /-- What each effect unknown holds. -/
 def held (s : Held) (id : Int) : List Text := (s.2.2.1.get id).getD []
@@ -159,6 +160,60 @@ theorem setMeta_gives (id : Int) (x : List Text) (s t : Held) (a : Unit)
   by_cases same : w = id
   · subst same; simp [held, Map.get_set_self]
   · simp [held, same, Map.get_set_other _ _ _ _ same]
+
+theorem metaGiven_holds (id : Int) (s t : Held) (a : List «shapes».«EffectArgs»)
+    (run : handler.«metaGiven» id s = some (.ok a, t)) : held t = held s := by
+  obtain ⟨u, l⟩ := s
+  simp only [handler, bind_pure, pure_bind, bind_run, read_run, Option.bind_some] at run
+  unfold «claims».«givenItems» at run
+  cases found : l.2.2.2.2.1.get id <;> simp only [found, bind_pure] at run <;> cases run <;> rfl
+
+theorem setMetaGiven_holds (id : Int) (x : List «shapes».«EffectArgs») (s t : Held) (a : Unit)
+    (run : handler.«setMetaGiven» id x s = some (.ok a, t)) : held t = held s := by
+  obtain ⟨u, l⟩ := s
+  simp only [handler, bind_pure, pure_bind, bind_run, read_run, write_run, pure_run, Option.bind_some,
+    Option.some.injEq, Prod.mk.injEq] at run
+  rw [← run.2]
+  rfl
+
+/-- Keeping the types given to effects leaves what each unknown holds. -/
+theorem keepGiven_holds (slot : Int) (taken : List Text) (brought : List «shapes».«EffectArgs») :
+    ∀ s a m, «types».«keepGiven» handler slot taken brought s = some (.ok a, m) → held m = held s := by
+  let Looks {α : Type} (x : E Held (Empty ⊕ Empty) α) : Prop := ∀ s a m, x s = some (.ok a, m) → held m = held s
+  have done : ∀ {α : Type} (a : α), Looks (pure a) := by
+    intro α a s b m run
+    rw [pure_gives] at run
+    rw [run.2]
+  have bind : ∀ {α β : Type} {x : E Held (Empty ⊕ Empty) α} {f : α → E Held (Empty ⊕ Empty) β},
+      Looks x → (∀ a, Looks (f a)) → Looks (x >>= f) := by
+    intro α β x f first next s b m run
+    rw [bind_gives] at run
+    obtain ⟨a, n, one, two⟩ := run
+    rw [next a _ _ _ two, first _ _ _ one]
+  have lifted : ∀ {α : Type} (x : M α), Looks (liftM x) := by
+    intro α x s a m run
+    rw [lifted_gives] at run
+    rw [run.2]
+  have read : Looks (handler.«metaGiven» slot) := fun s a m run => metaGiven_holds _ _ _ _ run
+  have wrote : ∀ given, Looks (handler.«setMetaGiven» slot given) :=
+    fun given s a m run => setMetaGiven_holds _ _ _ _ _ run
+  show Looks («types».«keepGiven» handler slot taken brought)
+  induction brought with
+  | nil =>
+    unfold «types».«keepGiven»
+    exact bind (done ()) (fun _ => done _)
+  | cons one rest ih =>
+    obtain ⟨id, args⟩ := one
+    unfold «types».«keepGiven»
+    simp only [bind_pure, pure_bind]
+    repeat' (first
+      | exact ih
+      | exact read
+      | exact wrote _
+      | exact done _
+      | exact lifted _
+      | refine bind ?_ (fun _ => ?_)
+      | split)
 
 /-! ## All the effects of a set: those written, and those its unknowns hold -/
 
@@ -231,7 +286,7 @@ theorem taken (source : «shapes».«Effects») (passed held' : List Text) (meta
   -- what `absorb` did: found what of the source the target does not write, and put it in an unknown
   unfold «types».«absorb» at absorbing
   simp only [bind_pure, pure_bind, bind_gives, lifted_gives] at absorbing
-  obtain ⟨given, k1, ⟨_, rfl⟩, ok, k2, checked, absorbing⟩ := absorbing
+  obtain ⟨brought, k0, _, into, k1, _, ok, k2, checked, absorbing⟩ := absorbing
   cases ok with
   | false => simp [pure_gives] at absorbing
   | true =>
@@ -272,10 +327,11 @@ theorem taken (source : «shapes».«Effects») (passed held' : List Text) (meta
     split at absorbing
     · simp [pure_gives] at absorbing
     · simp only [bind_pure, pure_bind, bind_gives, lifted_gives] at absorbing
-      obtain ⟨i, j1, ⟨hi, rfl⟩, j, j2, ⟨hj, rfl⟩, before, j3, got, joined, j4, ⟨hjoined, rfl⟩, _, j5, wrote, done⟩ := absorbing
+      obtain ⟨i, j1, ⟨hi, rfl⟩, j, j2, ⟨hj, rfl⟩, before, j3, got, joined, j4, ⟨hjoined, rfl⟩, _, j5, wrote, i', j6, ⟨_, rfl⟩, _, j7, kept, done⟩ := absorbing
       obtain ⟨rfl, rfl⟩ := meta_gives _ _ _ _ got
       rw [pure_gives] at done
       obtain ⟨_, rfl⟩ := done
+      rw [keepGiven_holds _ _ _ _ _ _ kept] at member ⊢
       have now := setMeta_gives _ _ _ _ _ wrote
       rw [union_is, pure_ok] at hjoined
       subst hjoined
@@ -323,7 +379,7 @@ theorem taken (source : «shapes».«Effects») (passed held' : List Text) (meta
 theorem Proof.«claims».«absorbedEffectsAreTaken».holds : Claim.«claims».«absorbedEffectsAreTaken».holds := by
   intro variables unknowns source target _ _ run
   obtain ⟨passed, held', metas, args⟩ := target
-  change Trellis.run (handling (variables, unknowns, (0 : Int), (0 : Int), ())
+  change Trellis.run (handling (variables, unknowns, (0 : Int), (0 : Int), Map.empty, ())
     (do
       if (!(← «types».«absorb» handler source (.«Effects» passed held' metas args))) = true then pure true
       else do
@@ -338,7 +394,7 @@ theorem Proof.«claims».«absorbedEffectsAreTaken».holds : Claim.«claims».«
       else do
         let taken ← «types».«allEffects» handler source
         let has ← «types».«allEffects» handler (.«Effects» passed held' metas args)
-        liftM («util».«within» taken has) : E Held (Empty ⊕ Empty) Bool) ((), variables, unknowns, 0, 0, ()) with
+        liftM («util».«within» taken has) : E Held (Empty ⊕ Empty) Bool) ((), variables, unknowns, 0, 0, Map.empty, ()) with
   | none => rw [ran] at run; simp at run
   | some r =>
     obtain ⟨r, m⟩ := r

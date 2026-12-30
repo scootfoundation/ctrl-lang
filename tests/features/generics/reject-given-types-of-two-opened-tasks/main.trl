@@ -1,0 +1,23 @@
+// One effect parameter cannot take an effect with one type from one value and
+// with another from the next.
+shell module main exports main;
+
+import length from pure module standard/string;
+
+effect Cell<S> { query get: () => S; }
+
+type Task<E> = Task(() => integer uses E);
+
+main: () => void
+main = () => {};
+
+both: (Task<Cell<string>>, Task<Cell<integer>>) => integer uses Cell<integer>
+both = (a, b) => pair(a, b);   // error: Cell<string> and Cell<integer> together
+
+pair<E, F>: (Task<E>, Task<F>) => integer uses {E, F}
+pair = (a, b) => open(a) + open(b);
+
+open<E>: (Task<E>) => integer uses E
+open = (task) => match task {
+  Task(work) then work()
+};

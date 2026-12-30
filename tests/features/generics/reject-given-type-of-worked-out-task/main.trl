@@ -1,0 +1,25 @@
+// A value's effects keep their types where they are worked out and not written.
+shell module main exports main;
+
+import length from pure module standard/string;
+
+effect Cell<S> { query get: () => S; }
+
+type Task<E> = Task(() => integer uses E);
+
+main: () => void
+main = () => {};
+
+wrong: () => integer uses Cell<string>
+wrong = () => {
+  t = Task(size);
+  return number(t);   // error: Cell<string> where Cell<integer> is taken
+};
+
+number: (Task<Cell<integer>>) => integer uses Cell<integer>
+number = (task) => match task {
+  Task(work) then work()
+};
+
+size: () => integer uses Cell<string>
+size = () => length(Cell.get());

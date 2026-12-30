@@ -36,6 +36,7 @@ shell module types exports
   isArrow,
   unonce,
   absorb,
+  givenIn,
   unify,
   substitute,
   show,
@@ -62,6 +63,9 @@ effect Types {
   mutation newMeta: () => integer;
   query meta: (integer) => List<string>;
   mutation setMeta: (integer, List<string>) => void;
+  // the types given to the effects an unknown holds
+  query metaGiven: (integer) => List<EffectArgs>;
+  mutation setMetaGiven: (integer, List<EffectArgs>) => void;
 }
 
 // run `action` with an empty store of type variables
@@ -69,6 +73,7 @@ withTypes<A, E>: (() => A uses {Types, E}) => A uses E
 withTypes = (action) => {
   mutable bound = emptyMap();
   mutable unknowns = emptyMap();
+  mutable givens = emptyMap();
   mutable variableCount = 0;
   mutable metaCount = 0;
   try {
@@ -97,6 +102,11 @@ withTypes = (action) => {
       unknowns = set(unknowns, id, found);
       return resume();
     };
+    on Types.metaGiven do (id) => resume(givenItems(get(givens, id)));
+    on Types.setMetaGiven do (id, found) => {
+      givens = set(givens, id, found);
+      return resume();
+    };
   }
 };
 
@@ -109,6 +119,12 @@ stored = (found) => match found {
 items: (Option<List<string>>) => List<string>
 items = (found) => match found {
   Some(names) then names
+  None        then []
+};
+
+givenItems: (Option<List<EffectArgs>>) => List<EffectArgs>
+givenItems = (found) => match found {
+  Some(given) then given
   None        then []
 };
 
@@ -315,7 +331,7 @@ occurs = (id, kind) => match prune(kind) {
   TCon(_, args) then occursInArguments(id, args)
   TRigid(_)     then false
   TFun(params, result, effects) then
-    occursInAny(id, params) || occurs(id, result) || occursInEffects(id, argsOf(effects))
+    occursInAny(id, params) || occurs(id, result) || occursInEffects(id, givenIn(effects))
   TRecord(fields) then occursInFields(id, fields)
 };
 
@@ -352,8 +368,18 @@ occursInFields = (id, fields) => match fields {
 // make the effects in `source` part of `target`; false if it cannot take them
 absorb: (Effects, Effects) => boolean uses Types
 absorb = (source, target) => match target {
-  Effects(passed, held, metas, args) then
-    sameArgs(argsOf(source), args) && absorbInto(without(without(allEffects(source), passed), held), metas)
+  Effects(passed, held, metas, _) then {
+    brought = givenIn(source);
+    // `brought` is looked through too, so that one effect given twice agrees with itself
+    return sameArgs(brought, [...givenIn(target), ...brought])
+      && absorbInto(without(without(allEffects(source), passed), held), metas, brought);
+  }
+};
+
+// the types given to effects, those of effects held in unknowns among them
+givenIn: (Effects) => List<EffectArgs> uses Types
+givenIn = (effects) => match effects {
+  Effects(_, _, metas, args) then fold(metas, args, (found, id) => [...found, ...Types.metaGiven(id)])
 };
 
 // an effect named in both has to be given the same types
@@ -369,12 +395,32 @@ sameAsGiven = (args, other) => match other {
   None then true
 };
 
-absorbInto: (List<string>, List<integer>) => boolean uses Types
-absorbInto = (extra, metas) => {
+absorbInto: (List<string>, List<integer>, List<EffectArgs>) => boolean uses Types
+absorbInto = (extra, metas, brought) => {
   if (length(extra) == 0) { return true; }
   if (length(metas) == 0) { return false; }
   Types.setMeta(metas[0], union(Types.meta(metas[0]), extra));
+  keepGiven(metas[0], extra, brought);
   return true;
+};
+
+// keeps in an unknown the types given to the effects it takes, where it has none yet
+keepGiven: (integer, List<string>, List<EffectArgs>) => void uses Types
+keepGiven = (meta, taken, brought) => match brought {
+  [] then {}
+  [EffectArgs(id, args), ...rest] then {
+    had = Types.metaGiven(meta);
+    if (contains(taken, id) && lacks(argsFor(had, id))) {
+      Types.setMetaGiven(meta, [...had, EffectArgs(id, args)]);
+    }
+    keepGiven(meta, taken, rest);
+  }
+};
+
+lacks: (Option<List<Type>>) => boolean
+lacks = (found) => match found {
+  Some(_) then false
+  None    then true
 };
 
 // make two types the same; false if they cannot be
@@ -607,7 +653,7 @@ show = (kind) => {
     TCon(name, args) then showNamed(name, args)
     TRecord(fields) then `{ ${join(map(fields, showField), ", ")} }`
     TFun(params, result, effects) then
-      `(${join(map(params, show), ", ")}) => ${show(result)}${showUses(allEffects(effects), argsOf(effects))}`
+      `(${join(map(params, show), ", ")}) => ${show(result)}${showUses(allEffects(effects), givenIn(effects))}`
   };
 };
 

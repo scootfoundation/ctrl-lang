@@ -5,7 +5,7 @@ shell module claims exports unifiedAreAlike, limitsHold;
 import Types, unify, prune from shell module types;
 import within from pure module util;
 import
-  Type, TVar, TCon, TRigid, TFun, TRecord, Argument, ArgumentType, ArgumentEffects, Effects, Field,
+  EffectArgs, Type, TVar, TCon, TRigid, TFun, TRecord, Argument, ArgumentType, ArgumentEffects, Effects, Field,
   VarState from pure module shapes;
 import length, contains from pure module standard/list;
 import emptyMap, get, set from pure module standard/map;
@@ -20,6 +20,7 @@ unifiedAreAlike = (variables, unknowns, first, second) => {
   mutable metas = unknowns;
   mutable variableCount = 0;
   mutable metaCount = 0;
+  mutable givens = emptyMap();
   try {
     if (!unify(first, second)) { return true; }
     return alike(first, second);
@@ -46,6 +47,11 @@ unifiedAreAlike = (variables, unknowns, first, second) => {
       metas = set(metas, id, found);
       return resume();
     };
+    on Types.metaGiven do (id) => resume(givenItems(get(givens, id)));
+    on Types.setMetaGiven do (id, found) => {
+      givens = set(givens, id, found);
+      return resume();
+    };
   }
 };
 
@@ -60,6 +66,7 @@ limitsHold = (variables, unknowns, limited, first, second) => {
   mutable metas = unknowns;
   mutable variableCount = 0;
   mutable metaCount = 0;
+  mutable givens = emptyMap();
   try {
     if (!unify(first, second)) { return true; }
     return staysWithin(limited, start.allowed);
@@ -84,6 +91,11 @@ limitsHold = (variables, unknowns, limited, first, second) => {
     on Types.meta do (id) => resume(items(get(metas, id)));
     on Types.setMeta do (id, found) => {
       metas = set(metas, id, found);
+      return resume();
+    };
+    on Types.metaGiven do (id) => resume(givenItems(get(givens, id)));
+    on Types.setMetaGiven do (id, found) => {
+      givens = set(givens, id, found);
       return resume();
     };
   }
@@ -191,4 +203,10 @@ alikeFields = (first, second) => match first {
     [] then false
     [Field(other, y), ...ys] then name == other && alike(x, y) && alikeFields(xs, ys)
   }
+};
+
+givenItems: (Option<List<EffectArgs>>) => List<EffectArgs>
+givenItems = (found) => match found {
+  Some(given) then given
+  None then []
 };

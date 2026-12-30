@@ -987,7 +987,7 @@ def unfilled : «types».«Types».Ops Ran Raised :=
   { «newVar» := (fun _ => do return (0 : Int)), «variables» := (fun _ => do return (0 : Int)),
     «variable» := (fun _ => do return («record allowed bound».mk ([] : List Text) (none : Option «shapes».«Type»))),
     «setVariable» := (fun _ _ => do return ()), «newMeta» := (fun _ => do return (0 : Int)),
-    «meta» := (fun _ => do return []), «setMeta» := (fun _ _ => do return ()) }
+    «meta» := (fun _ => do return []), «setMeta» := (fun _ _ => do return ()), «metaGiven» := (fun _ => do return []), «setMetaGiven» := (fun _ _ => do return ()) }
 
 def refusing : «world».«Abort».Ops Ran Raised :=
   { «abort» := fun path line message => throw (Why.raised (Sum.inr (Sum.inl (path, line, message, ())))) }

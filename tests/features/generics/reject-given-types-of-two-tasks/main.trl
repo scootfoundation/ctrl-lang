@@ -1,0 +1,15 @@
+// One effect parameter cannot stand for an effect with two different types.
+shell module main exports main;
+
+effect Cell<S> { query get: () => S; }
+
+type Task<E>: () => integer uses E;
+
+main: () => void
+main = () => {};
+
+both: (Task<Cell<string>>, Task<Cell<integer>>) => integer uses Cell<integer>
+both = (first, second) => two(first, second);   // error: Cell<string> and Cell<integer>
+
+two<E>: (Task<E>, Task<E>) => integer uses E
+two = (first, second) => first() + second();

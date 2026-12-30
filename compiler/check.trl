@@ -5,7 +5,7 @@ shell module check exports needsNoPage, alwaysAnswers, bodyResumes, endsByResumi
 import sortedNames, union, without, hasDot, shortName, plural, number from pure module util;
 import Type, Effects, EffectArgs, Field, Argument from pure module shapes;
 import
-  Types, integerType, numberType, singleType, booleanType, stringType, voidType, neverType, listOf, noEffects, onlyPassed, onlyHeld, onlyMeta, argsOf, argsFor, freshVar, anyVar, prune, typeName, isNever, isNamed, allEffects, absorb, unify, substitute, onceOf, restItem, isChecked, isRange, bounds, checkOf, widen, isOnce, isArrow, unonce, show, numericNames, addableNames, comparableNames, keyNames from shell module types;
+  Types, integerType, numberType, singleType, booleanType, stringType, voidType, neverType, listOf, noEffects, onlyPassed, onlyHeld, onlyMeta, argsOf, argsFor, freshVar, anyVar, prune, typeName, isNever, isNamed, allEffects, absorb, givenIn, unify, substitute, onceOf, restItem, isChecked, isRange, bounds, checkOf, widen, isOnce, isArrow, unonce, show, numericNames, addableNames, comparableNames, keyNames from shell module types;
 import
   Name, Expr, Node, IntLit, NumLit, StrLit, BoolLit, VarRef, ResumeRef, SpreadArg, IsExpr, DecodeExpr, Construct, Perform,
   CallExpr, FieldExpr, IndexExpr, RecordExpr, ListExpr, LambdaExpr, MatchExpr, BinaryExpr, ChooseExpr,
@@ -1826,7 +1826,7 @@ unifyEach = (first, second) => match first {
 fitFunction: (Context, integer, Type, Type, Effects, Effects) => Option<Coercion> uses {Types, Abort}
 fitFunction = (context, line, have, want, effects, wanted) => {
   if (!absorb(effects, wanted)) { wantsFunction(context, line, wanted); }
-  sameGiven(context, line, argsOf(effects), without(passedOf(effects), passedOf(wanted)));
+  sameGiven(context, line, givenIn(effects), without(passedOf(effects), passedOf(wanted)));
   if (join(passedOf(effects), ",") != join(passedOf(wanted), ",")) {
     return Some(Coercion(have, want));
   }
@@ -2041,7 +2041,7 @@ applyCall = (context, line, target, name, args, params, result, effects) => {
   require(context, line, allEffects(effects));
   // those a type parameter stood for too: the value has their handlers already,
   // but the caller's `uses` accounts for them
-  sameGiven(context, line, argsOf(effects), allEffects(effects));
+  sameGiven(context, line, givenIn(effects), allEffects(effects));
   return made(line, result, callNode(target.tree, trees, passedOf(effects), effects));
 };
 
@@ -2813,12 +2813,17 @@ expectedType = (context, line, shape, performed) => match shape.effects {
   Effects(passed, held, _, _) then {
     unsaid = without(without(performed, passed), held);
     extra = filter(unsaid, (name) => !mayBeUnsaid(context, name));
-    if (length(extra) > 0 && !absorb(onlyHeld(extra), shape.effects)) {
+    if (length(extra) > 0 && !absorb(heldWith(context, line, extra), shape.effects)) {
       wantsFunction(context, line, shape.effects);
     }
     return TFun(shape.params, shape.result, shape.effects);
   }
 };
+
+// effects held, with the types the handlers in reach were given
+heldWith: (Context, integer, List<string>) => Effects uses {Types, Abort}
+heldWith = (context, line, names) =>
+  Effects([], names, [], givenList(context, line, filter(names, (name) => isEffectId(name)), 0));
 
 // A trusted module may leave a C effect unsaid: the function then takes the
 // handler where it is written, and C answers if there is none.

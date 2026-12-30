@@ -44,6 +44,8 @@ acceptedClausesAnswer = (body, choices) => {
     on Types.newMeta do () => { return resume(0); };
     on Types.meta do (at) => { return resume([]); };
     on Types.setMeta do (at, found) => { return resume(); };
+    on Types.metaGiven do (at) => { return resume([]); };
+    on Types.setMetaGiven do (at, found) => { return resume(); };
   }
 };
 

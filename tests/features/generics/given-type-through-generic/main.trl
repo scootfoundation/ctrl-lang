@@ -1,0 +1,37 @@
+// An effect with types goes through a generic function's effect parameter.
+shell module main exports main;
+
+import Process from shell module standard/system;
+import toString from pure module standard/number;
+import length from pure module standard/string;
+
+effect Cell<S> { query get: () => S; }
+
+type Task<E> = Task(() => integer uses E);
+
+main: () => void uses Process
+main = () => {
+  try {
+    Process.print(toString(both()) + "\n");
+  } handle {
+    on Cell.get do () => resume("four");
+  }
+};
+
+both: () => integer uses Cell<string>
+both = () => {
+  named = Task(size);
+  written = Task(() => length(Cell.get()));
+  return two(named, written);
+};
+
+two<E>: (Task<E>, Task<E>) => integer uses E
+two = (first, second) => run(first) + run(second);
+
+run<E>: (Task<E>) => integer uses E
+run = (task) => match task {
+  Task(work) then work()
+};
+
+size: () => integer uses Cell<string>
+size = () => length(Cell.get());
