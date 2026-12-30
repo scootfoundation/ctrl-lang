@@ -69,6 +69,9 @@ effect Store {
   // what each of them held at the end of the last time the value was checked
   query seeds: () => List<Seed>;
   mutation setSeeds: (List<Seed>) => void;
+  // how many frames the value being checked has opened itself
+  query opened: () => integer;
+  mutation setOpened: (integer) => void;
 }
 
 type Seed: { names: List<string>, given: List<EffectArgs> };
@@ -88,6 +91,7 @@ checkProgram = (modules) => {
   mutable working = emptyMap();
   mutable made = [];
   mutable seeded = [];
+  mutable opened = 0;
   try {
     world = checkModules(emptyWorld, modules, emptyMap());
     checkMain(world);
@@ -98,6 +102,7 @@ checkProgram = (modules) => {
       id = frameCount;
       frameCount = frameCount + 1;
       frames = set(frames, id, emptyMap());
+      opened = opened + 1;
       return resume(id);
     };
     on Store.note do (id, effectName, line) => {
@@ -128,6 +133,11 @@ checkProgram = (modules) => {
     on Store.seeds do () => resume(seeded);
     on Store.setSeeds do (seeds) => {
       seeded = seeds;
+      return resume();
+    };
+    on Store.opened do () => resume(opened);
+    on Store.setOpened do (count) => {
+      opened = count;
       return resume();
     };
     on Store.busy do (id) => resume(isMarked(get(working, id)));
@@ -377,9 +387,12 @@ checkValue = (world, id) => {
     // another value may be checked in the middle of this one
     outerUnknowns = Store.unknowns();
     outerSeeds = Store.seeds();
-    framesBefore = Store.openFrame();
+    outerOpened = Store.opened();
+    Store.setOpened(0);
     checked = settled(context, info, []);
-    if (!info.isFunction && Store.openFrame() > framesBefore + 1) { writtenIfOpen(context, info); }
+    // the frames a constant opens are its lambdas'
+    if (!info.isFunction && Store.opened() > 0) { writtenIfOpen(context, info); }
+    Store.setOpened(outerOpened);
     Store.setUnknowns(outerUnknowns);
     Store.setSeeds(outerSeeds);
     finish(context, start, checked.firstLiteral);
