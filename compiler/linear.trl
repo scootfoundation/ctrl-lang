@@ -315,7 +315,7 @@ expr = (walk, value) => match value {
       option(walk, argument);
       use(walk, line, "resume");
     }
-    TResumeValue then { use(walk, line, "resume"); }
+    TResumeValue(_) then { use(walk, line, "resume"); }
     TFunctionRef(id, typeArgs) then { instance(walk, line, id, typeArgs); }
     TDirect(id, typeArgs, args, _, _) then {
       exprs(walk, args, 0);

@@ -1,0 +1,221 @@
+// A kept `resume` uses the handlers of whoever calls it, for each effect named
+// in its type. What the paused code sets up itself stays with it.
+shell module main exports main;
+
+import Process from shell module standard/system;
+
+effect Yield { pause yield: () => void; }
+effect Park { pause park: () => void; }
+effect Where { query name: () => string; }
+effect Note { mutation note: (string) => void; }
+effect Quit { final quit: () => never; }
+
+type Step = Done | Paused(once () => Step uses {Where, Note, Quit, Process});
+
+main: () => void uses Process
+main = () => {
+  first = under("start", () => start(job));
+  second = resumed("frame 1", first);
+  third = resumed("frame 2", second);
+  fourth = resumed("frame 3", third);
+  resumed("frame 4", fourth);
+  nested();
+  inside();
+  parked();
+  byParameter();
+};
+
+// runs some of the job with handlers that say where they are
+under: (string, once () => Step uses {Where, Note, Quit, Process}) => Step uses Process
+under = (place, work) => {
+  try {
+    return work();
+  } handle {
+    on Where.name do () => resume(place);
+    on Note.note do (text) => {
+      Process.print(`${place} notes ${text}\n`);
+      return resume();
+    };
+    on Quit.quit do () => {
+      Process.print(`${place} stops the job\n`);
+      return Done;
+    };
+  }
+};
+
+resumed: (string, Step) => Step uses Process
+resumed = (place, step) => match step {
+  Done         then Done
+  Paused(work) then under(place, work)
+};
+
+start: (() => void uses {Yield, Where, Note, Quit, Process}) => Step
+  uses {Where, Note, Quit, Process}
+start = (task) => {
+  try {
+    task();
+    return Done;
+  } handle {
+    on Yield.yield do () => {
+      // a clause uses the handlers of whoever started or resumed the code
+      Note.note(`a pause at ${Where.name()}`);
+      return Paused(resume);
+    };
+  }
+};
+
+job: () => void uses {Yield, Where, Note, Quit, Process}
+job = () => {
+  Note.note("begin");
+  Yield.yield();
+  own();
+  Yield.yield();
+  Note.note(Where.name());
+  Yield.yield();
+  Quit.quit();
+};
+
+// a handler set up by the paused code stays with it
+own: () => void uses {Yield, Where, Note, Process}
+own = () => {
+  try {
+    Note.note(Where.name());
+    Yield.yield();
+    Note.note(Where.name());
+  } handle {
+    on Where.name do () => resume("my own");
+  }
+};
+
+// `resume` called from within the paused code's own clause, and under a `try`
+// made there
+nested: () => void uses Process
+nested = () => {
+  try {
+    under("outer", () => again());
+  } handle {
+    on Note.note do (text) => {
+      Process.print(`unused ${text}\n`);
+      return resume();
+    };
+  }
+};
+
+again: () => Step uses {Where, Note, Quit, Process}
+again = () => {
+  try {
+    Note.note(Where.name());
+    Yield.yield();
+    Note.note(Where.name());
+    Process.print("end of the job\n");
+    return Done;
+  } handle {
+    on Yield.yield do () => {
+      Note.note("a pause");
+      return under("inner", resume);
+    };
+  }
+};
+
+// a paused block inside a paused job follows the job's caller
+inside: () => void uses Process
+inside = () => {
+  first = under("before", () => start(wrapping));
+  second = resumed("middle", first);
+  resumed("after", second);
+};
+
+wrapping: () => void uses {Yield, Where, Note, Quit, Process}
+wrapping = () => {
+  match start(twice) {
+    Done then {}
+    Paused(work) then {
+      Yield.yield();
+      work();
+    }
+  };
+};
+
+twice: () => void uses {Yield, Where, Note}
+twice = () => {
+  Note.note(Where.name());
+  Yield.yield();
+  Note.note(Where.name());
+};
+
+// the same when the job is paused from within the inner block while it runs
+parked: () => void uses Process
+parked = () => {
+  first = under("early", () => park(sheltered));
+  resumed("late", first);
+};
+
+park: (() => void uses {Park, Where, Note, Quit, Process}) => Step
+  uses {Where, Note, Quit, Process}
+park = (task) => {
+  try {
+    task();
+    return Done;
+  } handle {
+    on Park.park do () => Paused(resume);
+  }
+};
+
+// its own `try` keeps `resume` too, and the job pauses while the code it
+// carried on is running
+sheltered: () => void uses {Park, Where, Note}
+sheltered = () => {
+  try {
+    Yield.yield();
+    Note.note(Where.name());
+    Park.park();
+    Note.note(Where.name());
+  } handle {
+    on Yield.yield do () => go(resume);
+  }
+};
+
+go: (once () => void uses {Park, Where, Note}) => void uses {Park, Where, Note}
+go = (work) => work();
+
+// an effect that came in as a type parameter is not named in the type of
+// `resume`, so it keeps the handler from where the code was paused
+type Held<E> = Over | Waiting(once () => Held<E> uses E);
+
+byParameter: () => void uses Process
+byParameter = () => {
+  held = telling("first", () => hold(job2));
+  match held {
+    Over then {}
+    Waiting(work) then { telling("second", work); }
+  };
+};
+
+telling: (string, once () => Held<Note> uses Note) => Held<Note> uses Process
+telling = (place, work) => {
+  try {
+    return work();
+  } handle {
+    on Note.note do (text) => {
+      Process.print(`${place} is told ${text}\n`);
+      return resume();
+    };
+  }
+};
+
+hold<E>: (() => void uses {Yield, E}) => Held<E> uses E
+hold = (task) => {
+  try {
+    task();
+    return Over;
+  } handle {
+    on Yield.yield do () => Waiting(resume);
+  }
+};
+
+job2: () => void uses {Yield, Note}
+job2 = () => {
+  Note.note("before the pause");
+  Yield.yield();
+  Note.note("after it");
+};

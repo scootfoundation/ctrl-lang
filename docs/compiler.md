@@ -149,6 +149,12 @@ A clause pauses the code that asked if it is a `pause` clause, does more work af
 
 The value holds the paused code. Dropping it unrun unwinds that code the way a `final` operation does, releasing what it holds.
 
+Calling a kept `resume` hands over the caller's handlers. For each effect named in its type, the `try` gives the block and the clauses a stand-in: a block that holds a mark and the handler around the `try`, and is never changed. The value given out for `resume` takes a handler for each of those effects, binds the stand-in to it, and carries on with a tail call. Every operation follows a stand-in to a handler (`trellis_handler`): the innermost binding, itself looked up further out than where it was made, or else the handler the stand-in holds.
+
+Each stack keeps its own list of bindings, so a call that is paused from around takes them with it, and calls that end out of order do not disturb each other. A list is never changed. A call that is not a tail call holds on to the list and puts it back when it returns, which is what ends the bindings made in it. So a scheduler that hands `resume` on from a clause runs in a stack that does not grow. A call by name needs none of this where the callee cannot end in a tail call of something unknown, directly or through others, and neither does performing an operation where no clause that answers on the performer's stack can; the compiler works that out once every function is built (`leaving`). A new binding of a stand-in replaces the one on the same list, so the list does not grow either; what is bound is what the handler means where it is bound, not a way to it through bindings that a later call may replace.
+
+A task is started with what each stand-in it can reach stands for there, and sees only that, whether a thread takes it or it runs where it is awaited. In a program without a kept `resume` none of this is done: the calls that would do it are empty and are optimized away.
+
 ## Tasks
 
 `spawn x` is read by the parser as a call to `started` in `library/standard/task.trl`, under the name `spawn$`, which a program cannot write. The rest of the feature is that module, `standard/race`, a few built-in operations on a task, and the runtime.

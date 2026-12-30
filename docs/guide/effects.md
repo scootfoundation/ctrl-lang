@@ -169,7 +169,63 @@ A `pause` clause that drops `resume` without calling it ends the paused code, an
 
 Where any clause of a `try` that is not `final` does something other than end by calling `resume`, such as keeping it, dropping it or working after it, no clause of that `try` can use an effect with a `final` operation, or an effect parameter, which may stand for one, unless the `try` block uses it too. Otherwise a `final` operation could leave through a `resume` whose type does not say so.
 
-A kept `resume` asks its operations of the handlers that were there when its `try` began, not of those around the call. That holds even if the call is inside a new `try` for the same effect. Where one of those `try`s has ended by then, a clause that only ends by calling `resume` still answers. A clause that keeps or drops `resume`, or works after it, needs its `try`: the operation then stops the program with `an operation was performed after its try had ended`. A `final` operation stops the program too, with `a final operation had no handler left`. The compiler does not refuse this.
+Calling a kept `resume` hands the paused code the handlers in force where the call is made. Its type says which it takes: the effects that the `try` block uses and that the `try` does not handle, and those its clauses use. So a clause that keeps `resume` can use an effect that the block does not, and the type that holds `resume` has to name it too.
+
+<!-- note: «uses {Where, Process}» What calling it takes a handler for. -->
+<!-- note: «under("second", work)» The rest of the job asks this call's handler. -->
+```typescript
+shell module main exports main;
+
+import Process from shell module standard/system;
+
+effect Yield { pause yield: () => void; }
+effect Where { query name: () => string; }
+
+type Step = Done | Paused(once () => Step uses {Where, Process});
+
+main: () => void uses Process
+main = () => {
+  match under("first", start) {
+    Done          then {}
+    Paused(work)  then { under("second", work); }
+  };
+};
+
+under: (string, once () => Step uses {Where, Process}) => Step uses Process
+under = (place, work) => {
+  try {
+    return work();
+  } handle {
+    on Where.name do () => resume(place);
+  }
+};
+
+start: () => Step uses {Where, Process}
+start = () => {
+  try {
+    job();
+    return Done;
+  } handle {
+    on Yield.yield do () => Paused(resume);
+  }
+};
+
+job: () => void uses {Yield, Where, Process}
+job = () => {
+  Process.print(Where.name() + "\n");
+  Yield.yield();
+  Process.print(Where.name() + "\n");
+};
+```
+
+```text
+first
+second
+```
+
+The operations that the paused code performs go to those handlers until the call returns, and so do the ones its clauses perform when they run in that time. A `final` operation leaves the `try` around the call. A handler that the paused code set up itself stays with it, and a clause that calls `resume(x)` itself changes no handlers.
+
+An effect that came in as a type parameter, such as `E` in `Step<E>`, is not named in the type of `resume`, so the paused code keeps the handler that was there when its `try` began. Where the `try` that owns that handler has ended, a clause that only ends by calling `resume` still answers. A clause that keeps or drops `resume`, or works after it, needs its `try`: the operation then stops the program with `an operation was performed after its try had ended`, and a `final` operation with `a final operation had no handler left`. The compiler does not refuse this.
 
 ## Running once
 

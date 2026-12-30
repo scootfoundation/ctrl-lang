@@ -1,0 +1,61 @@
+// `resume` called in tail position, by way of functions called by name: what
+// called the first of them has its own handlers again afterwards.
+shell module main exports main;
+
+import Process from shell module standard/system;
+
+effect Yield { pause yield: () => void; }
+effect Note { mutation note: (string) => void; }
+
+type Runner<E>: (once () => void uses {Note, E}) => void uses E;
+
+main: () => void uses Process
+main = () => {
+  try {
+    // made here, so it calls what it is given with this handler
+    around((work) => work());
+  } handle {
+    on Note.note do (text) => {
+      Process.print("where the runner was made: " + text + "\n");
+      return resume();
+    };
+  }
+};
+
+around<E>: (Runner<E>) => void uses {Process, E}
+around = (runner) => {
+  try {
+    start(runner);
+  } handle {
+    on Note.note do (text) => {
+      Process.print("around the try: " + text + "\n");
+      return resume();
+    };
+  }
+};
+
+start<E>: (Runner<E>) => void uses {Note, E}
+start = (runner) => {
+  try {
+    runner(() => {});
+    job();
+  } handle {
+    on Yield.yield do () => {
+      relay(runner, resume);
+      Note.note("after the call");
+    };
+  }
+};
+
+relay<E>: (Runner<E>, once () => void uses {Note, E}) => void uses E
+relay = (runner, work) => handOn(runner, work);
+
+handOn<E>: (Runner<E>, once () => void uses {Note, E}) => void uses E
+handOn = (runner, work) => runner(work);
+
+job: () => void uses {Yield, Note}
+job = () => {
+  Note.note("before the pause");
+  Yield.yield();
+  Note.note("carried on");
+};

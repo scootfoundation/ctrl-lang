@@ -121,7 +121,7 @@ runNode = (node, choices, at) => match node {
     };
   }
   // there is no `resume` to read in an ordinary call
-  TResumeValue then { end: Wrong, at: at }
+  TResumeValue(_) then { end: Wrong, at: at }
   TIs(subject, _, _) then used(runExpr(subject, choices, at))
   TDecode(subject, _) then used(runExpr(subject, choices, at))
   TEncode(subject, _) then used(runExpr(subject, choices, at))

@@ -590,7 +590,7 @@ theorem clean_node (H : H0) (ch : List Int) (node : «typed».«TNode») :
     rw [shape] at h no
     simp only [bind_pure] at no
     cases no
-  | «TResumeValue» =>
+  | «TResumeValue» _ =>
     rw [shape] at h no
     simp only [bind_pure] at no
     cases no

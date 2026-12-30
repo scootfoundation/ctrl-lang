@@ -905,9 +905,20 @@ tryStatement = (context, line, tried, clauses, handleLine) => {
   checkTried(context, tried, attempted.done);
   used = Store.performed(frame);
   captured(context, used, keys(used), []);
-  trees = map(infos, (info) => checkClause(context, info, typesIn(chosen, info.declared.id), context.result, keys(used)));
-  if (anyKeepsResume(trees)) { checkNoNewExits(context, infos, chosen, keys(used), trees); }
+  first = map(infos, (info) => checkClause(context, info, typesIn(chosen, info.declared.id), context.result, keys(used)));
+  // A kept `resume` is called with the handlers for what the block uses, and for
+  // what the clauses do, since carrying on may run one again. Those are only
+  // known once the clauses have been checked, so they are then checked again.
+  trees = if (!anyKeepsResume(first)) then first
+    else againReaching(context, infos, chosen, keys(used),
+      checkNoNewExits(context, infos, chosen, keys(used), first));
   return { context: context, done: true, tree: TTry(line, attempted.tree, trees, ids) };
+};
+
+againReaching: (Context, List<ClauseInfo>, Map<string, List<Type>>, List<string>, List<string>) => List<TClause> uses {Types, Abort, Store}
+againReaching = (context, infos, chosen, used, more) => {
+  reached = union(used, more);
+  return map(infos, (info) => checkClause(context, info, typesIn(chosen, info.declared.id), context.result, reached));
 };
 
 // each effect this `try` handles gets types of its own, found from their use
@@ -1069,13 +1080,14 @@ anyKeepsResume = (clauses) => match clauses {
 
 // carrying on may run a clause again; a `final` operation in one would leave
 // through `resume`, which only says what the block uses
-checkNoNewExits: (Context, List<ClauseInfo>, Map<string, List<Type>>, List<string>, List<TClause>) => void uses {Types, Abort, Store}
+checkNoNewExits: (Context, List<ClauseInfo>, Map<string, List<Type>>, List<string>, List<TClause>) => List<string> uses {Types, Abort, Store}
 checkNoNewExits = (context, infos, chosen, used, trees) => {
   frame = Store.openFrame();
   inside = { ...context, frames: [...context.frames, Open(frame)] };
   map(infos, (info) => checkClause(inside, info, typesIn(chosen, info.declared.id), context.result, used));
   performed = Store.performed(frame);
   map(keys(performed), (id) => checkExit(context, performed, used, id));
+  return keys(performed);
 };
 
 checkExit: (Context, Map<string, integer>, List<string>, string) => boolean uses {Abort, Store}
@@ -1193,7 +1205,7 @@ nodeAnswer: (TNode) => Answer uses Types
 nodeAnswer = (node) => match node {
   // the argument runs first, and can leave before `resume` is called
   TResume(argument) then next(optionAnswer(argument), Answered)
-  TResumeValue then Answered
+  TResumeValue(_) then Answered
   TIs(subject, _, _) then exprAnswer(subject)
   TDecode(subject, _) then exprAnswer(subject)
   TEncode(subject, _) then exprAnswer(subject)
@@ -1460,7 +1472,7 @@ resumes: (TExpr) => boolean
 resumes = (value) => match value {
   TExpr(_, _, _, node) then match node {
     TResume(_) then true
-    TResumeValue then true
+    TResumeValue(_) then true
     TIs(subject, _, _) then resumes(subject)
     TDecode(subject, _) then resumes(subject)
     TEncode(subject, _) then resumes(subject)
@@ -1705,7 +1717,7 @@ spanOf = (tree) => match tree {
       TFunctionRef(_, _) then None
       TConstantRef(_) then None
       TResume(_) then None
-      TResumeValue then None
+      TResumeValue(_) then None
       TIs(_, _, _) then None
       TDecode(_, _) then None
       TEncode(_, _) then None
@@ -1872,17 +1884,31 @@ storedResume: (Context, integer) => Checked uses {Types, Abort, Store}
 storedResume = (context, line) => {
   checkResumption(context, line);
   return match context.resumption {
-    Resumption(answer, result, effects) then resumeValue(line, answer, result, effects)
+    Resumption(answer, result, effects) then resumeValue(context, line, answer, result, effects)
     NoResume then Abort.abort(context.path, line, "resume is only available in a handler clause")
     FinalResume then Abort.abort(context.path, line, "a final operation has no resume")
   };
 };
 
-resumeValue: (integer, Type, Type, List<string>) => Checked uses Types
-resumeValue = (line, answer, result, effects) => {
-  kind = onceOf(TFun(answerParams(answer), result, onlyHeld(effects)));
-  return made(line, kind, TResumeValue);
+// The handlers a kept `resume` uses are those of whoever calls it, so it says it
+// takes them. An effect parameter's are not passed, and stay as they were.
+resumeValue: (Context, integer, Type, Type, List<string>) => Checked uses Types
+resumeValue = (context, line, answer, result, effects) => {
+  named = filter(effects, (one) => hasDot(one));
+  held = filter(effects, (one) => !hasDot(one));
+  kind = onceOf(TFun(answerParams(answer), result, passing(context.given, named, held)));
+  return made(line, kind, TResumeValue(named));
 };
+
+passing: (Map<string, List<Type>>, List<string>, List<string>) => Effects
+passing = (given, named, held) => fold(named, onlyHeld(held), (done, id) => match done {
+  Effects(passed, heldSoFar, metas, args) then match get(given, id) {
+    Some(types) then
+      if (length(types) == 0) then Effects([...passed, id], heldSoFar, metas, args)
+      else Effects([...passed, id], heldSoFar, metas, [...args, EffectArgs(id, types)])
+    None then Effects([...passed, id], heldSoFar, metas, args)
+  }
+});
 
 answerParams: (Type) => List<Type> uses Types
 answerParams = (answer) => if (typeName(answer) == "void") then [] else [answer];

@@ -1368,7 +1368,7 @@ theorem good_node (H : H0) (ch : List Int) (node : «typed».«TNode») :
         simpa only [bind_pure] using q) (fun a ha => by
         rw [«check».«nodeAnswer».eq_def] at ha
         simpa only [bind_pure] using ha)
-  | «TResumeValue» =>
+  | «TResumeValue» _ =>
     rw [shape] at h
     simp only [bind_pure] at h
     cases pure_okE h
