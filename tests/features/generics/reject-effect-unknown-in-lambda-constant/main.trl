@@ -1,0 +1,28 @@
+// A lambda in a constant cannot be checked against effects a later use names.
+shell module main exports main;
+
+import length from pure module standard/string;
+
+effect Cell<S> { query get: () => S; }
+
+type Task<E> = Task(() => integer uses E);
+type Job<A, E> = Job((A) => integer uses E, A);
+
+main: () => void
+main = () => {};
+
+open<E>: (Task<E>) => integer uses E
+open = (task) => match task {
+  Task(work) then work()
+};
+
+apply<A, B, E>: ((A) => B uses E, A) => B uses E
+apply = (f, a) => f(a);
+
+same<T>: (T) => T
+same = (x) => x;
+
+wrong: (Task<Cell<string>>) => integer
+wrong = (task) => held(task);
+
+held = same((t) => open(t));   // error: held needs a type line

@@ -1,0 +1,57 @@
+// Each use of a constant made from a generic function fills in its effects for
+// itself.
+shell module main exports main;
+
+import Process from shell module standard/system;
+import toString from pure module standard/number;
+import length from pure module standard/string;
+
+effect Cell<S> { query get: () => S; }
+
+type Task<E> = Task(() => integer uses E);
+
+held = same(open);
+
+main: () => void uses Process
+main = () => {
+  Process.print(toString(fromWords()) + "\n");
+  Process.print(toString(fromNumbers()) + "\n");
+};
+
+fromWords: () => integer
+fromWords = () => {
+  try {
+    return words();
+  } handle {
+    on Cell.get do () => resume("four");
+  }
+};
+
+fromNumbers: () => integer
+fromNumbers = () => {
+  try {
+    return numbers();
+  } handle {
+    on Cell.get do () => resume(41);
+  }
+};
+
+words: () => integer uses Cell<string>
+words = () => held(Task(size));
+
+numbers: () => integer uses Cell<integer>
+numbers = () => held(Task(next));
+
+size: () => integer uses Cell<string>
+size = () => length(Cell.get());
+
+next: () => integer uses Cell<integer>
+next = () => Cell.get() + 1;
+
+open<E>: (Task<E>) => integer uses E
+open = (task) => match task {
+  Task(work) then work()
+};
+
+same<T>: (T) => T
+same = (x) => x;
