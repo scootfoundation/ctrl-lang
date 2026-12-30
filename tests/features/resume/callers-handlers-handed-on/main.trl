@@ -1,0 +1,43 @@
+// A clause that hands `resume` on to what runs next, as a scheduler does, calls
+// it in tail position: the stack does not grow with each switch.
+shell module main exports main;
+
+import Process from shell module standard/system;
+import toString from pure module standard/number;
+
+effect Yield { pause yield: () => void; }
+effect Count { query tick: () => integer; }
+
+main: () => void uses Process
+main = () => {
+  Process.print(toString(under()) + "\n");
+};
+
+under: () => integer
+under = () => {
+  try {
+    return start(30000000);
+  } handle {
+    on Count.tick do () => resume(1);
+  }
+};
+
+start: (integer) => integer uses Count
+start = (n) => {
+  try {
+    return job(n, 0);
+  } handle {
+    on Yield.yield do () => next(resume);
+  }
+};
+
+// a scheduler's step: run whatever is next, here the same job
+next: (once () => integer uses Count) => integer uses Count
+next = (work) => work();
+
+job: (integer, integer) => integer uses {Yield, Count}
+job = (left, sum) => {
+  if (left == 0) { return sum; }
+  Yield.yield();
+  return job(left - 1, sum + Count.tick());
+};

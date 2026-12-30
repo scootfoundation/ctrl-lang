@@ -668,6 +668,28 @@ value trellis_handler(value handler) {
     return stood_for(handler);
 }
 
+// The handler `handler` stands for, where that cannot change while the code
+// running now lasts: it is reached by bindings of this stack alone, and by no
+// stand-in made from another. Otherwise 0.
+static value settled(value handler) {
+    cursor from = nearest();
+    while (PTR(value, handler)[0] == STAND_IN) {
+        cursor look = from;
+        value binding;
+        while ((binding = binding_at(&look)) && STOOD_FOR(binding) != handler) look.at = NEXT(binding);
+        if (binding) {
+            if (look.stack != innermost()) return 0;
+            handler = BOUND(binding);
+            from = look;
+            from.at = NEXT(binding);
+        } else {
+            handler = PTR(value, handler)[1];
+            if (PTR(value, handler)[0] == STAND_IN) return 0;
+        }
+    }
+    return handler;
+}
+
 static value new_binding(value next, value standin, value handler) {
     value made = trellis_object(24, 7);
     NEXT(made) = next;
@@ -677,9 +699,10 @@ static value new_binding(value next, value standin, value handler) {
 }
 
 // Binds a stand-in to `handler`, which it takes, or with no stand-in starts from
-// the list `handler`. Binding one to itself says nothing, and gives 0.
+// the list `handler`. A binding that would change nothing is not made, and gives
+// 0, so that `resume` handed on from a clause stays a tail call.
 value trellis_bind(value standin, value handler) {
-    if (standin && standin == handler) {
+    if (standin && (standin == handler || (settled(handler) && settled(handler) == settled(standin)))) {
         trellis_drop(handler);
         return 0;
     }

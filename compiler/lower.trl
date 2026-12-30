@@ -283,6 +283,7 @@ emitProgram = (program) => {
   map(world.order, (home) => emitModule(program, home));
   emitJobs(program, 0);
   Out.define(handlerFound(Out.made(standIns)));
+  Out.define(taskBody(Out.made(standIns) && Out.made("trellis$bound")));
   scope = scopeOf(world, "main");
   id = lookup(scope.own.values, "main");
   info = valueInfo(world, id);
@@ -3618,6 +3619,15 @@ resumptionCode = (wanted, standing, flags) => {
     (one) => runtime("trellis_bind", [lookup(standIns, one), lookup(table, one)]));
   // a handler with no stand-in is not used
   map(filter(wanted, (one) => !contains(standing, one)), (one) => drop(lookup(table, one)));
+  // where nothing was bound there is nothing to undo, and the call is a tail call
+  bound = fold(before, "0", (any, one) => value(`or i64 ${any}, ${one}`));
+  nothing = value(`icmp eq i64 ${bound}, 0`);
+  names = labels(["carry", "undo"]);
+  branch(nothing, names[0], names[1]);
+  Code.enter(names[0]);
+  map(standing, (one) => drop(lookup(standIns, one)));
+  callValue(original, args, true, true);
+  Code.enter(names[1]);
   result = callValue(original, args, false, false);
   restoreAll(standIns, standing, before, 0);
   checkUnwinding();
@@ -4254,13 +4264,32 @@ startTask = (body, answered) => {
     Out.mark(name);
     build(name, () => boundCode());
   }
-  bindings = runtime("trellis_task_bindings", [body]);
-  dup(body);
-  bound = blockOf([codeAddress(name), body, bindings], [false, true, true]);
+  bound = value(`call i64 @"trellis$body"(i64 ${body})`);
   started = runtime("trellis_task_spawn", [bound, flagText(answered)]);
   drop(bound);
   return started;
 };
+
+// What a task is started with, taking nothing from `body`. Only a program with a
+// stand-in has bindings to give it.
+taskBody: (boolean) => string
+taskBody = (looks) => join([
+  "define internal i64 @\"trellis$body\"(i64 %given) alwaysinline {",
+  join(if (looks) then [
+    "  %bindings = call i64 @trellis_task_bindings(i64 %given)",
+    "  call void @trellis_dup(i64 %given)",
+    "  %made = call i64 @trellis_object(i64 24, i64 6)",
+    "  %block = inttoptr i64 %made to ptr",
+    "  store i64 ptrtoint (ptr @\"trellis$bound\" to i64), ptr %block",
+    "  %second = getelementptr i64, ptr %block, i64 1",
+    "  store i64 %given, ptr %second",
+    "  %third = getelementptr i64, ptr %block, i64 2",
+    "  store i64 %bindings, ptr %third",
+    "  ret i64 %made"
+  ] else ["  call void @trellis_dup(i64 %given)", "  ret i64 %given"], "\n"),
+  "}",
+  ""
+], "\n");
 
 boundCode: () => List<string> uses Code
 boundCode = () => {
