@@ -61,6 +61,12 @@ effect Out {
   // found in the last pass over the program, and one found in this pass
   query wider: (string) => List<Variant>;
   mutation performed: (string, Variant) => void;
+  // what each function calls in tail position, and the callees that a call is
+  // made around
+  mutation tails: (string, List<string>) => void;
+  query graph: () => Map<string, List<string>>;
+  mutation asked: (string) => void;
+  query around: () => Map<string, boolean>;
 }
 
 // one choice of how the type parameters of an operation are held
@@ -86,6 +92,9 @@ effect Code {
   mutation own: (Owned) => void;
   query owned: () => List<Owned>;
   mutation forget: (integer) => void;
+  // a tail call of this function's, and a callee it calls around
+  mutation tailed: (string) => void;
+  mutation kept: (string) => void;
 }
 
 type Kind = Value | Slot | Box;
@@ -163,6 +172,8 @@ lowered = (program, known) => {
   mutable counter = 0;
   mutable jobs = [];
   mutable requested = emptyMap();
+  mutable calls = emptyMap();
+  mutable callees = emptyMap();
   try {
     entry = emitProgram(program);
     ir = join([...declarations(), "", ...globals, "", ...functions, entry], "\n");
@@ -201,6 +212,16 @@ lowered = (program, known) => {
     };
     on Out.job do (index) => resume(jobAt(jobs, index));
     on Out.wider do (key) => resume(variantsAt(known, key));
+    on Out.tails do (name, targets) => {
+      calls = set(calls, name, [...calledAt(calls, name), ...targets]);
+      return resume();
+    };
+    on Out.graph do () => resume(calls);
+    on Out.asked do (key) => {
+      callees = set(callees, key, true);
+      return resume();
+    };
+    on Out.around do () => resume(callees);
     on Out.performed do (key, variant) => {
       before = variantsAt(found, key);
       if (!contains(map(before, variantName), variant.name)) {
@@ -209,6 +230,12 @@ lowered = (program, known) => {
       return resume();
     };
   }
+};
+
+calledAt: (Map<string, List<string>>, string) => List<string>
+calledAt = (table, name) => match get(table, name) {
+  Some(found) then found
+  None then []
 };
 
 variantName: (Variant) => string
@@ -283,7 +310,7 @@ emitProgram = (program) => {
   map(world.order, (home) => emitModule(program, home));
   emitJobs(program, 0);
   Out.define(handlerFound(Out.made(standIns)));
-  Out.define(bindingsKept(Out.made(standIns)));
+  keptAround(Out.made(standIns));
   Out.define(taskBody(Out.made(standIns) && Out.made("trellis$bound")));
   scope = scopeOf(world, "main");
   id = lookup(scope.own.values, "main");
@@ -312,22 +339,63 @@ handlerFound = (looks) => join([
   ""
 ], "\n");
 
+// the prefix of a clause that runs on the stack of what performed the operation
+answering: string
+answering = "answer";
+
+// The functions that may return with stand-ins bound otherwise than they were:
+// those with a tail call to something unknown, or to one of these. One that is
+// not in the graph was not built here, so nothing is known of it.
+leaving: (Map<string, List<string>>, Map<string, boolean>) => Map<string, boolean>
+leaving = (calls, found) => {
+  more = fold(keys(calls), found, (sofar, name) =>
+    if (leaves(calls, sofar, name)) then sofar
+    else if (length(filter(calledAt(calls, name), (one) => leaves(calls, sofar, one))) > 0)
+      then set(sofar, name, true)
+    else sofar);
+  return if (length(keys(more)) == length(keys(found))) then found else leaving(calls, more);
+};
+
+leaves: (Map<string, List<string>>, Map<string, boolean>, string) => boolean
+leaves = (calls, found, key) => {
+  if (key == unknown) { return true; }
+  return match get(found, key) {
+    Some(_) then true
+    None then key != performing && !isBuilt(calls, key)
+  };
+};
+
+isBuilt: (Map<string, List<string>>, string) => boolean
+isBuilt = (calls, key) => match get(calls, key) {
+  Some(_) then true
+  None then false
+};
+
 // what a call that is not a tail call does around it, which is nothing where
-// there are no stand-ins
-bindingsKept: (boolean) => string
-bindingsKept = (looks) => join([
-  "define internal i64 @\"trellis$bindings\"() alwaysinline {",
-  if (looks) then "  %list = call i64 @trellis_bindings()"
+// there are no stand-ins, or where the callee leaves them as they were
+bindingsKept: (string, boolean) => string
+bindingsKept = (key, keeps) => join([
+  `define internal i64 ${around("bindings", key)}() alwaysinline {`,
+  if (keeps) then "  %list = call i64 @trellis_bindings()"
   else "  %list = add i64 0, 0",
   "  ret i64 %list",
   "}",
-  "define internal i64 @\"trellis$restore\"(i64 %list) alwaysinline {",
-  if (looks) then "  %done = call i64 @trellis_restore(i64 %list)"
+  `define internal i64 ${around("restore", key)}(i64 %list) alwaysinline {`,
+  if (keeps) then "  %done = call i64 @trellis_restore(i64 %list)"
   else "  %done = add i64 0, 0",
   "  ret i64 %done",
   "}",
   ""
 ], "\n");
+
+keptAround: (boolean) => void uses Out
+keptAround = (looks) => {
+  calls = Out.graph();
+  found = if (looks) then leaving(calls, emptyMap()) else emptyMap();
+  Out.define(bindingsKept(unknown, looks));
+  map(keys(Out.around()), (key) =>
+    Out.define(bindingsKept(key, looks && leaves(calls, found, key))));
+};
 
 // how the runtime runs the block of a paused `try` on its new stack
 fiberStart: string
@@ -768,8 +836,7 @@ flatCall = (context, items, plan) => {
   env = if (length(names) == 0) then "0" else blockOf(map(found, operandOf), map(found, keptObject));
   build(into, () => itemCode(context, into, plan, names, found));
   Out.define(`define internal i64 ${symbol(item)}(i64 %from, i64 %to, i64 %env) {\nentry:\n`
-    + `  %done = call tailcc i64 ${symbol(into)}(i64 %from, i64 %to, i64 %env)\n`
-    + `  ret i64 %done\n}\n`);
+    + loopCall(symbol(into), "i64 %from, i64 %to, i64 %env"));
   made = runtime("trellis_list_flat_map_with",
     [list, value(`add i64 ${codeAddress(item)}, 0`), number(plan.width), env]);
   drop(list);
@@ -799,8 +866,7 @@ foldCall = (context, args, plan) => {
   env = if (length(names) == 0) then "0" else blockOf(map(found, operandOf), map(found, keptObject));
   build(step, () => foldItemCode(context, step, plan, names, found));
   Out.define(`define internal i64 ${symbol(item)}(i64 %from, i64 %sofar, i64 %env) {\nentry:\n`
-    + `  %done = call tailcc i64 ${symbol(step)}(i64 %from, i64 %sofar, i64 %env)\n`
-    + `  ret i64 %done\n}\n`);
+    + loopCall(symbol(step), "i64 %from, i64 %sofar, i64 %env"));
   address = value(`add i64 ${codeAddress(item)}, 0`);
   made = if (plan.width == 0)
     then runtime("trellis_list_flat_fold_with", [given[0], address, given[1], env])
@@ -822,8 +888,7 @@ filterCall = (context, args, plan) => {
   env = if (length(names) == 0) then "0" else blockOf(map(found, operandOf), map(found, keptObject));
   build(test, () => filterItemCode(context, test, plan, names, found));
   Out.define(`define internal i64 ${symbol(item)}(i64 %from, i64 %env) {\nentry:\n`
-    + `  %done = call tailcc i64 ${symbol(test)}(i64 %from, i64 %env)\n`
-    + `  ret i64 %done\n}\n`);
+    + loopCall(symbol(test), "i64 %from, i64 %env"));
   made = runtime("trellis_list_flat_filter",
     [list, value(`add i64 ${codeAddress(item)}, 0`), env]);
   drop(list);
@@ -1420,8 +1485,18 @@ flatFold = (plan, name) => {
   loads = itemLoads(plan.offsets, 0);
   Out.define(`define internal i64 ${symbol(item)}(i64 %from, i64 %sofar) {\nentry:\n`
     + `  %words = inttoptr i64 %from to ptr\n${join(loads, "")}`
-    + `  %done = call tailcc i64 ${symbol(plan.worker)}(${foldArgs(plan.offsets, 0)})\n`
-    + `  ret i64 %done\n}\n`);
+    + loopCall(symbol(plan.worker), foldArgs(plan.offsets, 0)));
+};
+
+// The end of a function the runtime calls for each item: a call that is not a
+// tail call, made once the file is written out as `callCode` makes them.
+loopCall: (string, string) => string uses Out
+loopCall = (target, args) => {
+  Out.asked(target);
+  return `  %before = call i64 ${around("bindings", target)}()\n`
+    + `  %done = call tailcc i64 ${target}(${args})\n`
+    + `  %after = call i64 ${around("restore", target)}(i64 %before)\n`
+    + `  ret i64 %done\n}\n`;
 };
 
 foldArgs: (List<integer>, integer) => string
@@ -1446,8 +1521,7 @@ flatMap = (program, plan, name) => {
   loads = itemLoads(plan.offsets, 0);
   Out.define(`define internal i64 ${symbol(item)}(i64 %from, i64 %to) {\nentry:\n`
     + `  %words = inttoptr i64 %from to ptr\n${join(loads, "")}`
-    + `  %done = call tailcc i64 ${symbol(into)}(i64 %to${itemArgs(plan.offsets, 0)})\n`
-    + `  ret i64 %done\n}\n`);
+    + loopCall(symbol(into), `i64 %to${itemArgs(plan.offsets, 0)}`));
   intoCopy(program, plan.worker, plan.width);
 };
 
@@ -1766,11 +1840,23 @@ build = (name, action) => {
   mutable isOpen = true;
   mutable unwinding = false;
   mutable holding = [];
+  mutable tailing = [];
+  mutable calledAround = emptyMap();
   try {
     params = action();
     body = finished(slots, moving(lines, steps), isOpen, unwinding);
     emitDefinition(name, params, body);
+    Out.tails(symbol(name), tailing);
+    map(keys(calledAround), (key) => Out.asked(key));
   } handle {
+    on Code.tailed do (key) => {
+      tailing = [...tailing, key];
+      return resume();
+    };
+    on Code.kept do (key) => {
+      calledAround = set(calledAround, key, true);
+      return resume();
+    };
     on Code.count do () => {
       counter = counter + 1;
       return resume(counter);
@@ -2144,7 +2230,10 @@ askCode = (name, flags, answered, isFinal) => {
     "  %block = inttoptr i64 %env to ptr",
     "  %note = getelementptr i64, ptr %block, i64 1",
     "  %token = load i64, ptr %note",
+    // what the clause leaves bound ends with it, as with any other call
+    "  %before = call i64 @\"trellis$bindings\"()",
     `  %result = call tailcc i64 ${symbol(name)}(${parameters(["%env", ...args])})`,
+    "  %after = call i64 @\"trellis$restore\"(i64 %before)",
     "  %flag = load i64, ptr @trellis_unwinding",
     "  %unwinding = icmp ne i64 %flag, 0",
     "  br i1 %unwinding, label %leave, label %on",
@@ -2459,18 +2548,25 @@ unwindNow = () => {
 
 // the arguments are the callee's from here; a tail call releases the rest first
 callCode: (string, List<string>, boolean, boolean) => string uses Code
-callCode = (target, args, tail, effectful) => {
+callCode = (target, args, tail, effectful) =>
+  callKeyed(if (startsWith(target, "@")) then target else unknown, target, args, tail, effectful);
+
+// `key` says what is known of the callee: its name, `performing`, or `unknown`
+callKeyed: (string, string, List<string>, boolean, boolean) => string uses Code
+callKeyed = (key, target, args, tail, effectful) => {
   if (tail) {
+    Code.tailed(key);
     dropFrom(0);
     result = value(`musttail call tailcc i64 ${target}(${parameters(args)})`);
     Code.emit(`ret i64 ${result}`);
     Code.close();
     return "0";
   }
-  // the call may bind stand-ins and leave them bound, which ends with it
-  before = value(`call i64 @"trellis$bindings"()`);
+  // the callee may leave stand-ins bound, which ends with this call
+  if (key != unknown) { Code.kept(key); }
+  before = value(`call i64 ${around("bindings", key)}()`);
   result = value(`call tailcc i64 ${target}(${parameters(args)})`);
-  value(`call i64 @"trellis$restore"(i64 ${before})`);
+  value(`call i64 ${around("restore", key)}(i64 ${before})`);
   if (effectful) { checkUnwinding(); }
   return result;
 };
@@ -2480,6 +2576,27 @@ callValue = (base, args, tail, effectful) => {
   first = load(base, 0);
   code = pointer(first);
   return callCode(code, [base, ...args], tail, effectful);
+};
+
+callOperation: (string, List<string>, boolean, boolean) => string uses Code
+callOperation = (base, args, tail, effectful) => {
+  first = load(base, 0);
+  code = pointer(first);
+  return callKeyed(performing, code, [base, ...args], tail, effectful);
+};
+
+unknown: string
+unknown = "?";
+
+performing: string
+performing = "perform";
+
+// the function called before or after a call, for what is known of the callee
+around: (string, string) => string
+around = (which, key) => {
+  if (key == unknown) { return `@"trellis$${which}"`; }
+  of = if (key == performing) then key else slice(key, 2, length(key) - 1);
+  return `@"trellis$${which}.${of}"`;
 };
 
 // ---- which names a body mentions; the key "try" says it holds a `try`
@@ -2757,6 +2874,7 @@ closure: (
 ) => string uses {Code, Out, Types, Abort}
 closure = (context, prefix, params, flags, passed, mentioned, share, action) => {
   name = `${context.name}$${prefix}.${Out.fresh()}`;
+  if (prefix == answering) { Out.tails(performing, [symbol(name)]); }
   names = filter(keys(context.names), (one) => present(get(mentioned, one)));
   found = captureAll(context, names, share);
   outer = filter(keys(context.evidence), (one) => !contains(passed, one));
@@ -3090,7 +3208,7 @@ intoStack = (context, found) => {
   words = value(`add i64 ${whole}, 16`);
   depth = depthNow();
   operands = handedOver(context, found.call.args);
-  value(`call tailcc i64 ${symbol(`${found.call.id}.into`)}(i64 ${join([words, ...operands], ", i64 ")})`);
+  callCode(symbol(`${found.call.id}.into`), [words, ...operands], false, false);
   Code.forget(depth);
   return words;
 };
@@ -3466,7 +3584,7 @@ clauseValue = (context, clause) => match clause {
     }
     // here `resume` just gives the answer back, whatever `resume` is outside
     outside = { ...context, names: remove(context.names, "resume") };
-    return closure(outside, "clause", params, flags, [], mentioned, true,
+    return closure(outside, answering, params, flags, [], mentioned, true,
       (inner) => bodyCode(inner, body));
   }
 };
@@ -4249,8 +4367,8 @@ perform = (context, owner, index, isFinal, args, typeArgs, tail) => {
   variant = variantOf(`${owner}.${number(index)}`, layoutsOf(context.rigid, typeArgs));
   operation = load(handler, 1 + slot + variant);
   dup(operation);
-  if (!isFinal) { return callValue(operation, operands, tail, true); }
-  result = callValue(operation, operands, false, true);
+  if (!isFinal) { return callOperation(operation, operands, tail, true); }
+  result = callOperation(operation, operands, false, true);
   token = load(handler, 0);
   Code.emit(`store i64 ${token}, ptr @trellis_unwinding`);
   Code.emit(`store i64 ${result}, ptr @trellis_value`);
