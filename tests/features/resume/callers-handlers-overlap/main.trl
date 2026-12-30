@@ -1,0 +1,119 @@
+// Calls of `resume` need not end in the order they began: one can be paused from
+// around, and go on later. It keeps its handlers for as long as it lasts.
+shell module main exports main;
+
+import Process from shell module standard/system;
+
+effect Yield { pause yield: (integer) => void; }
+effect Park { pause park: () => void; }
+effect Where { query name: () => string; }
+
+type Step = Done
+  | Paused(once () => Step uses {Park, Where, Process})
+  | Kept(Parked);
+
+type Parked = Over | Parked(once () => Parked uses {Where, Process});
+
+main: () => void uses Process
+main = () => {
+  first = under("A", () => park(start));
+  match first {
+    Over then {}
+    Parked(work) then {
+      second = under("B", work);
+      match second {
+        Over then {}
+        Parked(rest) then { under("D", rest); }
+      };
+    }
+  };
+};
+
+under: (string, once () => Parked uses {Where, Process}) => Parked uses Process
+under = (place, work) => {
+  try {
+    return work();
+  } handle {
+    on Where.name do () => resume(place);
+  }
+};
+
+park: (() => void uses {Park, Where, Process}) => Parked uses {Where, Process}
+park = (task) => {
+  try {
+    task();
+    return Over;
+  } handle {
+    on Park.park do () => Parked(resume);
+  }
+};
+
+start: () => void uses {Park, Where, Process}
+start = () => {
+  match run() {
+    Done then {}
+    Kept(_) then {}
+    Paused(work) then {
+      Park.park();
+      finish(work());
+    }
+  };
+};
+
+finish: (Step) => void uses {Park, Where, Process}
+finish = (step) => match step {
+  Done then {}
+  Paused(_) then {}
+  Kept(parked) then { later(parked); }
+};
+
+run: () => Step uses {Park, Where, Process}
+run = () => {
+  try {
+    job();
+    return Done;
+  } handle {
+    on Yield.yield do (at) => {
+      if (at == 1) { return Paused(resume); }
+      // carried on from inside the clause, under a handler of its own
+      return Kept(inner(resume));
+    };
+  }
+};
+
+inner: (once () => Step uses {Park, Where, Process}) => Parked uses Process
+inner = (work) => {
+  try {
+    named(work);
+    return Over;
+  } handle {
+    on Park.park do () => Parked(resume);
+  }
+};
+
+named: (once () => Step uses {Park, Where, Process}) => void uses {Park, Process}
+named = (work) => {
+  try {
+    finish(work());
+  } handle {
+    on Where.name do () => resume("C");
+  }
+};
+
+later: (Parked) => void uses {Where, Process}
+later = (parked) => match parked {
+  Over then {}
+  Parked(work) then {
+    Process.print("later, under " + Where.name() + "\n");
+    work();
+  }
+};
+
+job: () => void uses {Yield, Park, Where, Process}
+job = () => {
+  Yield.yield(1);
+  Yield.yield(2);
+  Process.print("before: " + Where.name() + "\n");
+  Park.park();
+  Process.print("after: " + Where.name() + "\n");
+};

@@ -239,7 +239,7 @@ runtimeNames = [
   "trellis_crypto_digest/1", "trellis_crypto_mac/2", "trellis_crypto_derive/3", "trellis_crypto_equals/2",
   "trellis_random_between/2", "trellis_random_hex/1", "trellis_clock_now/0", "trellis_clock_ticks/0", "trellis_clock_sleep/1", "trellis_process_exit/1", "trellis_fiber_new/0", "trellis_fiber_id/1",
   "trellis_fiber_load/2", "trellis_fiber_switch/3", "trellis_fiber_result/1", "trellis_fiber_operation/1",
-  "trellis_standin/1", "trellis_handler/1", "trellis_repoint/2", "trellis_restore/2",
+  "trellis_standin/1", "trellis_handler/1", "trellis_bind/2", "trellis_unbind/1", "trellis_task_bindings/1",
   "trellis_fiber_take/2", "trellis_fiber_suspensions/1", "trellis_fiber_arg/2", "trellis_fiber_suspend/2",
   "trellis_task_spawn/2", "trellis_task_claim/1", "trellis_task_next/1", "trellis_task_first/1",
   "trellis_task_none/0", "trellis_ticks/0", "trellis_cores/0", "trellis_task_result/1", "trellis_concurrent_winner/1",
@@ -282,6 +282,7 @@ emitProgram = (program) => {
   if (hasTasks(world) || contains(world.order, "standard/spread")) { Out.define(taskCall); }
   map(world.order, (home) => emitModule(program, home));
   emitJobs(program, 0);
+  Out.define(handlerFound(Out.made(standIns)));
   scope = scopeOf(world, "main");
   id = lookup(scope.own.values, "main");
   info = valueInfo(world, id);
@@ -290,6 +291,22 @@ emitProgram = (program) => {
     (effectName) => externalEvidence(effectInfo(world, effectName), hasTasks(world)));
   return `define void @trellis_entry() {\n  %r = call tailcc i64 ${symbol(id)}(${parameters(args)})\n  ret void\n}\n`;
 };
+
+// marked where the program has a stand-in
+standIns: string
+standIns = "trellis$standins";
+
+// What an operation is performed on: the handler given, or what that stands for.
+// Only a program with a stand-in has to look.
+handlerFound: (boolean) => string
+handlerFound = (looks) => join([
+  "define internal i64 @\"trellis$handler\"(i64 %given) alwaysinline {",
+  if (looks) then "  %found = call i64 @trellis_handler(i64 %given)"
+  else "  %found = add i64 %given, 0",
+  "  ret i64 %found",
+  "}",
+  ""
+], "\n");
 
 // how the runtime runs the block of a paused `try` on its new stack
 fiberStart: string
@@ -3533,8 +3550,9 @@ pausable = (context, token, tried, clauses, handled) => {
 //
 // A kept `resume` uses the handlers of whoever calls it. The paused code and the
 // clauses are given a stand-in for each of those, which passes every operation on
-// to the handler it points to: the one around the `try`, until a call of `resume`
-// points it at its own for as long as that call lasts.
+// to the handler around the `try`, or to the one a call of `resume` has bound it
+// to for as long as that call lasts. A task sees what was bound where it was
+// started.
 
 standInName: (string) => string
 standInName = (effectName) => `resume:${effectName}`;
@@ -3561,6 +3579,7 @@ standingIn = (context, effects) => match effects {
   [first, ...rest] then {
     around = lookup(context.evidence, first);
     dup(around);
+    Out.mark(standIns);
     made = runtime("trellis_standin", [around]);
     Code.own(Held(made));
     evidence = set(set(context.evidence, first, made), standInName(first), made);
@@ -3569,7 +3588,7 @@ standingIn = (context, effects) => match effects {
 };
 
 // `resume` kept as a value: a function that takes the handlers for those effects
-// and points the stand-ins at them while it runs
+// and binds the stand-ins to them while it runs
 resumeValueCode: (Context, Type, List<string>) => string uses {Code, Out, Types, Abort}
 resumeValueCode = (context, found, effects) => {
   original = read(context, "resume");
@@ -3596,7 +3615,7 @@ resumptionCode = (wanted, standing, flags) => {
   drop(env);
   table = pairUp(emptyMap(), wanted, evidence, 0);
   before = map(standing,
-    (one) => runtime("trellis_repoint", [lookup(standIns, one), lookup(table, one)]));
+    (one) => runtime("trellis_bind", [lookup(standIns, one), lookup(table, one)]));
   // a handler with no stand-in is not used
   map(filter(wanted, (one) => !contains(standing, one)), (one) => drop(lookup(table, one)));
   result = callValue(original, args, false, false);
@@ -3606,13 +3625,13 @@ resumptionCode = (wanted, standing, flags) => {
   return [env, ...evidence, ...args];
 };
 
+// the last bound is the first to be undone
 restoreAll: (Map<string, string>, List<string>, List<string>, integer) => void uses Code
 restoreAll = (standIns, standing, before, at) => {
   if (at >= length(standing)) { return; }
-  standIn = lookup(standIns, standing[at]);
-  runtime("trellis_restore", [standIn, before[at]]);
-  drop(standIn);
   restoreAll(standIns, standing, before, at + 1);
+  runtime("trellis_unbind", [before[at]]);
+  drop(lookup(standIns, standing[at]));
 };
 
 // the clauses the driver calls, and whether each is given an answer by resuming
@@ -4211,7 +4230,7 @@ perform: (Context, string, integer, boolean, List<TExpr>, List<Type>, boolean) =
 perform = (context, owner, index, isFinal, args, typeArgs, tail) => {
   operands = handedOver(context, args);
   // the handler there may only stand in for another
-  handler = runtime("trellis_handler", [lookup(context.evidence, owner)]);
+  handler = value(`call i64 @"trellis$handler"(i64 ${lookup(context.evidence, owner)})`);
   slot = slotOf(owner, effectInfo(context.world, owner).operations, index);
   variant = variantOf(`${owner}.${number(index)}`, layoutsOf(context.rigid, typeArgs));
   operation = load(handler, 1 + slot + variant);
@@ -4224,6 +4243,39 @@ perform = (context, owner, index, isFinal, args, typeArgs, tail) => {
   unwindNow();
   resumeDead();
   return "0";
+};
+
+// A task is given what is bound where it is started, so that it asks the same
+// handlers whether a thread takes it or it runs where it is awaited.
+startTask: (string, boolean) => string uses {Code, Out, Types, Abort}
+startTask = (body, answered) => {
+  name = "trellis$bound";
+  if (!Out.made(name)) {
+    Out.mark(name);
+    build(name, () => boundCode());
+  }
+  bindings = runtime("trellis_task_bindings", [body]);
+  dup(body);
+  bound = blockOf([codeAddress(name), body, bindings], [false, true, true]);
+  started = runtime("trellis_task_spawn", [bound, flagText(answered)]);
+  drop(bound);
+  return started;
+};
+
+boundCode: () => List<string> uses Code
+boundCode = () => {
+  env = temp("env");
+  body = load(env, 1);
+  dup(body);
+  bindings = load(env, 2);
+  dup(bindings);
+  drop(env);
+  binding = runtime("trellis_bind", ["0", bindings]);
+  result = callValue(body, [], false, false);
+  runtime("trellis_unbind", [binding]);
+  checkUnwinding();
+  ret(result);
+  return [env];
 };
 
 // the built-in operations only borrow what they are given
@@ -4239,7 +4291,8 @@ builtinCode = (context, name, args, about, found) => {
     return size;
   }
   operands = keptAll(context, args);
-  result = builtinValue(context, name, operands, about);
+  result = if (name == "taskStart") then startTask(operands[0], boxed(context.rigid, about))
+    else builtinValue(context, name, operands, about);
   dropAndForget(depth);
   return result;
 };
@@ -4390,9 +4443,6 @@ builtinValue = (context, name, operands, about) => {
 
 taskValue: (Context, string, List<string>, Type) => string uses {Code, Types}
 taskValue = (context, name, operands, about) => {
-  if (name == "taskStart") {
-    return runtime("trellis_task_spawn", [...operands, flagText(boxed(context.rigid, about))]);
-  }
   if (name == "taskClaim") { return runtime("trellis_task_claim", operands); }
   if (name == "taskNext") { return runtime("trellis_task_next", operands); }
   if (name == "taskFirst") { return runtime("trellis_task_first", operands); }

@@ -42,7 +42,11 @@ job: () => void uses {Yield, Count, Process}
 job = () => {
   first = spawn total(2000, 0);
   Process.print(toString(await(first)) + "\n");
+  // started before the pause and awaited after it: it asks what it would have
+  // asked before, however far it has got
+  early = spawn total(2000, 0);
   Yield.yield();
+  Process.print(toString(await(early)) + "\n");
   second = spawn total(2000, 0);
   here = total(2000, 0);
   Process.print(toString(here) + "\n");

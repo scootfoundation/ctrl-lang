@@ -301,48 +301,6 @@ void trellis_drop(value v) {
 // An object of `bytes` bytes whose words marked in `boxed` are objects.
 value trellis_object(value bytes, value boxed) { return VAL(allocate((size_t)bytes, BLOCK, (uint64_t)boxed)); }
 
-// A handler is a block of the token of its `try` and a function for each
-// operation. A stand-in is a block of STAND_IN, which no token is, and the
-// handler it points to. The code paused by a `try` that keeps `resume` is given
-// stand-ins, which each call of `resume` points at the caller's handlers.
-#define STAND_IN 1
-
-static void share(value v);
-
-value trellis_standin(value handler) {
-    value made = trellis_object(16, 2);
-    PTR(value, made)[0] = STAND_IN;
-    PTR(value, made)[1] = handler;
-    return made;
-}
-
-// the handler that operations performed on this one go to
-value trellis_handler(value handler) {
-    while (PTR(value, handler)[0] == STAND_IN) handler = PTR(value, handler)[1];
-    return handler;
-}
-
-// Points a stand-in at `handler`, which it takes, and gives what it pointed at.
-// A handler that already goes through this stand-in changes nothing, and gives 0.
-value trellis_repoint(value standin, value handler) {
-    for (value at = handler; PTR(value, at)[0] == STAND_IN; at = PTR(value, at)[1]) {
-        if (at == standin) {
-            trellis_drop(handler);
-            return 0;
-        }
-    }
-    if (IS_SHARED(COUNT(HEADER(standin)))) share(handler);
-    value before = PTR(value, standin)[1];
-    PTR(value, standin)[1] = handler;
-    return before;
-}
-
-void trellis_restore(value standin, value before) {
-    if (!before) return;
-    trellis_drop(PTR(value, standin)[1]);
-    PTR(value, standin)[1] = before;
-}
-
 // ---- reuse
 
 // The arm of a `match` is done with its subject. If nothing else holds it, what
@@ -446,6 +404,7 @@ typedef struct fiber {
     value arguments[MAX_ARGUMENTS];
     value input;               // what the pause gives back
     int started, done, waiting, running;
+    value bindings;            // made by the code on this stack, innermost first
 } fiber;
 
 static _Thread_local fiber *current;   // the innermost running fiber; NULL is the thread's stack
@@ -619,6 +578,165 @@ void trellis_fiber_finish(value f, value result) { no_pausing(); }
 static void abandon(value f) {}
 
 #endif
+
+// ---- stand-ins
+//
+// A handler is a block of the token of its `try` and a function for each
+// operation. A stand-in is a block of STAND_IN, which no token is, and the
+// handler it stands for when nothing else is said. The code paused by a `try`
+// that keeps `resume` is given stand-ins, and each call of `resume` binds them to
+// the caller's handlers for as long as it lasts.
+//
+// A binding is a block of the next one out, a stand-in and a handler. Each stack
+// has its own list, so that a call which is paused from around takes its
+// bindings with it, and finds them again when it goes on. A binding of no
+// stand-in holds the list a task started with, and nothing further out is seen.
+#define STAND_IN 1
+#define NEXT(b) (PTR(value, b)[0])
+#define STOOD_FOR(b) (PTR(value, b)[1])
+#define BOUND(b) (PTR(value, b)[2])
+
+static void share(value v);
+
+static _Thread_local value root_bindings;   // those of the thread's own stack
+
+#ifndef __wasm__
+static fiber *innermost(void) { return current; }
+static fiber *around(fiber *f) { return f->parent; }
+static value *bindings_of(fiber *f) { return f ? &f->bindings : &root_bindings; }
+#else
+typedef void fiber;
+static fiber *innermost(void) { return NULL; }
+static fiber *around(fiber *f) { return f; }
+static value *bindings_of(fiber *f) { (void)f; return &root_bindings; }
+#endif
+
+// where a search of the bindings has got to
+typedef struct { fiber *stack; value at; } cursor;
+
+static cursor nearest(void) {
+    cursor c = { innermost(), *bindings_of(innermost()) };
+    return c;
+}
+
+// the binding at the cursor, moving out to the next list where one has ended
+static value binding_at(cursor *c) {
+    for (;;) {
+        if (!c->at) {
+            if (!c->stack) return 0;
+            c->stack = around(c->stack);
+            c->at = *bindings_of(c->stack);
+        } else if (!STOOD_FOR(c->at)) {
+            c->stack = NULL;
+            c->at = BOUND(c->at);
+        } else {
+            return c->at;
+        }
+    }
+}
+
+value trellis_standin(value handler) {
+    value made = trellis_object(16, 2);
+    PTR(value, made)[0] = STAND_IN;
+    PTR(value, made)[1] = handler;
+    return made;
+}
+
+// The handler a stand-in stands for. A bound handler is itself looked up further
+// out than where it was bound.
+static __attribute__((noinline)) value stood_for(value handler) {
+    cursor from = nearest();
+    do {
+        cursor look = from;
+        value binding;
+        while ((binding = binding_at(&look)) && STOOD_FOR(binding) != handler) look.at = NEXT(binding);
+        if (binding) {
+            handler = BOUND(binding);
+            from = look;
+            from.at = NEXT(binding);
+        } else {
+            handler = PTR(value, handler)[1];
+        }
+    } while (PTR(value, handler)[0] == STAND_IN);
+    return handler;
+}
+
+// The handler that operations performed on this one go to. Kept small, so that it
+// is inlined where they are performed.
+value trellis_handler(value handler) {
+    if (__builtin_expect(PTR(value, handler)[0] != STAND_IN, 1)) return handler;
+    return stood_for(handler);
+}
+
+static value new_binding(value next, value standin, value handler) {
+    value made = trellis_object(24, 7);
+    NEXT(made) = next;
+    STOOD_FOR(made) = standin;
+    BOUND(made) = handler;
+    return made;
+}
+
+// Binds a stand-in to `handler`, which it takes, or with no stand-in starts from
+// the list `handler`. Binding one to itself says nothing, and gives 0.
+value trellis_bind(value standin, value handler) {
+    if (standin && standin == handler) {
+        trellis_drop(handler);
+        return 0;
+    }
+    trellis_dup(standin);
+    value *head = bindings_of(innermost());
+    *head = new_binding(*head, standin, handler);
+    return *head;
+}
+
+// Undoes the latest `trellis_bind` on this stack, given what it gave.
+value trellis_unbind(value binding) {
+    if (!binding) return 0;
+    *bindings_of(innermost()) = NEXT(binding);
+    NEXT(binding) = 0;
+    trellis_drop(binding);
+    return 0;
+}
+
+// The bindings a task starting with `body` is to see: those in force here of the
+// stand-ins it can reach. It runs on another thread or later on this one, and
+// sees the same either way.
+value trellis_task_bindings(value body) {
+    static _Thread_local value *found;
+    static _Thread_local size_t capacity;
+    size_t length = 0;
+    cursor c = nearest();
+    for (value binding; (binding = binding_at(&c)); c.at = NEXT(binding)) {
+        if (length == capacity) {
+            capacity = capacity ? capacity * 2 : 16;
+            found = realloc(found, capacity * sizeof(value));
+            if (!found) trellis_stop("out of memory");
+        }
+        found[length++] = binding;
+    }
+    if (!length) return 0;
+    share(body);
+    char *wanted = calloc(length, 1);
+    if (!wanted) trellis_stop("out of memory");
+    for (int more = 1; more;) {
+        more = 0;
+        for (size_t i = 0; i < length; i++) {
+            if (wanted[i] || !IS_SHARED(COUNT(HEADER(STOOD_FOR(found[i]))))) continue;
+            share(BOUND(found[i]));   // which may make more of them reachable
+            wanted[i] = 1;
+            more = 1;
+        }
+    }
+    value list = 0;
+    for (size_t i = length; i-- > 0;) {
+        if (!wanted[i]) continue;
+        trellis_dup(STOOD_FOR(found[i]));
+        trellis_dup(BOUND(found[i]));
+        list = new_binding(list, STOOD_FOR(found[i]), BOUND(found[i]));
+    }
+    free(wanted);
+    return list;
+}
 
 // ---- strings
 

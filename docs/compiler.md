@@ -149,7 +149,7 @@ A clause pauses the code that asked if it is a `pause` clause, does more work af
 
 The value holds the paused code. Dropping it unrun unwinds that code the way a `final` operation does, releasing what it holds.
 
-Calling a kept `resume` hands over the caller's handlers. For each effect named in its type, the `try` gives the block and the clauses a stand-in: a block that holds a mark and the handler it points to, at first the one around the `try`. Every operation follows stand-ins to a handler (`trellis_handler`). The value given out for `resume` takes a handler for each of those effects, points the stand-in at it, carries on, and points it back. A handler that already leads to the stand-in changes nothing, so no stand-in comes to point at itself.
+Calling a kept `resume` hands over the caller's handlers. For each effect named in its type, the `try` gives the block and the clauses a stand-in: a block that holds a mark and the handler around the `try`, and is never changed. The value given out for `resume` takes a handler for each of those effects, binds the stand-in to it, carries on, and unbinds. Each stack keeps its own list of bindings, so a call that is paused from around takes them with it, and calls that end out of order do not disturb each other. Every operation follows a stand-in to a handler (`trellis_handler`; a program without a kept `resume` has no stand-ins and does not look): the innermost binding, itself looked up further out, or else the handler the stand-in holds. A task is started with the bindings of the stand-ins it can reach, and sees only those, whether a thread takes it or it runs where it is awaited.
 
 ## Tasks
 
