@@ -14,7 +14,7 @@ The first needs no Lean. `verify.py` says `not proved` for each claim without a 
 | Module | Proved | Open | Run on every input | Cannot be written yet |
 | --- | --- | --- | --- | --- |
 | `specialize.trl` | 2 | 3 | 3 | 4 |
-| `reuse.trl` | 1 | 7 | 1 | 5 |
+| `reuse.trl` | 2 | 6 | 1 | 5 |
 
 "Run on every input": the claim has only finitely many different cases, and `main.trl` runs them all, so a proof would add nothing. They are `wantedOnlyForPurePlainMaps`, `readingAsValueIsRefused`, `passingOnIsFollowed` (up to 8 functions) and `wholeReadsAreSeen`. That holds of the compiled claim, run by `check_claims.py`, not of Lean's translation of it.
 
@@ -30,7 +30,6 @@ Easiest first:
 
 | Claim | What it says | How the proof goes |
 | --- | --- | --- |
-| reuse `otherExpressionsAreLeft` | `calling` changes only the function's calls of itself | unfold `calling` once for each of the two expressions |
 | reuse `newNamesDiffer` | two records written over bind different names | unfold `over` twice; needs that the text of `n+1` and `n+2` differ |
 | reuse `everyFieldIsReadBack` | every field is read from the bound call, at its own place | induction over `read`'s index, then over `sameFields`'s |
 | specialize `copyCallsGivenFunction` | a call of the gone parameter calls the given function, with the same arguments | induction over the list for `walkAll` and `strings` |
