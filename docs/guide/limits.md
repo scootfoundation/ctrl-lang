@@ -25,7 +25,6 @@ The compiler accepts a [subset](https://github.com/scootfoundation/trellis-lang/
 - In a program with a kept `resume`, a call of a function value that is not a tail call holds a little more on the stack, and so does a call of a function that may end in one. Recursion through such calls goes about a quarter less deep, also away from the paused code, and the calls are slower.
 - A clause for an operation with type parameters has to end by resuming, unless the operation is `final`. A `pause` or `external` operation takes none.
 - An effect with type parameters appears once in a `uses` list, so one function cannot use `State<integer>` and `State<string>` together. Nested `try`s can each have their own.
-- The types given to an effect are compared where a written type names them. They are not where the effects of a value were worked out, as for `t = Task(size)`, or come through a generic function's effect parameter.
 
 ## Limits of the compiler
 

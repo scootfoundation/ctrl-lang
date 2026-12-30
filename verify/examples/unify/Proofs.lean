@@ -195,6 +195,8 @@ structure Store (h : «types».«Types».Ops σ ε) (look : σ → Int → Var) 
     look t = fun w => if w = v then x else look s w
   meta' : ∀ v s a t, h.«meta» v s = some (.ok a, t) → t = s
   setMeta : ∀ v x s a t, h.«setMeta» v x s = some (.ok a, t) → look t = look s
+  metaGiven : ∀ v s a t, h.«metaGiven» v s = some (.ok a, t) → t = s
+  setMetaGiven : ∀ v x s a t, h.«setMetaGiven» v x s = some (.ok a, t) → look t = look s
 
 def binds (look : σ → Int → Var) (s : σ) (v : Int) : Option Ty := (look s v).«bound»
 
@@ -268,6 +270,30 @@ theorem Keeps.ite {α : Type} {c : Prop} [Decidable c] {x y : E σ ε α} (a : K
 theorem Keeps.prune (t : Ty) : Keeps («types».«prune» h t) :=
   fun s u m run => (prune_gives store t s u m run).1
 
+theorem givenIn_keeps (e : «shapes».«Effects») : Keeps («types».«givenIn» h e) := by
+  have each : ∀ (metas : List Int) (start : List «shapes».«EffectArgs»),
+      Keeps (Trellis.fold (m := E σ ε) metas start (fun found id => do pure (found ++ (← h.«metaGiven» id)))) := by
+    intro metas
+    induction metas with
+    | nil =>
+      intro start s a m run
+      simp only [Trellis.fold, List.foldlM_nil, pure_gives] at run
+      exact run.2.symm
+    | cons first rest ih =>
+      intro start s a m run
+      simp only [Trellis.fold, List.foldlM_cons, bind_gives] at run
+      obtain ⟨next, n, ⟨found, n2, got, joined⟩, run⟩ := run
+      rw [pure_gives] at joined
+      obtain ⟨_, rfl⟩ := joined
+      have one := store.metaGiven _ _ _ _ got
+      subst one
+      exact ih _ _ _ _ run
+  intro s a m run
+  obtain ⟨passed, held, metas, args⟩ := e
+  unfold «types».«givenIn» at run
+  simp only [bind_pure, pure_bind] at run
+  exact each _ _ _ _ _ run
+
 set_option maxHeartbeats 2000000 in
 theorem occurs_keeps (id : Int) : ∀ t, Keeps («types».«occurs» h id t) := by
   have adm1 : ∀ α : Type, Lean.Order.admissible (fun f : α → E σ ε Bool => ∀ a, Keeps (f a)) :=
@@ -286,6 +312,7 @@ theorem occurs_keeps (id : Int) : ∀ t, Keeps («types».«occurs» h id t) := 
     | exact Keeps.pure _
     | exact Keeps.prune store _
     | exact Keeps.lifted _
+    | exact givenIn_keeps store _
     | solve_by_elim (maxDepth := 2)
     | split)
 /-! ## `unify` -/
@@ -419,6 +446,46 @@ omit store in
 theorem length_cons_eq {α β : Type} {x : α} {y : β} {xs ys} (h : (x :: xs).length = (y :: ys).length) :
     xs.length = ys.length := by simpa using h
 
+theorem keepGiven_looks (slot : Int) (taken : List Text) (brought : List «shapes».«EffectArgs») :
+    ∀ s a m, «types».«keepGiven» h slot taken brought s = some (.ok a, m) → look m = look s := by
+  -- reading, giving back and `setMetaGiven` leave the variables, and so does any mix of them
+  let Looks {α : Type} (x : E σ ε α) : Prop := ∀ s a m, x s = some (.ok a, m) → look m = look s
+  have done : ∀ {α : Type} (a : α), Looks (pure a) := by
+    intro α a s b m run
+    rw [pure_gives] at run
+    rw [run.2]
+  have bind : ∀ {α β : Type} {x : E σ ε α} {f : α → E σ ε β}, Looks x → (∀ a, Looks (f a)) → Looks (x >>= f) := by
+    intro α β x f first next s b m run
+    rw [bind_gives] at run
+    obtain ⟨a, n, one, two⟩ := run
+    rw [next a _ _ _ two, first _ _ _ one]
+  have lifted : ∀ {α : Type} (x : M α), Looks (liftM x) := by
+    intro α x s a m run
+    rw [lifted_gives] at run
+    rw [run.2]
+  have read : Looks (h.«metaGiven» slot) := by
+    intro s a m run
+    rw [store.metaGiven _ _ _ _ run]
+  have wrote : ∀ given, Looks (h.«setMetaGiven» slot given) :=
+    fun given s a m run => store.setMetaGiven _ _ _ _ _ run
+  show Looks («types».«keepGiven» h slot taken brought)
+  induction brought with
+  | nil =>
+    unfold «types».«keepGiven»
+    exact bind (done ()) (fun _ => done _)
+  | cons one rest ih =>
+    obtain ⟨id, args⟩ := one
+    unfold «types».«keepGiven»
+    simp only [bind_pure, pure_bind]
+    repeat' (first
+      | exact ih
+      | exact read
+      | exact wrote _
+      | exact done _
+      | exact lifted _
+      | refine bind ?_ (fun _ => ?_)
+      | split)
+
 set_option maxHeartbeats 2000000 in
 /-- A run of `unify` that says `true` only adds bindings, and leaves the two types alike. -/
 theorem unify_says : ∀ a b, Says (fun s m => Grows s m ∧ Alike (B m) (.ty a) (.ty b)) («types».«unify» h a b) := by
@@ -461,7 +528,11 @@ theorem unify_says : ∀ a b, Says (fun s m => Grows s m ∧ Alike (B m) (.ty a)
     subst done
     obtain ⟨passed, held, metas, args⟩ := target
     simp only [bind_pure, pure_bind, bind_gives, lifted_gives] at run
-    obtain ⟨given, n1, ⟨_, rfl⟩, same, n2, checked, run⟩ := run
+    obtain ⟨brought, n1, read, into, n1', read', same, n2, checked, run⟩ := run
+    have a1 := givenIn_keeps store _ _ _ _ read
+    subst a1
+    have a2 := givenIn_keeps store _ _ _ _ read'
+    subst a2
     cases same with
     | false => simp [pure_gives] at run
     | true =>
@@ -477,12 +548,14 @@ theorem unify_says : ∀ a b, Says (fun s m => Grows s m ∧ Alike (B m) (.ty a)
           split at run
           · simp [pure_gives] at run
           · simp only [bind_pure, pure_bind, bind_gives, lifted_gives] at run
-            obtain ⟨i, k1, ⟨_, rfl⟩, j, k2, ⟨_, rfl⟩, held', k3, got, joined, k4, ⟨_, rfl⟩, _, k5, wrote, run⟩ := run
+            obtain ⟨i, k1, ⟨_, rfl⟩, j, k2, ⟨_, rfl⟩, held', k3, got, joined, k4, ⟨_, rfl⟩, _, k5, wrote,
+              m', k6, ⟨_, rfl⟩, _, k7, kept, run⟩ := run
             rw [pure_gives] at run
             obtain ⟨_, rfl⟩ := run
+            have c := keepGiven_looks store _ _ _ _ _ _ kept
             have a := store.setMeta _ _ _ _ _ wrote
             have b := store.meta' _ _ _ _ got
-            funext v; simp [binds, a, b]
+            funext v; simp [binds, a, b, c]
       exact Extends.trans first (Extends.trans second (third ▸ Extends.refl _))
   case sameArgs =>
     intro sameArgs sameAsGiven ih1 ih2 first second s a m run done
@@ -1040,8 +1113,13 @@ theorem allEffects_holds (e) : Holds look A x («types».«allEffects» h e) := 
       rw [ih _ _ _ _ run, store.meta' _ _ _ _ got]
   exact all _ _ _ _ _ run
 
-theorem absorbInto_holds (extra : List Text) (metas : List Int) :
-    Holds look A x («types».«absorbInto» h extra metas) := by
+theorem givenIn_holds (e : «shapes».«Effects») : Holds look A x («types».«givenIn» h e) := by
+  refine Holds.keeps (fun s a m run => ?_)
+  have same := givenIn_keeps store e s a m run
+  rw [same]
+
+theorem absorbInto_holds (extra : List Text) (metas : List Int) (brought : List «shapes».«EffectArgs») :
+    Holds look A x («types».«absorbInto» h extra metas brought) := by
   unfold «types».«absorbInto»
   refine Holds.keeps (fun s a m run => ?_)
   split at run
@@ -1050,10 +1128,11 @@ theorem absorbInto_holds (extra : List Text) (metas : List Int) :
     split at run
     · simp only [pure_gives] at run; rw [run.2]
     · simp only [bind_pure, pure_bind, bind_gives, lifted_gives] at run
-      obtain ⟨i, k1, ⟨_, rfl⟩, j, k2, ⟨_, rfl⟩, held', k3, got, joined, k4, ⟨_, rfl⟩, _, k5, wrote, run⟩ := run
+      obtain ⟨i, k1, ⟨_, rfl⟩, j, k2, ⟨_, rfl⟩, held', k3, got, joined, k4, ⟨_, rfl⟩, _, k5, wrote,
+        m', k6, ⟨_, rfl⟩, _, k7, kept, run⟩ := run
       rw [pure_gives] at run
       obtain ⟨_, rfl⟩ := run
-      rw [store.setMeta _ _ _ _ _ wrote, store.meta' _ _ _ _ got]
+      rw [keepGiven_looks store _ _ _ _ _ _ kept, store.setMeta _ _ _ _ _ wrote, store.meta' _ _ _ _ got]
 
 set_option maxHeartbeats 4000000 in
 /-- No step of `unify` takes a limited variable outside its limits. -/
@@ -1131,7 +1210,8 @@ theorem unify_holds (no_blank : text "" ∉ A) : ∀ a b, Holds look A x («type
     | exact Holds.pure _
     | exact Holds.lifted _
     | exact allEffects_holds store _
-    | exact absorbInto_holds store _ _
+    | exact absorbInto_holds store _ _ _
+    | exact givenIn_holds store _
     | solve_by_elim (maxDepth := 2)
     | split)
 
@@ -1383,11 +1463,12 @@ end
 
 /-! ## The claim -/
 
-abbrev Held := Unit × (Map Int Var × (Map Int (List Text) × (Int × (Int × Unit))))
+abbrev Held := Unit × (Map Int Var × (Map Int (List Text) × (Int × (Int ×
+  (Map Int (List «shapes».«EffectArgs») × Unit)))))
 
 /-- The handler the claim gives `Types`, as `claims.trl` writes it. -/
 def handler : «types».«Types».Ops Held (Empty ⊕ Empty) :=
-  { «newVar» := (fun «allowed_» => do { let «id_» ← Pure.pure (← Trellis.read (fun l => l.2.2.1)); let v := (← Trellis.add (← Trellis.read (fun l => l.2.2.1)) (1 : Int)); Trellis.write (fun l => (l.1, (l.2.1, (v, l.2.2.2)))); let v := (Trellis.Map.set (← Trellis.read (fun l => l.1)) «id_» («record allowed bound».mk «allowed_» (Option.none : (Option «shapes».«Type»)))); Trellis.write (fun l => (v, l.2)); return «id_» }), «variables» := (fun _ => do { Pure.pure (← Trellis.read (fun l => l.2.2.1)) }), «variable» := (fun «id_» => do { Pure.pure (← «claims».«stored» (Trellis.Map.get (← Trellis.read (fun l => l.1)) «id_»)) }), «setVariable» := (fun «id_» «state_» => do { let v := (Trellis.Map.set (← Trellis.read (fun l => l.1)) «id_» «state_»); Trellis.write (fun l => (v, l.2)); return () }), «newMeta» := (fun _ => do { let «id_» ← Pure.pure (← Trellis.read (fun l => l.2.2.2.1)); let v := (← Trellis.add (← Trellis.read (fun l => l.2.2.2.1)) (1 : Int)); Trellis.write (fun l => (l.1, (l.2.1, (l.2.2.1, (v, l.2.2.2.2))))); return «id_» }), «meta» := (fun «id_» => do { Pure.pure (← «claims».«items» (Trellis.Map.get (← Trellis.read (fun l => l.2.1)) «id_»)) }), «setMeta» := (fun «id_» «found_» => do { let v := (Trellis.Map.set (← Trellis.read (fun l => l.2.1)) «id_» «found_»); Trellis.write (fun l => (l.1, (v, l.2.2))); return () }) }
+  { «newVar» := (fun «allowed_» => do { let «id_» ← Pure.pure (← Trellis.read (fun l => l.2.2.1)); let v := (← Trellis.add (← Trellis.read (fun l => l.2.2.1)) (1 : Int)); Trellis.write (fun l => (l.1, (l.2.1, (v, l.2.2.2)))); let v := (Trellis.Map.set (← Trellis.read (fun l => l.1)) «id_» («record allowed bound».mk «allowed_» (Option.none : (Option «shapes».«Type»)))); Trellis.write (fun l => (v, l.2)); return «id_» }), «variables» := (fun _ => do { Pure.pure (← Trellis.read (fun l => l.2.2.1)) }), «variable» := (fun «id_» => do { Pure.pure (← «claims».«stored» (Trellis.Map.get (← Trellis.read (fun l => l.1)) «id_»)) }), «setVariable» := (fun «id_» «state_» => do { let v := (Trellis.Map.set (← Trellis.read (fun l => l.1)) «id_» «state_»); Trellis.write (fun l => (v, l.2)); return () }), «newMeta» := (fun _ => do { let «id_» ← Pure.pure (← Trellis.read (fun l => l.2.2.2.1)); let v := (← Trellis.add (← Trellis.read (fun l => l.2.2.2.1)) (1 : Int)); Trellis.write (fun l => (l.1, (l.2.1, (l.2.2.1, (v, l.2.2.2.2))))); return «id_» }), «meta» := (fun «id_» => do { Pure.pure (← «claims».«items» (Trellis.Map.get (← Trellis.read (fun l => l.2.1)) «id_»)) }), «setMeta» := (fun «id_» «found_» => do { let v := (Trellis.Map.set (← Trellis.read (fun l => l.2.1)) «id_» «found_»); Trellis.write (fun l => (l.1, (v, l.2.2))); return () }), «metaGiven» := (fun «id_» => do { Pure.pure (← «claims».«givenItems» (Trellis.Map.get (← Trellis.read (fun l => l.2.2.2.2.1)) «id_»)) }), «setMetaGiven» := (fun «id_» «found_» => do { let v := (Trellis.Map.set (← Trellis.read (fun l => l.2.2.2.2.1)) «id_» «found_»); Trellis.write (fun l => (l.1, (l.2.1, (l.2.2.1, (l.2.2.2.1, (v, l.2.2.2.2.2)))))); return () }) }
 
 def look (s : Held) (v : Int) : Var :=
   match s.2.1.get v with
@@ -1427,6 +1508,18 @@ theorem handler_store : Store handler look where
     funext w
     rw [← run.2]
     rfl
+  metaGiven := by
+    intro v ⟨u, l⟩ a t run
+    simp only [handler, bind_pure, pure_bind, bind_run, read_run, Option.bind_some] at run
+    unfold «claims».«givenItems» at run
+    cases found : l.2.2.2.2.1.get v <;> simp only [found, bind_pure] at run <;> cases run <;> rfl
+  setMetaGiven := by
+    intro v x ⟨u, l⟩ a t run
+    simp only [handler, bind_pure, pure_bind, bind_run, read_run, write_run, pure_run, Option.bind_some,
+      Option.some.injEq, Prod.mk.injEq] at run
+    funext w
+    rw [← run.2]
+    rfl
 
 theorem Proof.«claims».«unifiedAreAlike».holds : Claim.«claims».«unifiedAreAlike».holds := by
   intro variables unknowns first second _ _ run
@@ -1443,14 +1536,14 @@ theorem Proof.«claims».«unifiedAreAlike».holds : Claim.«claims».«unifiedA
       simp only [Bool.not_true, Bool.false_eq_true, ite_false] at ran
       have alike := (unify_says handler_store first second _ _ _ unified rfl).2
       exact (alike_agrees handler_store first second _ _ _ ran).2 alike
-  change Trellis.run (handling (variables, unknowns, (0 : Int), (0 : Int), ())
+  change Trellis.run (handling (variables, unknowns, (0 : Int), (0 : Int), Map.empty, ())
     («types».«unify» handler first second >>= fun ok =>
       if (!ok) = true then pure true else «claims».«alike» handler first second) (fun x => nomatch x)) =
     some (.ok false) at run
   unfold Trellis.run handling at run
   simp only [ExceptT.run, ExceptT.mk] at run
   cases ran : («types».«unify» handler first second >>= fun ok =>
-      if (!ok) = true then pure true else «claims».«alike» handler first second) ((), variables, unknowns, 0, 0, ()) with
+      if (!ok) = true then pure true else «claims».«alike» handler first second) ((), variables, unknowns, 0, 0, Map.empty, ()) with
   | none => rw [ran] at run; simp at run
   | some r =>
     obtain ⟨r, m⟩ := r
@@ -1470,12 +1563,12 @@ theorem Proof.«claims».«unifiedAreAlike».holds : Claim.«claims».«unifiedA
 
 theorem Proof.«claims».«limitsHold».holds : Claim.«claims».«limitsHold».holds := by
   intro variables unknowns x first second _ _ run
-  have key : «claims».«stored» (variables.get x) = pure (look (((), variables, unknowns, 0, 0, ()) : Held) x) := by
+  have key : «claims».«stored» (variables.get x) = pure (look (((), variables, unknowns, 0, 0, Map.empty, ()) : Held) x) := by
     rw [stored_is]; rfl
   unfold «claims».«limitsHold» at run
   rw [key] at run
   simp only [bind_pure, pure_bind] at run
-  generalize start : look (((), variables, unknowns, 0, 0, ()) : Held) x = was at run
+  generalize start : look (((), variables, unknowns, 0, 0, Map.empty, ()) : Held) x = was at run
   unfold «claims».«isLimited» at run
   cases bound : was.«bound» with
   | some t => simp [bound, pure_ok] at run
@@ -1487,7 +1580,7 @@ theorem Proof.«claims».«limitsHold».holds : Claim.«claims».«limitsHold».
     simp [bound, some_allowed, found, pure_ok] at run
   have no_blank : text "" ∉ was.«allowed» := by simpa using blank
   simp only [bound, some_allowed, blank, bind_pure, pure_bind, Bool.not_true, Bool.false_eq_true, ite_false] at run
-  have inside : Inside look was.«allowed» x (((), variables, unknowns, 0, 0, ()) : Held) := by
+  have inside : Inside look was.«allowed» x (((), variables, unknowns, 0, 0, Map.empty, ()) : Held) := by
     refine ⟨.«TVar» x, .unbound (by simp [binds, start, bound]), Or.inl ⟨x, rfl, ?_⟩⟩
     rw [start]
     refine ⟨fun e => ?_, fun _ h => h⟩
@@ -1495,7 +1588,7 @@ theorem Proof.«claims».«limitsHold».holds : Claim.«claims».«limitsHold».
     simp [Trellis.length] at some_allowed
   have goes : ∀ a m, («types».«unify» handler first second >>= fun ok =>
       if (!ok) = true then pure true else «claims».«staysWithin» handler x was.«allowed»)
-        ((), variables, unknowns, 0, 0, ()) = some (.ok a, m) → a = true := by
+        ((), variables, unknowns, 0, 0, Map.empty, ()) = some (.ok a, m) → a = true := by
     intro a m ran
     rw [bind_gives] at ran
     obtain ⟨ok, n, unified, ran⟩ := ran
@@ -1535,14 +1628,14 @@ theorem Proof.«claims».«limitsHold».holds : Claim.«claims».«limitsHold».
       simp only [pure_gives] at ran
       rw [← ran.1, this]
   try simp only [if_neg no_blank] at run
-  change Trellis.run (handling (variables, unknowns, (0 : Int), (0 : Int), ())
+  change Trellis.run (handling (variables, unknowns, (0 : Int), (0 : Int), Map.empty, ())
     («types».«unify» handler first second >>= fun ok =>
       if (!ok) = true then pure true else «claims».«staysWithin» handler x was.«allowed») (fun x => nomatch x)) =
     some (.ok false) at run
   unfold Trellis.run handling at run
   simp only [ExceptT.run, ExceptT.mk] at run
   cases ran : («types».«unify» handler first second >>= fun ok =>
-      if (!ok) = true then pure true else «claims».«staysWithin» handler x was.«allowed») ((), variables, unknowns, 0, 0, ()) with
+      if (!ok) = true then pure true else «claims».«staysWithin» handler x was.«allowed») ((), variables, unknowns, 0, 0, Map.empty, ()) with
   | none => rw [ran] at run; simp at run
   | some r =>
     obtain ⟨r, m⟩ := r

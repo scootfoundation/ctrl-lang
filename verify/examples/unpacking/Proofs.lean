@@ -404,7 +404,7 @@ theorem walkNode_sticky (c : TE → C (Option TE)) (each : ∀ e, Sticky (c e)) 
 
 /-! The handlers the claim gives. -/
 
-def tys : «types».«Types».Ops S X := { «newVar» := (fun «allowed_» => do { return (0 : Int) }), «variables» := (fun _ => do { return (0 : Int) }), «variable» := (fun «at_» => do { return («record allowed bound».mk ([] : (List Trellis.Text)) (Option.none : (Option «shapes».«Type»))) }), «setVariable» := (fun «at_» «state_» => do { return () }), «newMeta» := (fun _ => do { return (0 : Int) }), «meta» := (fun «at_» => do { return ([] : (List Trellis.Text)) }), «setMeta» := (fun «at_» «found_» => do { return () }) }
+def tys : «types».«Types».Ops S X := { «newVar» := (fun «allowed_» => do { return (0 : Int) }), «variables» := (fun _ => do { return (0 : Int) }), «variable» := (fun «at_» => do { return («record allowed bound».mk ([] : (List Trellis.Text)) (Option.none : (Option «shapes».«Type»))) }), «setVariable» := (fun «at_» «state_» => do { return () }), «newMeta» := (fun _ => do { return (0 : Int) }), «meta» := (fun «at_» => do { return ([] : (List Trellis.Text)) }), «setMeta» := (fun «at_» «found_» => do { return () }), «metaGiven» := (fun «at_» => do { return [] }), «setMetaGiven» := (fun «at_» «found_» => do { return () }) }
 
 def nds : «unpack».«Needs».Ops S X := { «whole» := (fun «name_» => do { let v := true; Trellis.write (fun l => (v, l.2)); return () }) }
 

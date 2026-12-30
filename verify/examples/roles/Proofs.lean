@@ -197,7 +197,7 @@ def unfilled : «types».«Types».Ops Ran Raised :=
   { «newVar» := (fun _ => do return (0 : Int)), «variables» := (fun _ => do return (0 : Int)),
     «variable» := (fun _ => do return («record allowed bound».mk ([] : List Text) (none : Option Ty))),
     «setVariable» := (fun _ _ => do return ()), «newMeta» := (fun _ => do return (0 : Int)),
-    «meta» := (fun _ => do return []), «setMeta» := (fun _ _ => do return ()) }
+    «meta» := (fun _ => do return []), «setMeta» := (fun _ _ => do return ()), «metaGiven» := (fun _ => do return []), «setMetaGiven» := (fun _ _ => do return ()) }
 
 theorem prune_is (t : Ty) : («types».«prune» unfilled t : E Ran Raised Ty) = pure t := by
   rw [«types».«prune».eq_def]

@@ -1,0 +1,16 @@
+// The types given to an effect are compared through a generic function's effect
+// parameter.
+shell module main exports main;
+
+effect Cell<S> { query get: () => S; }
+
+type Task<E>: () => integer uses E;
+
+main: () => void
+main = () => {};
+
+number: (Task<Cell<string>>) => integer uses Cell<integer>
+number = (task) => one(task);   // error: Cell<string> where Cell<integer> is handled
+
+one<E>: (Task<E>) => integer uses E
+one = (task) => task();

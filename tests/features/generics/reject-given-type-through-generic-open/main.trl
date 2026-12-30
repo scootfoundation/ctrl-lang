@@ -1,0 +1,20 @@
+// An effect's types are compared through a generic function that opens a data
+// type, where its effect parameter is filled in.
+shell module main exports main;
+
+import length from pure module standard/string;
+
+effect Cell<S> { query get: () => S; }
+
+type Task<E> = Task(() => integer uses E);
+
+main: () => void
+main = () => {};
+
+number: (Task<Cell<string>>) => integer uses Cell<integer>
+number = (task) => open(task);   // error: Cell<string> where Cell<integer> is handled
+
+open<E>: (Task<E>) => integer uses E
+open = (task) => match task {
+  Task(work) then work()
+};
