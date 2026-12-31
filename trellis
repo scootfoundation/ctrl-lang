@@ -42,32 +42,33 @@ kept_calls() {
     ir=$1
     out=$2
     bitcode=$3
-    shift 3
-    : > "$out.kept"
-    cp "$ir" "$out.kept.ll"
+    own=$4
+    shift 4
+    : > "$own/marked"
+    cp "$ir" "$own/kept.ll"
     while :; do
         # a runtime that is not joined to the program is not an input here
-        clang -O2 -Wno-override-module $join ${join:+"$bitcode"} -S -emit-llvm "$out.kept.ll" -o "$out.kept.opt" || return 1
+        clang -O2 -Wno-override-module $join ${join:+"$bitcode"} -S -emit-llvm "$own/kept.ll" -o "$own/kept.opt" || return 1
         found=$(awk "$name_of"'
             FILENAME == ARGV[1] { marked[$0] = 1; next }
             /^define / { name = name_of($0) }
             after { if ($0 !~ /^ *ret / && !(name in marked)) { print name; marked[name] = 1 }; after = 0 }
             /musttail call / { after = 1 }
-        ' "$out.kept" "$out.kept.opt")
+        ' "$own/marked" "$own/kept.opt")
         if [ -z "$found" ]; then
-            cat "$out.log" >&2
+            cat "$own/log" >&2
             return 1
         fi
-        printf '%s\n' "$found" >> "$out.kept"
+        printf '%s\n' "$found" >> "$own/marked"
         awk "$name_of"'
             FILENAME == ARGV[1] { marked[$0] = 1; next }
             /^define internal tailcc / && (name_of($0) in marked) { sub(/ \{$/, " \"disable-tail-calls\"=\"true\" {") }
             { print }
-        ' "$out.kept" "$ir" > "$out.kept.ll"
-        if clang -O2 -Wno-override-module $join "$bitcode" "$out.kept.ll" "$@" -o "$out" -lm -lpthread 2>"$out.log"; then
+        ' "$own/marked" "$ir" > "$own/kept.ll"
+        if clang -O2 -Wno-override-module $join "$bitcode" "$own/kept.ll" "$@" -o "$out" -lm -lpthread 2>"$own/log"; then
             return 0
         fi
-        grep -q "$no_loop" "$out.log" || { cat "$out.log" >&2; return 1; }
+        grep -q "$no_loop" "$own/log" || { cat "$own/log" >&2; return 1; }
     done
 }
 
@@ -84,21 +85,23 @@ link() {
     if [ "$(wc -c < "$ir")" -lt 1000000 ]; then
         join="-Xclang -mlink-bitcode-file -Xclang"
     fi
+    # clang's messages and the files of a second build, not beside the program
+    own=$(mktemp -d)
+    built=0
     # $join is split into the arguments before the runtime's path
-    if clang -O2 -Wno-override-module $join "$bitcode" "$ir" "$@" -o "$out" -lm -lpthread 2>"$out.log"; then
-        cat "$out.log" >&2
-    elif grep -q "$no_loop" "$out.log"; then
+    if clang -O2 -Wno-override-module $join "$bitcode" "$ir" "$@" -o "$out" -lm -lpthread 2>"$own/log"; then
+        cat "$own/log" >&2
+    elif grep -q "$no_loop" "$own/log"; then
         # LLVM makes a loop of a function's calls of itself and, where the
         # function also has a `musttail` call, can then fail to compile it
         # (issue 231).
-        kept_calls "$ir" "$out" "$bitcode" "$@" || { rm -f "$out".kept* "$out.log"; return 1; }
-        rm -f "$out".kept*
+        kept_calls "$ir" "$out" "$bitcode" "$own" "$@" || built=1
     else
-        cat "$out.log" >&2
-        rm -f "$out.log"
-        return 1
+        cat "$own/log" >&2
+        built=1
     fi
-    rm -f "$out.log"
+    rm -rf "$own"
+    return $built
 }
 
 runtime_bitcode() {
