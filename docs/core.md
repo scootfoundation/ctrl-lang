@@ -14,8 +14,6 @@ For a function of numbers and booleans the IR is the same, byte for byte, either
 
 Each name is bound once in a function, and its step says whether it holds an object. `counting` then writes a `CDup` or `CDrop` step wherever a reference is made or let go, so nothing after it has to work out who owns what. Every name that holds an object has one reference. A step that takes the value over is given it, or a new one if the name is used again. A step that only looks leaves it, and it is dropped after the step that looks last. Both ways through a branch let go of the same names.
 
-In a function that holds objects, `counting` also marks each call that is not in tail position with `CKeep`, and `lower` releases nothing after it. Without that, LLVM turns more self calls into loops than it does for the checked tree, and then cannot compile some functions ([issue 231](https://github.com/scootfoundation/trellis-lang/issues/231)).
-
 ## Stages
 
 1. The plain core, above.

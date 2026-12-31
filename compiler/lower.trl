@@ -28,7 +28,7 @@ import walk, walkBody from shell module unpack;
 import coreOf from shell module corebuild;
 import
   Atom, CLiteral, CLocal, Operation, CCopy, CDecimal, CString, COperator, CNot, CNegate, CAppend, CBuiltin,
-  CCall, CConstant, Step, CLet, CDup, CDrop, CKeep, CChoose, CEither, CIf, End, CFall, CGive, CReturn, CTailCall, CTailChoose,
+  CCall, CConstant, Step, CLet, CDup, CDrop, CChoose, CEither, CIf, End, CFall, CGive, CReturn, CTailCall, CTailChoose,
   Block, CBlock from pure module core;
 import
   Coercion, TExpr, TNode, TInt, TNum, TStr, TBool, TLocal, TFunctionRef, TConstantRef,
@@ -1715,11 +1715,6 @@ coreStep = (names, step) => match step {
   }
   CDrop(name) then {
     drop(lookup(names, name));
-    return names;
-  }
-  CKeep then {
-    // releasing nothing, which LLVM keeps after the call
-    Code.emit("call void @trellis_drop(i64 0)");
     return names;
   }
   CLet(name, _, operation) then {

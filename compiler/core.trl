@@ -1,6 +1,6 @@
 pure module core exports
   Atom, CLiteral, CLocal, Operation, CCopy, CDecimal, CString, COperator, CNot, CNegate, CAppend, CBuiltin,
-  CCall, CConstant, Step, CLet, CDup, CDrop, CKeep, CChoose, CEither, CIf, End, CFall, CGive, CReturn, CTailCall, CTailChoose,
+  CCall, CConstant, Step, CLet, CDup, CDrop, CChoose, CEither, CIf, End, CFall, CGive, CReturn, CTailCall, CTailChoose,
   Block, CBlock;
 
 // The core form, which the compiler is moving to between the checked program and
@@ -34,8 +34,6 @@ type Operation = CCopy(Atom)
 type Step = CLet(string, boolean, Operation)
   | CDup(string)
   | CDrop(string)
-  // the call before is to stay a call: LLVM is not to make a loop of it
-  | CKeep
   | CChoose(string, boolean, Atom, Block, Block)
   | CEither(string, string, Block, Block)
   | CIf(Atom, Block, Block);

@@ -38,6 +38,10 @@ The type variables are an effect, `Types`, with one handler around both checking
 
 [Where Trellis made this awkward](findings.md).
 
+## Loops LLVM cannot compile
+
+LLVM 18 makes a loop of some calls a function makes of itself that are not in tail position, such as one followed by `return 1`. Where the same function has a `musttail` call, it then puts a step after that call and stops with `failed to perform tail call elimination` ([issue 231](https://github.com/scootfoundation/trellis-lang/issues/231)). `./trellis` then builds the program again, with every function that has a `musttail` call marked so that no loop is made of it. Those calls of itself take stack. A program that builds the first time is built as before.
+
 ## Speed
 
 `python3 tools/bench.py` times the compiler on its own source and runs the programs under `tools/bench/`.

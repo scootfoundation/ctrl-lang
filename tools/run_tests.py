@@ -39,6 +39,18 @@ def link(llvm, runtime, program, objects=()):
             "-lm", "-lpthread"]
 
 
+def keep_calls(llvm):
+    """The IR with no loop made of the calls in functions that have a musttail call."""
+    def marked(found):
+        text = found[0]
+        if "musttail " not in text:
+            return text
+        head, rest = text.split("\n", 1)
+        return head[: -len("{")] + '"disable-tail-calls"="true" {\n' + rest
+
+    return re.sub(r"(?ms)^define internal tailcc .*?^\}", marked, llvm)
+
+
 def run_test(test, runtime, scratch):
     """None if the test passes, or what went wrong."""
     name = f"{test.parent.name}-{test.name}"
@@ -82,6 +94,11 @@ def run_test(test, runtime, scratch):
         if made.returncode:
             return "clang failed: " + made.stderr.strip()[:2000]
     built = subprocess.run(link(llvm, runtime, program, objects), capture_output=True, text=True)
+    # as ./trellis does (issue 231)
+    if built.returncode and "failed to perform tail call elimination" in built.stderr:
+        kept = scratch / f"{name}.kept.ll"
+        kept.write_text(keep_calls(llvm.read_text()))
+        built = subprocess.run(link(kept, runtime, program, objects), capture_output=True, text=True)
     if built.returncode:
         return "clang failed: " + built.stderr.strip()[:2000]
     folder = scratch / f"{name}.run"
