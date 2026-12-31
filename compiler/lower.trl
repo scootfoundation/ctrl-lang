@@ -1980,7 +1980,7 @@ build = (name, action) => {
   mutable calledAround = emptyMap();
   try {
     params = action();
-    body = finished(slots, moving(lines, steps), isOpen, unwinding);
+    body = keptCalls(symbol(name), tailing, finished(slots, moving(lines, steps), isOpen, unwinding));
     emitDefinition(name, params, body);
     Out.tails(symbol(name), tailing);
     map(keys(calledAround), (key) => Out.asked(key));
@@ -2123,6 +2123,18 @@ ending = (isOpen) => if (isOpen) then ["  unreachable"] else [];
 
 unwindBlock: (boolean) => List<string>
 unwindBlock = (unwinding) => if (unwinding) then ["unwind:", "  ret i64 0"] else [];
+
+// LLVM turns a function that calls itself and then returns a constant, or
+// combines what it got with something, into a loop. In a function that also has a
+// call in tail position to another, LLVM 18 then puts that step after the
+// `musttail` call, and cannot compile it. So there, the calls of itself that are
+// not in tail position are marked to be left as calls.
+keptCalls: (string, List<string>, List<string>) => List<string>
+keptCalls = (own, tailing, body) => {
+  if (length(filter(tailing, (key) => key != own)) == 0) { return body; }
+  call = `call tailcc i64 ${own}(`;
+  return map(body, (line) => replace(line, `= ${call}`, `= notail ${call}`));
+};
 
 emitDefinition: (string, List<string>, List<string>) => void uses Out
 emitDefinition = (name, params, body) => {
