@@ -1,0 +1,231 @@
+shell module corebuild exports coreOf;
+
+// The core form of a function, from its checked body, or `None` where the body
+// uses something the core form does not have yet, and `lower` builds it from the
+// checked body. For now it has functions of numbers and booleans: names, `if`,
+// operators and calls by name. Nothing they hold is counted.
+
+import Type, Effects from pure module shapes;
+import Types, typeName, allEffects from shell module types;
+import
+  TExpr, TNode, TInt, TNum, TBool, TLocal, TConstantRef, TDirect, TBinary, TNot, TChoose, TNegate,
+  TLiteral, TLetIn, Coercion, TFieldValue, TStmt, TLet, TReturn, TIf, TExprStmt, TBlock, TElse, TNoElse,
+  TElseIf, TElseBlock, TBody, TExprBody, TBlockBody from pure module typed;
+import
+  Atom, CLiteral, CLocal, Operation, CCopy, CDecimal, COperator, CNot, CNegate, CCall, CConstant,
+  Step, CLet, CChoose, CEither, CIf, End, CFall, CGive, CReturn, CTailCall, CTailChoose,
+  Block, CBlock from pure module core;
+import length, contains, all from pure module standard/list;
+import toString from pure module standard/number;
+
+effect Temps { mutation fresh: () => string; }
+effect Outside { final outside: () => never; }
+
+// the steps that work a value out, and what it is then
+type Part: { steps: List<Step>, atom: Atom };
+
+// `kinds` are the types of the parameters
+coreOf: (List<Type>, TBody) => Option<Block> uses Types
+coreOf = (kinds, body) => {
+  mutable count = 0;
+  try {
+    if (!all(kinds, isWord)) { Outside.outside(); }
+    return Some(bodyBlock(body));
+  } handle {
+    on Temps.fresh do () => {
+      count = count + 1;
+      // no name in a program starts so
+      return resume(`%${toString(count)}`);
+    };
+    on Outside.outside do () => None;
+  }
+};
+
+isWord: (Type) => boolean uses Types
+isWord = (kind) => contains(["integer", "number", "boolean", "void"], typeName(kind));
+
+bodyBlock: (TBody) => Block uses {Types, Temps, Outside}
+bodyBlock = (body) => match body {
+  TExprBody(written) then tail([], written)
+  TBlockBody(code) then blockOf(code, true)
+};
+
+// with `isTail`, what the last statement gives is what the function returns
+blockOf: (TBlock, boolean) => Block uses {Types, Temps, Outside}
+blockOf = (code, isTail) => match code {
+  TBlock(_, statements, _) then statementsFrom([], statements, 0, isTail)
+};
+
+statementsFrom: (List<Step>, List<TStmt>, integer, boolean) => Block uses {Types, Temps, Outside}
+statementsFrom = (steps, statements, at, isTail) => {
+  if (at >= length(statements)) { return CBlock(steps, CFall); }
+  isLast = at == length(statements) - 1;
+  return match statements[at] {
+    TLet(_, name, written, isMutable, assigns) then {
+      if (isMutable || assigns) { Outside.outside(); }
+      part = value(written);
+      return statementsFrom([...steps, ...part.steps, CLet(name, CCopy(part.atom))], statements, at + 1, isTail);
+    }
+    TReturn(_, written) then {
+      // what follows a return is left to `lower`
+      if (!isLast) { Outside.outside(); }
+      return match written {
+        Some(found) then tail(steps, found)
+        None then CBlock(steps, CReturn(CLiteral("0")))
+      };
+    }
+    TIf(_, condition, yes, otherwise) then {
+      tested = value(condition);
+      inTail = isTail && isLast;
+      first = blockOf(yes, inTail);
+      second = elseBlock(otherwise, inTail);
+      return statementsFrom([...steps, ...tested.steps, CIf(tested.atom, first, second)], statements, at + 1, isTail);
+    }
+    TExprStmt(_, written) then {
+      if (isTail && isLast) { return tail(steps, written); }
+      part = value(written);
+      return statementsFrom([...steps, ...part.steps], statements, at + 1, isTail);
+    }
+    _ then Outside.outside()
+  };
+};
+
+elseBlock: (TElse, boolean) => Block uses {Types, Temps, Outside}
+elseBlock = (otherwise, isTail) => match otherwise {
+  TNoElse then CBlock([], CFall)
+  TElseIf(nested) then statementsFrom([], [nested], 0, isTail)
+  TElseBlock(code) then blockOf(code, isTail)
+};
+
+// how a block ends that returns what `written` gives, after `steps`
+tail: (List<Step>, TExpr) => Block uses {Types, Temps, Outside}
+tail = (steps, written) => match written {
+  TExpr(_, found, coercion, node) then {
+    check(found, coercion);
+    return match node {
+      TDirect(id, typeArgs, args, passed, effects) then {
+        plain(typeArgs, passed, effects);
+        given = values(args, 0, { steps: steps, atoms: [] });
+        return CBlock(given.steps, CTailCall(id, given.atoms));
+      }
+      TChoose(condition, yes, no) then {
+        tested = value(condition);
+        first = tail([], yes);
+        second = tail([], no);
+        return CBlock([...steps, ...tested.steps], CTailChoose(tested.atom, first, second));
+      }
+      TLetIn(bindings, result) then tail([...steps, ...bound(bindings, 0, [])], result)
+      _ then {
+        part = value(written);
+        return CBlock([...steps, ...part.steps], CReturn(part.atom));
+      }
+    };
+  }
+};
+
+check: (Type, Option<Coercion>) => void uses {Types, Outside}
+check = (found, coercion) => {
+  match coercion {
+    Some(_) then { Outside.outside(); }
+    None then {}
+  };
+  if (!isWord(found)) { Outside.outside(); }
+};
+
+// a call that gives no types and no handlers, and uses no effect
+plain: (List<Type>, List<string>, Effects) => void uses {Types, Outside}
+plain = (typeArgs, passed, effects) => {
+  if (length(typeArgs) > 0 || length(passed) > 0 || length(allEffects(effects)) > 0) { Outside.outside(); }
+};
+
+type Values: { steps: List<Step>, atoms: List<Atom> };
+
+values: (List<TExpr>, integer, Values) => Values uses {Types, Temps, Outside}
+values = (items, at, done) => {
+  if (at >= length(items)) { return done; }
+  part = value(items[at]);
+  return values(items, at + 1, { steps: [...done.steps, ...part.steps], atoms: [...done.atoms, part.atom] });
+};
+
+bound: (List<TFieldValue>, integer, List<Step>) => List<Step> uses {Types, Temps, Outside}
+bound = (bindings, at, done) => {
+  if (at >= length(bindings)) { return done; }
+  return match bindings[at] {
+    TFieldValue(name, written) then {
+      part = value(written);
+      return bound(bindings, at + 1, [...done, ...part.steps, CLet(name, CCopy(part.atom))]);
+    }
+  };
+};
+
+// a new name for what `operation` gives, after `steps`
+named: (List<Step>, Operation) => Part uses Temps
+named = (steps, operation) => {
+  name = Temps.fresh();
+  return { steps: [...steps, CLet(name, operation)], atom: CLocal(name) };
+};
+
+// a block that gives the value to the step holding it
+giving: (TExpr) => Block uses {Types, Temps, Outside}
+giving = (written) => {
+  part = value(written);
+  return CBlock(part.steps, CGive(part.atom));
+};
+
+value: (TExpr) => Part uses {Types, Temps, Outside}
+value = (written) => match written {
+  TExpr(_, found, coercion, node) then {
+    check(found, coercion);
+    return match node {
+      TInt(digits) then
+        if (typeName(found) == "number") then named([], CDecimal(digits + ".0"))
+        else { steps: [], atom: CLiteral(digits) }
+      TNum(text) then named([], CDecimal(text))
+      TBool(flag) then { steps: [], atom: CLiteral(if (flag) then "1" else "0") }
+      TLocal(name) then { steps: [], atom: CLocal(name) }
+      TLiteral(operand) then value(operand)
+      TConstantRef(id) then named([], CConstant(id))
+      TNot(operand) then {
+        part = value(operand);
+        return named(part.steps, CNot(part.atom));
+      }
+      TNegate(operand) then {
+        part = value(operand);
+        return named(part.steps, CNegate(typeName(found), part.atom));
+      }
+      TBinary(operator, left, right, about) then binary(operator, left, right, about)
+      TChoose(condition, yes, no) then {
+        tested = value(condition);
+        first = giving(yes);
+        second = giving(no);
+        name = Temps.fresh();
+        return { steps: [...tested.steps, CChoose(name, tested.atom, first, second)], atom: CLocal(name) };
+      }
+      TDirect(id, typeArgs, args, passed, effects) then {
+        plain(typeArgs, passed, effects);
+        given = values(args, 0, { steps: [], atoms: [] });
+        return named(given.steps, CCall(id, given.atoms));
+      }
+      TLetIn(bindings, result) then {
+        first = bound(bindings, 0, []);
+        part = value(result);
+        return { ...part, steps: [...first, ...part.steps] };
+      }
+      _ then Outside.outside()
+    };
+  }
+};
+
+binary: (string, TExpr, TExpr, Type) => Part uses {Types, Temps, Outside}
+binary = (operator, left, right, about) => {
+  if (operator == "&&" || operator == "||") {
+    first = giving(left);
+    second = giving(right);
+    name = Temps.fresh();
+    return { steps: [CEither(name, operator, first, second)], atom: CLocal(name) };
+  }
+  if (!isWord(about)) { Outside.outside(); }
+  first = value(left);
+  second = value(right);
+  return named([...first.steps, ...second.steps], COperator(typeName(about), operator, first.atom, second.atom));
+};

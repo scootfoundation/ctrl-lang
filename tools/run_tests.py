@@ -58,6 +58,13 @@ def run_test(test, runtime, scratch):
         return None
     if compiled.returncode:
         return "did not compile: " + (errors + compiled.stderr).strip()[-2000:]
+    # lines of IR a test asks for, where running it cannot tell
+    wanted = test / "ir.txt"
+    if wanted.exists():
+        written = llvm.read_text()
+        for line in wanted.read_text().splitlines():
+            if line not in written:
+                return f"the IR lacks {line!r}"
     # which of its lists the program is said to keep flat
     lists = test / "lists.txt"
     if lists.exists():

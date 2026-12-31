@@ -1,0 +1,2 @@
+musttail call tailcc i64 @"main.pong"
+musttail call tailcc i64 @"main.ping"
