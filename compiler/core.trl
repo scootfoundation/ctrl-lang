@@ -1,6 +1,6 @@
 pure module core exports
-  Atom, CLiteral, CLocal, Operation, CCopy, CDecimal, COperator, CNot, CNegate, CCall, CConstant,
-  Step, CLet, CChoose, CEither, CIf, End, CFall, CGive, CReturn, CTailCall, CTailChoose,
+  Atom, CLiteral, CLocal, Operation, CCopy, CDecimal, CString, COperator, CNot, CNegate, CAppend, CBuiltin,
+  CCall, CConstant, Step, CLet, CDup, CDrop, CKeep, CChoose, CEither, CIf, End, CFall, CGive, CReturn, CTailCall, CTailChoose,
   Block, CBlock;
 
 // The core form, which the compiler is moving to between the checked program and
@@ -8,22 +8,35 @@ pure module core exports
 // so the order things happen in is the order they are written in, and a call in
 // tail position says so.
 
+// Each name is bound once in a function. A name whose step says it holds an
+// object is counted: `counting` writes in the `CDup`s and `CDrop`s.
+
 // a number, or `true` as 1, written as LLVM reads it; or a name bound before
 type Atom = CLiteral(string) | CLocal(string);
 
-// `kind` is the type the operator works on: `integer`, `number` or `boolean`
+// `kind` is the type the operator works on: `integer`, `number`, `boolean` or
+// `string`. `CAppend` takes over its left side, and `CBuiltin` has the type it
+// works on and only looks at what it is given.
 type Operation = CCopy(Atom)
   | CDecimal(string)
+  | CString(string)
   | COperator(string, string, Atom, Atom)
   | CNot(Atom)
   | CNegate(string, Atom)
+  | CAppend(Atom, Atom)
+  | CBuiltin(string, string, List<Atom>)
   | CCall(string, List<Atom>)
   | CConstant(string);
 
 // `CChoose` and `CEither` bind a name to what the block taken gives. `CEither`
 // is `&&` or `||`: the second block runs only if the first does not settle it.
-type Step = CLet(string, Operation)
-  | CChoose(string, Atom, Block, Block)
+// The `boolean` of `CLet` and `CChoose` says whether the name holds an object.
+type Step = CLet(string, boolean, Operation)
+  | CDup(string)
+  | CDrop(string)
+  // the call before is to stay a call: LLVM is not to make a loop of it
+  | CKeep
+  | CChoose(string, boolean, Atom, Block, Block)
   | CEither(string, string, Block, Block)
   | CIf(Atom, Block, Block);
 

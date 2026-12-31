@@ -2,41 +2,64 @@ shell module corebuild exports coreOf;
 
 // The core form of a function, from its checked body, or `None` where the body
 // uses something the core form does not have yet, and `lower` builds it from the
-// checked body. For now it has functions of numbers and booleans: names, `if`,
-// operators and calls by name. Nothing they hold is counted.
+// checked body. For now it has functions of numbers, booleans and strings:
+// names, `if`, operators, some built-in operations and calls by name.
 
 import Type, Effects from pure module shapes;
 import Types, typeName, allEffects from shell module types;
 import
-  TExpr, TNode, TInt, TNum, TBool, TLocal, TConstantRef, TDirect, TBinary, TNot, TChoose, TNegate,
+  TExpr, TNode, TInt, TNum, TStr, TBool, TBuiltin, TLocal, TConstantRef, TDirect, TBinary, TNot, TChoose, TNegate,
   TLiteral, TLetIn, Coercion, TFieldValue, TStmt, TLet, TReturn, TIf, TExprStmt, TBlock, TElse, TNoElse,
-  TElseIf, TElseBlock, TBody, TExprBody, TBlockBody from pure module typed;
+  TElseIf, TElseBlock, TBody, TExprBody, TBlockBody, typeOf from pure module typed;
 import
-  Atom, CLiteral, CLocal, Operation, CCopy, CDecimal, COperator, CNot, CNegate, CCall, CConstant,
-  Step, CLet, CChoose, CEither, CIf, End, CFall, CGive, CReturn, CTailCall, CTailChoose,
+  Atom, CLiteral, CLocal, Operation, CCopy, CDecimal, CString, COperator, CNot, CNegate, CAppend, CBuiltin,
+  CCall, CConstant, Step, CLet, CChoose, CEither, CIf, End, CFall, CGive, CReturn, CTailCall, CTailChoose,
   Block, CBlock from pure module core;
-import length, contains, all from pure module standard/list;
+import counted from pure module counting;
+import emptyMap, get, set from pure module standard/map;
+import length, contains, all, fold from pure module standard/list;
 import toString from pure module standard/number;
 
 effect Temps { mutation fresh: () => string; }
+// What a name of the source is called in the core form. A name bound again, in
+// another block, is given a new one there, so that no two bindings share a name.
+effect Names {
+  mutation bind: (string) => string;
+  query called: (string) => string;
+}
 effect Outside { final outside: () => never; }
 
 // the steps that work a value out, and what it is then
 type Part: { steps: List<Step>, atom: Atom };
 
-// `kinds` are the types of the parameters
-coreOf: (List<Type>, TBody) => Option<Block> uses Types
-coreOf = (kinds, body) => {
+// `kinds` are the types of the parameters. The result has its counting written in.
+coreOf: (List<string>, List<Type>, TBody) => Option<Block> uses Types
+coreOf = (params, kinds, body) => {
   mutable count = 0;
+  // every name bound, and what it is called
+  mutable names = fold(params, emptyMap(), (done, name) => set(done, name, name));
   try {
-    if (!all(kinds, isWord)) { Outside.outside(); }
-    return Some(bodyBlock(body));
+    if (!all(kinds, isPlain)) { Outside.outside(); }
+    return Some(counted(params, objects(kinds, 0), bodyBlock(body)));
   } handle {
     on Temps.fresh do () => {
       count = count + 1;
       // no name in a program starts so
       return resume(`%${toString(count)}`);
     };
+    on Names.bind do (name) => {
+      made = match get(names, name) {
+        Some(_) then `${name}%${toString(count)}`
+        None then name
+      };
+      count = count + 1;
+      names = set(names, name, made);
+      return resume(made);
+    };
+    on Names.called do (name) => resume(match get(names, name) {
+      Some(found) then found
+      None then name
+    });
     on Outside.outside do () => None;
   }
 };
@@ -44,19 +67,33 @@ coreOf = (kinds, body) => {
 isWord: (Type) => boolean uses Types
 isWord = (kind) => contains(["integer", "number", "boolean", "void"], typeName(kind));
 
-bodyBlock: (TBody) => Block uses {Types, Temps, Outside}
+// a type the core form has
+isPlain: (Type) => boolean uses Types
+isPlain = (kind) => isWord(kind) || isObject(kind);
+
+isObject: (Type) => boolean uses Types
+isObject = (kind) => typeName(kind) == "string";
+
+objects: (List<Type>, integer) => List<boolean> uses Types
+objects = (kinds, at) => {
+  if (at >= length(kinds)) { return []; }
+  first = isObject(kinds[at]);
+  return [first, ...objects(kinds, at + 1)];
+};
+
+bodyBlock: (TBody) => Block uses {Types, Temps, Names, Outside}
 bodyBlock = (body) => match body {
   TExprBody(written) then tail([], written)
   TBlockBody(code) then blockOf(code, true)
 };
 
 // with `isTail`, what the last statement gives is what the function returns
-blockOf: (TBlock, boolean) => Block uses {Types, Temps, Outside}
+blockOf: (TBlock, boolean) => Block uses {Types, Temps, Names, Outside}
 blockOf = (code, isTail) => match code {
   TBlock(_, statements, _) then statementsFrom([], statements, 0, isTail)
 };
 
-statementsFrom: (List<Step>, List<TStmt>, integer, boolean) => Block uses {Types, Temps, Outside}
+statementsFrom: (List<Step>, List<TStmt>, integer, boolean) => Block uses {Types, Temps, Names, Outside}
 statementsFrom = (steps, statements, at, isTail) => {
   if (at >= length(statements)) { return CBlock(steps, CFall); }
   isLast = at == length(statements) - 1;
@@ -64,7 +101,8 @@ statementsFrom = (steps, statements, at, isTail) => {
     TLet(_, name, written, isMutable, assigns) then {
       if (isMutable || assigns) { Outside.outside(); }
       part = value(written);
-      return statementsFrom([...steps, ...part.steps, CLet(name, CCopy(part.atom))], statements, at + 1, isTail);
+      copied = CLet(Names.bind(name), isObject(typeOf(written)), CCopy(part.atom));
+      return statementsFrom([...steps, ...part.steps, copied], statements, at + 1, isTail);
     }
     TReturn(_, written) then {
       // what follows a return is left to `lower`
@@ -82,7 +120,8 @@ statementsFrom = (steps, statements, at, isTail) => {
       return statementsFrom([...steps, ...tested.steps, CIf(tested.atom, first, second)], statements, at + 1, isTail);
     }
     TExprStmt(_, written) then {
-      if (isTail && isLast) { return tail(steps, written); }
+      // an object nobody takes is dropped, so what makes it is not a tail call
+      if (isTail && isLast && !isObject(typeOf(written))) { return tail(steps, written); }
       part = value(written);
       return statementsFrom([...steps, ...part.steps], statements, at + 1, isTail);
     }
@@ -90,7 +129,7 @@ statementsFrom = (steps, statements, at, isTail) => {
   };
 };
 
-elseBlock: (TElse, boolean) => Block uses {Types, Temps, Outside}
+elseBlock: (TElse, boolean) => Block uses {Types, Temps, Names, Outside}
 elseBlock = (otherwise, isTail) => match otherwise {
   TNoElse then CBlock([], CFall)
   TElseIf(nested) then statementsFrom([], [nested], 0, isTail)
@@ -98,7 +137,7 @@ elseBlock = (otherwise, isTail) => match otherwise {
 };
 
 // how a block ends that returns what `written` gives, after `steps`
-tail: (List<Step>, TExpr) => Block uses {Types, Temps, Outside}
+tail: (List<Step>, TExpr) => Block uses {Types, Temps, Names, Outside}
 tail = (steps, written) => match written {
   TExpr(_, found, coercion, node) then {
     check(found, coercion);
@@ -129,7 +168,7 @@ check = (found, coercion) => {
     Some(_) then { Outside.outside(); }
     None then {}
   };
-  if (!isWord(found)) { Outside.outside(); }
+  if (!isPlain(found)) { Outside.outside(); }
 };
 
 // a call that gives no types and no handlers, and uses no effect
@@ -140,58 +179,61 @@ plain = (typeArgs, passed, effects) => {
 
 type Values: { steps: List<Step>, atoms: List<Atom> };
 
-values: (List<TExpr>, integer, Values) => Values uses {Types, Temps, Outside}
+values: (List<TExpr>, integer, Values) => Values uses {Types, Temps, Names, Outside}
 values = (items, at, done) => {
   if (at >= length(items)) { return done; }
   part = value(items[at]);
   return values(items, at + 1, { steps: [...done.steps, ...part.steps], atoms: [...done.atoms, part.atom] });
 };
 
-bound: (List<TFieldValue>, integer, List<Step>) => List<Step> uses {Types, Temps, Outside}
+bound: (List<TFieldValue>, integer, List<Step>) => List<Step> uses {Types, Temps, Names, Outside}
 bound = (bindings, at, done) => {
   if (at >= length(bindings)) { return done; }
   return match bindings[at] {
     TFieldValue(name, written) then {
       part = value(written);
-      return bound(bindings, at + 1, [...done, ...part.steps, CLet(name, CCopy(part.atom))]);
+      copied = CLet(Names.bind(name), isObject(typeOf(written)), CCopy(part.atom));
+      return bound(bindings, at + 1, [...done, ...part.steps, copied]);
     }
   };
 };
 
 // a new name for what `operation` gives, after `steps`
-named: (List<Step>, Operation) => Part uses Temps
-named = (steps, operation) => {
+named: (List<Step>, boolean, Operation) => Part uses Temps
+named = (steps, isHeld, operation) => {
   name = Temps.fresh();
-  return { steps: [...steps, CLet(name, operation)], atom: CLocal(name) };
+  return { steps: [...steps, CLet(name, isHeld, operation)], atom: CLocal(name) };
 };
 
 // a block that gives the value to the step holding it
-giving: (TExpr) => Block uses {Types, Temps, Outside}
+giving: (TExpr) => Block uses {Types, Temps, Names, Outside}
 giving = (written) => {
   part = value(written);
   return CBlock(part.steps, CGive(part.atom));
 };
 
-value: (TExpr) => Part uses {Types, Temps, Outside}
+value: (TExpr) => Part uses {Types, Temps, Names, Outside}
 value = (written) => match written {
   TExpr(_, found, coercion, node) then {
     check(found, coercion);
     return match node {
       TInt(digits) then
-        if (typeName(found) == "number") then named([], CDecimal(digits + ".0"))
+        if (typeName(found) == "number") then named([], false, CDecimal(digits + ".0"))
         else { steps: [], atom: CLiteral(digits) }
-      TNum(text) then named([], CDecimal(text))
+      TNum(text) then named([], false, CDecimal(text))
+      TStr(text) then named([], true, CString(text))
       TBool(flag) then { steps: [], atom: CLiteral(if (flag) then "1" else "0") }
-      TLocal(name) then { steps: [], atom: CLocal(name) }
+      TLocal(name) then { steps: [], atom: CLocal(Names.called(name)) }
       TLiteral(operand) then value(operand)
-      TConstantRef(id) then named([], CConstant(id))
+      TConstantRef(id) then named([], isObject(found), CConstant(id))
+      TBuiltin(operation, args, about) then builtin(operation, args, about, found)
       TNot(operand) then {
         part = value(operand);
-        return named(part.steps, CNot(part.atom));
+        return named(part.steps, false, CNot(part.atom));
       }
       TNegate(operand) then {
         part = value(operand);
-        return named(part.steps, CNegate(typeName(found), part.atom));
+        return named(part.steps, false, CNegate(typeName(found), part.atom));
       }
       TBinary(operator, left, right, about) then binary(operator, left, right, about)
       TChoose(condition, yes, no) then {
@@ -199,12 +241,13 @@ value = (written) => match written {
         first = giving(yes);
         second = giving(no);
         name = Temps.fresh();
-        return { steps: [...tested.steps, CChoose(name, tested.atom, first, second)], atom: CLocal(name) };
+        chosen = CChoose(name, isObject(found), tested.atom, first, second);
+        return { steps: [...tested.steps, chosen], atom: CLocal(name) };
       }
       TDirect(id, typeArgs, args, passed, effects) then {
         plain(typeArgs, passed, effects);
         given = values(args, 0, { steps: [], atoms: [] });
-        return named(given.steps, CCall(id, given.atoms));
+        return named(given.steps, isObject(found), CCall(id, given.atoms));
       }
       TLetIn(bindings, result) then {
         first = bound(bindings, 0, []);
@@ -216,7 +259,19 @@ value = (written) => match written {
   }
 };
 
-binary: (string, TExpr, TExpr, Type) => Part uses {Types, Temps, Outside}
+// The built-in operations on strings, and on numbers as text. `toString` is
+// named by what it is given.
+builtin: (string, List<TExpr>, Type, Type) => Part uses {Types, Temps, Names, Outside}
+builtin = (operation, args, about, found) => {
+  kind = typeName(about);
+  isText = (operation == "length" || operation == "byteAt" || operation == "slice") && kind == "string";
+  isShown = operation == "toString" && (kind == "integer" || kind == "number");
+  if (!isText && !isShown) { Outside.outside(); }
+  given = values(args, 0, { steps: [], atoms: [] });
+  return named(given.steps, isObject(found), CBuiltin(operation, kind, given.atoms));
+};
+
+binary: (string, TExpr, TExpr, Type) => Part uses {Types, Temps, Names, Outside}
 binary = (operator, left, right, about) => {
   if (operator == "&&" || operator == "||") {
     first = giving(left);
@@ -224,8 +279,13 @@ binary = (operator, left, right, about) => {
     name = Temps.fresh();
     return { steps: [CEither(name, operator, first, second)], atom: CLocal(name) };
   }
-  if (!isWord(about)) { Outside.outside(); }
+  if (!isPlain(about)) { Outside.outside(); }
   first = value(left);
   second = value(right);
-  return named([...first.steps, ...second.steps], COperator(typeName(about), operator, first.atom, second.atom));
+  steps = [...first.steps, ...second.steps];
+  if (isObject(about)) {
+    if (operator == "+") { return named(steps, true, CAppend(first.atom, second.atom)); }
+    if (operator != "==" && operator != "!=") { Outside.outside(); }
+  }
+  return named(steps, false, COperator(typeName(about), operator, first.atom, second.atom));
 };
