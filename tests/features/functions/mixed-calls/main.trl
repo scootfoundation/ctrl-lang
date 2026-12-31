@@ -1,0 +1,56 @@
+shell module main exports main;
+
+// Functions that call themselves and then return something else, and also end
+// in a call of another. LLVM cannot compile these as first written, so
+// `./trellis` builds them again with its loops of self calls left as calls
+// (issue 231).
+
+import Process from shell module standard/system;
+import toString from pure module standard/number;
+
+main: () => void uses Process
+main = () => {
+  Process.print(`${walk(3, 7, "x")} ${walk(6, 4, toString(5))} ${both(8, 7)}\n`);
+  // loops LLVM can make are still made beside those it cannot
+  Process.print(`${deep(1000000000, 0)} ${all(1000000000, 3)}\n`);
+};
+
+count: (integer, integer, integer) => integer
+count = (a, b, c) => if (a >= 0) then b else count(a + 1, c, b) + count(a + 2, b, c);
+
+walk: (integer, integer, string) => integer
+walk = (a, b, p) => {
+  if (b <= 0) { return 1; }
+  if (a < 0) { return count(a, b, 3); }
+  walk(a - 1, walk(a - 2, b - 1, "q"), toString(a));
+  return 1;
+};
+
+// the same, where the calls of itself only come about once `step` is copied in
+both: (integer, integer) => integer
+both = (a, b) => {
+  if (b <= 0) { return 1; }
+  if (a < 0) { return count(a, b, 3); }
+  step(a, b);
+  return 1;
+};
+
+step: (integer, integer) => void
+step = (a, b) => {
+  x = both(a - 1, b - 1);
+  both(a - 2, x - 1);
+};
+
+deep: (integer, integer) => integer
+deep = (n, a) => {
+  if (n == 0) { return a; }
+  if (n < 0) { return count(a, n, 3); }
+  r = deep(n - 1, a + 1);
+  return r;
+};
+
+all: (integer, integer) => boolean
+all = (n, a) => {
+  if (n < 0) { return count(a, n, 3) > 0; }
+  return n == 0 || all(n - 1, a);
+};

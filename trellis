@@ -27,6 +27,51 @@ here=$(cd "$(dirname "$0")" && pwd)
 build=$here/build
 compiler=$build/trellisc
 
+no_loop='failed to perform tail call elimination'
+
+# the name of the function a `define` line is of, without quotes
+name_of='function name_of(line) { sub(/^[^@]*@/, "", line); sub(/\(.*/, "", line); gsub(/"/, "", line); return line }'
+
+# Builds again with no loops made in the functions that LLVM could not compile,
+# and only those: a `musttail` call in them is not followed by `ret` once the IR
+# is optimized. Such a function is marked so that no loop is made of it: its
+# `musttail` calls stay as they are, and its calls of itself that are not
+# `musttail` take stack. Marking them can change what LLVM copies into what, so
+# this goes on until the program builds or no new function turns up.
+kept_calls() {
+    ir=$1
+    out=$2
+    bitcode=$3
+    own=$4
+    shift 4
+    : > "$own/marked"
+    cp "$ir" "$own/kept.ll"
+    while :; do
+        # a runtime that is not joined to the program is not an input here
+        clang -O2 -Wno-override-module $join ${join:+"$bitcode"} -S -emit-llvm "$own/kept.ll" -o "$own/kept.opt" || return 1
+        found=$(awk "$name_of"'
+            FILENAME == ARGV[1] { marked[$0] = 1; next }
+            /^define / { name = name_of($0) }
+            after { if ($0 !~ /^ *ret / && !(name in marked)) { print name; marked[name] = 1 }; after = 0 }
+            /musttail call / { after = 1 }
+        ' "$own/marked" "$own/kept.opt")
+        if [ -z "$found" ]; then
+            cat "$own/log" >&2
+            return 1
+        fi
+        printf '%s\n' "$found" >> "$own/marked"
+        awk "$name_of"'
+            FILENAME == ARGV[1] { marked[$0] = 1; next }
+            /^define internal tailcc / && (name_of($0) in marked) { sub(/ \{$/, " \"disable-tail-calls\"=\"true\" {") }
+            { print }
+        ' "$own/marked" "$ir" > "$own/kept.ll"
+        if clang -O2 -Wno-override-module $join "$bitcode" "$own/kept.ll" "$@" -o "$out" -lm -lpthread 2>"$own/log"; then
+            return 0
+        fi
+        grep -q "$no_loop" "$own/log" || { cat "$own/log" >&2; return 1; }
+    done
+}
+
 # The runtime is joined to a program before clang optimizes it, so that the
 # calls which count references and read lists can be inlined. A large program
 # has so many of them that this takes clang several times as long to build, for
@@ -40,8 +85,23 @@ link() {
     if [ "$(wc -c < "$ir")" -lt 1000000 ]; then
         join="-Xclang -mlink-bitcode-file -Xclang"
     fi
+    # clang's messages and the files of a second build, not beside the program
+    own=$(mktemp -d)
+    built=0
     # $join is split into the arguments before the runtime's path
-    clang -O2 -Wno-override-module $join "$bitcode" "$ir" "$@" -o "$out" -lm -lpthread
+    if clang -O2 -Wno-override-module $join "$bitcode" "$ir" "$@" -o "$out" -lm -lpthread 2>"$own/log"; then
+        cat "$own/log" >&2
+    elif grep -q "$no_loop" "$own/log"; then
+        # LLVM makes a loop of a function's calls of itself and, where the
+        # function also has a `musttail` call, can then fail to compile it
+        # (issue 231).
+        kept_calls "$ir" "$out" "$bitcode" "$own" "$@" || built=1
+    else
+        cat "$own/log" >&2
+        built=1
+    fi
+    rm -rf "$own"
+    return $built
 }
 
 runtime_bitcode() {

@@ -31,6 +31,7 @@ The compiler accepts a [subset](https://github.com/scootfoundation/trellis-lang/
 
 - Only tried on x86-64 Linux.
 - Recursion that is not a tail call uses stack: 512 MB for the program, 256 MB for a task on a thread of its own and 8 MB for a paused block. Going past it stops the program.
+- LLVM 18 cannot compile some functions that call themselves and also end in a call of another. `./trellis` builds those with no loop made of their calls of themselves, so the ones not in tail position take stack, even those that would otherwise have become a loop.
 - A `List` of pure functions cannot be passed where a list of functions that use an effect is wanted.
 - A reference cycle is never freed.
 - A task that only computes cannot be stopped. A dropped one keeps its thread until it ends.

@@ -82,6 +82,9 @@ def run_test(test, runtime, scratch):
         if made.returncode:
             return "clang failed: " + made.stderr.strip()[:2000]
     built = subprocess.run(link(llvm, runtime, program, objects), capture_output=True, text=True)
+    # ./trellis builds what LLVM cannot at first (issue 231)
+    if built.returncode and "failed to perform tail call elimination" in built.stderr:
+        built = subprocess.run([ROOT / "trellis", test, program], capture_output=True, text=True)
     if built.returncode:
         return "clang failed: " + built.stderr.strip()[:2000]
     folder = scratch / f"{name}.run"
