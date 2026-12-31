@@ -16,6 +16,7 @@ main = () => {
   Process.print(`${branches(0)} ${branches(1)} ${branches(5)} ${branches(20)}\n`);
   Process.print(`${count(1000000, 0)} ${chooses(3, 4)} ${chooses(9, 2)}\n`);
   spin(1000000);
+  Process.print(`${over(0, 1)} ${under(0, 1)} ${ping(1000000)}\n`);
   Process.print(`${early(-3)} ${early(3)} ${shifted(1)}\n`);
 };
 
@@ -40,6 +41,28 @@ logic = (a, b) => {
   same = a == b;
   return digit(both) * 1000 + digit(either) * 100 + digit(opposite) * 10 + digit(same);
 };
+
+// the right side divides by `y`, so it may run only where the left side allows
+over: (integer, integer) => integer
+over = (y, n) => {
+  if (n == 0) { return over(y, n + 1); }
+  large = y != 0 && 10 / y > 1;
+  return digit(large);
+};
+
+under: (integer, integer) => integer
+under = (y, n) => {
+  if (n == 0) { return under(y, n + 1); }
+  small = y == 0 || 10 / y < 1;
+  return digit(small);
+};
+
+// calls in tail position, which `ir.txt` looks for in the IR
+ping: (integer) => integer
+ping = (left) => if (left == 0) then 0 else pong(left - 1);
+
+pong: (integer) => integer
+pong = (left) => if (left == 0) then 1 else ping(left - 1);
 
 digit: (boolean) => integer
 digit = (flag) => if (flag) then 1 else 0;

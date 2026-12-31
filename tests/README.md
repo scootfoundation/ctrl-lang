@@ -13,6 +13,7 @@ These have an `expected.txt` holding exactly what the program prints.
 | `arguments.txt` | the program's arguments, one on each line |
 | `files/` | copied into an empty folder, which the program runs in |
 | `lists.txt` | what `trellisc lists` prints about the program |
+| `ir.txt` | text the IR has to contain, one piece on each line, for what running the program cannot show |
 
 A program that the runtime stops (a bad index, overflow, division by zero) keeps what it had printed, writes a message to standard error and exits with status 2.
 
