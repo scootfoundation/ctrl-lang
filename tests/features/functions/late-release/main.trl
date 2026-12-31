@@ -1,0 +1,30 @@
+shell module main exports main;
+
+// Nothing may be released sooner than at the end of its scope (docs/core.md).
+// Here `p` is read on one path only. Released at the start of the others, it
+// would leave nothing after the calls `walk` makes of itself, and LLVM would
+// fail to compile it (issue 231). The second call is a loop a billion deep.
+
+import Process from shell module standard/system;
+import toString from pure module standard/number;
+
+main: () => void uses Process
+main = () => {
+  Process.print(`${walk(3, 7, "x")} ${walk(1000000000, -1, "y")}\n`);
+};
+
+count: (integer, integer, integer) => integer
+count = (a, b, c) => if (a >= 0) then b else count(a + 1, c, b) + count(a + 2, b, c);
+
+walk: (integer, integer, string) => integer
+walk = (a, b, p) => {
+  if (b < 0) {
+    if (a == 0) { return 5; }
+    r = walk(a - 1, b, p);
+    return r;
+  }
+  if (b == 0) { return 1; }
+  if (a < 0) { return count(a, b, 3); }
+  walk(a - 1, walk(a - 2, b - 1, "q"), toString(a));
+  return 1;
+};

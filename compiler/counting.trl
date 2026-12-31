@@ -1,0 +1,355 @@
+pure module counting exports counted;
+
+// Reference counting, as a pass over the core form. A name that holds an object
+// owns one reference to it. A step that takes a value over is given that
+// reference, or a new one if the name is used again. A step that only looks at a
+// value leaves it, and it is dropped after the step that looks last. A name that
+// still has its reference where its scope ends, or where the function is left,
+// is dropped there. So nothing is released sooner than `lower` releases it
+// without the core form, which matters to what LLVM can make a loop of.
+
+import
+  Atom, CLiteral, CLocal, Operation, CCopy, CDecimal, CString, COperator, CNot, CNegate, CAppend, CBuiltin, CCall, CConstant,
+  Step, CLet, CDup, CDrop, CChoose, CEither, CIf, End, CFall, CGive, CReturn, CTailCall, CTailChoose,
+  Block, CBlock from pure module core;
+import length, filter, map, fold, contains from pure module standard/list;
+import emptyMap, get, set, remove, keys from pure module standard/map;
+
+// names, as a set
+type Names: Map<string, boolean>;
+
+// a block with its counting written in, and the names it has to be given a
+// reference of
+type Counted: { block: Block, live: Names };
+
+// the same for some steps
+type Steps: { steps: List<Step>, live: Names };
+
+// A block with its last drops written in. `owned` is what of the names from
+// around it still has a reference at its end, and `joins` says whether its end
+// is reached and carries on after the block.
+type Scoped: { block: Block, owned: Names, joins: boolean };
+
+// how far through a block: `dups` counts the references made and not yet taken
+type Walk: { steps: List<Step>, owned: Names, dups: Map<string, integer>, joins: boolean };
+
+// `body` is a function's, and `objects` says which of `params` hold one. None if
+// the two ways through a branch would leave different names to drop, which the
+// form cannot say.
+counted: (List<string>, List<boolean>, Block) => Option<Block>
+counted = (params, objects, body) => {
+  owned = ofParams(params, objects, 0, emptyMap());
+  held = objectsIn(body, owned);
+  inside = blockCounted(held, body, emptyMap());
+  return match scoped(held, inside.block, owned, emptyMap()) {
+    Some(done) then Some(done.block)
+    None then None
+  };
+};
+
+ofParams: (List<string>, List<boolean>, integer, Names) => Names
+ofParams = (params, objects, at, done) => {
+  if (at >= length(params)) { return done; }
+  next = if (objects[at]) then set(done, params[at], true) else done;
+  return ofParams(params, objects, at + 1, next);
+};
+
+// every name bound in the block that holds an object, added to `done`
+objectsIn: (Block, Names) => Names
+objectsIn = (block, done) => match block {
+  CBlock(steps, end) then match end {
+    CTailChoose(_, yes, no) then objectsIn(no, objectsIn(yes, inSteps(steps, 0, done)))
+    _ then inSteps(steps, 0, done)
+  }
+};
+
+inSteps: (List<Step>, integer, Names) => Names
+inSteps = (steps, at, done) => {
+  if (at >= length(steps)) { return done; }
+  next = match steps[at] {
+    CLet(name, isObject, _) then if (isObject) then set(done, name, true) else done
+    CChoose(name, isObject, _, yes, no) then
+      objectsIn(no, objectsIn(yes, if (isObject) then set(done, name, true) else done))
+    CEither(_, _, left, right) then objectsIn(right, objectsIn(left, done))
+    CIf(_, yes, no) then objectsIn(no, objectsIn(yes, done))
+    CDup(_) then done
+    CDrop(_) then done
+  };
+  return inSteps(steps, at + 1, next);
+};
+
+has: (Names, string) => boolean
+has = (names, name) => match get(names, name) {
+  Some(_) then true
+  None then false
+};
+
+both: (Names, Names) => Names
+both = (first, second) => fold(keys(second), first, (done, name) => set(done, name, true));
+
+without: (Names, Names) => List<string>
+without = (names, others) => filter(keys(names), (name) => !has(others, name));
+
+drops: (List<string>) => List<Step>
+drops = (names) => map(names, (name) => CDrop(name));
+
+prefixed: (List<Step>, Block) => Block
+prefixed = (first, block) => match block {
+  CBlock(steps, end) then CBlock([...first, ...steps], end)
+};
+
+// `after` has the names used once the block is left by falling through or giving
+blockCounted: (Names, Block, Names) => Counted
+blockCounted = (held, block, after) => match block {
+  CBlock(steps, end) then match end {
+    CFall then whole(held, steps, [], end, after)
+    CGive(atom) then {
+      taken = used(held, [atom], [], after);
+      return whole(held, steps, taken.steps, end, taken.live);
+    }
+    CReturn(atom) then {
+      taken = used(held, [atom], [], emptyMap());
+      return whole(held, steps, taken.steps, end, taken.live);
+    }
+    CTailCall(_, args) then {
+      taken = used(held, args, [], emptyMap());
+      return whole(held, steps, taken.steps, end, taken.live);
+    }
+    CTailChoose(condition, yes, no) then {
+      first = blockCounted(held, yes, emptyMap());
+      second = blockCounted(held, no, emptyMap());
+      needed = both(first.live, second.live);
+      chosen = CTailChoose(condition, first.block, second.block);
+      return whole(held, steps, [], chosen, needed);
+    }
+  }
+};
+
+// `steps`, then `last`, then `end`, where `live` is used by `last` and `end`
+whole: (Names, List<Step>, List<Step>, End, Names) => Counted
+whole = (held, steps, last, end, live) => {
+  done = backwards(held, steps, length(steps) - 1, { steps: last, live: live });
+  return { block: CBlock(done.steps, end), live: done.live };
+};
+
+// puts each step before `done`, the last first
+backwards: (Names, List<Step>, integer, Steps) => Steps
+backwards = (held, steps, at, done) => {
+  if (at < 0) { return done; }
+  made = stepCounted(held, steps[at], done.live);
+  return backwards(held, steps, at - 1, { steps: [...made.steps, ...done.steps], live: made.live });
+};
+
+// the steps in place of `step`, and what is needed before them
+stepCounted: (Names, Step, Names) => Steps
+stepCounted = (held, step, live) => match step {
+  CLet(name, _, operation) then {
+    before = remove(live, name);
+    taken = used(held, takes(operation), looks(operation), before);
+    looked = drops(without(seen(held, looks(operation)), before));
+    return { steps: [...taken.steps, step, ...looked], live: taken.live };
+  }
+  CChoose(name, isObject, condition, yes, no) then {
+    before = remove(live, name);
+    first = blockCounted(held, yes, before);
+    second = blockCounted(held, no, before);
+    made = CChoose(name, isObject, condition, first.block, second.block);
+    return { steps: [made], live: both(first.live, second.live) };
+  }
+  CEither(name, operator, left, right) then {
+    second = blockCounted(held, right, live);
+    first = blockCounted(held, left, both(live, second.live));
+    return { steps: [CEither(name, operator, first.block, second.block)], live: first.live };
+  }
+  CIf(condition, yes, no) then {
+    first = blockCounted(held, yes, live);
+    second = blockCounted(held, no, live);
+    return { steps: [CIf(condition, first.block, second.block)], live: both(first.live, second.live) };
+  }
+  CDup(_) then { steps: [step], live: live }
+  CDrop(_) then { steps: [step], live: live }
+};
+
+// what an operation takes over, and what it only looks at
+takes: (Operation) => List<Atom>
+takes = (operation) => match operation {
+  CCopy(atom) then [atom]
+  CAppend(left, _) then [left]
+  CCall(_, args) then args
+  CDecimal(_) then []
+  CString(_) then []
+  COperator(_, _, _, _) then []
+  CNot(_) then []
+  CNegate(_, _) then []
+  CBuiltin(_, _, _) then []
+  CConstant(_) then []
+};
+
+looks: (Operation) => List<Atom>
+looks = (operation) => match operation {
+  CAppend(_, right) then [right]
+  COperator(_, _, left, right) then [left, right]
+  CBuiltin(_, _, args) then args
+  CCopy(_) then []
+  CCall(_, _) then []
+  CDecimal(_) then []
+  CString(_) then []
+  CNot(_) then []
+  CNegate(_, _) then []
+  CConstant(_) then []
+};
+
+// the names among the atoms that hold an object, with how often each comes
+seen: (Names, List<Atom>) => Names
+seen = (held, atoms) => fold(atoms, emptyMap(), (done, atom) => match atom {
+  CLocal(name) then if (has(held, name)) then set(done, name, true) else done
+  CLiteral(_) then done
+});
+
+times: (List<Atom>, string) => integer
+times = (atoms, name) => fold(atoms, 0, (total, atom) => match atom {
+  CLocal(other) then if (other == name) then total + 1 else total
+  CLiteral(_) then total
+});
+
+// The new references made ahead of a step: one for each time it takes a name,
+// less the one the name has, if nothing needs that afterwards.
+used: (Names, List<Atom>, List<Atom>, Names) => Steps
+used = (held, taken, looked, after) => {
+  owned = seen(held, taken);
+  seenToo = seen(held, looked);
+  dups = fold(keys(owned), [], (done, name) => {
+    spare = if (has(after, name) || has(seenToo, name)) then 0 else 1;
+    return [...done, ...repeated(CDup(name), times(taken, name) - spare)];
+  });
+  return { steps: dups, live: both(both(after, owned), seenToo) };
+};
+
+repeated: (Step, integer) => List<Step>
+repeated = (step, count) => if (count <= 0) then [] else [step, ...repeated(step, count - 1)];
+
+// ---- drops at the ends of scopes
+
+// `block`, entered with `owned`, dropping at its end what it owns beyond `keep`
+scoped: (Names, Block, Names, Names) => Option<Scoped>
+scoped = (held, block, owned, keep) => match block {
+  CBlock(steps, end) then match walked(held, steps, 0, { steps: [], owned: owned, dups: emptyMap(), joins: true }) {
+    Some(walk) then ended(held, walk, end, keep)
+    None then None
+  }
+};
+
+walked: (Names, List<Step>, integer, Walk) => Option<Walk>
+walked = (held, steps, at, walk) => {
+  if (at >= length(steps)) { return Some(walk); }
+  return match stepped(held, steps[at], walk) {
+    Some(next) then walked(held, steps, at + 1, next)
+    None then None
+  };
+};
+
+stepped: (Names, Step, Walk) => Option<Walk>
+stepped = (held, step, walk) => match step {
+  CDup(name) then Some({ ...walk, steps: [...walk.steps, step], dups: set(walk.dups, name, made(walk.dups, name) + 1) })
+  CDrop(name) then Some({ ...walk, steps: [...walk.steps, step], owned: remove(walk.owned, name) })
+  CLet(name, isObject, operation) then {
+    after = taking(held, walk, takes(operation));
+    owned = if (isObject) then set(after.owned, name, true) else after.owned;
+    return Some({ ...after, steps: [...after.steps, step], owned: owned });
+  }
+  CChoose(name, isObject, condition, yes, no) then
+    match scoped(held, yes, walk.owned, walk.owned) {
+      Some(first) then match scoped(held, no, walk.owned, walk.owned) {
+        Some(second) then match joined(first, second) {
+          Some(owned) then Some({
+            ...walk,
+            steps: [...walk.steps, CChoose(name, isObject, condition, first.block, second.block)],
+            owned: if (isObject) then set(owned, name, true) else owned,
+            joins: walk.joins && (first.joins || second.joins)
+          })
+          None then None
+        }
+        None then None
+      }
+      None then None
+    }
+  CIf(condition, yes, no) then
+    match scoped(held, yes, walk.owned, walk.owned) {
+      Some(first) then match scoped(held, no, walk.owned, walk.owned) {
+        Some(second) then match joined(first, second) {
+          Some(owned) then Some({
+            ...walk,
+            steps: [...walk.steps, CIf(condition, first.block, second.block)],
+            owned: owned,
+            joins: walk.joins && (first.joins || second.joins)
+          })
+          None then None
+        }
+        None then None
+      }
+      None then None
+    }
+  // the right side may not run, so it has to leave what the left side does
+  CEither(name, operator, left, right) then
+    match scoped(held, left, walk.owned, walk.owned) {
+      Some(first) then match scoped(held, right, first.owned, first.owned) {
+        Some(second) then
+          if (length(keys(second.owned)) != length(keys(first.owned))) then None
+          else Some({ ...walk, steps: [...walk.steps, CEither(name, operator, first.block, second.block)], owned: first.owned })
+        None then None
+      }
+      None then None
+    }
+};
+
+// What is owned after a branch. A side that leaves the function has no say.
+joined: (Scoped, Scoped) => Option<Names>
+joined = (first, second) => {
+  if (!first.joins) { return Some(second.owned); }
+  if (!second.joins) { return Some(first.owned); }
+  same = length(keys(first.owned)) == length(keys(second.owned)) && length(without(first.owned, second.owned)) == 0;
+  return if (same) then Some(first.owned) else None;
+};
+
+made: (Map<string, integer>, string) => integer
+made = (dups, name) => match get(dups, name) {
+  Some(count) then count
+  None then 0
+};
+
+// A step takes `atoms` over. A name taken more often than references were made
+// of it for this gives up its own.
+taking: (Names, Walk, List<Atom>) => Walk
+taking = (held, walk, atoms) => fold(keys(seen(held, atoms)), walk, (done, name) => {
+  spare = made(done.dups, name);
+  wanted = times(atoms, name);
+  owned = if (wanted > spare) then remove(done.owned, name) else done.owned;
+  return { ...done, owned: owned, dups: set(done.dups, name, if (wanted > spare) then 0 else spare - wanted) };
+});
+
+ended: (Names, Walk, End, Names) => Option<Scoped>
+ended = (held, walk, end, keep) => match end {
+  CFall then Some(closed(walk, end, keep, walk.joins))
+  CGive(atom) then Some(closed(taking(held, walk, [atom]), end, keep, walk.joins))
+  CReturn(atom) then Some(closed(taking(held, walk, [atom]), end, emptyMap(), false))
+  CTailCall(_, args) then Some(closed(taking(held, walk, args), end, emptyMap(), false))
+  CTailChoose(condition, yes, no) then
+    match scoped(held, yes, walk.owned, emptyMap()) {
+      Some(first) then match scoped(held, no, walk.owned, emptyMap()) {
+        Some(second) then Some({
+          block: CBlock(walk.steps, CTailChoose(condition, first.block, second.block)),
+          owned: keep,
+          joins: false
+        })
+        None then None
+      }
+      None then None
+    }
+};
+
+closed: (Walk, End, Names, boolean) => Scoped
+closed = (walk, end, keep, joins) => {
+  block = CBlock([...walk.steps, ...drops(without(walk.owned, keep))], end);
+  left = fold(keys(walk.owned), emptyMap(), (done, name) => if (has(keep, name)) then set(done, name, true) else done);
+  return { block: block, owned: left, joins: joins };
+};

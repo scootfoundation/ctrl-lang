@@ -1,0 +1,134 @@
+shell module main exports main;
+
+// Functions that hold strings and are built from the core form (docs/core.md):
+// a name used twice, not at all, on one side of a branch only, and by both a
+// step that takes it and one that looks at it. The tests run with memory checked.
+
+import Process from shell module standard/system;
+import toString from pure module standard/number;
+import length, byteAt, slice from pure module standard/string;
+
+greeting: string
+greeting = "hello";
+
+main: () => void uses Process
+main = () => {
+  name = "ada" + "!";
+  Process.print(`${twice(name)} ${unused(name, 3)} ${oneSide(name, true)} ${oneSide(name, false)}\n`);
+  Process.print(`${doubled(name)} ${either(name, "")} ${either("", name)} ${either("", "")}\n`);
+  Process.print(`${chosen(name, 1)} ${chosen(name, 2)} ${early(name)} ${early("")}\n`);
+  Process.print(`${described(7)} ${cut("counting")} ${repeat("ab", 3, "")} ${shout(name)}\n`);
+  Process.print(`${ignores(name, 1)} ${onlyRight(name + "1", true)} ${onlyRight(name + "2", false)}\n`);
+  Process.print(`${first(name + "3", true)} ${first(name + "4", false)} ${second(name + "5", true)} ${second(name + "6", false)}\n`);
+  Process.print(`${discarded(name)} ${aliased(name)} ${greet(greeting)} ${greet(greeting)}\n`);
+};
+
+twice: (string) => string
+twice = (s) => {
+  t = s + s;
+  return t + s;
+};
+
+unused: (string, integer) => integer
+unused = (s, n) => {
+  spare = s + "?";
+  return n;
+};
+
+oneSide: (string, boolean) => string
+oneSide = (s, flag) => {
+  if (flag) { return s + "1"; }
+  return "other";
+};
+
+doubled: (string) => string
+doubled = (s) => {
+  mine = s + "";
+  return mine + mine;
+};
+
+either: (string, string) => integer
+either = (a, b) => {
+  found = a != "" && a + b == b + a || b == "ada!";
+  return if (found) then length(a) else length(b) + 100;
+};
+
+chosen: (string, integer) => string
+chosen = (s, n) => if (n == 1) then s + "one" else "two";
+
+early: (string) => integer
+early = (s) => {
+  if (s == "") {
+    return 0;
+  } else if (length(s) > 2) {
+    t = s + s;
+    return length(t);
+  }
+  return 1;
+};
+
+described: (integer) => string
+described = (n) => `n=${toString(n)}`;
+
+cut: (string) => string
+cut = (s) => if (byteAt(s, 0) == 99) then slice(s, 0, 5) else s;
+
+repeat: (string, integer, string) => string
+repeat = (s, n, done) => if (n == 0) then done else repeat(s, n - 1, done + s);
+
+shout: (string) => string
+shout = (s) => {
+  ignored(s);
+  return s + "!";
+};
+
+ignored: (string) => string
+ignored = (s) => s + ".";
+
+discarded: (string) => integer
+discarded = (s) => {
+  mark(s);
+  mark(s + "x");
+  return length(s);
+};
+
+mark: (string) => void
+mark = (s) => {
+  s + "";
+};
+
+aliased: (string) => string
+aliased = (s) => {
+  first = s;
+  second = first;
+  return second + first + s;
+};
+
+// one side of a branch that carries on takes `s` and the other does not, so
+// these two are compiled without the form too
+first: (string, boolean) => integer
+first = (s, flag) => {
+  found = if (flag) then s + "!" else "none";
+  return length(found);
+};
+
+second: (string, boolean) => integer
+second = (s, flag) => {
+  found = if (flag) then "none" else s + "!";
+  return length(found);
+};
+
+// a parameter nothing reads
+ignores: (string, integer) => integer
+ignores = (s, n) => if (n == 0) then 1 else ignores("again", n - 1);
+
+// the right side may not run, and nothing else reads `s`: the form cannot say
+// when to drop it, so this is compiled without it
+onlyRight: (string, boolean) => integer
+onlyRight = (s, flag) => {
+  found = flag && s != "";
+  return if (found) then 1 else 0;
+};
+
+greet: (string) => string
+greet = (word) => word + " " + greeting;
