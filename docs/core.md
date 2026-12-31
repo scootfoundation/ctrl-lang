@@ -6,12 +6,20 @@ The compiler is moving to a form of its own between the checked program and LLVM
 
 ## What it covers
 
-A function is built from the core form where `corebuild` can write it, and from the checked tree otherwise, so the two can call each other. Now that is a function with no type parameters and no handlers, over `integer`, `number`, `boolean` and `void`, using names that are not `mutable`, operators, `if`, `return` as the last statement, constants and calls by name. For such a function the IR is the same, byte for byte, either way.
+A function is built from the core form where `corebuild` can write it, and from the checked tree otherwise, so the two can call each other. Now that is a function with no type parameters and no handlers, over `integer`, `number`, `boolean`, `string` and `void`, using names that are not `mutable`, operators, `if`, `return` as the last statement, constants, calls by name, and `length`, `byteAt`, `slice` and `toString`.
+
+For a function of numbers and booleans the IR is the same, byte for byte, either way. Where strings are held it is not: the form has no stack slots, and drops a value after its last use and not at the end of its scope.
+
+## Counting
+
+Each name is bound once in a function, and its step says whether it holds an object. `counting` then writes a `CDup` or `CDrop` step wherever a reference is made or let go, so nothing after it has to work out who owns what. Every name that holds an object has one reference. A step that takes the value over is given it, or a new one if the name is used again. A step that only looks leaves it, and it is dropped after the step that looks last. Both ways through a branch let go of the same names.
+
+In a function that holds objects, `counting` also marks each call that is not in tail position with `CKeep`, and `lower` releases nothing after it. Without that, LLVM turns more self calls into loops than it does for the checked tree, and then cannot compile some functions ([issue 231](https://github.com/scootfoundation/trellis-lang/issues/231)).
 
 ## Stages
 
 1. The plain core, above.
-2. Objects, with every copy and release a step of the form. Then records, unions, lists, `match`, function values, effects and `try`, until `lower` reads only the core form. Finding the last read of a name moves from patching the text to a pass over the form.
+2. Objects, with every copy and release a step of the form. Strings are done. Then records, unions, lists, `match`, function values, effects and `try`, until `lower` reads only the core form. Finding the last read of a name moves from patching the text to a pass over the form.
 3. `inline`, `split`, `specialize`, `unpack`, `reuse` and `items` become passes over the core form.
 4. A list of records of numbers and booleans is always flat, decided by its type. Reading a whole item of one then makes a copy, which some programs will pay for more often than now.
 5. The form gets a meaning in Lean, and is type checked after each pass, counting releases included.
