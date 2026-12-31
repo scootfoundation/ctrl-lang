@@ -19,6 +19,7 @@ main = () => {
   Process.print(`${chosen(name, 1)} ${chosen(name, 2)} ${early(name)} ${early("")}\n`);
   Process.print(`${described(7)} ${cut("counting")} ${repeat("ab", 3, "")} ${shout(name)}\n`);
   Process.print(`${ignores(name, 1)} ${onlyRight(name + "1", true)} ${onlyRight(name + "2", false)}\n`);
+  Process.print(`${first(name + "3", true)} ${first(name + "4", false)} ${second(name + "5", true)} ${second(name + "6", false)}\n`);
   Process.print(`${discarded(name)} ${aliased(name)} ${greet(greeting)} ${greet(greeting)}\n`);
 };
 
@@ -103,11 +104,26 @@ aliased = (s) => {
   return second + first + s;
 };
 
+// one side of a branch that carries on takes `s` and the other does not, so
+// these two are compiled without the form too
+first: (string, boolean) => integer
+first = (s, flag) => {
+  found = if (flag) then s + "!" else "none";
+  return length(found);
+};
+
+second: (string, boolean) => integer
+second = (s, flag) => {
+  found = if (flag) then "none" else s + "!";
+  return length(found);
+};
+
 // a parameter nothing reads
 ignores: (string, integer) => integer
 ignores = (s, n) => if (n == 0) then 1 else ignores("again", n - 1);
 
-// the right side may not run, and nothing else reads `s`
+// the right side may not run, and nothing else reads `s`: the form cannot say
+// when to drop it, so this is compiled without it
 onlyRight: (string, boolean) => integer
 onlyRight = (s, flag) => {
   found = flag && s != "";
