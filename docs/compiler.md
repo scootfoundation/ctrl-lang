@@ -26,7 +26,8 @@ python3 tools/run_tests.py                      # every program under tests/feat
 | `unpack` | Makes a function that only reads the fields of a record take those fields, so that a record laid out in another is not copied to be passed. `verify/examples/unpacking` proves that reading the fields in their place keeps the value, and `verify/examples/redirecting` that a call of the new function passes the right values |
 | `reuse` | Where a function that calls itself in tail position makes a new record of numbers for the next turn, and reads only fields of the one it was given, writes the new one over that one if nothing else holds it |
 | `items` | A name given an item of a list, and only read for its fields, has the item's words copied into the frame where the list is flat, so such a read does not keep a list from being flat |
-| `lower` | The typed tree to LLVM IR |
+| `core`, `corebuild` | The [core form](core.md) the compiler is moving to, and the functions that are written in it, which so far are those of numbers and booleans |
+| `lower` | The typed tree, or the core form of a function that has one, to LLVM IR |
 | `lean` | The typed tree to Lean, for [proofs](guide/proofs.md) |
 
 `runtime/trellis_runtime.c` has strings, lists, maps, files and stopping. `library/standard/` has the modules programs import as `standard/…`: the list and text functions written in Trellis, the external effects, and the names of the functions the compiler supplies (`intrinsicsOf` in `world.trl`).

@@ -25,6 +25,11 @@ import
   World, Abort, Scope, ValueInfo, EffectInfo, OperationInfo, scopeOf, valueInfo, effectInfo, isNative, isHideable from shell module world;
 import Program, Definition, FunctionDefinition, ConstantDefinition from shell module check;
 import walk, walkBody from shell module unpack;
+import coreOf from shell module corebuild;
+import
+  Atom, CLiteral, CLocal, Operation, CCopy, CDecimal, COperator, CNot, CNegate, CCall, CConstant,
+  Step, CLet, CChoose, CEither, CIf, End, CFall, CGive, CReturn, CTailCall, CTailChoose,
+  Block, CBlock from pure module core;
 import
   Coercion, TExpr, TNode, TInt, TNum, TStr, TBool, TLocal, TFunctionRef, TConstantRef,
   TResume, TResumeValue, TIs, TDecode, TEncode, JsonType, JInteger, JNumber, JSingle, JBoolean, JString, JRange, JWhere,
@@ -1612,7 +1617,10 @@ define = (program, info, name, layouts, found) => {
     FunctionDefinition(params, passed, body) then {
       inside = { ...context, boxes: present(get(freeBody(body, emptyMap()), "try")) };
       kinds = paramsOf(info.annotation);
-      build(name, () => functionCode(inside, params, kinds, passed, body));
+      match coreFor(info, kinds, passed, body) {
+        Some(made) then { build(name, () => coreCode(params, made)); }
+        None then { build(name, () => functionCode(inside, params, kinds, passed, body)); }
+      };
     }
     ConstantDefinition(value) then {
       inside = { ...context, boxes: present(get(freeExpr(value, emptyMap()), "try")) };
@@ -1647,6 +1655,134 @@ functionCode = (context, params, kinds, passed, body) => {
   };
   bodyCode(inside, body);
   return [...evidence, ...args];
+};
+
+// the core form of a function, where there is one
+coreFor: (ValueInfo, List<Type>, List<string>, TBody) => Option<Block> uses Types
+coreFor = (info, kinds, passed, body) =>
+  if (length(info.typeParams) == 0 && length(passed) == 0) then coreOf(kinds, body) else None;
+
+// ---- code from the core form
+//
+// Every name holds a number or a boolean, so nothing is counted.
+
+coreCode: (List<string>, Block) => List<string> uses Code
+coreCode = (params, body) => {
+  args = temps("arg", params);
+  coreBlock(pairUp(emptyMap(), params, args, 0), body);
+  ret("0");
+  return args;
+};
+
+atomCode: (Map<string, string>, Atom) => string
+atomCode = (names, atom) => match atom {
+  CLiteral(text) then text
+  CLocal(name) then lookup(names, name)
+};
+
+atomsCode: (Map<string, string>, List<Atom>) => List<string>
+atomsCode = (names, atoms) => match atoms {
+  [] then []
+  [first, ...rest] then [atomCode(names, first), ...atomsCode(names, rest)]
+};
+
+// the block's steps and end. A `CGive` is left to the step that holds the block.
+coreBlock: (Map<string, string>, Block) => void uses Code
+coreBlock = (names, block) => match block {
+  CBlock(steps, end) then { coreEnd(coreSteps(names, steps, 0), end); }
+};
+
+// what a block that gives a value gives
+coreGiven: (Map<string, string>, Block) => string uses Code
+coreGiven = (names, block) => match block {
+  CBlock(steps, end) then match end {
+    CGive(atom) then atomCode(coreSteps(names, steps, 0), atom)
+    _ then ""
+  }
+};
+
+coreSteps: (Map<string, string>, List<Step>, integer) => Map<string, string> uses Code
+coreSteps = (names, steps, at) => {
+  if (at >= length(steps)) { return names; }
+  return coreSteps(coreStep(names, steps[at]), steps, at + 1);
+};
+
+coreStep: (Map<string, string>, Step) => Map<string, string> uses Code
+coreStep = (names, step) => match step {
+  CLet(name, operation) then {
+    made = coreOperation(names, operation);
+    return set(names, name, made);
+  }
+  CChoose(name, condition, yes, no) then {
+    isTrue = truth(atomCode(names, condition));
+    spot = resultSlot();
+    made = labels(["then", "else", "chosen"]);
+    branch(isTrue, made[0], made[1]);
+    Code.enter(made[0]);
+    finishArm(coreGiven(names, yes), spot, made[2], false, 0);
+    Code.enter(made[1]);
+    finishArm(coreGiven(names, no), spot, made[2], false, 0);
+    Code.enter(made[2]);
+    chosen = value(`load i64, ptr ${spot}`);
+    return set(names, name, chosen);
+  }
+  CEither(name, operator, left, right) then {
+    spot = resultSlot();
+    first = coreGiven(names, left);
+    Code.emit(`store i64 ${first}, ptr ${spot}`);
+    made = labels(["more", "done"]);
+    condition = truth(first);
+    shortCircuit(operator, condition, made[0], made[1]);
+    Code.enter(made[0]);
+    second = coreGiven(names, right);
+    Code.emit(`store i64 ${second}, ptr ${spot}`);
+    jump(made[1]);
+    Code.enter(made[1]);
+    either = value(`load i64, ptr ${spot}`);
+    return set(names, name, either);
+  }
+  CIf(condition, yes, no) then {
+    isTrue = truth(atomCode(names, condition));
+    made = labels(["then", "else", "done"]);
+    branch(isTrue, made[0], made[1]);
+    Code.enter(made[0]);
+    coreBlock(names, yes);
+    jump(made[2]);
+    Code.enter(made[1]);
+    coreBlock(names, no);
+    jump(made[2]);
+    Code.enter(made[2]);
+    return names;
+  }
+};
+
+coreOperation: (Map<string, string>, Operation) => string uses Code
+coreOperation = (names, operation) => match operation {
+  CCopy(atom) then atomCode(names, atom)
+  CDecimal(text) then numberLiteral(text)
+  COperator(kind, operator, left, right) then
+    operate(operator, kind, atomCode(names, left), atomCode(names, right))
+  CNot(atom) then value(`xor i64 ${atomCode(names, atom)}, 1`)
+  CNegate(kind, atom) then negated(kind, atomCode(names, atom))
+  CCall(id, args) then callCode(symbol(id), atomsCode(names, args), false, false)
+  CConstant(id) then value(`call tailcc i64 ${symbol(id)}()`)
+};
+
+coreEnd: (Map<string, string>, End) => void uses Code
+coreEnd = (names, end) => match end {
+  CFall then {}
+  CGive(_) then {}
+  CReturn(atom) then { ret(atomCode(names, atom)); }
+  CTailCall(id, args) then { callCode(symbol(id), atomsCode(names, args), true, false); }
+  CTailChoose(condition, yes, no) then {
+    isTrue = truth(atomCode(names, condition));
+    made = labels(["then", "else", "chosen"]);
+    branch(isTrue, made[0], made[1]);
+    Code.enter(made[0]);
+    coreBlock(names, yes);
+    Code.enter(made[1]);
+    coreBlock(names, no);
+  }
 };
 
 // writing it again where it is used costs nothing
@@ -5373,12 +5509,17 @@ notCode = (context, operand) => {
 negate: (Context, TExpr, Type) => string uses {Code, Out, Types, Abort}
 negate = (context, operand, found) => {
   first = expression(context, operand, false);
-  if (typeName(found) == "number" || typeName(found) == "single") {
-    float = asDouble(first);
-    negated = value(`fneg double ${float}`);
-    return value(`bitcast double ${negated} to i64`);
+  return negated(typeName(found), first);
+};
+
+negated: (string, string) => string uses Code
+negated = (kind, operand) => {
+  if (kind == "number" || kind == "single") {
+    float = asDouble(operand);
+    flipped = value(`fneg double ${float}`);
+    return value(`bitcast double ${flipped} to i64`);
   }
-  return checked("ssub", "0", first);
+  return checked("ssub", "0", operand);
 };
 
 asDouble: (string) => string uses Code

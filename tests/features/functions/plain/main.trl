@@ -1,0 +1,86 @@
+shell module main exports main;
+
+// Functions of numbers and booleans alone, which are built from the core form
+// (docs/core.md): every operation and every way a block ends.
+
+import Process from shell module standard/system;
+import toString from pure module standard/number;
+
+offset: integer
+offset = 40 + 2;
+
+main: () => void uses Process
+main = () => {
+  Process.print(`${integers(17, 5)} ${integers(-17, -1)} ${numbers(7.0, 2.0)}\n`);
+  Process.print(`${logic(true, false)} ${logic(false, true)} ${logic(true, true)}\n`);
+  Process.print(`${branches(0)} ${branches(1)} ${branches(5)} ${branches(20)}\n`);
+  Process.print(`${count(1000000, 0)} ${chooses(3, 4)} ${chooses(9, 2)}\n`);
+  spin(1000000);
+  Process.print(`${early(-3)} ${early(3)} ${shifted(1)}\n`);
+};
+
+integers: (integer, integer) => integer
+integers = (a, b) => {
+  sum = a + b;
+  difference = a - b;
+  product = a * b;
+  quotient = a / b;
+  rest = a % b;
+  return sum + difference * 100 + product * 10000 + quotient * 1000000 + rest * 100000000 + -a;
+};
+
+numbers: (number, number) => number
+numbers = (a, b) => -(a * b + a / b - 1.5) + 2;
+
+logic: (boolean, boolean) => integer
+logic = (a, b) => {
+  both = a && b;
+  either = a || b;
+  opposite = !a;
+  same = a == b;
+  return digit(both) * 1000 + digit(either) * 100 + digit(opposite) * 10 + digit(same);
+};
+
+digit: (boolean) => integer
+digit = (flag) => if (flag) then 1 else 0;
+
+branches: (integer) => integer
+branches = (n) => {
+  if (n == 0) { nothing(n); } else if (n < 3) { nothing(n + 1); }
+  if (n > 10) { return n * 2; }
+  size = if (n > 3) then if (n > 4) then 30 else 20 else 10;
+  return size + n;
+};
+
+nothing: (integer) => void
+nothing = (n) => {
+  if (n > 100) { return; }
+};
+
+count: (integer, integer) => integer
+count = (left, done) => {
+  if (left == 0) {
+    return done + 0;
+  } else {
+    return count(left - 1, done + 1);
+  }
+};
+
+// a last statement that is a call is in tail position, in an `if` too
+spin: (integer) => void
+spin = (left) => {
+  if (left > 0) {
+    spin(left - 1);
+  }
+};
+
+chooses: (integer, integer) => integer
+chooses = (a, b) => if (a < b) then count(a, b) else count(b, -a);
+
+early: (integer) => integer
+early = (n) => {
+  if (n < 0) { return 0 - n; } else { return n + 1; }
+};
+
+shifted: (integer) => integer
+shifted = (n) => n + offset;
