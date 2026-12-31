@@ -40,7 +40,7 @@ The type variables are an effect, `Types`, with one handler around both checking
 
 ## Loops LLVM cannot compile
 
-LLVM 18 makes a loop of some calls a function makes of itself that are not in tail position, such as one followed by `return 1`. Where the same function has a `musttail` call, it then puts a step after that call and stops with `failed to perform tail call elimination` ([issue 231](https://github.com/scootfoundation/trellis-lang/issues/231)). `./trellis` then builds the program again, with every function that has a `musttail` call marked so that no loop is made of it. Those calls of itself take stack. A program that builds the first time is built as before.
+LLVM 18 makes a loop of some calls a function makes of itself that are not in tail position, such as one followed by `return 1`. Where the same function has a `musttail` call, it then puts a step after that call and stops with `failed to perform tail call elimination` ([issue 231](https://github.com/scootfoundation/trellis-lang/issues/231)). `./trellis` then optimizes the IR, finds the functions where a `musttail` call is no longer followed by `ret`, and builds again with those marked so that no loop is made of them. The calls such a function makes of itself that are not `musttail` take stack; loops elsewhere in the program are still made. A program that builds the first time is built as before.
 
 ## Speed
 
