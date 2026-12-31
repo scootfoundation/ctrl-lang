@@ -40,7 +40,7 @@ coreOf = (params, kinds, body) => {
   mutable names = fold(params, emptyMap(), (done, name) => set(done, name, name));
   try {
     if (!all(kinds, isPlain)) { Outside.outside(); }
-    return Some(counted(params, objects(kinds, 0), bodyBlock(body)));
+    return counted(params, objects(kinds, 0), bodyBlock(body));
   } handle {
     on Temps.fresh do () => {
       count = count + 1;
